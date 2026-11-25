@@ -1,0 +1,11 @@
+interface:
+  display_name: "Cortex Agent Setup"
+  short_description: "Set up a Snowflake Cortex agent on Trident metrics"
+  default_prompt: "Use $cortex-trident-setup to set up a Cortex agent that answers from our Trident metrics."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "atlan"
+      description: "Atlan's MCP server, signed in with OAuth"
+      transport: "streamable_http"
+      url: "https://api.atlan.com/mcp"

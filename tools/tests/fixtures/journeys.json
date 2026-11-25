@@ -1708,6 +1708,131 @@
    "warm_note": "Warm: the admin workspaces are known from earlier in the conversation.",
    "targets": null,
    "measured": null
-  }
+  },
+ {
+  "id": "analytics-cortex-setup",
+  "plugin": "atlanai-analytics",
+  "skill": "cortex-trident-setup",
+  "title": "Set up a Cortex agent on the workspace's metrics",
+  "route": "Check proposed names in Trident (workspace, what it holds, existing agent entries); Snowflake runs through the person's own connections",
+  "calls": {
+   "cold": [
+    {
+     "tool": "registry__list_workspaces",
+     "runner": "call_read_tool",
+     "args": {
+      "query": "<workspace name>"
+     }
+    },
+    {
+     "tool": "registry__get_artifact_counts",
+     "runner": "call_read_tool",
+     "args": {
+      "workspace_id": "<workspace id>"
+     }
+    },
+    {
+     "tool": "registry__search_artifacts",
+     "runner": "call_read_tool",
+     "args": {
+      "query": "<agent display name>",
+      "kind": "agent"
+     }
+    }
+   ],
+   "warm": [
+    {
+     "tool": "registry__search_artifacts",
+     "runner": "call_read_tool",
+     "args": {
+      "query": "<agent display name>",
+      "kind": "agent"
+     }
+    }
+   ]
+  },
+  "budget": {
+   "cold": 3,
+   "warm": 1
+  },
+  "targets": null,
+  "measured": null
+ },
+ {
+  "id": "analytics-cortex-traces",
+  "plugin": "atlanai-analytics",
+  "skill": "cortex-trident-traces",
+  "title": "Send a Cortex agent's runs to Trident as traces",
+  "route": "Runs come from Snowflake's observability events and go to the traces endpoint with the agent's key; the Atlan tools only read each trace back",
+  "calls": {
+   "cold": [
+    {
+     "tool": "extension__agent__list_traces",
+     "runner": "call_read_tool",
+     "args": {
+      "subject_id": "<agent id>",
+      "window_days": "<days covering the run>"
+     }
+    }
+   ],
+   "warm": [
+    {
+     "tool": "extension__agent__list_traces",
+     "runner": "call_read_tool",
+     "args": {
+      "subject_id": "<agent id>",
+      "window_days": "<days covering the run>"
+     }
+    }
+   ]
+  },
+  "budget": {
+   "cold": 1,
+   "warm": 1
+  },
+  "targets": null,
+  "measured": null
+ },
+ {
+  "id": "analytics-cortex-cleanup",
+  "plugin": "atlanai-analytics",
+  "skill": "cortex-trident-cleanup",
+  "title": "Remove a Cortex agent setup",
+  "route": "Find the agent entry and archive it after a yes; Snowflake removals run through the admin's connection",
+  "calls": {
+   "cold": [
+    {
+     "tool": "registry__search_artifacts",
+     "runner": "call_read_tool",
+     "args": {
+      "query": "<agent display name>",
+      "kind": "agent"
+     }
+    },
+    {
+     "tool": "registry__archive_artifact",
+     "runner": "call_tool",
+     "args": {
+      "artifact_id": "<agent id>"
+     }
+    }
+   ],
+   "warm": [
+    {
+     "tool": "registry__archive_artifact",
+     "runner": "call_tool",
+     "args": {
+      "artifact_id": "<agent id>"
+     }
+    }
+   ]
+  },
+  "budget": {
+   "cold": 2,
+   "warm": 1
+  },
+  "targets": null,
+  "measured": null
+ }
  ]
 }

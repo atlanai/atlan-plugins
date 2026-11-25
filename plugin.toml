@@ -93,7 +93,7 @@ display_name = "Analytics"
 version = "0.9.90"
 description = "Try Atlan Analytics on a demo or set it up on your own data, step by step: survey dashboards and query history, generate and check metrics, save them locally or to Atlan, ask questions and build a dashboard."
 short_description = "Publish analytics context and ask your data with Atlan"
-long_description = "The analytics workload on Atlan Trident, as seven skills. analytics-demo walks through a made-up firm end to end. analytics-build does the same on your own data, starting from nothing, a dashboard or a subject: it surveys what you already have, asks what you want to answer, and builds from reports first, then query history, then table definitions. source-survey says what a setup, a subject or a source holds, what can be built from it, and which metric names it offers. metrics-generation generates, checks, edits, proposes and publishes metrics and saved queries with the metrics engine. analytics-ask answers a data question from published metrics, with the definition it used, and turns answers into a dashboard. eval-generation turns the questions a team already asks into an eval set with trusted SQL, kept locally or saved to Atlan. accuracy-check runs a set against the context and scores it, saying why each miss failed. It finds your Snowflake, Databricks or other warehouse through Atlan or your own connector, and uses the Atlan plugin's connection."
+long_description = "The analytics workload on Atlan Trident, as ten skills. analytics-demo walks through a made-up firm end to end. analytics-build does the same on your own data, starting from nothing, a dashboard or a subject: it surveys what you already have, asks what you want to answer, and builds from reports first, then query history, then table definitions. source-survey says what a setup, a subject or a source holds, what can be built from it, and which metric names it offers. metrics-generation generates, checks, edits, proposes and publishes metrics and saved queries with the metrics engine. analytics-ask answers a data question from published metrics, with the definition it used, and turns answers into a dashboard. eval-generation turns the questions a team already asks into an eval set with trusted SQL, kept locally or saved to Atlan. accuracy-check runs a set against the context and scores it, saying why each miss failed. cortex-trident-setup puts the published metrics behind a Snowflake Cortex agent that reads them over MCP and runs read-only SQL as the person asking; cortex-trident-traces sends its runs to Trident and cortex-trident-cleanup removes the setup. It finds your Snowflake, Databricks or other warehouse through Atlan or your own connector, and uses the Atlan plugin's connection."
 keywords = ["atlan", "analytics", "metrics", "text-to-sql", "talk-to-data", "snowflake", "databricks", "dashboards"]
 category = "Data & Analytics"
 claude_category = "data"
@@ -239,6 +239,21 @@ prompt = "Use $eval-generation to build an eval set from the questions our analy
 display_name = "Accuracy Check"
 short_description = "Run an eval set against the context and score it"
 prompt = "Use $accuracy-check to score our analytics context on the eval set in this project."
+
+[skills.cortex-trident-setup]
+display_name = "Cortex Agent Setup"
+short_description = "Set up a Snowflake Cortex agent on Trident metrics"
+prompt = "Use $cortex-trident-setup to set up a Cortex agent that answers from our Trident metrics."
+
+[skills.cortex-trident-traces]
+display_name = "Cortex Agent Traces"
+short_description = "Send a Cortex agent's runs to Trident as traces"
+prompt = "Use $cortex-trident-traces to send our Cortex agent's recent runs to Trident."
+
+[skills.cortex-trident-cleanup]
+display_name = "Cortex Agent Cleanup"
+short_description = "Remove a Cortex agent setup item by item"
+prompt = "Use $cortex-trident-cleanup to take down our test Cortex agent setup."
 
 [skills.analytics-ask]
 display_name = "Ask Your Data"

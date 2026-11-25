@@ -1,0 +1,11 @@
+interface:
+  display_name: "Cortex Agent Cleanup"
+  short_description: "Remove a Cortex agent setup item by item"
+  default_prompt: "Use $cortex-trident-cleanup to take down our test Cortex agent setup."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "atlan"
+      description: "Atlan's MCP server, signed in with OAuth"
+      transport: "streamable_http"
+      url: "https://api.atlan.com/mcp"

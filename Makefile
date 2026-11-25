@@ -2,6 +2,7 @@
 PYTHON ?= python3
 # The analytics helpers' offline selftests run in `check`.
 ANALYTICS_SCRIPTS = plugins/atlanai-analytics/skills/analytics-build/scripts
+CORTEX_SCRIPTS = plugins/atlanai-analytics/skills/cortex-trident-setup/scripts
 
 .PHONY: check build lint test test-metrics-runtime site codex-directory validate eval eval-analytics
 
@@ -11,6 +12,9 @@ check:
 	$(PYTHON) -m unittest discover -s tools/tests -q
 	$(PYTHON) $(ANALYTICS_SCRIPTS)/analytics_eval.py selftest
 	$(PYTHON) $(ANALYTICS_SCRIPTS)/context_contracts.py selftest
+	$(PYTHON) -I $(CORTEX_SCRIPTS)/render.py --self-test
+	$(PYTHON) -I $(CORTEX_SCRIPTS)/admin_run.py selftest
+	$(PYTHON) -I plugins/atlanai-analytics/skills/cortex-trident-traces/scripts/traces.py selftest
 
 build:
 	$(PYTHON) tools/build.py

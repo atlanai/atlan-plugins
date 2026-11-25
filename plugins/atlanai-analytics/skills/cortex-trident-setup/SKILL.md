@@ -1,0 +1,111 @@
+---
+name: cortex-trident-setup
+description: Set up a Snowflake Cortex agent that answers from Atlan Trident metrics over MCP and runs read-only SQL. Use when asked to plan, run, resume or rewire that setup. Not for metrics or evals (analytics-build) or removing it (cortex-trident-cleanup).
+---
+
+# Set up a Cortex agent on Atlan Trident
+
+You guide the full setup, four stages in order. Each step names who does it (Snowflake admin,
+Trident admin, agent builder, agent user); one person may do all of them, or a team splits them.
+When a step belongs to someone else, say what it waits for and what is handed over. Ask before
+every create, grant or sign-in. Never handle a secret: the client secret goes from Trident into a
+Snowsight worksheet, or, when the admin script runs automatically, into a private file the person
+fills in (stage 2); you never see it.
+
+The setup needs the Atlan tools (the `atlanai` plugin, signed in with `/mcp`) and, for the
+builder, the Snowflake CLI (`snow`). If either is missing, say which to install and stop.
+
+Paths: `<skill>` is this skill's folder. `RENDER` is
+`python3 -I "<skill>/scripts/render.py" <values file> <template>`; it fills a template and
+refuses bad values (never edit filled SQL by hand to get around it).
+
+`STATUS` is `python3 -I "<skill>/scripts/status.py"`: `check --values <values> [--connection <snow
+connection>]` is read-only (one Snowflake call through the builder connection, or the `snow`
+connection named, plus local files) and prints every step as done, todo, needs grant, missing
+now, skipped or unknown, marking each object created or reused; `mark --values <values> <step>
+<status> --by <who> --note <text>` records steps nobody can observe (sign-ins, the OAuth client,
+workspace access, checks). Both keep `cortex-trident-progress.json` next to the values file
+(names only, never secrets), steps in stage order. `check` needs a `snow` connection: until the
+builder connection exists, pass the admin's `snow` connection if the person named one; if the
+checks run only on an MCP connector, `mark` the steps from what the read-only queries showed
+(with the query as the note).
+
+**Run folder.** Everything this setup writes for one agent lives in `<run>` =
+`.atlan-cortex/<agent-slug>/` at the project root (slug: the `agent` value in lower case, `_` →
+`-`; agent `SALES_ANALYST` gives `sales-analyst`). Names and results only, never a secret (the
+agent key, and the OAuth client file when the admin script runs automatically, stay in
+`~/.atlan/agent-credentials/<workspace id>/`):
+
+| File | What | Written |
+| --- | --- | --- |
+| `use-case.md` | the use-case answer as given, team, questions, what it declines, derived `*_text` values | 0.1 review, after the yes; on use-case changes |
+| `cortex-trident-values.json` | names (values file) | 0.1 review, after the yes |
+| `cortex-trident-progress.json` | step status (`STATUS`) | every step |
+| `log.md` | one line per step: date, step, who, what ran, result | every step |
+| `scripts/` | every rendered template (`RENDER … > <run>/scripts/<template>`) | before each run |
+| `results/` | outputs worth keeping: check response, role tests, read-backs | after each run |
+| `cortex-traces/` | sent-traces list (the traces skill) | each send |
+
+## 0. Start or resume
+
+If `.atlan-cortex/*/cortex-trident-values.json` exists, this is a return (more than one: list
+the agents and ask which): run `STATUS check` (through the builder connection; if it doesn't
+exist yet, the admin's `snow` connection the person named, else say so and continue from the
+progress file), show the full table (done, waiting on someone else with the handoff and who, the
+next step) and continue from there. What Snowflake shows wins over the file: say what changed
+("the agent was dropped since …"). Steps marked unknown: ask the person, then `STATUS mark`.
+Update the progress file after every step you guide.
+
+## 0.1 Intro, use case, proposal, review
+
+Four moves in order: a short intro with every Snowflake option listed (no query run), two plain
+questions (which option for read-only checks, and the use case), a proposal of names checked
+read-only in Snowflake and Trident, and one review table the person edits in one reply. Never
+ask for a persona. Existing objects are reused only after the checks, and an existing API
+integration only after the person confirms reuse in so many words. Before the intro, read
+`references/proposal-and-review.md` and follow it: the generic names, how to write
+`intro_prose`, the asking rules and the reuse checks per object are there.
+
+## 1 and 2. Prepare, Snowflake admin script
+
+Stage 1 runs in parallel: the admin's read-only account checks, the OAuth client in Trident
+(read-only, acting on behalf of users, no workspace), and the workspace. Stage 2 renders
+`templates/admin.sql` (database, both roles, API integration, checks), run by hand in Snowsight
+or automatically through the admin `snow` connection with the client in a private file. Before
+stage 1, read `references/admin-stage.md`: the OAuth client settings, the `admin_run.py` flow and
+the optional trace-content grant are there.
+
+## 3. Agent builder script, agent entry and key
+
+The builder validates the agent's instructions first (each part explained), then
+`templates/builder.sql` runs as the builder role with no secondary roles, owners are checked, and
+`templates/role-tests.sql` must refuse everything. Then the agent gets its entry and key in
+Trident, and Snowflake and Trident names are aligned. Before stage 3, read
+`references/builder-stage.md`: the instructions review table, the key minting (Trident or
+`aireg`), name conflicts and `align-agent.sql` are there.
+
+## 4. Sign in, check, traces, first question
+
+Builder sign-in in Snowsight only (`templates/sign-in.sql`), the connection and SQL check
+(`templates/check.sql`), traces through the `cortex-trident-traces` skill, agent users' first
+questions, then the handover to `analytics-build` for metrics, naming both roles and the data
+grants the agent user role needs. Before stage 4, read `references/sign-in-and-handover.md`.
+
+## Rules
+
+- **Manual or automatic, every step but the sign-in.** The only Snowsight-only step is the Trident
+  sign-in (stage 4, step 1). For every other step that runs SQL or a command (admin script, content
+  grant, builder script, role tests, name alignment, check, agent entry and key, traces, cleanup),
+  show the rendered file or the exact command and ask which way it runs: **manually** (the person
+  runs it in Snowsight or their own terminal as the role named, then says done; you read the
+  result back) or **automatically** (you run it through the connection for that role, after their
+  yes). Ask once per step, as a pick list; a yes for one step never covers the next. Read-only
+  checks need no ask.
+- Before each run, show the filled SQL (from `RENDER`) and ask.
+- Each create runs as the role this file names; admin steps never run through the builder's
+  connection and builder steps never as an admin.
+- Read `DESCRIBE API INTEGRATION` only in the filtered form the templates use.
+- Every ad-hoc query through the builder connection starts with `USE SECONDARY ROLES NONE;` (its
+  default session may carry ALL secondary roles, ACCOUNTADMIN included); the templates and
+  scripts already do.
+- Report only what ran and what it returned, and add one line per step to `<run>/log.md`.
