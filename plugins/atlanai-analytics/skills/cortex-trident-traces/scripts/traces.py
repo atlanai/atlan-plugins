@@ -149,7 +149,7 @@ def otlp_from_response(resp, question, content=True):
     md = resp.get("metadata", {}); tok = (md.get("usage", {}).get("tokens_consumed") or [{}])[0]
     key = hashlib.sha256(json.dumps(resp, sort_keys=True).encode()).hexdigest()
     tid = key[:32]; sid = lambda s: hashlib.sha256((key + s).encode()).hexdigest()[:16]
-    t = str(int(md.get("created_on", 0) * 1e6))   # shortcut: the response has no timings; use S4.4 events for real ones
+    t = str(int(md.get("created_on", 0) * 1e6))   # shortcut: the response has no timings; use the observability events for real ones
     root = sid("root")
     spans = [{"traceId": tid, "spanId": root, "name": "Cortex agent run", "kind": 1, "startTimeUnixNano": t, "endTimeUnixNano": t,
               "attributes": _attrs({"atlan.span.type": "task", "input.value": question if content else None,

@@ -87,9 +87,10 @@ Trident, and Snowflake and Trident names are aligned. Before stage 3, read
 ## 4. Sign in, check, traces, first question
 
 Builder sign-in in Snowsight only (`templates/sign-in.sql`), the connection and SQL check
-(`templates/check.sql`), traces through the `cortex-trident-traces` skill, agent users' first
-questions, then the handover to `analytics-build` for metrics, naming both roles and the data
-grants the agent user role needs. Before stage 4, read `references/sign-in-and-handover.md`.
+(`templates/check.sql`), traces by hand through the `cortex-trident-traces` skill or automatic
+(the choice decides S4.3o), then the handover to `analytics-build` for metrics, naming both roles
+and the data grants the agent user role needs. Inviting people and their first questions come
+after the setup. Before stage 4, read `references/sign-in-and-handover.md`.
 
 ## Rules
 

@@ -14,7 +14,8 @@ import argparse, datetime, json, os, pathlib, subprocess, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from render import check as checked   # same validation as the templates
 
-# step, who, title, how it is checked: ("sf", key) Snowflake, ("file", key) local, ("ask", why) progress only
+# step, who, title, how it is checked: ("sf", key) Snowflake, ("file", key) local, ("ask", why) progress only,
+# ("decision", key) from the person's choice in the values file
 STEPS = [
     ("S1.1", "Snowflake admin", "Check the account", ("ask", "read-only, leaves nothing to see")),
     ("S1.2", "Snowflake admin", "Database for the agent", ("sf", "db")),
@@ -24,7 +25,6 @@ STEPS = [
     ("S1.6", "Trident admin or builder", "OAuth client", ("ask", "Trident settings; the client id is never stored")),
     ("S2.1", "Snowflake admin", "API integration", ("sf", "integration")),
     ("S2.2", "Agent builder or Trident admin", "Workspace", ("ask", "checked in Trident with the Atlan plugin")),
-    ("S2.3", "Agent builder or Trident admin", "Workspace access for others", ("ask", "Trident members")),
     ("S3.1", "Agent builder", "Schema and MCP server", ("sf", "mcp")),
     ("S3.2", "Agent builder", "Read-only SQL tool", ("sf", "proc")),
     ("S3.3", "Agent builder", "Instructions and agent", ("sf", "agent")),
@@ -33,9 +33,7 @@ STEPS = [
     ("S4.1", "Agent builder", "Builder's Trident sign-in", ("ask", "per person; Snowflake doesn't show it")),
     ("S4.2", "Agent builder", "Connection and SQL check", ("ask", "a run, not an object")),
     ("S4.3", "Agent builder", "Traces sent to Trident", ("file", "traces_sent")),
-    ("S4.3o", "Agent builder and Snowflake admin", "Optional: automatic trace sending", ("ask", "design only")),
-    ("S4.4", "Agent builder", "Trace read in Snowflake", ("ask", "a read")),
-    ("S4.5", "Agent user", "First question (and their sign-in)", ("ask", "per person")),
+    ("S4.3o", "Agent builder and Snowflake admin", "Optional: automatic trace sending", ("decision", "trace_sending_text")),
 ]
 UNREDACTED = "READ UNREDACTED AI OBSERVABILITY EVENTS TABLE"
 REUSE_KEY = {"S1.2": "agent_database", "S1.3": "builder_role", "S1.4": "user_role",
@@ -107,6 +105,7 @@ def local_facts(v):
     facts["agent_key"] = 1 if kp and pathlib.Path(kp).expanduser().exists() else 0   # exists only; never opened
     sent = v["_path"].parent / "cortex-traces" / "sent.json"
     facts["traces_sent"] = len(json.loads(sent.read_text())) if sent.exists() else 0
+    facts["trace_sending_text"] = raw.get("trace_sending_text")   # "by hand" or "automatic", chosen at S4.3
     return facts
 
 
@@ -128,6 +127,16 @@ def merge(progress, obs, facts, builder_role, today, reuse=()):
         rec = steps.get(sid, {}); was = rec.get("status")
         if kind == "ask":
             state = was or "unknown"; detail = rec.get("note") or f"mark it ({key})"
+        elif kind == "decision":   # S4.3o follows the S4.3 choice; by hand can still be automated later
+            choice = facts.get(key)
+            if was == "done":
+                state, detail = "done", rec.get("note") or "automatic sending set up"
+            elif choice == "by hand":
+                state, detail = "skipped", "by hand chosen at S4.3; set up automatic sending later if wanted"
+            elif choice == "automatic":
+                state, detail = "todo", "automatic chosen at S4.3: network rule, secret and integration (admin), procedure and task (builder)"
+            else:
+                state, detail = "unknown", "choose at S4.3: by hand or automatic"
         elif kind == "file":
             n = facts.get(key, 0)
             state = "done" if n > 0 else ("missing now" if was in ("done", "missing") else "todo")
@@ -239,6 +248,10 @@ def selftest():
     assert st["S1.2"] == "done" and st["S3.3"] == "missing now" and st["S3.4"] == "todo" and st["S4.2"] == "done"
     assert st["S1.3o"] == "todo" and st["S3.5"] == "done" and st["S1.1"] == "unknown"
     assert prog["steps"]["S3.3"]["status"] == "missing" and st["S2.1"] == "needs grant"
+    assert st["S4.3o"] == "unknown" and not {"S2.3", "S4.4", "S4.5"} & set(st)
+    pick = lambda c, p={}: {r[0]: r[3] for r in merge(p, obs, {"trace_sending_text": c}, "B", "x")[0]}["S4.3o"]
+    assert pick("by hand") == "skipped" and pick("automatic") == "todo"
+    assert pick("by hand", {"steps": {"S4.3o": {"status": "done"}}}) == "done"   # automated later
     rows, _ = merge({}, obs, {}, "B", "x", reuse=["agent_database"])
     assert dict((r[0], r[4]) for r in rows)["S1.2"].endswith("[reused]") and prog["steps"]["S1.2"]["origin"] == "created"
     rows, _ = merge({}, {**obs, "mcp_owner": "SOMEONE"}, {}, "B", "x")
