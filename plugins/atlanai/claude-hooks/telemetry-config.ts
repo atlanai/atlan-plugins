@@ -153,10 +153,10 @@ export const SCHEMA = {
       "agent",
       "user"
     ],
-    "accuracy_arm": [
-      "baseline",
-      "raw",
-      "other"
+    "accuracy_variant": [
+      "schema_only",
+      "with_metrics",
+      "iteration"
     ]
   },
   "events": {
@@ -468,7 +468,7 @@ export const SCHEMA = {
       }
     },
     "analytics_accuracy_scored": {
-      "about": "An accuracy check scored one arm, once per arm and eval run. That it ran and on how many questions, never the score.",
+      "about": "An accuracy check scored one variant, once per variant and eval run. That it ran and on how many questions, never the score.",
       "hosts": [
         "claude_code",
         "codex",
@@ -485,10 +485,10 @@ export const SCHEMA = {
           "type": "boolean",
           "about": "Whether this was the final read, with the held-out questions."
         },
-        "arm": {
+        "variant": {
           "type": "enum",
-          "of": "accuracy_arm",
-          "about": "`baseline` for the agent with its context, `raw` for the comparison without it, `other` for a re-test or a named variant."
+          "of": "accuracy_variant",
+          "about": "`schema_only` for the comparison from column names alone, `with_metrics` for the agent with its metrics and saved queries, `iteration` for a later pass after a fix."
         }
       }
     }

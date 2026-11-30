@@ -426,20 +426,20 @@ class AnalyticsJourney(unittest.TestCase):
         self.assertNotIn("pass_percent", SCHEMA["events"]["analytics_accuracy_scored"]["props"])
         self.assertIsNone(usage.accuracy_scored({"cases": 0, "all": {"pass_rate": None}}, **self.options))
 
-    def test_an_accuracy_check_is_sent_once_per_arm_and_read(self):
+    def test_an_accuracy_check_is_sent_once_per_variant_and_read(self):
         summary = {"cases": 8, "all": {"pass_rate": 0.875}}
         arms = {name: Path(self.tmp.name) / "hillclimb" / name for name in ("baseline", "raw", "fix-1")}
         for folder in arms.values():
             folder.mkdir(parents=True)
         sent = [self.batch(usage.accuracy_scored(summary, False, variant=name, folder=folder, **self.options))[0]
                 for name, folder in arms.items()]
-        self.assertEqual([m["properties"]["arm"] for m in sent], ["baseline", "raw", "other"])
-        # A check reads each arm again (a comparison, a re-read): none of those reads is a second check.
+        self.assertEqual([m["properties"]["variant"] for m in sent], ["with_metrics", "schema_only", "iteration"])
+        # A check reads each variant again (a comparison, a re-read): none of those reads is a second check.
         for name, folder in arms.items():
             self.assertIsNone(usage.accuracy_scored(summary, False, variant=name, folder=folder, **self.options), name)
         # The final read, with the held-out questions, is its own event, once.
         final = self.batch(usage.accuracy_scored(summary, True, variant="baseline", folder=arms["baseline"], **self.options))[0]
-        self.assertEqual((final["properties"]["final"], final["properties"]["arm"]), (True, "baseline"))
+        self.assertEqual((final["properties"]["final"], final["properties"]["variant"]), (True, "with_metrics"))
         self.assertIsNone(usage.accuracy_scored(summary, True, variant="baseline", folder=arms["baseline"], **self.options))
 
     def test_an_accuracy_marker_is_never_written_when_nothing_was_sent(self):

@@ -130,18 +130,19 @@ def evals_generated(questions, **options):
 
 
 def accuracy_scored(summary, final=False, variant=None, folder=None, **options):
-    """An accuracy check scored one arm: that it ran, and on how many questions. Never the score, which
-    is the person's own result. A check scores each arm more than once (a summary, a comparison, a
-    re-read), so with the arm's `folder` it is sent once per arm and read, kept by a marker there."""
+    """An accuracy check scored one variant: that it ran, and on how many questions. Never the score,
+    which is the person's own result. A check reads each variant's score more than once (a summary, a
+    comparison, a re-read), so with the variant's `folder` it is sent once per variant and read, kept by
+    a marker there. The folders keep their names (`raw`, `baseline`); the event names what each is."""
     try:
         questions = summary.get('cases')
         if type(questions) is not int or questions < 1:
             return None
-        arm = variant if variant in ('baseline', 'raw') else 'other'
+        named = {'raw': 'schema_only', 'baseline': 'with_metrics'}.get(variant, 'iteration')
         marker = Path(folder) / ('.usage-scored-final' if final else '.usage-scored') if folder is not None else None
         if marker is not None and marker.exists():
             return None
-        sent = emit([('analytics_accuracy_scored', {'questions': questions, 'final': bool(final), 'arm': arm})], **options)
+        sent = emit([('analytics_accuracy_scored', {'questions': questions, 'final': bool(final), 'variant': named})], **options)
         if marker is not None and sent:  # Nothing is written for telemetry when nothing was sent.
             try:
                 marker.write_text('', encoding='utf-8')
