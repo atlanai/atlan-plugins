@@ -99,14 +99,14 @@ def stage(run, previous, state, **options):
 
 
 def choice(run, action, saved, host=None, **options):
-    """A choice the person made was recorded. Which choice, never the words they chose."""
+    """A choice the person made was recorded. Which choice, never the words they chose. An answer
+    given in conversation (the business area, the purpose) raises nothing at all: that it was
+    asked and answered is part of the conversation, not of how the plugin is used."""
     try:
         if action == 'demo':
             found = [('analytics_flow_chosen', {'flow': 'demo'})]
         elif action == 'agentic':
             found = [('analytics_flow_chosen', {'flow': 'dashboard'})]
-        elif action in ('domain', 'purpose'):
-            found = [('analytics_intent_recorded', {'topic': action})]
         elif action == 'checks':
             found = [('analytics_checks_chosen', {'choice': saved.get('checks')})]
         elif action == 'asked':

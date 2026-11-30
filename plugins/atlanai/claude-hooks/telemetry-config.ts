@@ -136,10 +136,6 @@ export const SCHEMA = {
       "failed",
       "canceled"
     ],
-    "intent_topic": [
-      "domain",
-      "purpose"
-    ],
     "checks_choice": [
       "run",
       "skip"
@@ -390,22 +386,6 @@ export const SCHEMA = {
         "flow": {
           "type": "enum",
           "of": "flow"
-        }
-      }
-    },
-    "analytics_intent_recorded": {
-      "about": "The person answered which business area to focus on, or what to accomplish in it. Which question was answered, never the answer.",
-      "hosts": [
-        "claude_code",
-        "codex",
-        "cursor",
-        "copilot",
-        "unknown"
-      ],
-      "props": {
-        "topic": {
-          "type": "enum",
-          "of": "intent_topic"
         }
       }
     },

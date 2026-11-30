@@ -400,7 +400,6 @@ class AnalyticsJourney(unittest.TestCase):
         saved = {"version": 1, "mode": "active", "flow": "demo", "checks": "skip", "dashboard_result": "declined",
                  "intent": {"domain": "churn in the enterprise segment", "purpose": "explain the Q4 board number"}}
         expected = {"demo": ("analytics_flow_chosen", {"flow": "demo"}), "agentic": ("analytics_flow_chosen", {"flow": "dashboard"}),
-                    "domain": ("analytics_intent_recorded", {"topic": "domain"}), "purpose": ("analytics_intent_recorded", {"topic": "purpose"}),
                     "checks": ("analytics_checks_chosen", {"choice": "skip"}), "asked": ("analytics_question_asked", {"flow": "demo"}),
                     "dashboard": ("analytics_dashboard_finished", {"result": "declined"}),
                     "pause": ("analytics_run_mode_changed", {"mode": "paused"}), "keep-local": ("analytics_run_mode_changed", {"mode": "local"}),
@@ -410,8 +409,10 @@ class AnalyticsJourney(unittest.TestCase):
             self.assertEqual(message["event"], f"plugin_{name}", action)
             for key, value in props.items():
                 self.assertEqual(message["properties"][key], value, action)
-        for action in ("select", "report", "readiness", "tasks", "status", "details"):
+        # An answer given in conversation raises nothing: no event says a question was asked or answered.
+        for action in ("domain", "purpose", "select", "report", "readiness", "tasks", "status", "details"):
             self.assertIsNone(usage.choice(self.run, action, saved, **self.options), action)
+        self.assertNotIn("analytics_intent_recorded", SCHEMA["events"])
 
     def test_evals_and_accuracy_are_counts(self):
         made = self.batch(usage.evals_generated(20, **self.options))[0]
@@ -509,9 +510,9 @@ class AnalyticsJourneyInARealRun(unittest.TestCase):
         progress.update(self.run, "check", "running", completed=1, total=1)
         progress.update(self.run, "check", "complete", completed=1, total=1)
         names = [name for name, _ in self.events()]
-        self.assertEqual(names[:3], ["analytics_intent_recorded", "analytics_run_mode_changed", "analytics_run_mode_changed"])
+        self.assertEqual(names[:2], ["analytics_run_mode_changed", "analytics_run_mode_changed"])
         self.assertEqual(names[-2:], ["analytics_stage_reached", "analytics_stage_reached"])
-        self.assertEqual(names.count("analytics_stage_reached") + names.count("analytics_run_started"), len(names) - 3)
+        self.assertEqual(names.count("analytics_stage_reached") + names.count("analytics_run_started"), len(names) - 2)
         reached = self.events()[-1][1]
         self.assertEqual((reached["stage"], reached["status"], reached["flow"]), ("check", "complete", "build"))
         for key in ("sources", "metrics", "queries", "checked", "held", "released"):

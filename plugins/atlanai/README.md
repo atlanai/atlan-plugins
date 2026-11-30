@@ -167,7 +167,6 @@ run moves, in every tool, and send them the same way.
 | `plugin_analytics_run_started` | A run records its first step | `flow`: `build`, `demo` or `dashboard` |
 | `plugin_analytics_stage_reached` | A run moves to a new stage (`inspect`, `scope`, `build`, `check`, `preview`, `publish`, `ready`) or a new status of one | `stage`, `status`, `flow`, and six counts: `sources`, `metrics`, `queries`, `checked`, `held`, `released` |
 | `plugin_analytics_flow_chosen` | You pick the demo, or make a dashboard agentic | `flow` |
-| `plugin_analytics_intent_recorded` | You answer which business area, or what to accomplish | `topic`: which question, never your answer |
 | `plugin_analytics_checks_chosen` | You choose to run the warehouse checks or skip them | `choice` |
 | `plugin_analytics_question_asked` | A chosen question is answered from the run's metrics | `flow` |
 | `plugin_analytics_dashboard_finished` | The dashboard step ends | `result`: `built` or `declined` |
@@ -188,7 +187,8 @@ Atlan can tell whose call an event was about.
 
 Never sent: a prompt or a reply; a file's name, path or contents; a tool's arguments or results;
 an error's text; the name of any skill, command or tool that is not this repository's own; a
-metric's or a source's name, a question, an answer or a SQL statement. Each
+metric's or a source's name, a question, an answer or a SQL statement, or the fact that a
+question was put to you in conversation and you answered it. Each
 event names `0.0.0.0` in place of your IP address. Events wait in memory and leave from a
 background step with a 3 second limit, so no hook waits on them, and a failed send is dropped.
 

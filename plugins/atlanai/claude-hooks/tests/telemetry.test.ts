@@ -234,7 +234,8 @@ describe('the sender', () => {
     const reached = { stage: 'check', status: 'complete', flow: 'build', sources: 2, metrics: 12, queries: 4, checked: 14, held: 2, released: 0 }
     expect(compose('analytics_stage_reached', reached, { ...COMMON, harness: 'unknown' }, ON, AT, MESSAGE)?.event).toBe('plugin_analytics_stage_reached')
     for (const metrics of [-1, 1.5, '12', 2_000_000, true]) expect(compose('analytics_stage_reached', { ...reached, metrics }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
-    expect(compose('analytics_intent_recorded', { topic: 'domain', answer: 'churn in the enterprise segment' }, COMMON, ON, AT, MESSAGE)?.properties).not.toHaveProperty('answer')
+    expect(compose('analytics_checks_chosen', { choice: 'run', answer: 'churn in the enterprise segment' }, COMMON, ON, AT, MESSAGE)?.properties).not.toHaveProperty('answer')
+    expect(compose('analytics_intent_recorded', { topic: 'domain' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
   })
 
   test('reports an install active once per UTC day, and keeps its id', async () => {
