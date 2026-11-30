@@ -190,8 +190,8 @@ again, each to a fresh agent with only the source tables' schema and no addition
    every number the person reads: `accuracy` and `baseline` (percentages), `lift` (points),
    `outcome` (`ahead`, `tie` or `behind`), `questions`, `small_set` (under 5), `turned_around`
    and `lost` (question numbers), `misses`, and `lines`, the number lines worded once:
-   `accuracy` ("Accuracy: 100%."), `before_after` ("With column names only: 40%. With your
-   agent: 100%.") and `small_set`. Write the result from these, as [show the
+   `accuracy` ("Accuracy: 100%."), `before_after` ("With column names only: 40%. With
+   metrics: 100%.") and `small_set`. Write the result from these, as [show the
    score](#show-the-score) describes. Never work a number out yourself, and never show one pass's
    score without the other. Its `show_first` is the result's card, shown as [show the
    score](#show-the-score) says; its `report` and `bars` are for a reader who asks for detail.
@@ -234,7 +234,7 @@ the known answer beside your agent's, and, for a miss, its `cause` in plain word
 
 Never in the chat: bars, the card's numbers said again in the text, counts of answers right or wrong both ways, how many answers
 a judge decided, the score line said again in other words, or "schema only". The raw pass is
-"column names only" everywhere the person reads. The full `EVAL report` keeps those details
+"column names only" and the context pass "with metrics" everywhere the person reads. The full `EVAL report` keeps those details
 for a reader who asks.
 
 **Never claim a lift that isn't there.** Write by `outcome`:
@@ -250,26 +250,26 @@ the before-and-after line):
 ```
 Ahead (8 questions):
 Accuracy: 88%. Your agent gets 7 of 8 right.
-With column names only: 25%. With your agent: 88%.
+With column names only: 25%. With metrics: 88%.
 Net revenue's rule, after refunds, turned five answers around.
 <misses_text>
 
 Tie (5 questions, every one right):
 <banner>
 Accuracy: 100%. Your metrics held up on every question.
-With column names only: 100%. With your agent: 100%.
+With column names only: 100%. With metrics: 100%.
 Your tables already name these clearly, and your agent answered each from the metric your team uses.
 
 Behind (6 questions):
 Accuracy: 50%. A good base, and the misses show exactly what to fix.
-With column names only: 67%. With your agent: 50%.
+With column names only: 67%. With metrics: 50%.
 Two answers used an older rule for active accounts. Fixing it should win them back.
 <misses_text>
 
 Small set (2 questions, ahead):
 <banner>
 Accuracy: 100%. Both questions right.
-With column names only: 50%. With your agent: 100%.
+With column names only: 50%. With metrics: 100%.
 Gross margin came out right because your agent used the dashboard's own rule.
 Based on 2 questions. Add more for a sharper score.
 ```
@@ -383,7 +383,7 @@ per-question sessions, which Atlan ties to an agent, are left out.
    `registry__search_artifacts` (`kind` `scorer`, that workspace) and pass its id with `--ids`.
 
 The first run saves the set (its questions and a digest of each trusted SQL, never the SQL) and
-the run as an experiment, each answer with its SQL and score. The raw-source pass is named "column names only", the context pass "your agent" and each later run "your agent, test <N>", so they read as a comparison. Never the answering agents'
+the run as an experiment, each answer with its SQL and score. The raw-source pass is named "column names only", the context pass "with metrics" and each later run "with metrics, test <N>", so they read as a comparison. Never the answering agents'
 transcripts: they hold this machine's commands and paths. Each later run is an experiment
 linked to the one before it, so the workspace shows the score move. Then `CHECK link --evals
 <evals-run> --org <organization slug>` gives the Atlan pages: `runs` (every run of the check) and

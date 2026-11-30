@@ -410,8 +410,8 @@ def run_ask(n: int) -> dict:
     one = n == 1
     return {"question": "Test your agent on this question?" if one else f"Test your agent on these {n} questions?",
             "options": [{"label": "Test it (Recommended)" if one else "Test them (Recommended)",
-                         "description": "I test it with your agent's metrics and with column names only." if one else
-                         f"I test all {n}, with your agent's metrics and with column names only."},
+                         "description": "I test it with metrics and with column names only." if one else
+                         f"I test all {n}, with metrics and with column names only."},
                         {"label": "Edit the question" if one else "Edit questions",
                          "description": "Reword it before testing." if one else
                          "Reword a question or leave some out before testing."},

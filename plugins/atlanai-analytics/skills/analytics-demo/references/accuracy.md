@@ -19,7 +19,7 @@ the first question, asks before a release and replaces step 5's ending.
 sentences, in this order, naming only the decisions that are theirs: I pick 8 questions from
 `<firm>`'s dashboard and the queries its analysts already run, and show each with where it
 came from and its expected answer; you decide once whether to run them, change some or skip;
-each question goes to a fresh agent with your context and again with column names only, so the score
+each question goes to a fresh agent with metrics and again with column names only, so the score
 shows beside that comparison; with a miss, you decide whether I find the fix; and only after
 the score, whether to save the check to Atlan Trident or store it on this machine. Nothing else.
 
@@ -99,25 +99,25 @@ past query its analysts wrote. The known answer is what that tile or past query 
 
 <the table, as CHECK show printed it>
 
-Each question is answered twice from a clean start: once with your agent's metrics, and once with column names only. About <8 or 20> minutes.
+Each question is answered twice from a clean start: once with metrics, and once with column names only. About <8 or 20> minutes.
 ```
 
 With one question, it reads: "1 question to test your <agent> on <the use case>. It comes from a
 tile on <firm>'s dashboard or a past query its analysts wrote. The known answer is what that tile
-or past query returns." and "It is answered twice from a clean start: once with your agent's
-metrics, and once with column names only." Never rebuild the table, add SQL, or shorten it.
+or past query returns." and "It is answered twice from a clean start: once with metrics,
+and once with column names only." Never rebuild the table, add SQL, or shorten it.
 
 **Without `run_now`, then, in the same turn, one native question**: `CHECK show`'s `ask`, its `question` and
 `options` as they are. Its text is the question alone. For several questions:
 
 | Option | Description |
 | --- | --- |
-| Test them (Recommended) | I test all <N>, with your agent's metrics and with column names only. |
+| Test them (Recommended) | I test all <N>, with metrics and with column names only. |
 | Edit questions | Reword a question or leave some out before testing. |
 | Skip for now | Keep the questions on this machine and test later. |
 
 For one, the question is "Test your agent on this question?", and the options read Test it
-(Recommended), "I test it with your agent's metrics and with column names only."; Edit the
+(Recommended), "I test it with metrics and with column names only."; Edit the
 question; Skip for now.
 
 - **Test them** (or **Test it**) runs the set (step 3).

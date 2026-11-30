@@ -1643,13 +1643,13 @@ def cmd_before_after(a) -> dict:
     width = min(n, 20)
     bar = lambda k: ("\u2588" * round(k / n * width)).ljust(width, "\u2591")  # noqa: E731
     lines = [f"Your agent got {kb} of {n} right, against {ka} of {n} from column names only.", ""]
-    for label, k, c in (("Column names only", ka, ca), ("Your agent", kb, cb)):
+    for label, k, c in (("With column names only", ka, ca), ("With metrics", kb, cb)):
         t = secs(c)
         lines.append(f"  {label:<18} {bar(k)}  {k:>{len(str(n))}} of {n}  {str(whole_percent(k, n)) + '%':>4}" + (f"   {t}" if t else ""))
     # Every line stays under 76 characters, so an 80-column terminal never wraps one mid-sentence.
-    lines += ["", f"  Right with your agent, wrong from column names only: {len(only_after)}."]
+    lines += ["", f"  Right with metrics, wrong with column names only: {len(only_after)}."]
     if only_before:
-        lines.append(f"  Right from column names only, wrong with your agent: {len(only_before)}.")
+        lines.append(f"  Right with column names only, wrong with metrics: {len(only_before)}.")
     lines.append(f"  Right both ways: {both}. Wrong both ways: {neither}.")
     if judged["before"] or judged["after"]:
         lines.append(f"  Judged right without an exact match: your agent {judged['after']}, "
@@ -1664,8 +1664,8 @@ def cmd_before_after(a) -> dict:
     cell = lambda t: " ".join(str(t).split()).replace("|", "\\|")  # noqa: E731
     # The changes, for the chat: the questions the context turned around, then any it lost.
     changes = []
-    for picked, what in ((only_after, "wrong from column names, right with your agent"),
-                         (only_before, "right from column names, wrong with your agent")):
+    for picked, what in ((only_after, "wrong with column names only, right with metrics"),
+                         (only_before, "right with column names only, wrong with metrics")):
         if picked:
             changes += [f"**{len(picked)} {'question' if len(picked) == 1 else 'questions'} {what}**", "",
                         "| # | Question |", "| --- | --- |"]
@@ -1748,7 +1748,7 @@ def _opened(row, num, before, after) -> str:
     return ('<div class="qh"><b>%d.</b> %s</div>' % (num, e(row.get("question") or ""))
             + ('<div class="qm">Tests %s</div>' % e(row["metric"]) if row.get("metric") else "")
             + '<div class="qg"><span>Known answer</span><b>%s</b><em></em><span>Your agent</span><b>%s</b>%s'
-              '<span>Column names only</span><b>%s</b>%s</div>'
+              '<span>With column names only</span><b>%s</b>%s</div>'
             % (e(short(row.get("known"))), e(short(a.get("value"))), said(a, after), e(short(nm.get("value"))),
                said(nm, before))
             + ("<div>%s</div>" % e(why) if why else ""))
@@ -1764,9 +1764,9 @@ def _before_after_widget(ids, number, text, ma, mb, right, times, only_after, on
     e, n = k.e, len(ids)
     details = {i: details[i] for i in ids if i in (details or {})} if n <= 30 else {}
     first = next((i for i in ids if mb[i] != 1 and i in details), None)
-    rows = [("Column names only", right[0], times[0]), ("Your agent", right[1], times[1])]
+    rows = [("With column names only", right[0], times[0]), ("With metrics", right[1], times[1])]
     ba = ''.join('<span>%s</span><b%s>%d%%</b><span>%d of %d right%s</span>'
-                 % (e(label), ' class="now"' if label != "Column names only" else '', whole_percent(kk, n), kk, n,
+                 % (e(label), ' class="now"' if label != "With column names only" else '', whole_percent(kk, n), kk, n,
                     ', ' + e(t) if t else '') for label, kk, t in rows)
     strip = ''
     if n <= 30:
@@ -1774,13 +1774,13 @@ def _before_after_widget(ids, number, text, ma, mb, right, times, only_after, on
                                                                ' data-q="%d"' % number[i] if i in details else '',
                                                                TICK if m[i] == 1 else CROSS)
                                   for i in ids)  # noqa: E731
-        strip = ('<div class="st" style="--n:%d"><span></span>%s<span>Column names only</span>%s<span>Your agent</span>%s</div>'
+        strip = ('<div class="st" style="--n:%d"><span></span>%s<span>With column names only</span>%s<span>With metrics</span>%s</div>'
                  % (n, ''.join('<span class="hd">%d</span>' % number[i] for i in ids), marks(ma), marks(mb)))
-    changed = [(i, 'Now right with your agent', 'vy') for i in only_after] + \
-              [(i, 'Right only from column names', 'vn') for i in only_before]
+    changed = [(i, 'Now right with metrics', 'vy') for i in only_after] + \
+              [(i, 'Right only with column names', 'vn') for i in only_before]
     if on_page:
-        counted = [('%d %s right only with your agent' % (len(only_after), 'question' if len(only_after) == 1 else 'questions'), 'vy')] * bool(only_after) + \
-                  [('%d right only from column names' % len(only_before), 'vn')] * bool(only_before)
+        counted = [('%d %s right only with metrics' % (len(only_after), 'question' if len(only_after) == 1 else 'questions'), 'vy')] * bool(only_after) + \
+                  [('%d right only with column names' % len(only_before), 'vn')] * bool(only_before)
         listed = ('<div class="ls">%s</div>' % ''.join('<div><span>%s</span><b class="%s">On the side page</b></div>' % (e(t), c)
                                                        for t, c in counted)
                   if counted else '<div class="mt">No question changed between the two. Each one is on the side page.</div>')
@@ -1794,7 +1794,7 @@ def _before_after_widget(ids, number, text, ma, mb, right, times, only_after, on
     if opened and on_page:
         opened += '<div class="qf"%s>Both answers in full, with their SQL, are on the side page.</div>' % ('' if first else ' hidden')
     body = (WIDGET_CSS + (OPENED_CSS if opened else '')
-            + '<div class="mh">%s<b>Accuracy: your agent against column names only</b></div><div class="ba">%s</div>%s%s%s'
+            + '<div class="mh">%s<b>Accuracy: with metrics against column names only</b></div><div class="ba">%s</div>%s%s%s'
             % (k.icon('check-circle'), ba, strip, opened, listed))
     return k.card(body, 'Your agent got %d of %d right, against %d of %d from column names only.'
                   % (right[1], n, right[0], n)) + (OPEN_IN_CARD if opened else '')
@@ -1998,8 +1998,8 @@ def _next_step(pr: Proj, pub: Publication, c: dict, a) -> tuple:
     if full and not exps.get(V):
         name = f"{slug}-{V}"
         # The raw-source pass is the run the context is compared with: name it so in Atlan Trident.
-        shown = {"raw": "column names only", "baseline": "your agent"}.get(V) or (
-            f"your agent, test {int(V[1:]) + 1}" if re.fullmatch(r"v\d+", V) else V)
+        shown = {"raw": "column names only", "baseline": "with metrics"}.get(V) or (
+            f"with metrics, test {int(V[1:]) + 1}" if re.fullmatch(r"v\d+", V) else V)
         body = {"name": name, "workspace_id": ws, "display_name": f"{slug} · {shown}",
                 "description": (load_json(pr.vdir(V) / "summary.json", {}) or {}).get("description") or f"analytics eval {V}",
                 "dataset_id": ids["eval_dataset_id"],
@@ -2424,7 +2424,7 @@ def result_facts(pr: Proj, ba: dict) -> dict:
                        for p in ba.get("per_question") or [] if p["after"] != "right"],
             # The number lines, worded once here so no one rounds or recounts them.
             "lines": {"accuracy": f"Accuracy: {pct(after)}%.",
-                      "before_after": f"With column names only: {pct(before)}%. With your agent: {pct(after)}%.",
+                      "before_after": f"With column names only: {pct(before)}%. With metrics: {pct(after)}%.",
                       "small_set": (f"Based on {_questions(n)}. Add more for a sharper score." if n < SMALL_SET else "")}}
 
 
@@ -3059,7 +3059,7 @@ def _selftest_inputs(ok) -> None:
            card[0] == "Your agent got 1 of 2 right, against 0 of 2 from column names only."
            and "░░" in card[2] and "█░" in card[3] and "| " not in ba["report"])
         ok("the change table names the question the context turned around, under its number",
-           ba["changes"].startswith("**1 question wrong from column names, right with your agent**")
+           ba["changes"].startswith("**1 question wrong with column names only, right with metrics**")
            and any(row.startswith("| ") and row.split("|")[1].strip().isdigit() for row in ba["changes"].splitlines()))
         res = cmd_before_after_result(argparse.Namespace(dir=d, before="raw", after="ctx"))["result"]
         ok("every shown percent rounds half up, as the result lines do (1 of 8 is 13%)",
@@ -3067,13 +3067,13 @@ def _selftest_inputs(ok) -> None:
         ok("the result's numbers are percentages first, with the lift, the outcome and the misses by number",
            (res["accuracy"], res["baseline"], res["lift"], res["outcome"], res["questions"]) == (50, 0, 50, "ahead", 2)
            and res["lines"]["accuracy"] == "Accuracy: 50%."
-           and res["lines"]["before_after"] == "With column names only: 0%. With your agent: 50%."
+           and res["lines"]["before_after"] == "With column names only: 0%. With metrics: 50%."
            and res["lines"]["small_set"] == "Based on 2 questions. Add more for a sharper score."
            and [m["number"] for m in res["misses"]] == [3] and res["turned_around"] == [2])
         w = ba.get("widget") or ""
         ok("the desktop widget draws the same card: both scores, a mark per question, what changed",
            'class="a mc"' in w and "0 of 2" in w and "1 of 2" in w and w.count('class="y"') + w.count('class="n"') == 4
-           and "Now right with your agent" in w and "sendPrompt" not in w)
+           and "Now right with metrics" in w and "sendPrompt" not in w)
         summ = summarize(Proj(d), "ctx")
         ok("the summary says how many answers the judge decided",
            summ["graded_by"] == {"script": 1, "judge": 2} and summ["judge_passed"] == 1)
