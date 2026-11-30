@@ -237,7 +237,8 @@ a skip they did not choose, and never say "as you asked" about anything they did
 
 - **Run**: on this machine, `PROJECT check-all`, once. On a warehouse, run every check as
   [build and check](build-check.md) says. Record the warehouse tool once with `PROJECT
-  bind-warehouse --dialect <dialect> --tool <the read-only SQL tool item 3 used>`. Then `PROJECT
+  bind-warehouse --dialect <dialect> --tool <the read-only SQL tool item 3 used> --binds <native |
+  none>`, from that tool's input schema: `none` when its only input is the SQL. Then `PROJECT
   checks-due --parts 3` returns the metrics and queries whose current definition has not run, in
   three shares: give each share to its own background helper, all at once. `PROJECT check-query`
   and `check-metric` answer `run_on_warehouse` with the one statement to run: the helper sends it

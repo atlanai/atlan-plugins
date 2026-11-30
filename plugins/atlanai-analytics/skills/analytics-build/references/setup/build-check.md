@@ -80,9 +80,13 @@ least two rows and keep the reference with the recorded result.
 
 Both types of checks
 are bound to definition hashes. On a warehouse the same commands answer `run_on_warehouse` with
-the statement to run: run it with the recorded read-only tool, then send the same request again
-with `"result": {"rows": [...]}` or `"result": {"error": "<why>"}`, which records it bound to the
-definition it checked. Test representative parameters, excluded populations
+the statement to run: run it with the recorded read-only tool as its `binding_mode` says
+(`native`: `parameters` apart from the SQL; `typed_literal`: the SQL exactly as given), then
+send the same request again with `"result": {"rows": [...]}` or `"result": {"error": "<why>"}`,
+which records it bound to the definition it checked. A check answered `held` runs nothing: an
+input is missing or cannot reach a finished-SQL-only tool safely. It stays untested, and the
+review names it as needing review with its reason. Never write a value into the SQL by hand to
+run it anyway. Test representative parameters, excluded populations
 and empty denominators. Never treat one parameter sample as exhaustive coverage.
 When showing an early local answer or explaining excluded rows, apply
 [explanation checks](../../../analytics-ask/references/answer-checks.md). Account for every formula component, including
