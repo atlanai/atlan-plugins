@@ -2,7 +2,7 @@
 
 /** Where usage telemetry goes (nowhere while `write_key` is empty) and the names an event may carry. */
 export const TELEMETRY = {
-  "endpoint": "https://api.segment.io/v1/batch",
+  "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "",
   "plugin": "atlanai",
   "version": "0.5.66",
@@ -40,7 +40,7 @@ export const TELEMETRY = {
 
 /** Every event the hooks may send, and every property each may carry. */
 export const SCHEMA = {
-  "category": "claude_plugin",
+  "category": "plugin",
   "enums": {
     "harness": [
       "claude_code",

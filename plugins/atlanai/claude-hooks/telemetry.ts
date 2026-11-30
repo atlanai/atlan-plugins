@@ -284,6 +284,8 @@ export async function flush($: Dollar, telemetry: Telemetry): Promise<void> {
       if (message) batch.push(message)
     }
     if (batch.length === 0) return
+    // `writeKey` stays the last field of the body: analytics.atlan.com passes a request on only when
+    // it ends with this source's key, so nobody can relay through it to a source of their own.
     const body = JSON.stringify({ batch, writeKey: config.write_key })
     if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) return
     await $.http.fetch(config.endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body })

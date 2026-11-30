@@ -294,7 +294,7 @@ def addon_readme(source: dict, addon: dict) -> str:
     view_note += addon.get("install_note", "").strip() + "\n" if addon.get("install_note") else ""
     view_privacy = "The included Claude view uses native presentation hooks to display saved progress and prepare chat requests.\n" if addon.get("claude_companions") else ""
     usage_privacy = (
-        f"Its helpers report usage events to Segment, as `{plugin['name']}` does and under the same switches: which stage a run\n"
+        f"Its helpers report usage events through an Atlan host to Segment, as `{plugin['name']}` does and under the same switches: which stage a run\n"
         "reached, which choices were made, and counts. Never a metric's or source's name, a question, an answer or SQL.\n"
         f"`ATLAN_PLUGIN_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off, and the [`{plugin['name']}` README](../{plugin['name']}/README.md#usage-telemetry) lists every event.\n"
     ) if addon.get("telemetry_dir") else ""

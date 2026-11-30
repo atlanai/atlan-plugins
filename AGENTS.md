@@ -110,9 +110,10 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   the model from `atlan-troubleshoot/references/feedback.md` and sent by the user; no hook sends
   it. It also carries usage telemetry (`claude-hooks/telemetry.ts`, `command-hooks/telemetry.py`),
   built as the dashboard's is (the frontend's `apps/dashboard/src/lib/observability/analytics.ts`):
-  straight to Segment, which forwards to Mixpanel, and on by default whenever `[telemetry]
+  to Segment, which forwards to Mixpanel, through analytics.atlan.com, an Atlan host that passes
+  on only a POST to `/v1/batch` whose body ends with this source's write key, and on by default whenever `[telemetry]
   write_key` in `plugin.toml` is set. Events are named in the dashboard's grammar
-  (`claude_plugin_<object_action>`, the category its plan gives this codebase, with `object` and
+  (`plugin_<object_action>`, with `object` and
   `action` mirrored), each listed in `command-hooks/telemetry_events.json` and in the core's
   README. A hook cannot see the user or the organization, so where the dashboard calls
   `identify` and `group`, an event carries `mcp_session_id`, the id the gateway keeps with both.
@@ -317,8 +318,8 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
   matches a credential shape, and never repeats the value (`output_refusal`, `outputRefusal`).
 - **[MUST]** The hooks reach only the Atlan server, for the update notice the core's
   `plugin.json` on this repository's `main`, and for usage telemetry the one HTTPS endpoint
-  `[telemetry] endpoint` names in `plugin.toml`: Segment's batch API, with the write key beside
-  it. No hook sends feedback, and the first two are sent nothing about the user or the session.
+  `[telemetry] endpoint` names in `plugin.toml`: analytics.atlan.com, which passes the batch on to
+  Segment, with the write key beside it. No hook sends feedback, and the first two are sent nothing about the user or the session.
 - **[MUST]** Usage telemetry carries only what `command-hooks/telemetry_events.json` lists: a
   closed set of events whose properties are booleans, versions, values from a fixed list, or the
   names of skills and commands this repository ships, and the gateway's own session id where it

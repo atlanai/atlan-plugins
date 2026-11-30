@@ -206,7 +206,7 @@ and point at live tools instead of copying reference data that would go stale.
   dashboard.
 - **One identifying header.** Requests carry `X-Atlan-Client: atlan-plugin/<version>`, so
   Atlan can tell a session came from this plugin.
-- **Usage telemetry is on by default.** `atlanai`'s hook sends usage events to Segment, the
+- **Usage telemetry is on by default.** `atlanai`'s hook sends usage events through an Atlan host to Segment, the
   pipeline the Atlan dashboard uses: which of these plugins' own skills and commands ran, what
   the publish helper refused, and which stage an Analytics run reached, with counts. No prompt,
   path, file, argument, result, error text, metric name or question is sent, and the plugins

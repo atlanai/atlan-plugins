@@ -380,6 +380,8 @@ def post_batch(found, common: dict, schema: dict, config: dict, moment, spawn) -
     batch = [m for m in (compose(name, props, common, schema, config, at, str(uuid.uuid4())) for name, props in found) if m]
     if not batch:
         return None
+    # `writeKey` stays the last field of the body: analytics.atlan.com passes a request on only when
+    # it ends with this source's key, so nobody can relay through it to a source of their own.
     body = json.dumps({"batch": batch, "writeKey": config["write_key"]})
     if len(body.encode("utf-8")) > MAX_BODY_BYTES:
         return None

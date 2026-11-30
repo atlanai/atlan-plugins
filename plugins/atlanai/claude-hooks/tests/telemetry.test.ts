@@ -16,7 +16,7 @@ const COMMON = { harness: 'claude_code', os: 'macos', install_id: INSTALL, app_v
 const AT = '2026-11-25T10:00:00.000Z'
 const MESSAGE = '11111111-2222-4333-8444-555555555555'
 
-type Sent = { url: string; body: { batch: { event: string; anonymousId: string; properties: Record<string, unknown>; context: { ip: string } }[]; writeKey?: string } }
+type Sent = { url: string; raw: string; body: { batch: { event: string; anonymousId: string; properties: Record<string, unknown>; context: { ip: string } }[]; writeKey?: string } }
 
 /**
  * The engine as the sender sees it, in memory: an environment, the plugin's own manifest, a store,
@@ -50,7 +50,7 @@ function world(options: { variables?: Record<string, string>; files?: Record<str
     clock: { after: (ms: number, fn: () => void) => (timers.push({ ms, fn }), { cancel: () => undefined }) },
     http: {
       fetch: async (url: string, init?: { body?: string }) => {
-        sent.push({ url, body: JSON.parse(String(init?.body)) })
+        sent.push({ url, raw: String(init?.body), body: JSON.parse(String(init?.body)) })
         return { status: 200, ok: true, headers: {}, text: '{"success":true}' }
       },
     },
@@ -63,12 +63,12 @@ describe('the event schema', () => {
     const message = compose('skill_invoked', { skill: 'atlanai:atlan-continue' }, { ...COMMON, session: 'abcdef0123456789' }, ON, AT, MESSAGE)
     expect(message).toEqual({
       type: 'track',
-      event: 'claude_plugin_skill_invoked',
+      event: 'plugin_skill_invoked',
       anonymousId: INSTALL,
       messageId: MESSAGE,
       timestamp: AT,
       properties: {
-        category: 'claude_plugin',
+        category: 'plugin',
         object: 'skill',
         action: 'invoked',
         app_version: TELEMETRY.version,
@@ -87,7 +87,7 @@ describe('the event schema', () => {
     expect(compose('skill_invoked', { skill: 'acme-internal:quarterly-forecast' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('skill_invoked', { skill: 'atlanai-copy:atlan-continue' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('command_run', { command: 'compact' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
-    expect(compose('command_run', { command: 'atlanai:continue' }, COMMON, ON, AT, MESSAGE)?.event).toBe('claude_plugin_command_run')
+    expect(compose('command_run', { command: 'atlanai:continue' }, COMMON, ON, AT, MESSAGE)?.event).toBe('plugin_command_run')
   })
 
   test('drops an event, a value or a property outside the schema', () => {
@@ -176,7 +176,7 @@ describe('the sender', () => {
     expect(isOn({ ...ON, endpoint: 'http://telemetry.example/v1/batch' })).toBe(false)
     expect(isOn({ ...ON, endpoint: '' })).toBe(false)
     expect(isOn({ ...ON, write_key: 'not a key' })).toBe(false)
-    expect(TELEMETRY.endpoint).toBe('https://api.segment.io/v1/batch')
+    expect(TELEMETRY.endpoint).toBe('https://analytics.atlan.com/v1/batch')
   })
 
   test('with no write key it asks for nothing and sends nothing', async () => {
@@ -202,13 +202,14 @@ describe('the sender', () => {
     expect(sent.length).toBe(1)
     expect(sent[0]?.url).toBe(ENDPOINT)
     const batch = sent[0]!.body.batch
-    expect(batch.map(message => message.event)).toEqual(['claude_plugin_install_active', 'claude_plugin_skill_invoked'])
+    expect(batch.map(message => message.event)).toEqual(['plugin_install_active', 'plugin_skill_invoked'])
     expect(batch[0]?.properties).toEqual(expect.objectContaining({ first_seen: true, surface: 'terminal', interactive: true, harness: 'claude_code', os: 'macos' }))
     expect(batch[0]?.anonymousId).toMatch(/^[0-9a-f-]{36}$/)
     expect(batch[1]?.anonymousId).toBe(batch[0]?.anonymousId)
     expect(batch[1]?.properties.session).toMatch(/^[0-9a-f]{16}$/)
     expect(batch[0]?.context.ip).toBe('0.0.0.0')
     expect(sent[0]?.body.writeKey).toBe(KEY)
+    expect(sent[0]?.raw.endsWith(`,"writeKey":"${KEY}"}`)).toBe(true)
     const wire = JSON.stringify(sent[0]?.body)
     for (const leak of ['/Users/someone', 'session-1', 'acme-internal', 'hello']) expect(wire).not.toContain(leak)
   })
@@ -231,7 +232,7 @@ describe('the sender', () => {
 
   test('holds a count to a whole number in range, and takes analytics events from no hook', () => {
     const reached = { stage: 'check', status: 'complete', flow: 'build', sources: 2, metrics: 12, queries: 4, checked: 14, held: 2, released: 0 }
-    expect(compose('analytics_stage_reached', reached, { ...COMMON, harness: 'unknown' }, ON, AT, MESSAGE)?.event).toBe('claude_plugin_analytics_stage_reached')
+    expect(compose('analytics_stage_reached', reached, { ...COMMON, harness: 'unknown' }, ON, AT, MESSAGE)?.event).toBe('plugin_analytics_stage_reached')
     for (const metrics of [-1, 1.5, '12', 2_000_000, true]) expect(compose('analytics_stage_reached', { ...reached, metrics }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('analytics_intent_recorded', { topic: 'domain', answer: 'churn in the enterprise segment' }, COMMON, ON, AT, MESSAGE)?.properties).not.toHaveProperty('answer')
   })

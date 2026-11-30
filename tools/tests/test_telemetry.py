@@ -41,7 +41,7 @@ COMMON = {"harness": "codex", "os": "macos", "install_id": INSTALL, "app_version
 class Schema(unittest.TestCase):
     def test_it_is_on_exactly_when_the_build_carries_a_write_key(self):
         """As the dashboard's analytics load only with a Segment write key, and go straight to Segment."""
-        self.assertEqual(BUILT["endpoint"], "https://api.segment.io/v1/batch")
+        self.assertEqual(BUILT["endpoint"], "https://analytics.atlan.com/v1/batch")
         self.assertEqual(telemetry.is_on(BUILT), bool(BUILT["write_key"]))
         self.assertTrue(telemetry.is_on(ON))
         self.assertFalse(telemetry.is_on(OFF))
@@ -50,7 +50,7 @@ class Schema(unittest.TestCase):
         self.assertFalse(telemetry.is_on({**ON, "write_key": "not a key"}))
 
     def test_the_category_is_the_dashboard_plans_name_for_this_codebase(self):
-        self.assertEqual(SCHEMA["category"], "claude_plugin")
+        self.assertEqual(SCHEMA["category"], "plugin")
 
     def test_events_are_object_action_with_typed_properties_only(self):
         for name, event in SCHEMA["events"].items():
@@ -97,11 +97,11 @@ class Compose(unittest.TestCase):
     def test_writes_a_segment_track_message_in_the_dashboards_grammar(self):
         message = self.compose("publish_refused", {"operation": "skill_create", "reason": "credential-file"}, {**COMMON, "session": "abcdef0123456789"})
         self.assertEqual(message["type"], "track")
-        self.assertEqual(message["event"], "claude_plugin_publish_refused")
+        self.assertEqual(message["event"], "plugin_publish_refused")
         self.assertEqual(message["anonymousId"], INSTALL)
         self.assertEqual(message["context"]["ip"], "0.0.0.0")
         self.assertEqual(message["properties"], {
-            "category": "claude_plugin", "object": "publish", "action": "refused", "app_version": BUILT["version"],
+            "category": "plugin", "object": "publish", "action": "refused", "app_version": BUILT["version"],
             "plugin": BUILT["plugin"], "harness": "codex", "os": "macos", "install_id": INSTALL,
             "session": "abcdef0123456789", "operation": "skill_create", "reason": "credential-file"})
 
@@ -161,7 +161,7 @@ class Observe(unittest.TestCase):
 
     def test_session_start_reports_the_install_active_once_a_day(self):
         first = self.observe("session-start", {"session_id": "session-1", "cwd": "/Users/someone/work"}, {})
-        self.assertEqual([m["event"] for m in first], ["claude_plugin_install_active"])
+        self.assertEqual([m["event"] for m in first], ["plugin_install_active"])
         self.assertIs(first[0]["properties"]["first_seen"], True)
         self.assertRegex(first[0]["anonymousId"], telemetry.UUID)
         self.assertRegex(first[0]["properties"]["session"], r"^[0-9a-f]{16}$")
@@ -171,6 +171,9 @@ class Observe(unittest.TestCase):
         self.assertIs(tomorrow[0]["properties"]["first_seen"], False)
         self.assertEqual(tomorrow[0]["anonymousId"], first[0]["anonymousId"])
         wire = "\n".join(self.sent)
+        # The Atlan host passes a request on only when its body ends with this source's key.
+        for body in self.sent:
+            self.assertTrue(body.endswith(', "writeKey": "%s"}' % KEY), body[-60:])
         for leak in ("session-1", "/Users/someone", str(self.home)):
             self.assertNotIn(leak, wire)
         self.assertEqual(sorted(path.name for path in (self.home / "atlan-plugin").iterdir()), ["active-codex", "install-id"])
@@ -179,25 +182,25 @@ class Observe(unittest.TestCase):
     def test_session_start_reports_an_update_notice_of_this_build(self):
         notice = f"Atlan local publish hooks are installed.\nThe atlanai plugin is at {BUILT['version']} and 9.9.9 is released. Say it once."
         batch = self.observe("session-start", {"session_id": "s"}, {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": notice}})
-        self.assertEqual([m["event"] for m in batch], ["claude_plugin_install_active", "claude_plugin_update_prompted"])
+        self.assertEqual([m["event"] for m in batch], ["plugin_install_active", "plugin_update_prompted"])
         self.assertEqual({k: batch[1]["properties"][k] for k in ("from_version", "to_version", "forced")},
                          {"from_version": BUILT["version"], "to_version": "9.9.9", "forced": False})
         cursor = self.observe("session-start", {"conversation_id": "c"}, {"additional_context": notice}, host="cursor")
-        self.assertEqual([m["event"] for m in cursor], ["claude_plugin_install_active", "claude_plugin_update_prompted"])
+        self.assertEqual([m["event"] for m in cursor], ["plugin_install_active", "plugin_update_prompted"])
 
     def test_pre_reports_what_the_helper_did_never_what_the_call_held(self):
         call = {"session_id": "s", "cwd": "/Users/someone/work", "tool_name": "mcp__atlan__mcp__call_write_tool",
                 "tool_input": {"name": "extension__skill__create", "arguments": {"skills": [{"files_from": "private-skill-name"}]}}}
         refusal = "private-skill-name/.env:1:1: credential-file: looks like a credential file; leave it out\nNothing was sent."
         codex = self.observe("pre", call, {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": refusal}})
-        self.assertEqual(codex[0]["event"], "claude_plugin_publish_refused")
+        self.assertEqual(codex[0]["event"], "plugin_publish_refused")
         self.assertEqual((codex[0]["properties"]["operation"], codex[0]["properties"]["reason"]), ("skill_create", "credential-file"))
         cursor = self.observe("pre", call, {"permission": "deny", "agent_message": refusal}, host="cursor")
         self.assertEqual(cursor[0]["properties"]["reason"], "credential-file")
         copilot = self.observe("pre", {"sessionId": "s", "toolArgs": json.dumps(call["tool_input"])}, {"permissionDecision": "deny", "permissionDecisionReason": refusal}, host="copilot")
         self.assertEqual(copilot[0]["properties"]["harness"], "copilot")
         prepared = self.observe("pre", call, {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {"files": {"SKILL.md": "secret text"}}}})
-        self.assertEqual(prepared[0]["event"], "claude_plugin_publish_prepared")
+        self.assertEqual(prepared[0]["event"], "plugin_publish_prepared")
         self.assertNotIn("mcp_session_id", prepared[0]["properties"])
         for session, kept in ((GATEWAY_SESSION, True), ("a note the model wrote", False), (42, False)):
             joined = self.observe("pre", {**call, "tool_input": {**call["tool_input"], "session_id": session}}, {"permission": "allow", "updated_input": {}}, host="cursor")
@@ -249,7 +252,7 @@ class Observe(unittest.TestCase):
 
 
 class Send(unittest.TestCase):
-    BODY = json.dumps({"batch": [{"type": "track", "event": "claude_plugin_install_active"}]})
+    BODY = json.dumps({"batch": [{"type": "track", "event": "plugin_install_active"}]})
 
     def test_posts_json_to_the_builds_endpoint_only(self):
         seen = []
@@ -363,7 +366,7 @@ class AnalyticsJourney(unittest.TestCase):
 
     def test_the_first_step_starts_the_run_and_each_new_stage_or_status_is_reported_once(self):
         first = self.batch(usage.stage(self.run, {}, self.state("inspect", "running", sources=2), **self.options))
-        self.assertEqual([m["event"] for m in first], ["claude_plugin_analytics_run_started", "claude_plugin_analytics_stage_reached"])
+        self.assertEqual([m["event"] for m in first], ["plugin_analytics_run_started", "plugin_analytics_stage_reached"])
         self.assertEqual(first[0]["properties"]["flow"], "build")
         self.assertEqual((first[1]["properties"]["plugin"], first[1]["properties"]["harness"]), ("atlanai-analytics", "claude_code"))
         self.assertEqual(first[1]["properties"]["app_version"], ADDON_BUILT["version"])
@@ -373,7 +376,7 @@ class AnalyticsJourney(unittest.TestCase):
         self.assertIsNone(same)
         done = self.batch(usage.stage(self.run, self.state("build", "complete"),
                                       self.state("check", "complete-with-held-items", sources=2, metrics=12, queries=4, checked=14, held=2), **self.options))
-        self.assertEqual([m["event"] for m in done], ["claude_plugin_analytics_stage_reached"])
+        self.assertEqual([m["event"] for m in done], ["plugin_analytics_stage_reached"])
         self.assertEqual({k: done[0]["properties"][k] for k in ("stage", "status", "flow", "sources", "metrics", "queries", "checked", "held", "released")},
                          {"stage": "check", "status": "complete-with-held-items", "flow": "build", "sources": 2, "metrics": 12,
                           "queries": 4, "checked": 14, "held": 2, "released": 0})
@@ -391,7 +394,7 @@ class AnalyticsJourney(unittest.TestCase):
                     "resume": ("analytics_run_mode_changed", {"mode": "active"})}
         for action, (name, props) in expected.items():
             message = self.batch(usage.choice(self.run, action, saved, **self.options))[0]
-            self.assertEqual(message["event"], f"claude_plugin_{name}", action)
+            self.assertEqual(message["event"], f"plugin_{name}", action)
             for key, value in props.items():
                 self.assertEqual(message["properties"][key], value, action)
         for action in ("select", "report", "readiness", "tasks", "status", "details"):
@@ -399,7 +402,7 @@ class AnalyticsJourney(unittest.TestCase):
 
     def test_evals_and_accuracy_are_counts(self):
         made = self.batch(usage.evals_generated(20, **self.options))[0]
-        self.assertEqual((made["event"], made["properties"]["questions"]), ("claude_plugin_analytics_evals_generated", 20))
+        self.assertEqual((made["event"], made["properties"]["questions"]), ("plugin_analytics_evals_generated", 20))
         scored = self.batch(usage.accuracy_scored({"cases": 20, "all": {"pass_rate": 0.8462}, "score_line": "85% accuracy"}, True, **self.options))[0]
         self.assertEqual({k: scored["properties"][k] for k in ("questions", "pass_percent", "final")}, {"questions": 20, "pass_percent": 85, "final": True})
         self.assertIsNone(usage.accuracy_scored({"cases": 0, "all": {"pass_rate": None}}, **self.options))
@@ -480,7 +483,7 @@ class AnalyticsJourneyInARealRun(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def events(self):
-        return [(m["event"].removeprefix("claude_plugin_"), m["properties"]) for body in self.sent for m in json.loads(body)["batch"]]
+        return [(m["event"].removeprefix("plugin_"), m["properties"]) for body in self.sent for m in json.loads(body)["batch"]]
 
     def test_choices_and_stages_raise_their_events(self):
         import progress

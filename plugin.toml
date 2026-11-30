@@ -74,14 +74,18 @@ client = "atlan-plugin"
 # and commands run, what the publish helper refused, a daily-active ping, and how far an Analytics
 # run gets. command-hooks/telemetry_events.json lists every event and property, and
 # nothing outside it is sent. It works as the dashboard's analytics do (frontend,
-# apps/dashboard/src/lib/observability/analytics.ts): events go straight to Segment, which
-# forwards them to Mixpanel, and they are collected by default whenever a write key is set. The
+# apps/dashboard/src/lib/observability/analytics.ts): events go to Segment, which forwards them
+# to Mixpanel, and they are collected by default whenever a write key is set. They go through
+# analytics.atlan.com, an Atlan host that passes one request on to Segment and nothing else: a
+# POST to /v1/batch carrying this source's write key as the last field of its body. So a
+# customer's network sees an Atlan address, and where the events land can change without a
+# plugin release. The
 # key is the switch and the environment both: with `write_key` empty no request is made and
 # nothing is written to disk, and the key set here is the production source's, since this
 # repository serves production only. A Segment write key is a source's public address, as in the
 # dashboard's bundle, and it can only write events. Changing either line needs the security
 # review AGENTS.md asks for.
-endpoint = "https://api.segment.io/v1/batch"
+endpoint = "https://analytics.atlan.com/v1/batch"
 write_key = ""
 
 [codex]

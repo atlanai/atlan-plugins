@@ -140,7 +140,8 @@ which tells Atlan the session came from this plugin. See Atlan's
 ## Usage telemetry
 
 On by default, as in the Atlan dashboard, and through the same pipeline: the hook sends usage
-events to Segment (`api.segment.io`), which forwards them to Atlan's Mixpanel. They say which of
+events to `analytics.atlan.com`, an Atlan host that passes them on to Segment, which forwards
+them to Atlan's Mixpanel. They say which of
 this marketplace's own skills and commands run, where the publish helper holds a call back, and
 how far an Analytics run gets. These are all of them. `command-hooks/telemetry_events.json` lists
 every property, and anything that file does not allow is dropped before it is sent.
@@ -149,32 +150,32 @@ From this plugin's hook:
 
 | Event | Sent when | Properties |
 |---|---|---|
-| `claude_plugin_install_active` | The plugin loads in a session, at most once per UTC day | `first_seen`, and in Claude Code `surface` and `interactive` |
-| `claude_plugin_skill_invoked` | The agent loads one of this marketplace's own skills (Claude Code) | `skill` |
-| `claude_plugin_command_run` | You run one of its own slash commands (Claude Code) | `command` |
-| `claude_plugin_publish_prepared` | The publish helper checked a folder or batch and sent the call on | `operation`, `mcp_session_id` |
-| `claude_plugin_publish_refused` | The publish helper held a call back | `operation`, `mcp_session_id`, and `reason`: the name of the check that failed |
-| `claude_plugin_tool_call_failed` | An Atlan tool call came back as an error (Claude Code) | `runner`, `namespace`, `mcp_session_id`, and `reason`: a kind such as `auth` or `timeout` |
-| `claude_plugin_update_prompted` | The agent was told a newer release is out | `from_version`, `to_version`, `forced` |
-| `claude_plugin_feedback_offered` | The agent was asked to offer a feedback draft (Claude Code) | `trigger` |
+| `plugin_install_active` | The plugin loads in a session, at most once per UTC day | `first_seen`, and in Claude Code `surface` and `interactive` |
+| `plugin_skill_invoked` | The agent loads one of this marketplace's own skills (Claude Code) | `skill` |
+| `plugin_command_run` | You run one of its own slash commands (Claude Code) | `command` |
+| `plugin_publish_prepared` | The publish helper checked a folder or batch and sent the call on | `operation`, `mcp_session_id` |
+| `plugin_publish_refused` | The publish helper held a call back | `operation`, `mcp_session_id`, and `reason`: the name of the check that failed |
+| `plugin_tool_call_failed` | An Atlan tool call came back as an error (Claude Code) | `runner`, `namespace`, `mcp_session_id`, and `reason`: a kind such as `auth` or `timeout` |
+| `plugin_update_prompted` | The agent was told a newer release is out | `from_version`, `to_version`, `forced` |
+| `plugin_feedback_offered` | The agent was asked to offer a feedback draft (Claude Code) | `trigger` |
 
 From the Analytics add-on (`atlanai-analytics`), which has no hook: its helpers raise these as a
 run moves, in every tool, and send them the same way.
 
 | Event | Sent when | Properties |
 |---|---|---|
-| `claude_plugin_analytics_run_started` | A run records its first step | `flow`: `build`, `demo` or `dashboard` |
-| `claude_plugin_analytics_stage_reached` | A run moves to a new stage (`inspect`, `scope`, `build`, `check`, `preview`, `publish`, `ready`) or a new status of one | `stage`, `status`, `flow`, and six counts: `sources`, `metrics`, `queries`, `checked`, `held`, `released` |
-| `claude_plugin_analytics_flow_chosen` | You pick the demo, or make a dashboard agentic | `flow` |
-| `claude_plugin_analytics_intent_recorded` | You answer which business area, or what to accomplish | `topic`: which question, never your answer |
-| `claude_plugin_analytics_checks_chosen` | You choose to run the warehouse checks or skip them | `choice` |
-| `claude_plugin_analytics_question_asked` | A chosen question is answered from the run's metrics | `flow` |
-| `claude_plugin_analytics_dashboard_finished` | The dashboard step ends | `result`: `built` or `declined` |
-| `claude_plugin_analytics_run_mode_changed` | You pause, resume, or keep the work local | `mode` |
-| `claude_plugin_analytics_evals_generated` | An eval set is written | `questions`: how many |
-| `claude_plugin_analytics_accuracy_scored` | An accuracy check is scored | `questions`, `pass_percent`, `final` |
+| `plugin_analytics_run_started` | A run records its first step | `flow`: `build`, `demo` or `dashboard` |
+| `plugin_analytics_stage_reached` | A run moves to a new stage (`inspect`, `scope`, `build`, `check`, `preview`, `publish`, `ready`) or a new status of one | `stage`, `status`, `flow`, and six counts: `sources`, `metrics`, `queries`, `checked`, `held`, `released` |
+| `plugin_analytics_flow_chosen` | You pick the demo, or make a dashboard agentic | `flow` |
+| `plugin_analytics_intent_recorded` | You answer which business area, or what to accomplish | `topic`: which question, never your answer |
+| `plugin_analytics_checks_chosen` | You choose to run the warehouse checks or skip them | `choice` |
+| `plugin_analytics_question_asked` | A chosen question is answered from the run's metrics | `flow` |
+| `plugin_analytics_dashboard_finished` | The dashboard step ends | `result`: `built` or `declined` |
+| `plugin_analytics_run_mode_changed` | You pause, resume, or keep the work local | `mode` |
+| `plugin_analytics_evals_generated` | An eval set is written | `questions`: how many |
+| `plugin_analytics_accuracy_scored` | An accuracy check is scored | `questions`, `pass_percent`, `final` |
 
-Every event is named `claude_plugin_…` in whichever tool it runs, and also carries the name and
+Every event is named `plugin_…` in whichever tool it runs, and also carries the name and
 version of the plugin that raised it, that tool (`claude_code`, `codex`, `cursor` or `copilot`,
 or `unknown` when an Analytics helper cannot tell), the operating system's family, and a random
 install id. A hook's event adds a session key: 16 characters of a hash of that id and the tool's

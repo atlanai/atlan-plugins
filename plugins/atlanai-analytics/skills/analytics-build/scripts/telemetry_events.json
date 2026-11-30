@@ -1,8 +1,8 @@
 {
-  "about": "Every usage event the atlanai hooks may send, and every property each may carry. The one source for both senders: command-hooks/telemetry.py reads this file, and tools/build.py writes it into claude-hooks/telemetry-config.ts. An event or property not listed here is never sent; a value that does not fit its type drops the whole event. It follows the Atlan dashboard's analytics plan (frontend, apps/dashboard/src/lib/observability/analytics.ts): Segment's track call, a logical snake_case object_action name sent as <category>_<name>, object and action mirrored as properties, and `claude_plugin` as this codebase's category in that plan, whichever tool the plugin runs in (`harness` says which).",
-  "category": "claude_plugin",
+  "about": "Every usage event the atlanai hooks and the Analytics add-on's helpers may send, and every property each may carry. The one source for every sender: command-hooks/telemetry.py reads this file, and tools/build.py writes it into claude-hooks/telemetry-config.ts and beside an add-on's helpers. An event or property not listed here is never sent; a value that does not fit its type drops the whole event. It follows the Atlan dashboard's analytics plan (frontend, apps/dashboard/src/lib/observability/analytics.ts): Segment's track call, a logical snake_case object_action name sent as <category>_<name>, object and action mirrored as properties, and `plugin` as this codebase's category, whichever tool the plugin runs in (`harness` says which).",
+  "category": "plugin",
   "common": {
-    "category": "Always `claude_plugin`: this codebase's surface in the dashboard's plan, as the dashboard sends `browser` or `desktop`.",
+    "category": "Always `plugin`: this codebase's surface, as the dashboard sends `browser` or `desktop`.",
     "object": "The event name before its first underscore.",
     "action": "The event name after its first underscore.",
     "app_version": "This plugin's version, x.y.z.",

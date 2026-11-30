@@ -49,7 +49,9 @@ unconfirmed. There is no service code and no stored credential here; sign-in is 
   boolean, a version, a member of a fixed list, one of this repository's own skill or command
   names, or a gateway session id of the gateway's own shape. A call site cannot widen it, so no
   path, prompt, argument, result or error text can leave. The one destination is `[telemetry]
-  endpoint` in `plugin.toml`, HTTPS only (`validate` in `tools/build.py`): Segment's batch API,
+  endpoint` in `plugin.toml`, HTTPS only (`validate` in `tools/build.py`): analytics.atlan.com, an
+  Atlan host that passes a batch on to Segment's batch API only when its body ends with this
+  source's write key (so `writeKey` stays the last field both senders write),
   as the dashboard uses, on whenever `write_key` is set (`is_on`, `isOn`). The write key is a
   Segment source's public address and can only write events; it is the one key-shaped value this
   repository holds, and it lives in `plugin.toml` alone. An add-on's helpers send through a
