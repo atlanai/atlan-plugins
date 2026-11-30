@@ -213,7 +213,7 @@ class TestQuestions(unittest.TestCase):
         self.assertNotIn('What changed', on)
         self.assertIn('<div class="qd" data-q="1" hidden><div class="qh"><b>1.</b> Question a?', on)
         self.assertIn('Tests Gross Sales', on)
-        self.assertIn('3 questions right only with your agent', on)
+        self.assertIn('3 questions right only with metrics', on)
         self.assertIn('side page', on)
         self.assertEqual(on.count('<i class="y" data-q='), 3)
         self.assertEqual(on.count('<i class="y" data-q='), off.count('<i class="y" data-q='))

@@ -157,8 +157,8 @@ def cmd_start(a) -> dict:
         "question": "Which questions should I test your agent with?",
         "text": ("I test your agent on questions with known answers. "
                  f"This folder has {len(found)} set{'s' if len(found) != 1 else ''}: {names}.\n"
-                 "Your agent answers each question in a fresh chat. "
-                 "A second chat answers from column names only. I compare both answers with the known one. "
+                 "Each question is answered in a fresh chat with metrics, "
+                 "and in a second with column names only. I compare both answers with the known one. "
                  "Which questions should I test your agent with?"),
         "options": [{"label": f"{s['name']} ({q(s['questions'])})",
                      "description": "Written earlier from what your team already asks, each with its known answer."
@@ -410,8 +410,8 @@ def run_ask(n: int) -> dict:
     one = n == 1
     return {"question": "Test your agent on this question?" if one else f"Test your agent on these {n} questions?",
             "options": [{"label": "Test it (Recommended)" if one else "Test them (Recommended)",
-                         "description": "I test it with your agent's metrics and with column names only." if one else
-                         f"I test all {n}, with your agent's metrics and with column names only."},
+                         "description": "I test it with metrics and with column names only." if one else
+                         f"I test all {n}, with metrics and with column names only."},
                         {"label": "Edit the question" if one else "Edit questions",
                          "description": "Reword it before testing." if one else
                          "Reword a question or leave some out before testing."},

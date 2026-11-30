@@ -322,7 +322,7 @@ class ScopeTest(unittest.TestCase):
         result = {"accuracy": 100, "baseline": 29, "lift": 71, "outcome": "ahead", "questions": 7, "small_set": False,
                   "misses": [], "turned_around": [1, 2, 3, 4, 5], "lost": [], "left_out": 0, "all_right": True,
                   "lines": {"accuracy": "Accuracy: 100%.",
-                            "before_after": "With column names only: 29%. With your agent: 100%.", "small_set": ""}}
+                            "before_after": "With column names only: 29%. With metrics: 100%.", "small_set": ""}}
         with mock.patch.object(acc, "_score", lambda e, v: scores[v]), \
                 mock.patch.object(acc, "_compare", lambda e, after: compared.append(after) or
                                   {"report": "card", "widget": "<div>card</div>", "result": result}):
@@ -334,7 +334,7 @@ class ScopeTest(unittest.TestCase):
             self.assertNotIn("text", out)
             self.assertEqual((out["accuracy"], out["baseline"], out["outcome"], out["from"]), (100, 29, "ahead", 71))
             self.assertEqual(out["lines"]["fixed"], "Up from 71% before the fix.")
-            self.assertEqual(out["lines"]["before_after"], "With column names only: 29%. With your agent: 100%.")
+            self.assertEqual(out["lines"]["before_after"], "With column names only: 29%. With metrics: 100%.")
             # The comparison is always against the latest run, and a widget only when asked for.
             self.assertEqual(compared, ["v1"])
             self.assertNotIn("widget", out)
@@ -668,9 +668,9 @@ class ScopeTest(unittest.TestCase):
     def test_the_run_question_reads_right_for_one_question(self) -> None:
         one, many = check.run_ask(1), check.run_ask(3)
         self.assertEqual(one["question"], "Test your agent on this question?")
-        self.assertEqual(one["options"][0]["description"], "I test it with your agent's metrics and with column names only.")
+        self.assertEqual(one["options"][0]["description"], "I test it with metrics and with column names only.")
         self.assertEqual(many["question"], "Test your agent on these 3 questions?")
-        self.assertEqual(many["options"][0]["description"], "I test all 3, with your agent's metrics and with column names only.")
+        self.assertEqual(many["options"][0]["description"], "I test all 3, with metrics and with column names only.")
         self.assertNotIn("1 questions", json.dumps(one))
 
     def test_the_report_gives_the_misses_and_the_comparison_on_their_own(self) -> None:
@@ -694,7 +694,7 @@ class ScopeTest(unittest.TestCase):
         res = self.harness("before-after", "--dir", str(ev), "--before", "raw", "--after", "v1")["result"]
         # Behind: the honest outcome, never a lift that isn't there.
         self.assertEqual((res["accuracy"], res["baseline"], res["lift"], res["outcome"]), (67, 100, -33, "behind"))
-        self.assertEqual(res["lines"]["before_after"], "With column names only: 100%. With your agent: 67%.")
+        self.assertEqual(res["lines"]["before_after"], "With column names only: 100%. With metrics: 67%.")
         self.assertEqual(res["lines"]["small_set"], "Based on 3 questions. Add more for a sharper score.")
         self.assertEqual((res["misses"], res["lost"]), ([{"number": 3, "question": "Question c?"}], [3]))
 
