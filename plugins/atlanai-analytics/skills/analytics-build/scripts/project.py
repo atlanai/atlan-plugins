@@ -107,6 +107,27 @@ def query_value(rows):
     return None
 
 
+def read_tool_schema(where):
+    """A warehouse tool's input schema from a JSON file or stdin (`-`), or None when none was given."""
+    if not where:
+        return None
+    try:
+        return json.loads(sys.stdin.read() if where == '-' else safe_path(Path(where)).read_text(encoding='utf-8'))
+    except ValueError:
+        raise ProjectError("The tool's input schema is not readable JSON: send it as the host described it.") from None
+
+
+def tool_capability(schema):
+    """Whether the warehouse tool takes bound inputs, from its input schema. Without one, it is taken to take finished
+    SQL only: inputs are then written in only as checked, typed literals, or held."""
+    if schema is None:
+        return {'binds': 'none'}
+    try:
+        return retrieval.capability(schema)
+    except ValueError as error:
+        raise ProjectError(str(error)) from None
+
+
 def sample_errors(samples):
     return list(dict.fromkeys(sample.get('error') or 'A parameter sample still fails SQL execution.'
                               for sample in samples.values() if sample.get('status') == 'failed'))
@@ -586,25 +607,60 @@ class Project(ContextState):
                             'never give its rows as the metric\'s value.' % index}
         return result
 
-    def warehouse_statement(self, item, kind, request, binding):
-        """The one statement a warehouse check runs: a saved query's SQL, or a metric's calculation composed from its
-        card's formula, source and mandatory filters. The recorded read-only tool runs it; nothing is recorded yet."""
+    def warehouse_bound(self, item, kind, request, record):
+        """The statement a warehouse check runs and how its inputs reach the tool, as `binding.plan` decides it."""
         definition = item['body']['definition']
         sql = _card_sql.canonical_statement(definition) if kind == 'metric' else definition['sql']
-        code = ''.join(text for token_kind, text in mine.scan(sql) if token_kind == 'code')
-        needed = set(re.findall(r'\{\{\s*([A-Za-z_][A-Za-z_0-9]*)\s*\}\}', code))
-        available = {p['name']: p['default'] for p in definition.get('source', {}).get('parameters', []) if 'default' in p}
-        available.update(request.get('parameters', {}))
-        return {'status': 'run_on_warehouse', 'name': item['key'], 'sql': sql,
-                'parameters': {k: available[k] for k in sorted(needed) if k in available},
-                'next': 'Run this statement once with the recorded read-only tool (%s), binding each {{parameter}} '
-                        'natively. For a metric, request at least two rows. Then run this command again '
+        values = {p['name']: p['default'] for p in definition.get('source', {}).get('parameters', [])
+                  if p.get('default') is not None}
+        values.update(request.get('parameters') or {})
+        needed = retrieval.names(sql)
+        bound = retrieval.bind(sql, {k: v for k, v in values.items() if k in needed},
+                               retrieval.declared_types(definition), record)
+        if bound['mode'] == 'missing':
+            raise ProjectError('Supply a value for %s in "parameters": this statement needs it. Nothing ran.'
+                               % ', '.join(bound['missing']))
+        return bound
+
+    def warehouse_statement(self, item, kind, request, record):
+        """The one statement a warehouse check runs: a saved query's SQL, or a metric's calculation composed from its
+        card's formula, source and mandatory filters. The recorded read-only tool runs it; nothing is recorded yet,
+        unless its inputs cannot reach the tool safely: then it is held, never run, and shown as needing review."""
+        bound = self.warehouse_bound(item, kind, request, record)
+        tool = record.get('tool', 'the warehouse query tool')
+        if bound['mode'] == 'held':
+            path = self.context / 'candidate-checks.json'
+            checks = self.read(path) if path.exists() else {}
+            prior = checks.get(item['key'], {})
+            if not (prior.get('definition_hash') == item['definition_hash']
+                    and prior.get('status') in ('executed', 'example_executed')):
+                checks[item['key']] = {'definition_hash': item['definition_hash'], 'status': 'held', 'samples': {},
+                                       'executor': 'warehouse_tool', 'binding': 'held', 'coverage': 'not_run',
+                                       'errors': [bound['reason'] + ' So it wasn\'t run.'], 'warnings': []}
+                self.write(path, checks)
+                progress.update_checks(self)
+            return {'status': 'held', 'name': item['key'], 'binding': 'held', 'reason': bound['reason'],
+                    'next': 'Run nothing for this item and never write its inputs into the SQL yourself. It shows as '
+                            'needing review, with this reason.'}
+        how = {'native': 'Run this statement once with the recorded read-only tool (%s), passing "parameters" in '
+                         'its "%s" field.' % (tool, bound.get('bind_field')),
+               'typed_literal': 'Run this SQL exactly as given, once, with the recorded read-only tool (%s): it already '
+                                'holds its checked inputs. Never edit it.' % tool,
+               'no_inputs': 'Run this statement once with the recorded read-only tool (%s).' % tool}[bound['mode']]
+        return {'status': 'run_on_warehouse', 'name': item['key'], 'sql': bound['sql'], 'binding': bound['mode'],
+                **({'parameters': bound['parameters'], 'bind_field': bound['bind_field']}
+                   if bound['mode'] == 'native' else {}),
+                'next': how + ' For a metric, request at least two rows. Then run this command again '
                         'with the same name, parameters, any expected value, and "result": '
                         '{"rows": [[...], ...]} as it returned them, or "result": {"error": "<why it failed, in a '
-                        'few words>"}.' % binding.get('tool', 'the warehouse query tool')}
+                        'few words>"}.'}
 
     def record_warehouse_check(self, item, kind, request, warnings):
         """A warehouse check's verdict as the recorded read-only tool returned it, bound to the definition it checked."""
+        bound = self.warehouse_bound(item, kind, request, self.execution_binding() or {})
+        if bound['mode'] == 'held':
+            raise ProjectError('This item\'s inputs can\'t reach the warehouse tool safely, so it is held: record no '
+                               'result for it. ' + bound['reason'])
         result = request['result']
         rows, error = (result.get('rows'), result.get('error')) if isinstance(result, dict) else (None, None)
         plain = (str, int, float, bool, type(None))
@@ -632,7 +688,7 @@ class Project(ContextState):
         errors = sample_errors(samples)
         checks[item['key']] = {
             'definition_hash': item['definition_hash'], 'status': 'held' if errors else 'executed',
-            'samples': samples, 'executor': 'warehouse_tool',
+            'samples': samples, 'executor': 'warehouse_tool', 'binding': bound['mode'],
             **({'composition': {'status': 'executed', 'rows': rows[:20], 'coverage': 'formula_source_mandatory_filters'}}
                if kind == 'metric' and not error else {}),
             **({'checked_value': query_value(rows)} if kind == 'sql_query' and not errors else {}),
@@ -784,7 +840,7 @@ class Project(ContextState):
         self.store.write(self.path, state)
         return {'status': 'ok', 'engine_run': folder.name}
 
-    def bind_warehouse(self, dialect, tool):
+    def bind_warehouse(self, dialect, tool, tool_schema=None):
         """Record the read-only warehouse tool the checks run through, so no session writes it by hand (a walkthrough
         wrote it into `state.json` itself, 2026-11-23). The tool is the host's; this records only its name."""
         if not re.fullmatch(r'[a-z][a-z0-9_]*', dialect or ''):
@@ -792,7 +848,8 @@ class Project(ContextState):
         if not re.fullmatch(r'[A-Za-z0-9_.:-]{3,200}', tool or ''):
             raise ProjectError("Name the host's read-only SQL tool exactly as the host lists it.")
         state = self.current()
-        binding = {'kind': 'warehouse', 'dialect': dialect, 'tool': tool, 'via': 'host', 'read_only': True}
+        binding = {'kind': 'warehouse', 'dialect': dialect, 'tool': tool, 'via': 'host', 'read_only': True,
+                   **tool_capability(tool_schema)}
         if state.get('execution') and state['execution'] != binding:
             state.pop('publication', None)
             state['context_changed'] = True
@@ -844,15 +901,26 @@ class Project(ContextState):
         if not receipt:
             raise ProjectError('Read back the published workspace before retrieving question context.')
         plan = retrieval.query_plan(request, self.execution_binding(), receipt)
+        if plan['status'] == 'needs_input':
+            return {**plan, 'next': 'Ask the person exactly `ask` and run nothing. Never take the value from a check, '
+                                    'a sample or an earlier answer.'}
+        if plan['status'] == 'held':
+            return {**plan, 'next': 'Tell the person `say` and run nothing. Never write the value into the SQL '
+                                    'yourself, and never give a number from an earlier check as this answer.'}
         if plan['execution']['kind'] == 'warehouse':
             asked = request['answer'] if isinstance(request.get('answer'), dict) else {}
             example = {'question': asked.get('question') or 'The question asked', 'metrics': asked.get('metrics') or [],
                        'result': {'columns': [], 'rows': []}}
+            how = {'native': 'Send `sql` with the recorded read-only tool, passing `parameters` in its "%s" field.'
+                             % plan.get('bind_field'),
+                   'typed_literal': 'Send `sql` exactly as given with the recorded read-only tool: it already holds '
+                                    'its checked inputs. Never edit it. Add `good_to_know` once in this conversation, '
+                                    'under Good to know.',
+                   'no_inputs': 'Send `sql` with the recorded read-only tool.'}[plan['binding_mode']]
             return {**plan, 'status': 'execute_in_host',
-                    'next': ('Use the recorded read-only tool with separate native parameter bindings. Then run '
-                             '`PROJECT --run-dir %s visual answer --input -`. Send %s on stdin with the question asked, '
-                             'the metrics used and the fresh result in columns and rows.'
-                             % (shlex.quote(str(self.root)), json.dumps(example, ensure_ascii=False)))}
+                    'next': ('%s Then run `PROJECT --run-dir %s visual answer --input -`. Send %s on stdin with the '
+                             'question asked, the metrics used and the fresh result in columns and rows.'
+                             % (how, shlex.quote(str(self.root)), json.dumps(example, ensure_ascii=False)))}
         result = self.execute(plan)
         return {**result, 'retrieval_check': 'passed', 'sql': plan['sql'], 'used_release': plan['used_release']}
 
@@ -1089,6 +1157,8 @@ def main():
     house.add_argument('--runner', help='The runner its run_with names, when via is atlan')
     house.add_argument('--profile', help='The CLI connection or profile name, when via is cli')
     house.add_argument('--bulk-via', choices=('cli', 'tool', 'file'), help='How larger reads go, when not through the tool')
+    house.add_argument('--tool-schema', help="The tool's input schema as the host describes it (a JSON file, or - for "
+                       "stdin): records whether it takes bound inputs")
 
     asking = sub.add_parser('question', help="The save or ready question's text and options, or the closing message, composed from the run's files")
     asking.add_argument('kind', choices=('save', 'ready', 'next', 'close'))
@@ -1112,6 +1182,7 @@ def main():
     ue.add_argument('engine_dir')
     bw = sub.add_parser('bind-warehouse', help="Record the host's read-only SQL tool for the checks")
     bw.add_argument('--dialect', required=True); bw.add_argument('--tool', required=True)
+    bw.add_argument('--tool-schema', help="The tool's input schema as the host describes it: a JSON file, or - for stdin")
     gs = sub.add_parser('shares', help='The describe or find-metrics step shared among helpers, by statement')
     gs.add_argument('--gate', required=True, choices=('m2', 'x1')); gs.add_argument('--engine-dir', type=Path)
     due = sub.add_parser('checks-due', help='The metrics and queries whose current definition has not run, in shares')
@@ -1170,7 +1241,8 @@ def main():
             record = {'kind': args.kind, 'dialect': (args.dialect or args.kind).lower(), 'via': args.via, 'tool': args.tool,
                       **{k: v for k, v in (('server', args.server), ('runner', args.runner), ('profile', args.profile)) if v},
                       **({'bulk': {'via': args.bulk_via, **({'profile': args.profile} if args.bulk_via == 'cli' else {})}}
-                         if args.bulk_via else {})}
+                         if args.bulk_via else {}),
+                      **tool_capability(read_tool_schema(args.tool_schema))}
             path = run / 'state.json'
             try:
                 state = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
@@ -1445,7 +1517,7 @@ def main():
         elif args.command == 'status': result = project.current()
         elif args.command == 'bind': result = project.bind(args.database, args.tables, args.schema)
         elif args.command == 'use-engine': result = project.use_engine(args.engine_dir)
-        elif args.command == 'bind-warehouse': result = project.bind_warehouse(args.dialect, args.tool)
+        elif args.command == 'bind-warehouse': result = project.bind_warehouse(args.dialect, args.tool, read_tool_schema(args.tool_schema))
         elif args.command == 'checks-due': result = project.checks_due(args.parts)
         elif args.command == 'check': result = project.check()
         elif args.command == 'check-all': result = project.check_all()

@@ -240,9 +240,12 @@ class GenericSetup(unittest.TestCase):
         self.run.publication(payload)
         with patch('local_data.call', side_effect=AssertionError('must not dispatch DuckDB')):
             plan = self.run.answer({'readbacks': payload, 'artifact_id': 'sql_query_example', 'parameters': {'kind': 'repair'}})
-        self.assertEqual(plan['status'], 'execute_in_host')
-        self.assertEqual(plan['execution']['tool'], 'example_read_query')
-        self.assertIn('{{kind}}', plan['sql'])
+        # The old record names no capability, so the tool is taken to take finished SQL only, and an untyped string
+        # input cannot be written in safely: held, with nothing to send. Before 0.9.109 this handed over `{{kind}}`
+        # unbound, and the host had to choose between pasting the value in and not answering.
+        self.assertEqual((plan['status'], plan['binding_mode'], plan['input']), ('held', 'held', 'kind'))
+        self.assertNotIn('sql', plan)
+        self.assertIn("I haven't run this.", plan['say'])
         self.assertEqual(plan['used_release']['release_id'], 'rel_example')
         self.assertNotIn('rows', plan)
 
@@ -567,6 +570,121 @@ class WarehouseCheckResults(unittest.TestCase):
         self.run.write(self.run.context / 'queries.json', [statement])
         with self.assertRaisesRegex(ProjectError, 'runs it itself'):
             self.run.check_query({'name': 'work-total', 'result': {'rows': [[1]]}})
+
+
+ACCOUNT_ID = '0015e00000EXAMPLE1'
+RENEWAL_SQL = ('SELECT MAX(DATEDIFF(day, CURRENT_DATE, CONTRACT_END_DATE)) AS DAYS_TO_RENEWAL '
+               'FROM AI_INPUTS.CX.ACCOUNT_OVERVIEW WHERE SALESFORCE_ID = :SFID')
+SQL_ONLY_TOOL = {'name': 'example_sql_tool', 'input_schema': {'properties': {'sql': {'type': 'string'}}}}
+BINDING_TOOL = {'properties': {'sql': {'type': 'string'}, 'bindings': {'type': 'object'}}}
+
+
+class WarehouseInputBinding(unittest.TestCase):
+    """A saved query with an account ID input, through a tool that takes only `sql` (the Customer 360 run of
+    2026-11-30) and through one that binds. The checks and the answers decide the same way."""
+    setUp = fixtures.LocalProject.setUp
+
+    def seed(self, schema=SQL_ONLY_TOOL, typed=True):
+        self.run.survey(self.estate)
+        self.run.bind_warehouse('snowflake', 'example_sql_tool', schema)
+        statement = query(RENEWAL_SQL)
+        statement['definition'].update(dialect='snowflake', parameters=[{'name': 'SFID', 'data_type': 'string'}])
+        if typed:
+            statement['definition']['extensions'] = {'atlan_analytics': {'parameter_types': {'SFID': 'salesforce_id'}}}
+        self.run.write(self.run.context / 'queries.json', [statement])
+        payload = readbacks(RENEWAL_SQL)
+        payload['artifacts'][0]['metadata']['definition'] = copy.deepcopy(statement['definition'])
+        self.run.publication(payload)
+        return statement, payload
+
+    def ask(self, payload, **parameters):
+        return self.run.answer({'readbacks': payload, 'artifact_id': 'sql_query_example', 'parameters': parameters,
+                                'answer': {'question': 'How many days until this account renews?',
+                                           'metrics': ['work-total']}})
+
+    def checks(self):
+        return self.run.read(self.run.context / 'candidate-checks.json')
+
+    def test_the_capability_is_recorded_from_the_tool_schema(self):
+        self.seed()
+        self.assertEqual(self.run.execution_binding()['binds'], 'none')
+        self.run.bind_warehouse('snowflake', 'example_sql_tool', BINDING_TOOL)
+        self.assertEqual((self.run.execution_binding()['binds'], self.run.execution_binding()['bind_field']),
+                         ('native', 'bindings'))
+        with self.assertRaises(ProjectError):
+            self.run.bind_warehouse('snowflake', 'example_sql_tool', {'properties': {}})
+
+    def test_a_sql_only_tool_gets_the_released_sql_with_one_checked_literal(self):
+        statement, payload = self.seed()
+        handed = self.run.check_query({'name': statement['name'], 'parameters': {'SFID': ACCOUNT_ID}})
+        plan = self.ask(payload, SFID=ACCOUNT_ID)
+        expected = RENEWAL_SQL.replace(':SFID', "'%s'" % ACCOUNT_ID)
+        self.assertEqual((handed['status'], handed['binding'], handed['sql']), ('run_on_warehouse', 'typed_literal', expected))
+        self.assertEqual((plan['status'], plan['binding_mode'], plan['sql']), ('execute_in_host', 'typed_literal', expected))
+        self.assertIn('valid Salesforce ID', plan['good_to_know'])
+        self.assertIn('exactly as given', plan['next'])
+        self.run.check_query({'name': statement['name'], 'parameters': {'SFID': ACCOUNT_ID}, 'result': {'rows': [[310]]}})
+        entry = self.checks()['sql_query:' + statement['name']]
+        self.assertEqual((entry['status'], entry['binding']), ('executed', 'typed_literal'))
+
+    def test_a_binding_tool_gets_the_values_apart_on_both_paths(self):
+        statement, payload = self.seed(BINDING_TOOL)
+        handed = self.run.check_query({'name': statement['name'], 'parameters': {'SFID': ACCOUNT_ID}})
+        plan = self.ask(payload, SFID=ACCOUNT_ID)
+        for out in (handed, plan):
+            self.assertEqual((out['sql'], out['parameters'], out['bind_field']), (RENEWAL_SQL, {'SFID': ACCOUNT_ID}, 'bindings'))
+        self.assertEqual((handed['binding'], plan['binding_mode']), ('native', 'native'))
+
+    def test_an_unsafe_value_is_held_on_both_paths_and_never_recorded_as_tested(self):
+        import side_page
+        from run_facts import RunFacts
+        statement, payload = self.seed()
+        bad = "x' OR 1=1 --"
+        handed = self.run.check_query({'name': statement['name'], 'parameters': {'SFID': bad}})
+        plan = self.ask(payload, SFID=bad)
+        self.assertEqual((handed['status'], plan['status'], plan['binding_mode']), ('held', 'held', 'held'))
+        self.assertNotIn('sql', handed)
+        self.assertNotIn('sql', plan)
+        self.assertIn('18-character Salesforce ID', plan['say'])
+        with self.assertRaises(ProjectError):
+            self.run.check_query({'name': statement['name'], 'parameters': {'SFID': bad}, 'result': {'rows': [[1]]}})
+        entry = self.checks()['sql_query:' + statement['name']]
+        self.assertEqual((entry['status'], entry['binding']), ('held', 'held'))
+        self.assertEqual([q['status'] for q in side_page.snapshot(self.run.root)['queries']], ['look'])
+        self.assertEqual(RunFacts(self.run.root).context['passed'], 0)
+
+    def test_an_untyped_input_is_held_and_a_missing_one_is_asked_for(self):
+        statement, payload = self.seed(typed=False)
+        self.assertEqual(self.ask(payload, SFID=ACCOUNT_ID)['status'], 'held')
+        statement, payload = self.seed()
+        asked = self.ask(payload)
+        self.assertEqual((asked['status'], asked['ask']), ('needs_input', 'Which account? Give its 18-character Salesforce ID.'))
+        self.assertNotIn('sql', asked)
+        with self.assertRaises(ProjectError):
+            self.run.check_query({'name': statement['name']})
+
+    def test_the_ready_question_says_a_parameterised_query_asks_for_its_input(self):
+        import questions
+        import side_page
+        from run_facts import RunFacts
+        statement, _ = self.seed()
+        self.run.check_query({'name': statement['name'], 'parameters': {'SFID': ACCOUNT_ID}, 'result': {'rows': [[310]]}})
+        picked = questions._supported(side_page.details(RunFacts(self.run.root)))
+        self.assertEqual([o['description'] for o in picked], ['Work total · a saved query · asks which account first'])
+
+    def test_a_metric_check_writes_its_card_input_in_the_same_way(self):
+        self.seed()
+        card = metric()
+        card['definition'].update(spec_version=fixtures.mine.METRIC_SPEC, dialect='snowflake',
+                                  mandatory_filters=['site.work.account = {{SFID}}'], examples=[
+                                      {'source': 'declared:Cost', 'sql': 'SELECT SUM(cost) FROM site.work'}])
+        card['definition']['source']['parameters'] = [{'name': 'SFID', 'datatype': 'string', 'default': None}]
+        card['definition']['extensions']['atlan_analytics']['parameter_types'] = {'SFID': 'salesforce_id'}
+        self.run.write(self.run.context / 'metrics.json', [card])
+        handed = self.run.check_metric({'name': 'total-1', 'parameters': {'SFID': ACCOUNT_ID}})
+        self.assertEqual(handed['binding'], 'typed_literal')
+        self.assertIn("site.work.account = '%s'" % ACCOUNT_ID, handed['sql'])
+        self.assertNotIn('{{SFID}}', handed['sql'])
 
 
 @unittest.skipUnless(fixtures.HAS_DUCKDB, 'Use an existing approved DuckDB runtime.')

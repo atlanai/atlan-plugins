@@ -343,7 +343,7 @@ def _supported(made, limit=3, answered=None):
                 seen.add(q.lower())
                 came = visuals._from({'tiles': sum(x['kind'] == 'tile' for x in (m.get('sources') or [])),
                                       'queries': sum(x['kind'] == 'query' for x in (m.get('sources') or []))})
-                picked.append({'label': q, 'description': ' · '.join(x for x in (m['name'], came) if x)})
+                picked.append({'label': q, 'description': ' · '.join(x for x in (m['name'], came, m.get('asks')) if x)})
         if len(picked) == limit:
             break
     # Then the saved queries that passed their check, in their own words.
@@ -351,7 +351,7 @@ def _supported(made, limit=3, answered=None):
         text = str(q.get('question') or '').strip()
         if len(picked) < limit and q.get('status') == 'checked' and text.endswith('?') and len(text) <= LONGEST and text.lower() not in seen:
             seen.add(text.lower())
-            picked.append({'label': text, 'description': '%s · a saved query' % q['name']})
+            picked.append({'label': text, 'description': ' · '.join(x for x in (q['name'], 'a saved query', q.get('asks')) if x)})
     return picked
 
 

@@ -705,6 +705,21 @@ becomes its default. A restriction that is part of what the metric *means* :
 **No date literals.** `>= '2026-04-22'` is a metric that was right the day you wrote it
 and narrows every day after. Declare a parameter with that date as its default.
 
+**Type an ID parameter.** A warehouse tool that takes finished SQL only gets a value written
+in only when its type says how to check it. `datatype: integer`, `decimal` or `date` is
+enough. A `string` is not: give an ID its type in the card's extensions, or every question
+that needs it is held on such a tool. The types are `salesforce_id`, `integer`, `number`
+and `date`.
+
+```yaml
+source:
+  parameters:
+    - {name: SFID, datatype: string, default: null}
+extensions:
+  atlan_analytics:
+    parameter_types: {SFID: salesforce_id}
+```
+
 ### Filters are SQL
 
 ```yaml

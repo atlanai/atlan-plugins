@@ -28,6 +28,7 @@ except ImportError:
 from urllib.parse import urlsplit
 import http.client
 
+import retrieval
 from run_facts import RunFacts, clip, count, first_question, number, read_json, same_figure, sentence
 
 PAGE = Path(__file__).with_name('side_page.html')
@@ -525,6 +526,7 @@ def details(f):
             # Where the metric is in its life, apart from its check: the page's badge.
             ('stage', 'final' if ruled or description else 'merged'),
             ('type', _type_of(d, card, m['name'])),
+            ('asks', retrieval.asks_for(d)),
             *_definition_parts(d, card))
             if x not in (None, '', [])}
                        )
@@ -565,6 +567,7 @@ def details(f):
                 ('status', ('checked' if v['ok'] else 'look') if v else 'look' if over else waiting if checking else 'drafted'),
                 ('why', v['why'] if v and not v['ok'] else NEVER_RAN if over and not v else None),
                 ('value', _checked_value(v)),
+                ('asks', retrieval.asks_for(d)),
                 *_query_profile(vid, known, said, built_on, description=q.get('description'), sql=d.get('sql'),
                                 tables=evidence.get('tables'), review=d.get('review_status', 'not_recorded'))) if x})
     if not queries and not known:

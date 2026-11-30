@@ -27,9 +27,9 @@ class WarehouseRecord(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def record(self, *extra):
+    def record(self, *extra, stdin=None):
         return subprocess.run(PROJECT + ['--run-dir', str(self.run), 'warehouse', *extra],
-                              capture_output=True, text=True, cwd=self.tmp.name)
+                              capture_output=True, text=True, cwd=self.tmp.name, input=stdin)
 
     def test_the_command_writes_the_record_the_tests_read(self):
         done = self.record('--kind', 'snowflake', '--via', 'atlan', '--tool', 'snow-server__sql_exec_tool',
@@ -38,7 +38,21 @@ class WarehouseRecord(unittest.TestCase):
         state = json.loads((self.run / 'state.json').read_text())
         self.assertEqual(state['warehouse'], {'kind': 'snowflake', 'dialect': 'snowflake', 'via': 'atlan',
                                               'tool': 'snow-server__sql_exec_tool', 'server': 'snow-server',
-                                              'runner': 'mcp__call_read_tool', 'bulk': {'via': 'tool'}})
+                                              'runner': 'mcp__call_read_tool', 'bulk': {'via': 'tool'},
+                                              'binds': 'none'})
+
+    def test_the_command_records_whether_the_tool_takes_bound_inputs(self):
+        # The Customer 360 run of 2026-11-30: a tool with one `sql` field, which nothing recorded, so the checks pasted
+        # inputs in and the answers held them. The tool's own input schema now says which it is.
+        for schema, binds in (({'input_schema': {'properties': {'sql': {'type': 'string'}}}}, {'binds': 'none'}),
+                              ({'properties': {'sql': {'type': 'string'}, 'bindings': {'type': 'object'}}},
+                               {'binds': 'native', 'bind_field': 'bindings'})):
+            done = self.record('--kind', 'snowflake', '--via', 'host', '--tool', 'example_sql_tool',
+                               '--tool-schema', '-', stdin=json.dumps(schema))
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            record = json.loads((self.run / 'state.json').read_text())['warehouse']
+            self.assertEqual({k: record[k] for k in binds}, binds)
+            self.assertIn('tool_schema_hash', record)
 
     def test_it_keeps_what_the_state_already_holds(self):
         self.run.mkdir(parents=True)
