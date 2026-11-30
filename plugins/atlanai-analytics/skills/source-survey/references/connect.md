@@ -21,8 +21,10 @@ connector's own display name (`host`, such as "your Sales connector") or the <ki
 and return. If it fails, continue at step 1.
 
 A setup run does not require DuckDB. `PROJECT answer` reads this same warehouse record and
-returns a validated plan with `execute_in_host`. Use its SQL and separate native bindings
-with the recorded read-only tool; report results only after that call succeeds. A report
+returns a validated plan with its `binding_mode`. Send it as
+[retrieval](../../analytics-ask/references/retrieval.md) says; report results only after that
+call succeeds. If the tool's input schema hash differs from the record's `tool_schema_hash`,
+record the warehouse again with the new schema. A report
 export's original connector does not override the data source the person selected.
 
 ## 1. Look through Atlan first
@@ -107,7 +109,11 @@ or an export instead. Return without a tool when it is chosen.
 2. Record it in the run, as soon as the run's folder is known and before any test: with the
    `analytics-build` helper, `PROJECT --run-dir <run-dir> warehouse --kind <kind> --via <via>
    --tool <tool>`, adding `--server` and `--runner` through Atlan, `--profile` through a CLI,
-   `--dialect` for another warehouse and `--bulk-via` (section 6). It writes the run's
+   `--dialect` for another warehouse and `--bulk-via` (section 6). Always add `--tool-schema -`
+   with the tool's input schema on stdin, as the host describes it (`mcp__describe_tools`
+   through Atlan, the connector's own schema for `host`); for a CLI, leave it out. The helper
+   records from it whether the tool takes bound inputs (`binds`, `bind_field`,
+   `tool_schema_hash`). It writes the run's
    `state.json` record below, which the tests, answers, side page and ready block read; never
    write it by hand. Outside a setup run (metrics mode with no `PROJECT`), write the same record:
 
@@ -120,7 +126,9 @@ or an export instead. Return without a tool when it is chosen.
      "server": "<the Atlan server name, when via is atlan>",
      "runner": "<the runner its run_with names, when via is atlan>",
      "profile": "<the CLI connection or profile name, when via is cli>",
-     "bulk": {"via": "cli | tool | file", "profile": "<when via is cli>"}
+     "bulk": {"via": "cli | tool | file", "profile": "<when via is cli>"},
+     "binds": "native | none",
+     "bind_field": "<the input-schema field bound values go in, when binds is native>"
    }
    ```
 

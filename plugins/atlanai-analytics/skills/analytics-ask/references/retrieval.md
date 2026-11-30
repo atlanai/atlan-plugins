@@ -60,12 +60,28 @@ revision against the setup receipt, uses its SQL, checks parameter names and sel
 - **SQLite or DuckDB:** converts Trident placeholders outside literals/comments into native
   bindings (`:name` or `$name`), executes read-only against the recorded database and returns
   fresh results.
-- **Warehouse:** returns `status: execute_in_host`, the SQL, separate parameters, limit,
-  selected connection and release. This is a query plan, not an answer. Dispatch it through the
-  existing recorded read-only MCP/CLI tool. Convert placeholder syntax to that tool's native
-  bindings outside SQL literals/comments, never interpolate parameter values. If the tool
-  cannot safely bind the required parameters, hold execution and say "Your warehouse tool can't
-  pass this saved query's inputs safely, so I haven't sent it."
+- **Warehouse:** decides once how the inputs reach the recorded tool, by its recorded capability
+  and each input's declared type, and returns `binding_mode`:
+
+  | `binding_mode` | `status` | Do |
+  |---|---|---|
+  | `native` | `execute_in_host` | Send `sql` and pass `parameters` in the tool's `bind_field` |
+  | `typed_literal` | `execute_in_host` | Send `sql` exactly as given; it already holds its checked inputs. Add `good_to_know` once per conversation, under **Good to know** |
+  | `no_inputs` | `execute_in_host` | Send `sql` |
+  | `held` | `held` | Send nothing. Say `say` |
+  | `missing` | `needs_input` | Send nothing. Ask `ask`, once |
+
+  This is a query plan, not an answer: report results only after the tool returns them. Never
+  write a value into the SQL yourself, never convert placeholders by hand, and never pass free
+  text into SQL. Only the helper writes a literal, and only a typed one.
+
+Fill an input only from the person's question or their reply. Never from a check, a sample or
+an earlier answer. A question that names no account gets `ask` ("Which account? ...") and
+nothing runs. When the person gives an account name, resolve it to its ID with one read-only
+lookup on the same table, through this same helper; where the tool takes finished SQL only,
+`ask` asks for the ID instead, since a name is free text. A number from an earlier check is
+never this answer, unless it is labelled with its time ("from today's 18:05 check") and the
+live run was held.
 
 Do not rewrite the released formula or change its dialect to fit a different connection.
 A changed release requires source/check review and refreshed MCP receipts. Withdrawn,

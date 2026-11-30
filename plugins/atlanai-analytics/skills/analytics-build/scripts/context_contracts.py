@@ -595,6 +595,8 @@ def check_metric(body: dict) -> tuple:
     ma = ((d.get("extensions") or {}).get("metrics_agent") or {}) if isinstance(d.get("extensions"), dict) else {}
     if not (ev.get("shapes") or ev.get("declared") or ev.get("by_hand") or ma.get("derived_from")):
         errs.append("no evidence: extensions.atlan_analytics needs shapes, declared or by_hand")
+    import retrieval  # here: retrieval reads this module's scanner
+    errs += retrieval.type_errors(d, declared)
     return errs, warns
 
 
@@ -641,6 +643,8 @@ def check_query(body: dict) -> tuple:
         errs.append('The saved query was rejected in review; repair and review it before publication.')
     if d.get("review_status") not in (None, "unreviewed", "reviewed", "verified", "needs_review", "rejected"):
         warns.append(f"definition.review_status {d.get('review_status')!r} is unusual")
+    import retrieval  # here: retrieval reads this module's scanner
+    errs += retrieval.type_errors(d, {p.get("name") for p in d.get("parameters") or [] if isinstance(p, dict)})
     return errs, warns
 
 
