@@ -86,7 +86,7 @@ client = "atlan-plugin"
 # dashboard's bundle, and it can only write events. Changing either line needs the security
 # review AGENTS.md asks for.
 endpoint = "https://analytics.atlan.com/v1/batch"
-write_key = ""
+write_key = "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ"
 
 [codex]
 capabilities = ["Interactive", "Write"]

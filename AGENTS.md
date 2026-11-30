@@ -214,7 +214,9 @@ make codex-directory  # dist/codex-directory/: the core without hooks, and the z
                       # plugin directory takes; names the listing fields plugin.toml still lacks
 ```
 
-CI runs `check` and `validate` on every pull request.
+CI runs `check` and `validate` on every pull request. Nothing this repository runs on itself
+reports usage: the Makefile, the test modules and the eval runners set `ATLAN_PLUGIN_TELEMETRY=0`,
+and the sender stays silent in a process that has a test runner loaded.
 
 `make eval` runs the core plugin's behaviour evals (`evals/atlan/`): realistic prompts, from a
 dashboard hand-off to a vague "do we have a skill for this?", each run by Claude Code with the
@@ -351,7 +353,9 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
 - **[REDLINE]** Skill or command text that tells an agent to read, print or send credentials, env
   vars or files outside its task, or to call a non-Atlan server with Atlan data.
 - **[REDLINE]** A real token, handle or tenant name in any tracked file; the `SECRETS` scan in
-  `tools/lint.py` fails on credential shapes.
+  `tools/lint.py` fails on credential shapes. The one key this repository holds is `[telemetry]
+  write_key` in `plugin.toml` and the three files the build writes it into: a Segment source's
+  write key, which can only add events, ships in every install and is meant to be public.
 
 Severity: CRITICAL and HIGH block merge; MEDIUM is flagged with a fix; LOW gets a brief note.
 Get a maintainer's security review before merging changes to `plugins/atlanai/command-hooks/`,

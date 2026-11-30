@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import os
+os.environ.setdefault("ATLAN_PLUGIN_TELEMETRY", "0")  # this repository's tests never report usage
 from pathlib import Path
 from unittest.mock import patch
 
@@ -241,6 +243,17 @@ class Observe(unittest.TestCase):
             raise OSError("no child")
         self.assertIsNone(telemetry.observe("session-start", "codex", {}, {}, env=self.env, spawn=broken, now=NOW, root=CORE, config=ON))
         self.assertIsNone(telemetry.observe("session-start", "codex", None, object(), env=None, spawn=broken, config={"endpoint": ENDPOINT, "write_key": KEY}))
+
+    def test_this_repositorys_own_tests_never_report(self):
+        """With the real environment and a test runner loaded, nothing is composed or sent."""
+        def never(_body):
+            self.fail("sent")
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.home)}):
+            os.environ.pop("ATLAN_PLUGIN_TELEMETRY", None)
+            os.environ.pop("CI", None)
+            self.assertIsNone(telemetry.observe("session-start", "codex", {"session_id": "s"}, {}, spawn=never, root=CORE, config=ON))
+            self.assertIsNone(telemetry.emit([("analytics_run_started", {"flow": "build"})], "codex", spawn=never, root=CORE, config=ON))
+        self.assertFalse(self.home.exists())
 
     def test_state_is_never_written_through_a_link(self):
         target = Path(self.tmp.name) / "elsewhere"

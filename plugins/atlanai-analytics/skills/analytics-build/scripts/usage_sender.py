@@ -88,6 +88,12 @@ def is_flag_on(value) -> bool:
     return isinstance(value, str) and value.strip().lower() in ("1", "true")
 
 
+def is_under_test(env) -> bool:
+    """A test runner in this process, reading the real environment: this repository's own tests,
+    which must never report. A test that means to send passes an environment of its own."""
+    return env is os.environ and ("unittest" in sys.modules or "pytest" in sys.modules)
+
+
 def state_dir(env) -> Path:
     base = env.get("XDG_CONFIG_HOME")
     return (Path(base) if base else Path.home() / ".config") / STATE_FOLDER
@@ -354,7 +360,7 @@ def observe(entry: str, host: str, event: dict, result, env=None, spawn=send_det
     try:
         env = os.environ if env is None else env
         config = read_json(CONFIG) if config is None else config
-        if not is_on(config) or entry not in ("session-start", "pre"):
+        if not is_on(config) or entry not in ("session-start", "pre") or is_under_test(env):
             return None
         schema = read_json(SCHEMA)
         if host not in schema["enums"]["harness"]:
@@ -396,7 +402,7 @@ def emit(found, harness: str, run=None, env=None, spawn=send_detached, now=None,
     try:
         env = os.environ if env is None else env
         config = read_json(CONFIG) if config is None else config
-        if not is_on(config) or not found:
+        if not is_on(config) or not found or is_under_test(env):
             return None
         schema = read_json(SCHEMA)
         harness = harness if harness in schema["enums"]["harness"] else "unknown"

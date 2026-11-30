@@ -3,7 +3,7 @@
 /** Where usage telemetry goes (nowhere while `write_key` is empty) and the names an event may carry. */
 export const TELEMETRY = {
   "endpoint": "https://analytics.atlan.com/v1/batch",
-  "write_key": "",
+  "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai",
   "version": "0.5.66",
   "mcp_url": "https://api.atlan.com/mcp",
