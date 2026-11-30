@@ -422,7 +422,9 @@ class AnalyticsJourney(unittest.TestCase):
         self.assertEqual({k: scored["properties"][k] for k in ("questions", "final")}, {"questions": 20, "final": True})
         # The score is the person's own result: it never leaves, as a number or as any other property.
         self.assertNotIn("pass_percent", scored["properties"])
-        self.assertNotIn("85", json.dumps(scored["properties"]))
+        # Random ids (the install id, the run's and session's hashes) can hold any digits: check the rest.
+        said = {k: v for k, v in scored["properties"].items() if k not in ("install_id", "run", "session")}
+        self.assertNotIn("85", json.dumps(said))
         self.assertNotIn("pass_percent", SCHEMA["events"]["analytics_accuracy_scored"]["props"])
         self.assertIsNone(usage.accuracy_scored({"cases": 0, "all": {"pass_rate": None}}, **self.options))
 
