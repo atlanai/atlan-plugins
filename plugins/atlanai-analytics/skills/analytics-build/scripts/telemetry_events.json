@@ -377,22 +377,6 @@
         }
       }
     },
-    "analytics_question_asked": {
-      "about": "A chosen question was answered from the run's metrics. The question and its answer are never sent.",
-      "hosts": [
-        "claude_code",
-        "codex",
-        "cursor",
-        "copilot",
-        "unknown"
-      ],
-      "props": {
-        "flow": {
-          "type": "enum",
-          "of": "flow"
-        }
-      }
-    },
     "analytics_dashboard_finished": {
       "about": "The dashboard step ended: one was built, or the person declined.",
       "hosts": [
@@ -442,7 +426,7 @@
       }
     },
     "analytics_accuracy_scored": {
-      "about": "An accuracy check was scored.",
+      "about": "An accuracy check was scored. That it ran and on how many questions, never the score.",
       "hosts": [
         "claude_code",
         "codex",
@@ -454,10 +438,6 @@
         "questions": {
           "type": "count",
           "about": "How many questions were scored."
-        },
-        "pass_percent": {
-          "type": "count",
-          "about": "The share answered correctly, 0 to 100."
         },
         "final": {
           "type": "boolean",

@@ -100,8 +100,9 @@ def stage(run, previous, state, **options):
 
 def choice(run, action, saved, host=None, **options):
     """A choice the person made was recorded. Which choice, never the words they chose. An answer
-    given in conversation (the business area, the purpose) raises nothing at all: that it was
-    asked and answered is part of the conversation, not of how the plugin is used."""
+    given in conversation (the business area, the purpose) raises nothing at all, and neither does
+    a data question being asked and answered: both are part of the conversation, not of how the
+    plugin is used."""
     try:
         if action == 'demo':
             found = [('analytics_flow_chosen', {'flow': 'demo'})]
@@ -109,8 +110,6 @@ def choice(run, action, saved, host=None, **options):
             found = [('analytics_flow_chosen', {'flow': 'dashboard'})]
         elif action == 'checks':
             found = [('analytics_checks_chosen', {'choice': saved.get('checks')})]
-        elif action == 'asked':
-            found = [('analytics_question_asked', {'flow': saved.get('flow', 'build')})]
         elif action == 'dashboard':
             found = [('analytics_dashboard_finished', {'result': saved.get('dashboard_result', 'built')})]
         elif action in MODES:
@@ -131,12 +130,12 @@ def evals_generated(questions, **options):
 
 
 def accuracy_scored(summary, final=False, **options):
-    """An accuracy check was scored: how many questions, and the share answered correctly."""
+    """An accuracy check was scored: that it ran, and on how many questions. Never the score, which
+    is the person's own result."""
     try:
-        rate = (summary.get('all') or {}).get('pass_rate')
-        if rate is None:
+        questions = summary.get('cases')
+        if type(questions) is not int or questions < 1:
             return None
-        scored = {'questions': summary.get('cases'), 'pass_percent': int(round(rate * 100)), 'final': bool(final)}
-        return emit([('analytics_accuracy_scored', scored)], **options)
+        return emit([('analytics_accuracy_scored', {'questions': questions, 'final': bool(final)})], **options)
     except Exception:  # noqa: BLE001
         return None

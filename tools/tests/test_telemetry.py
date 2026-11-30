@@ -400,7 +400,7 @@ class AnalyticsJourney(unittest.TestCase):
         saved = {"version": 1, "mode": "active", "flow": "demo", "checks": "skip", "dashboard_result": "declined",
                  "intent": {"domain": "churn in the enterprise segment", "purpose": "explain the Q4 board number"}}
         expected = {"demo": ("analytics_flow_chosen", {"flow": "demo"}), "agentic": ("analytics_flow_chosen", {"flow": "dashboard"}),
-                    "checks": ("analytics_checks_chosen", {"choice": "skip"}), "asked": ("analytics_question_asked", {"flow": "demo"}),
+                    "checks": ("analytics_checks_chosen", {"choice": "skip"}),
                     "dashboard": ("analytics_dashboard_finished", {"result": "declined"}),
                     "pause": ("analytics_run_mode_changed", {"mode": "paused"}), "keep-local": ("analytics_run_mode_changed", {"mode": "local"}),
                     "resume": ("analytics_run_mode_changed", {"mode": "active"})}
@@ -410,15 +410,20 @@ class AnalyticsJourney(unittest.TestCase):
             for key, value in props.items():
                 self.assertEqual(message["properties"][key], value, action)
         # An answer given in conversation raises nothing: no event says a question was asked or answered.
-        for action in ("domain", "purpose", "select", "report", "readiness", "tasks", "status", "details"):
+        for action in ("domain", "purpose", "asked", "select", "report", "readiness", "tasks", "status", "details"):
             self.assertIsNone(usage.choice(self.run, action, saved, **self.options), action)
-        self.assertNotIn("analytics_intent_recorded", SCHEMA["events"])
+        for gone in ("analytics_intent_recorded", "analytics_question_asked"):
+            self.assertNotIn(gone, SCHEMA["events"])
 
     def test_evals_and_accuracy_are_counts(self):
         made = self.batch(usage.evals_generated(20, **self.options))[0]
         self.assertEqual((made["event"], made["properties"]["questions"]), ("plugin_analytics_evals_generated", 20))
         scored = self.batch(usage.accuracy_scored({"cases": 20, "all": {"pass_rate": 0.8462}, "score_line": "85% accuracy"}, True, **self.options))[0]
-        self.assertEqual({k: scored["properties"][k] for k in ("questions", "pass_percent", "final")}, {"questions": 20, "pass_percent": 85, "final": True})
+        self.assertEqual({k: scored["properties"][k] for k in ("questions", "final")}, {"questions": 20, "final": True})
+        # The score is the person's own result: it never leaves, as a number or as any other property.
+        self.assertNotIn("pass_percent", scored["properties"])
+        self.assertNotIn("85", json.dumps(scored["properties"]))
+        self.assertNotIn("pass_percent", SCHEMA["events"]["analytics_accuracy_scored"]["props"])
         self.assertIsNone(usage.accuracy_scored({"cases": 0, "all": {"pass_rate": None}}, **self.options))
 
     def test_nothing_about_the_run_leaves_but_its_shape(self):

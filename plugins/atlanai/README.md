@@ -168,11 +168,10 @@ run moves, in every tool, and send them the same way.
 | `plugin_analytics_stage_reached` | A run moves to a new stage (`inspect`, `scope`, `build`, `check`, `preview`, `publish`, `ready`) or a new status of one | `stage`, `status`, `flow`, and six counts: `sources`, `metrics`, `queries`, `checked`, `held`, `released` |
 | `plugin_analytics_flow_chosen` | You pick the demo, or make a dashboard agentic | `flow` |
 | `plugin_analytics_checks_chosen` | You choose to run the warehouse checks or skip them | `choice` |
-| `plugin_analytics_question_asked` | A chosen question is answered from the run's metrics | `flow` |
 | `plugin_analytics_dashboard_finished` | The dashboard step ends | `result`: `built` or `declined` |
 | `plugin_analytics_run_mode_changed` | You pause, resume, or keep the work local | `mode` |
 | `plugin_analytics_evals_generated` | An eval set is written | `questions`: how many |
-| `plugin_analytics_accuracy_scored` | An accuracy check is scored | `questions`, `pass_percent`, `final` |
+| `plugin_analytics_accuracy_scored` | An accuracy check is scored | `questions`: how many, and `final`. Never the score |
 
 Every event is named `plugin_…` in whichever tool it runs, and also carries the name and
 version of the plugin that raised it, that tool (`claude_code`, `codex`, `cursor` or `copilot`,
@@ -187,8 +186,8 @@ Atlan can tell whose call an event was about.
 
 Never sent: a prompt or a reply; a file's name, path or contents; a tool's arguments or results;
 an error's text; the name of any skill, command or tool that is not this repository's own; a
-metric's or a source's name, a question, an answer or a SQL statement, or the fact that a
-question was put to you in conversation and you answered it. Each
+metric's or a source's name, a question, an answer or a SQL statement, an accuracy score, or
+the fact that a question was asked or answered in conversation. Each
 event names `0.0.0.0` in place of your IP address. Events wait in memory and leave from a
 background step with a 3 second limit, so no hook waits on them, and a failed send is dropped.
 
