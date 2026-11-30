@@ -2,7 +2,7 @@
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai-analytics",
-  "version": "0.9.108",
+  "version": "1.0.0",
   "mcp_url": "",
   "skills": [],
   "commands": []
