@@ -5,7 +5,7 @@ export const TELEMETRY = {
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai",
-  "version": "0.5.66",
+  "version": "0.5.67",
   "mcp_url": "https://api.atlan.com/mcp",
   "skills": [
     "atlanai:atlan-author-agents",
@@ -148,6 +148,15 @@ export const SCHEMA = {
       "active",
       "paused",
       "local"
+    ],
+    "skill_trigger": [
+      "agent",
+      "user"
+    ],
+    "accuracy_arm": [
+      "baseline",
+      "raw",
+      "other"
     ]
   },
   "events": {
@@ -178,7 +187,7 @@ export const SCHEMA = {
       }
     },
     "skill_invoked": {
-      "about": "The agent loaded one of this marketplace's own skills. A skill from anywhere else is never reported.",
+      "about": "One of this marketplace's own skills was loaded: by the agent, or by a person typing it as a slash command. A skill from anywhere else is never reported.",
       "hosts": [
         "claude_code"
       ],
@@ -187,6 +196,11 @@ export const SCHEMA = {
           "type": "listed",
           "of": "skills",
           "about": "The skill as `<plugin>:<skill>`, from the list this build ships."
+        },
+        "trigger": {
+          "type": "enum",
+          "of": "skill_trigger",
+          "about": "`agent` when the agent loaded the skill, `user` when a person typed it as a slash command."
         }
       }
     },
@@ -454,7 +468,7 @@ export const SCHEMA = {
       }
     },
     "analytics_accuracy_scored": {
-      "about": "An accuracy check was scored. That it ran and on how many questions, never the score.",
+      "about": "An accuracy check scored one arm, once per arm and eval run. That it ran and on how many questions, never the score.",
       "hosts": [
         "claude_code",
         "codex",
@@ -470,6 +484,11 @@ export const SCHEMA = {
         "final": {
           "type": "boolean",
           "about": "Whether this was the final read, with the held-out questions."
+        },
+        "arm": {
+          "type": "enum",
+          "of": "accuracy_arm",
+          "about": "`baseline` for the agent with its context, `raw` for the comparison without it, `other` for a re-test or a named variant."
         }
       }
     }

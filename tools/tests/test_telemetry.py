@@ -426,6 +426,29 @@ class AnalyticsJourney(unittest.TestCase):
         self.assertNotIn("pass_percent", SCHEMA["events"]["analytics_accuracy_scored"]["props"])
         self.assertIsNone(usage.accuracy_scored({"cases": 0, "all": {"pass_rate": None}}, **self.options))
 
+    def test_an_accuracy_check_is_sent_once_per_arm_and_read(self):
+        summary = {"cases": 8, "all": {"pass_rate": 0.875}}
+        arms = {name: Path(self.tmp.name) / "hillclimb" / name for name in ("baseline", "raw", "fix-1")}
+        for folder in arms.values():
+            folder.mkdir(parents=True)
+        sent = [self.batch(usage.accuracy_scored(summary, False, variant=name, folder=folder, **self.options))[0]
+                for name, folder in arms.items()]
+        self.assertEqual([m["properties"]["arm"] for m in sent], ["baseline", "raw", "other"])
+        # A check reads each arm again (a comparison, a re-read): none of those reads is a second check.
+        for name, folder in arms.items():
+            self.assertIsNone(usage.accuracy_scored(summary, False, variant=name, folder=folder, **self.options), name)
+        # The final read, with the held-out questions, is its own event, once.
+        final = self.batch(usage.accuracy_scored(summary, True, variant="baseline", folder=arms["baseline"], **self.options))[0]
+        self.assertEqual((final["properties"]["final"], final["properties"]["arm"]), (True, "baseline"))
+        self.assertIsNone(usage.accuracy_scored(summary, True, variant="baseline", folder=arms["baseline"], **self.options))
+
+    def test_an_accuracy_marker_is_never_written_when_nothing_was_sent(self):
+        folder = Path(self.tmp.name) / "hillclimb" / "baseline"
+        folder.mkdir(parents=True)
+        off = {**self.options, "env": {**self.env, "DO_NOT_TRACK": "1"}}
+        self.assertIsNone(usage.accuracy_scored({"cases": 8}, False, variant="baseline", folder=folder, **off))
+        self.assertEqual(list(folder.iterdir()), [])
+
     def test_nothing_about_the_run_leaves_but_its_shape(self):
         (self.run.root / "interaction.json").write_text(json.dumps({"flow": "dashboard", "report": "Board pack, pages 2 to 4"}))
         usage.stage(self.run, {}, self.state("inspect", "running", sources=1), **self.options)
@@ -468,7 +491,7 @@ class AnalyticsJourney(unittest.TestCase):
 
     def test_the_helpers_raise_them_where_a_runs_state_changes(self):
         for name, call in (("progress.py", "usage_events.stage(run, previous, state)"), ("journey.py", "usage_events.choice(run, action, saved, host)"),
-                           ("analytics_eval.py", "usage_events.accuracy_scored(out, a.final)")):
+                           ("analytics_eval.py", "usage_events.accuracy_scored(out, a.final, variant=a.variant, folder=pr.vdir(a.variant))")):
             self.assertIn(call, (SCRIPTS / name).read_text(encoding="utf-8"), name)
         self.assertIn("usage_events.evals_generated(len(rows))", (ADDON / "skills" / "eval-generation" / "scripts" / "scope.py").read_text(encoding="utf-8"))
 

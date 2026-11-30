@@ -485,7 +485,11 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     // A slash command's or a hidden prompt's context is not the conversation's own: tell the next one.
     // One of this marketplace's own slash commands, by name alone: its arguments are never read.
-    if (e.command !== undefined) track($, telemetry, 'command_run', { command: e.command.name })
+    // A skill typed as a slash command counts as that skill, loaded by the person.
+    if (e.command !== undefined) {
+      if (config.skills.includes(e.command.name)) track($, telemetry, 'skill_invoked', { skill: e.command.name, trigger: 'user' })
+      else track($, telemetry, 'command_run', { command: e.command.name })
+    }
     if (e.command !== undefined || e.isMeta === true) return next(e)
     const session = await $.session.id()
     const notes: string[] = []
@@ -556,7 +560,7 @@ export const register: Register = on => {
   // With no write key the hook is not registered at all.
   if (isOn(config))
     on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
-      track($, telemetry, 'skill_invoked', { skill: (e as unknown as { skill?: unknown }).skill })
+      track($, telemetry, 'skill_invoked', { skill: (e as unknown as { skill?: unknown }).skill, trigger: 'agent' })
       return next(e)
     }).catch(($, e, next) => next(e))
   on('tool.call', { tool: CALL_TOOL }, async ($, e, next) => {

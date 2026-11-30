@@ -151,7 +151,7 @@ From this plugin's hook:
 | Event | Sent when | Properties |
 |---|---|---|
 | `plugin_install_active` | The plugin loads in a session, at most once per UTC day | `first_seen`, and in Claude Code `surface` and `interactive` |
-| `plugin_skill_invoked` | The agent loads one of this marketplace's own skills (Claude Code) | `skill` |
+| `plugin_skill_invoked` | The agent loads one of this marketplace's own skills, or a person types one as a slash command (Claude Code) | `skill`, and `trigger`: `agent` or `user` |
 | `plugin_command_run` | You run one of its own slash commands (Claude Code) | `command` |
 | `plugin_publish_prepared` | The publish helper checked a folder or batch and sent the call on | `operation`, `mcp_session_id` |
 | `plugin_publish_refused` | The publish helper held a call back | `operation`, `mcp_session_id`, and `reason`: the name of the check that failed |
@@ -171,7 +171,7 @@ run moves, in every tool, and send them the same way.
 | `plugin_analytics_dashboard_finished` | The dashboard step ends | `result`: `built` or `declined` |
 | `plugin_analytics_run_mode_changed` | You pause, resume, or keep the work local | `mode` |
 | `plugin_analytics_evals_generated` | An eval set is written | `questions`: how many |
-| `plugin_analytics_accuracy_scored` | An accuracy check is scored | `questions`: how many, and `final`. Never the score |
+| `plugin_analytics_accuracy_scored` | An accuracy check scores an arm, once per arm and read | `questions`: how many, `final`, and `arm`: `baseline`, `raw` or `other`. Never the score |
 
 Every event is named `plugin_…` in whichever tool it runs, and also carries the name and
 version of the plugin that raised it, that tool (`claude_code`, `codex`, `cursor` or `copilot`,

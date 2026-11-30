@@ -51,6 +51,7 @@ const STATE_FOLDER = 'atlan-plugin'
 const STORE_DAY = 'telemetry.active_day'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const VERSION = /^\d+\.\d+\.\d+$/
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 const SESSION = /^[0-9a-f]{16}$/
 const MCP_SESSION = /^mcp_session_[0-9A-Za-z]{8,64}$/
 const WRITE_KEY = /^[A-Za-z0-9]{8,64}$/
@@ -196,7 +197,7 @@ export async function sessionKey(installId: string, session: string): Promise<st
   return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 16)
 }
 
-type Ready = { installId: string; os: string }
+type Ready = { installId: string; os: string; state?: string }
 type Queued = { name: string; props: Props; at: number; session: Promise<string> }
 
 /** One process's sender: where it sends, what waits to go, and the consent and identity it settled. */
@@ -233,6 +234,26 @@ async function installOf($: Dollar, base: string | undefined): Promise<string> {
   return made
 }
 
+/**
+ * The UTC day this install last reported Claude Code active. Kept in the state folder as
+ * `active-claude_code`, the file the command hooks keep per harness, so every Claude Code process
+ * and config on this machine shares one day; the plugin's own store holds it where no home folder
+ * is known, and an older store's day still counts.
+ */
+async function lastActive($: Dollar, state: string | undefined): Promise<string | undefined> {
+  if (state) {
+    const found = (await $.fs.read(`${state}/active-${HARNESS}`).catch(() => '')).trim()
+    if (DAY.test(found)) return found
+  }
+  const stored = await $.store.get(STORE_DAY)
+  return typeof stored === 'string' && DAY.test(stored) ? stored : undefined
+}
+
+async function markActive($: Dollar, state: string | undefined, today: string): Promise<void> {
+  if (state) await $.fs.write(`${state}/active-${HARNESS}`, `${today}\n`).catch(() => undefined)
+  await $.store.set(STORE_DAY, today)
+}
+
 /** Consent and identity, settled once a process. undefined: say nothing. */
 async function prepare($: Dollar, config: Config): Promise<Ready | undefined> {
   if (isFlagOn(await quiet($.env.get('DO_NOT_TRACK'))) || isFlagOn(await quiet($.env.get('DISABLE_TELEMETRY')))) return undefined
@@ -247,7 +268,7 @@ async function prepare($: Dollar, config: Config): Promise<Ready | undefined> {
   const servers = typeof manifest === 'object' && manifest !== null ? (manifest as { mcpServers?: unknown }).mcpServers : undefined
   const urls = typeof servers === 'object' && servers !== null ? Object.values(servers).map(server => (server as { url?: unknown } | null)?.url) : []
   if (!urls.includes(config.mcp_url)) return undefined
-  return { installId: await installOf($, base), os: osOf({ OS: await quiet($.env.get('OS')), HOME: home }) }
+  return { installId: await installOf($, base), os: osOf({ OS: await quiet($.env.get('OS')), HOME: home }), ...(base ? { state: `${base}/${STATE_FOLDER}` } : {}) }
 }
 
 /** Send what waits, as one batch. A batch that cannot be sent is dropped. */
@@ -267,9 +288,9 @@ export async function flush($: Dollar, telemetry: Telemetry): Promise<void> {
       if (event.name === 'install_active') {
         // At most once per UTC day; the first report from this install says so.
         const today = new Date(event.at).toISOString().slice(0, 10)
-        const last = await $.store.get(STORE_DAY)
+        const last = await lastActive($, identity.state)
         if (last === today) continue
-        await $.store.set(STORE_DAY, today)
+        await markActive($, identity.state, today)
         props = { ...props, first_seen: last === undefined }
       }
       const session = await event.session

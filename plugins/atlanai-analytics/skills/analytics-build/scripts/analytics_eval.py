@@ -1536,10 +1536,11 @@ def summarize(pr: Proj, variant: str, final: bool = False) -> dict:
 
 
 def cmd_summary(a) -> dict:
-    out = summarize(Proj(a.dir), a.variant, a.final)
-    try:  # A usage event: how many questions and the share correct, never a question or an answer.
+    pr = Proj(a.dir)
+    out = summarize(pr, a.variant, a.final)
+    try:  # A usage event, once per arm and read: how many questions, never the score, a question or an answer.
         import usage_events
-        usage_events.accuracy_scored(out, a.final)
+        usage_events.accuracy_scored(out, a.final, variant=a.variant, folder=pr.vdir(a.variant))
     except Exception:  # noqa: BLE001
         pass
     if getattr(a, "require_isolation", False) and out["isolation_unverified"]:

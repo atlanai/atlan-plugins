@@ -60,7 +60,7 @@ function world(options: { variables?: Record<string, string>; files?: Record<str
 
 describe('the event schema', () => {
   test('writes a Segment track message in the dashboard’s grammar', () => {
-    const message = compose('skill_invoked', { skill: 'atlanai:atlan-continue' }, { ...COMMON, session: 'abcdef0123456789' }, ON, AT, MESSAGE)
+    const message = compose('skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' }, { ...COMMON, session: 'abcdef0123456789' }, ON, AT, MESSAGE)
     expect(message).toEqual({
       type: 'track',
       event: 'plugin_skill_invoked',
@@ -78,15 +78,20 @@ describe('the event schema', () => {
         install_id: INSTALL,
         session: 'abcdef0123456789',
         skill: 'atlanai:atlan-continue',
+        trigger: 'agent',
       },
       context: { ip: '0.0.0.0', library: { name: 'atlan-plugin', version: TELEMETRY.version } },
     })
   })
 
   test('drops a skill or command this build does not ship', () => {
-    expect(compose('skill_invoked', { skill: 'acme-internal:quarterly-forecast' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
-    expect(compose('skill_invoked', { skill: 'atlanai-copy:atlan-continue' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('skill_invoked', { skill: 'acme-internal:quarterly-forecast', trigger: 'agent' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('skill_invoked', { skill: 'atlanai-copy:atlan-continue', trigger: 'agent' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('command_run', { command: 'compact' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+    // A skill typed as a slash command is that skill, loaded by the person; any other trigger is dropped.
+    expect(compose('skill_invoked', { skill: 'atlanai-analytics:analytics-demo', trigger: 'user' }, COMMON, ON, AT, MESSAGE)?.properties.trigger).toBe('user')
+    expect(compose('skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'slash' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('skill_invoked', { skill: 'atlanai:atlan-continue' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('command_run', { command: 'atlanai:continue' }, COMMON, ON, AT, MESSAGE)?.event).toBe('plugin_command_run')
   })
 
@@ -101,7 +106,7 @@ describe('the event schema', () => {
   })
 
   test('drops an event another harness sends, and a malformed identity', () => {
-    expect(compose('skill_invoked', { skill: 'atlanai:atlan-continue' }, { ...COMMON, harness: 'codex' }, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' }, { ...COMMON, harness: 'codex' }, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('install_active', { first_seen: true }, { ...COMMON, install_id: 'someone@example.com' }, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('install_active', { first_seen: true }, { ...COMMON, session: 'session-1' }, ON, AT, MESSAGE)?.properties).not.toHaveProperty('session')
   })
@@ -182,7 +187,7 @@ describe('the sender', () => {
   test('with no write key it asks for nothing and sends nothing', async () => {
     const { $, sent, asked, timers } = world()
     const telemetry = createTelemetry(OFF)
-    track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue' })
+    track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
     await flush($, telemetry)
     expect(sent).toEqual([])
     expect(asked).toEqual([])
@@ -193,8 +198,8 @@ describe('the sender', () => {
     const { $, sent, timers } = world()
     const telemetry = createTelemetry(ON)
     track($, telemetry, 'install_active', { surface: 'terminal', interactive: true })
-    track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue' })
-    track($, telemetry, 'skill_invoked', { skill: 'acme-internal:quarterly-forecast' })
+    track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
+    track($, telemetry, 'skill_invoked', { skill: 'acme-internal:quarterly-forecast', trigger: 'agent' })
     track($, telemetry, 'prompt_submitted', { text: 'hello' })
     expect(sent).toEqual([])
     expect(timers.map(timer => timer.ms)).toEqual([FLUSH_MS])
@@ -218,13 +223,13 @@ describe('the sender', () => {
     const shared = '/Users/someone/.config/atlan-plugin/install-id'
     const first = world()
     const telemetry = createTelemetry(ON)
-    track(first.$, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue' })
+    track(first.$, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
     await flush(first.$, telemetry)
     const made = first.sent[0]?.body.batch[0]?.anonymousId as string
     expect(first.files[shared]?.trim()).toBe(made)
     const second = world({ files: { [shared]: `${INSTALL}\n` } })
     const again = createTelemetry(ON)
-    track(second.$, again, 'skill_invoked', { skill: 'atlanai:atlan-continue' })
+    track(second.$, again, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
     await flush(second.$, again)
     expect(second.sent[0]?.body.batch[0]?.anonymousId).toBe(INSTALL)
     expect(second.store.size).toBe(0)
@@ -236,6 +241,24 @@ describe('the sender', () => {
     for (const metrics of [-1, 1.5, '12', 2_000_000, true]) expect(compose('analytics_stage_reached', { ...reached, metrics }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('analytics_checks_chosen', { choice: 'run', answer: 'churn in the enterprise segment' }, COMMON, ON, AT, MESSAGE)?.properties).not.toHaveProperty('answer')
     expect(compose('analytics_intent_recorded', { topic: 'domain' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+  })
+
+  test('shares the active day with every Claude Code process on the machine', async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    const marker = '/Users/someone/.config/atlan-plugin/active-claude_code'
+    // Another config or process already reported today: its store is empty, the shared file is not.
+    const other = world({ files: { [marker]: `${today}\n` }, store: { 'telemetry.install_id': INSTALL } })
+    const quiet = createTelemetry(ON)
+    track(other.$, quiet, 'install_active', { surface: 'desktop', interactive: true })
+    await flush(other.$, quiet)
+    expect(other.sent.length).toBe(0)
+    // The first report of the day writes the shared file, beside install-id.
+    const first = world({ store: { 'telemetry.install_id': INSTALL } })
+    const telemetry = createTelemetry(ON)
+    track(first.$, telemetry, 'install_active', { surface: 'terminal', interactive: true })
+    await flush(first.$, telemetry)
+    expect(first.sent.length).toBe(1)
+    expect(first.files[marker]).toBe(`${today}\n`)
   })
 
   test('reports an install active once per UTC day, and keeps its id', async () => {
@@ -265,7 +288,7 @@ describe('the sender', () => {
   test('is off when the opt-out file is there', async () => {
     const { $, sent, store } = world({ files: { '/Users/someone/.config/atlan-plugin/telemetry-off': '' } })
     const telemetry = createTelemetry(ON)
-    track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue' })
+    track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
     await flush($, telemetry)
     expect(sent).toEqual([])
     expect(store.size).toBe(0)
@@ -275,7 +298,7 @@ describe('the sender', () => {
     for (const options of [{ url: 'https://api.dev.example/mcp' }, { name: 'atlanai-copy' }]) {
       const { $, sent, store } = world(options)
       const telemetry = createTelemetry(ON)
-      track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue' })
+      track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
       await flush($, telemetry)
       expect(sent).toEqual([])
       expect(store.size).toBe(0)
@@ -294,11 +317,11 @@ describe('the sender', () => {
   test('never throws into the hook, whatever the engine does', async () => {
     const broken = new Proxy({}, { get: () => { throw new Error('no engine') } }) as unknown as EngineInterface
     const telemetry = createTelemetry(ON)
-    track(broken, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue' })
+    track(broken, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
     await flush(broken, telemetry)
     const { $, sent } = world()
     ;($ as unknown as { http: { fetch: () => Promise<never> } }).http.fetch = async () => { throw new Error('no network') }
-    track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue' })
+    track($, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
     await flush($, telemetry)
     expect(sent).toEqual([])
   })
