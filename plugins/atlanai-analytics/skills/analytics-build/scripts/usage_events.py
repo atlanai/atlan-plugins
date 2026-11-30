@@ -138,7 +138,7 @@ def accuracy_scored(summary, final=False, variant=None, folder=None, **options):
         questions = summary.get('cases')
         if type(questions) is not int or questions < 1:
             return None
-        named = {'raw': 'schema_only', 'baseline': 'with_metrics'}.get(variant, 'iteration')
+        named = {'raw': 'column_names_only', 'baseline': 'with_metrics'}.get(variant, 'iteration')
         marker = Path(folder) / ('.usage-scored-final' if final else '.usage-scored') if folder is not None else None
         if marker is not None and marker.exists():
             return None

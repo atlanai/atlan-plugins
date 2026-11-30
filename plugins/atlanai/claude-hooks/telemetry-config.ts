@@ -154,7 +154,7 @@ export const SCHEMA = {
       "user"
     ],
     "accuracy_variant": [
-      "schema_only",
+      "column_names_only",
       "with_metrics",
       "iteration"
     ]
@@ -488,7 +488,7 @@ export const SCHEMA = {
         "variant": {
           "type": "enum",
           "of": "accuracy_variant",
-          "about": "`schema_only` for the comparison from column names alone, `with_metrics` for the agent with its metrics and saved queries, `iteration` for a later pass after a fix."
+          "about": "`column_names_only` for the comparison from column names alone, `with_metrics` for the agent with its metrics and saved queries, `iteration` for a later pass after a fix."
         }
       }
     }

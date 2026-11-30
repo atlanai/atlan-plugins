@@ -433,7 +433,7 @@ class AnalyticsJourney(unittest.TestCase):
             folder.mkdir(parents=True)
         sent = [self.batch(usage.accuracy_scored(summary, False, variant=name, folder=folder, **self.options))[0]
                 for name, folder in arms.items()]
-        self.assertEqual([m["properties"]["variant"] for m in sent], ["with_metrics", "schema_only", "iteration"])
+        self.assertEqual([m["properties"]["variant"] for m in sent], ["with_metrics", "column_names_only", "iteration"])
         # A check reads each variant again (a comparison, a re-read): none of those reads is a second check.
         for name, folder in arms.items():
             self.assertIsNone(usage.accuracy_scored(summary, False, variant=name, folder=folder, **self.options), name)

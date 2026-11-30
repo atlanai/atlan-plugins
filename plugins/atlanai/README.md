@@ -171,7 +171,7 @@ run moves, in every tool, and send them the same way.
 | `plugin_analytics_dashboard_finished` | The dashboard step ends | `result`: `built` or `declined` |
 | `plugin_analytics_run_mode_changed` | You pause, resume, or keep the work local | `mode` |
 | `plugin_analytics_evals_generated` | An eval set is written | `questions`: how many |
-| `plugin_analytics_accuracy_scored` | An accuracy check scores a variant, once per variant and eval run | `questions`: how many, `final`, and `variant`: `schema_only`, `with_metrics` or `iteration`. Never the score |
+| `plugin_analytics_accuracy_scored` | An accuracy check scores a variant, once per variant and eval run | `questions`: how many, `final`, and `variant`: `column_names_only`, `with_metrics` or `iteration`. Never the score |
 
 Every event is named `plugin_…` in whichever tool it runs, and also carries the name and
 version of the plugin that raised it, that tool (`claude_code`, `codex`, `cursor` or `copilot`,
