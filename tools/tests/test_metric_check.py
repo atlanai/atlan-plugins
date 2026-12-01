@@ -8,6 +8,7 @@ import unittest
 
 SKILLS = Path(__file__).resolve().parents[2] / "plugins/atlanai-analytics/skills"
 SCRIPT = SKILLS / "accuracy-check/scripts/check.py"
+CORE_HELPER = SKILLS.parents[1] / "atlanai/agents/metric-check-helper.md"
 
 
 def start_response(n=2):
@@ -37,6 +38,111 @@ class MetricCheckTest(unittest.TestCase):
     def test_resume_in_a_project_without_a_metric_check_leaves_it_alone(self):
         self.cli("resume", ok=False)
         self.assertEqual(list(self.project.iterdir()), [])
+
+    def test_start_tightens_existing_key_directory_and_databases(self):
+        folder = self.project / ".atlan-analytics/evals/metric-checks"
+        folder.mkdir(parents=True)
+        folder.chmod(0o755)
+        for name in ("key.sqlite", "coordinator.sqlite"):
+            path = folder / name
+            path.touch()
+            path.chmod(0o644)
+        self.cli("start", data=start_response(1))
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        self.assertEqual({p.name: p.stat().st_mode & 0o777 for p in folder.iterdir()},
+                         {"key.sqlite": 0o600, "coordinator.sqlite": 0o600})
+
+    def test_start_reads_only_the_selected_mcp_call_from_a_piped_session(self):
+        source = start_response(1)
+        content = [{"type": "text", "text": json.dumps(source)}]
+        events = []
+        for host, name, ident in (("atlan", "extension__metric__search_metrics", "other"),
+                                  ("unrelated", "extension__metric__start_metric_check", "wrong-server"),
+                                  ("atlan", "extension__metric__start_metric_check", "start")):
+            events.extend([{"message": {"content": [{"type": "tool_use", "id": ident,
+                            "name": f"mcp__{host}__mcp__call_write_tool", "input": {"name": name}}]}},
+                           {"message": {"content": [{"type": "tool_result", "tool_use_id": ident, "content": content}]}}])
+        stream = "\n".join(json.dumps(event) for event in events)
+        for ident, status in (("other", 2), ("wrong-server", 2), ("start", 0)):
+            proc = subprocess.run([sys.executable, str(SCRIPT), "metric", "--project", str(self.project),
+                                   "start", "--call-id", ident], input=stream, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, status, proc.stdout or proc.stderr)
+            self.assertEqual(proc.stderr, "")
+            self.assertNotIn("expected_rows", proc.stdout)
+        self.assertEqual(self.cli("resume")["todo"], source["questions"])
+
+    def test_start_accepts_the_inline_mcp_result(self):
+        source = start_response(1)
+        result = {"content": [{"type": "text", "text": json.dumps(source)}], "isError": False}
+        for response in (result, {"jsonrpc": "2.0", "id": 1, "result": result}, {"structuredContent": source}):
+            with self.subTest(fields=list(response)):
+                self.assertEqual(self.cli("start", data=response)["todo"], source["questions"])
+
+    def test_claude_helper_has_only_named_metric_tools_and_uses_relay(self):
+        self.assertTrue(CORE_HELPER.is_file(), "The core plugin ships the Claude Code helper")
+        _, front, prompt = CORE_HELPER.read_text().split("---", 2)
+        fields = dict(line.split(": ", 1) for line in front.strip().splitlines())
+        self.assertEqual(fields["name"], "metric-check-helper")
+        expected = {prefix + name for prefix in ("mcp__plugin_atlanai_atlan__", "mcp__atlan__")
+                    for name in ("extension__metric__search_metrics", "mcp__initialise")}
+        self.assertEqual(set(fields["tools"].split(", ")), expected)
+        self.assertIn('definition_view: "compact"', prompt)
+        self.assertIn("SQL", prompt)
+        for path in ("accuracy-check/SKILL.md", "accuracy-check/references/run.md"):
+            self.assertIn("atlanai:metric-check-helper", (SKILLS / path).read_text())
+
+    def test_local_relay_executes_helper_sql_and_keeps_gold_sealed(self):
+        import sqlite3
+        data = self.project / "records.sqlite"
+        with sqlite3.connect(data) as conn:
+            conn.execute("CREATE TABLE events (n INTEGER)")
+            conn.execute("INSERT INTO events VALUES (7)")
+        binding = {"kind": "sqlite", "schema": "records", "path": str(data.resolve())}
+        inspect = subprocess.run([sys.executable, str(SKILLS / "analytics-build/scripts/local_data.py"), "--worker"],
+                                 input=json.dumps({"binding": binding, "operation": "inspect"}), capture_output=True,
+                                 text=True, check=True)
+        schema = json.loads(inspect.stdout)
+        folder = self.project / "bound"
+        folder.mkdir()
+        self.file("bound/run.json", {"entrypoint": "project", "execution": {
+            **binding, "tables": schema["tables"], "schema_hash": schema["schema_hash"]}})
+        source = start_response(2)
+        source["key"][0]["expected_rows"] = [[7]]
+        self.cli("start", data=source)
+        sql = "SELECT SUM(n) AS total FROM records.events"
+        result = self.cli("execute", "q0", "--run", str(folder.resolve()), data={"sql": sql})
+        self.assertEqual(result, {"sql": sql, "result": {"columns": ["total"], "rows": [[7]]}})
+        self.cli("execute", "q0", "--run", str(folder.resolve()), data={"sql": "DELETE FROM records.events"}, ok=False)
+        self.cli("capture", "q0", "--answer", self.file("a.json", {"answer": "Seven.", "declined": False, "sql": sql}),
+                 "--result", self.file("rows.json", result))
+        self.cli("gold", "q0", ok=False)
+        self.cli("capture", "q1", "--answer", self.file("b.json", {"answer": "No.", "declined": True, "sql": ""}))
+        self.assertTrue(self.cli("grade", "q0")["passed"])
+
+    def test_claude_warehouse_helper_adds_only_the_verified_bound_mcp_tool(self):
+        name = "mcp__warehouse__query"
+        self.file("state.json", {"warehouse": {"via": "host", "tool": name}})
+        def profile(tool, *args):
+            return subprocess.run([sys.executable, str(SCRIPT), "claude-helper", "--run", str(self.project),
+                                   "--query-tool", tool, *args], capture_output=True, text=True)
+        proc = profile(name)
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+        agent = json.loads(proc.stdout)["atlanai:metric-check-helper"]
+        source = CORE_HELPER.read_text()
+        defaults = next(line[7:].split(", ") for line in source.splitlines() if line.startswith("tools: "))
+        self.assertEqual(agent["tools"], [*defaults, name])
+        self.assertIn(source.split("---", 2)[2].strip(), agent["prompt"])
+        self.assertIn(name, agent["prompt"])
+        installed = self.project / "cache/atlan/atlanai/0.6.0"
+        (installed / "agents").mkdir(parents=True)
+        (installed / "agents" / CORE_HELPER.name).write_text(source + "\nUse this installed copy.\n")
+        proc = profile(name, "--core-plugin", str(installed))
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+        self.assertIn("Use this installed copy.", json.loads(proc.stdout)["atlanai:metric-check-helper"]["prompt"])
+        self.assertNotEqual(profile("mcp__other__query").returncode, 0)
+        for invalid in ("Bash", "mcp__warehouse__*", "mcp__atlan__mcp__call_read_tool"):
+            self.file("state.json", {"warehouse": {"via": "host", "tool": invalid}})
+            self.assertNotEqual(profile(invalid).returncode, 0)
 
     def test_start_and_resume_expose_only_questions_and_keep_key_private(self):
         source = start_response()

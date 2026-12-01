@@ -46,6 +46,8 @@ Two fictional companies, with made-up data, ship with the plugin. Each sample bu
 - Together they are **your context**. **Your agent** answers from it, and finds the right
   metric or saved query for each question. It runs in the coding agent you use, such as Claude
   Code or Codex.
+- In Claude Code, Analytics uses the core Atlan plugin's metric-check helper. It answers one
+  question at a time with compact metric definitions. The coordinator runs local SQL.
 - A **workspace** is where your team keeps that context when you save it, so others can ask
   from it too.
 

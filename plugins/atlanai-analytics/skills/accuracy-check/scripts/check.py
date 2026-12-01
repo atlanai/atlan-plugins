@@ -627,6 +627,48 @@ def indexed(items):
     return rows
 
 
+def start_input(call_id):
+    if call_id:
+        matched = False
+        for line in sys.stdin:
+            message = json.loads(line).get("message") or {}
+            for block in message.get("content") or []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "tool_use" and block.get("id") == call_id:
+                    name = block.get("name", "")
+                    for prefix in ("mcp__plugin_atlanai_atlan__", "mcp__atlan__"):
+                        name = name.removeprefix(prefix)
+                    start = "extension__metric__start_metric_check"
+                    matched = name == start or (name == "mcp__call_write_tool"
+                                                and (block.get("input") or {}).get("name") == start)
+                if matched and block.get("type") == "tool_result" and block.get("tool_use_id") == call_id:
+                    if block.get("is_error"):
+                        raise ValueError("The selected start call failed.")
+                    return start_body(block["content"])
+        raise ValueError("Supply the completed start_metric_check call from this session.")
+    return start_body(json.load(sys.stdin))
+
+
+def start_body(body):
+    if isinstance(body, dict):
+        if body.get("isError") or body.get("error"):
+            raise ValueError("The selected start call failed.")
+        if "run_id" in body:
+            return body
+        if body.get("jsonrpc") == "2.0":
+            return start_body(body["result"])
+        if "structuredContent" in body:
+            return start_body(body["structuredContent"])
+        if "content" in body:
+            return start_body(body["content"])
+    if isinstance(body, list) and len(body) == 1 and body[0].get("type") == "text":
+        body = body[0]["text"]
+    if isinstance(body, str):
+        return start_body(json.loads(body))
+    raise ValueError("Supply the complete inline start result.")
+
+
 def start_metric(response, revision):
     questions, key = indexed(response["questions"]), indexed(response["key"])
     if questions.keys() != key.keys():
@@ -988,8 +1030,40 @@ def private_file(folder, name):
     if path.resolve() != path:
         raise ValueError("Store the check in this project's own directory, without links.")
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
+    folder.chmod(0o700)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+    finally:
+        os.close(fd)
     return path
+
+
+def cmd_claude_helper(a):
+    warehouse = load(a.run / "state.json", {}).get("warehouse") or {}
+    tool = a.query_tool
+    if (warehouse.get("via") != "host" or warehouse.get("tool") != tool
+            or not re.fullmatch(r"mcp__[\w.-]+__[\w.-]+", tool) or "__mcp__call_" in tool):
+        raise Blocked("Select the exact read-only MCP query tool verified for this project.")
+    core = a.core_plugin or pathlib.Path(__file__).resolve().parents[4] / "atlanai"
+    agent = core / "agents" / "metric-check-helper.md"
+    if not agent.is_file():
+        raise Blocked("Pass --core-plugin with the installed atlanai folder containing the metric-check helper.")
+    _, front, prompt = agent.read_text().split("---", 2)
+    fields = dict(line.split(": ", 1) for line in front.strip().splitlines())
+    return {"atlanai:metric-check-helper": {
+        "description": fields["description"], "tools": [*fields["tools"].split(", "), tool],
+        "prompt": f"{prompt.strip()}\n\nThe bound read-only warehouse query tool is {tool}."}}
+
+
+def relay_sql(a):
+    from project import Project
+    folder = (a.project / a.run).resolve()
+    if not folder.is_relative_to(a.project.resolve()) or not (folder / "run.json").is_file():
+        raise ValueError("Select this project's bound run to execute the helper's SQL.")
+    sql = json.load(sys.stdin)["sql"]
+    result = result_rows(Project(folder).execute({"sql": sql, "limit": 1000}))
+    return {"sql": sql, "result": {"columns": result["columns"], "rows": result["rows"]}}
 
 
 def pending_project_resume(project, metrics):
@@ -1042,7 +1116,7 @@ def load_file(path):
 def dispatch_metric(db, a):
     db.execute("BEGIN IMMEDIATE")
     if a.action == "start":
-        run = start_metric(json.load(sys.stdin), a.revision)
+        run = start_metric(start_input(a.call_id), a.revision)
         key = run.pop("key")
         row = db.execute("SELECT data FROM runs WHERE id = ?", (run["run_id"],)).fetchone()
         if row:
@@ -1071,13 +1145,17 @@ def dispatch_metric(db, a):
         return progress(run, a.show_passes)
     if a.action == "read":
         return selector(run, a.selected)
-    if a.action in ("prompt", "capture", "grade", "gold"):
+    if a.action in ("prompt", "execute", "capture", "grade", "gold"):
         reopen_exposed_answers(run)
     captured = run.setdefault("captured", {})
-    if a.action == "prompt":
+    if a.action in ("prompt", "execute"):
         if a.case_id in captured or a.case_id in run["graded"]:
             raise ValueError("This worker already answered. Resume the saved check.")
-        return {"question": run["questions"][a.case_id]}
+        question = run["questions"][a.case_id]
+        if a.action == "prompt":
+            return {"question": question}
+        db.commit()  # Other helpers can capture their answers while the local query runs.
+        return relay_sql(a)
     if a.action == "capture" and a.case_id in old_grades(run):
         del run["graded"][a.case_id]
         run["sending"] = False
@@ -1124,10 +1202,15 @@ def metric_commands(parser):
     parser.add_argument("--project", type=pathlib.Path, default=pathlib.Path("."))
     parser.add_argument("--run-id")
     cmds = parser.add_subparsers(dest="action", required=True)
-    cmds.add_parser("start").add_argument("--revision", type=int)
+    start = cmds.add_parser("start")
+    start.add_argument("--revision", type=int)
+    start.add_argument("--call-id", help="read this start call from the coordinator's Claude JSONL on stdin")
     cmds.add_parser("resume").add_argument("--show-passes", action="store_true")
     cmds.add_parser("read").add_argument("selected")
     cmds.add_parser("prompt").add_argument("case_id")
+    execute = cmds.add_parser("execute", help="run the helper's SQL from stdin on the bound local project")
+    execute.add_argument("case_id")
+    execute.add_argument("--run", type=pathlib.Path, required=True)
     cmds.add_parser("send").add_argument("--resume-retries", action="store_true",
                                           help="continue this batch after its automatic retry limit")
     cmds.add_parser("gold").add_argument("case_id")
@@ -1167,6 +1250,11 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     s = p.add_subparsers(dest="cmd", required=True)
     metric_commands(s.add_parser("metric", help="start, grade or resume a Trident metric check"))
+    helper = s.add_parser("claude-helper", help="Claude Code --agents definition with the project's verified warehouse tool")
+    helper.add_argument("--run", type=pathlib.Path, required=True)
+    helper.add_argument("--query-tool", required=True)
+    helper.add_argument("--core-plugin", type=pathlib.Path, help="installed atlanai plugin folder")
+    helper.set_defaults(func=cmd_claude_helper)
     c = s.add_parser("start", help="the built run, where its context lives and the project's eval sets")
     c.add_argument("--project", required=True)
     c.add_argument("--run", help="the run folder to test, when the project holds several")

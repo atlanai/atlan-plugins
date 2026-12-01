@@ -7,6 +7,10 @@ description: "Atlan Analytics: score answers and explain misses. Use when asked 
 
 For “check this metric”, or “resume this check” on a Trident run, follow [check a metric](references/run.md#check-a-metric).
 Trident supplies the cases and receives their graded evidence. This works in a project with no built run.
+In Claude Code, start a fresh `atlanai:metric-check-helper` with only the question.
+Relay local SQL through the project's read-only executor and capture every answer before running trusted SQL.
+In Codex, use the existing blind worker handoff. If a helper or executor is missing, keep the
+run resumable and give one next step in under 80 words.
 An unqualified resume finds unfinished metric or project checks. Reopen a completed metric check only when named.
 For a project eval set, continue its [unfinished questions](references/run.md#run-it).
 

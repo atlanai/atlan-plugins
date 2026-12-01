@@ -14,7 +14,7 @@
 name = "atlanai"
 display_name = "Atlan Trident"
 # Bump on every release: Claude Code holds users on the version they installed.
-version = "0.5.67"
+version = "0.6.0"
 description = "Your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key."
 short_description = "Skills, agents and tools"
 long_description = "Connect your coding agent to Atlan Trident with one OAuth sign-in. Search your organization's skills, agents, knowledge and MCP servers, install an Atlan Trident skill into the current project, reach every MCP server your organization registered through one gateway, and publish skills, agents and outputs back with Atlan Trident's own authoring recipes."
@@ -161,6 +161,8 @@ how = """
 - Together they are **your context**. **Your agent** answers from it, and finds the right
   metric or saved query for each question. It runs in the coding agent you use, such as Claude
   Code or Codex.
+- In Claude Code, Analytics uses the core Atlan plugin's metric-check helper. It answers one
+  question at a time with compact metric definitions. The coordinator runs local SQL.
 - A **workspace** is where your team keeps that context when you save it, so others can ask
   from it too.
 """
