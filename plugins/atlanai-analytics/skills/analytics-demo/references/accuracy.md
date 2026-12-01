@@ -296,7 +296,7 @@ workspace. No agent is registered: the runs save without one. Saving the check n
 context: a context kept on this machine stays there. `ACC saved --evals <evals-run> --agent <agent> --workspace <workspace>
 --org <organization slug> --released "<metric>:<version>"` (once per released version; `--withdrawn`
 for one the test again withdrew) prints the summary
-below. End with the demo's "What would you like to do next?" ([step 5](../SKILL.md#5-ask-your-agent-a-question-then-choose-whats-next)), whose text is what was saved and where,
+below. End with the demo's "What would you like to do next?" ([the Ask stage](../SKILL.md#stages-flowjson-demo-state-decides-which-applies)), whose text is what was saved and where,
 as that `text`, put as it is, and no banner (the result was just shown):
 
 ```

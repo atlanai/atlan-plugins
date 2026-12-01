@@ -1,5 +1,16 @@
 {
   "bi": "tableau/box-office-pulse.twb",
   "database": "data/tix.sqlite",
-  "schema": "tix"
+  "schema": "tix",
+  "picker": {
+    "label": "Ticketfuddle",
+    "description": "I build a ticket fees agent for a made-up ticketing firm from its Tableau dashboard. It tells you how much of what fans paid went on fees. About 15 to 20 minutes.",
+    "order": 2
+  },
+  "intent": {
+    "focus": "Ticket fees",
+    "purpose": "Build a ticket fees agent that answers how much of what fans paid went on fees and why"
+  },
+  "facts": "references/box-office.json",
+  "dashboard_metrics": 4
 }
