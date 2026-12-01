@@ -5,6 +5,7 @@ An eval set is a JSONL file in <project>/.atlan-analytics/evals/sets/, one quest
 "question", "sql"}, plus optional "tests" (the metric it checks), "from" (where the question came
 from) and "note" (the rule the SQL encodes). A generated set and a brought one look the same.
 
+    python3 check.py metric --project <project> [--run-id <id>] <action>
     python3 check.py start --project <project> [--run <run-dir>]
     python3 check.py load --project <project> --file <set.jsonl> [--run <run-dir>]
     python3 check.py gold --evals <eval-dir> [--transcript <file> ...]
@@ -28,10 +29,14 @@ the person must supply. Standard library only.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+from contextlib import closing
 import datetime
 import json
+import os
 import pathlib
 import re
+import sqlite3
 import subprocess
 import sys
 
@@ -603,9 +608,443 @@ def cmd_link(a) -> dict:
     return {"status": "ok", "runs": f"{base}?ws=all&mode=runs", "last_run": f"{base}/{last}?ws=all"}
 
 
+METRIC_BATCH = 25
+METRIC_CASE_BYTES = 24 * 1024
+
+
+def indexed(items):
+    """Join Trident questions and keys by case id, preserving question order."""
+    if not isinstance(items, list) or not items:
+        raise ValueError("The check needs questions and a matching answer key.")
+    rows = {r["case_id"]: r for r in items}
+    if len(rows) != len(items) or not all(isinstance(k, str) and k for k in rows):
+        raise ValueError("Each case needs a unique case id.")
+    return rows
+
+
+def start_metric(response, revision):
+    questions, key = indexed(response["questions"]), indexed(response["key"])
+    if questions.keys() != key.keys():
+        raise ValueError("The answer key must cover exactly the questions Trident returned.")
+    metric = {k: response["metric"][k] for k in ("id", "name", "revision")}
+    if not all(metric.get(k) for k in ("id", "name", "revision")) or not response.get("run_id"):
+        raise ValueError("The start response needs its run and metric revision.")
+    if revision is not None and revision != metric["revision"]:
+        raise ValueError("Trident started a different revision than the one requested.")
+    for ident, item in key.items():
+        if (not isinstance(questions[ident]["question"], str) or not questions[ident]["question"].strip()
+                or type(item["expected_declined"]) is not bool
+                or not (item["expected_declined"] or isinstance(item.get("expected_rows"), list)
+                        or item.get("trusted_sql"))):
+            raise ValueError("Each case needs a question and its trusted result, SQL or expected decline.")
+    return {"run_id": response["run_id"], "metric": metric, "revision": revision,
+            "questions": {k: r["question"] for k, r in questions.items()}, "key": key,
+            "graded": {}, "receipts": []}
+
+
+def selector(run, selected):
+    if selected == run["metric"]["id"] and run["revision"] is not None:
+        return {"artifact_id": selected, "version_ordinal": run["revision"]}
+    return {"artifact_id": selected, "channel": "latest"}
+
+
+def metric_read(run, receipt):
+    if receipt is None:
+        return {}
+    definition = receipt.get("definition", (receipt.get("metadata") or {}).get("definition"))
+    release = receipt.get("release") or receipt
+    revision = release.get("version_ordinal") or receipt.get("version_ordinal") or release.get("version_id")
+    ident = receipt.get("id")
+    if receipt.get("kind") != "metric" or not isinstance(ident, str) or not ident or not isinstance(definition, dict):
+        raise ValueError("Use the read receipt for the metric definition the worker received.")
+    pin = selector(run, receipt["id"]).get("version_ordinal")
+    if pin is not None:
+        revision = receipt.get("version_ordinal")
+        if type(revision) is not int or revision != pin:
+            raise ValueError("The selected metric read did not return the pinned revision.")
+    else:
+        if "release" in receipt:
+            released = (receipt.get("is_released") is True and release.get("is_current") is True
+                        and release.get("release_status") == "released")
+        else:
+            released = all(receipt.get(k) for k in ("release_id", "version_id", "channel"))
+        if not released or receipt.get("withdrawn"):
+            raise ValueError("The selected definition needs its current released revision receipt.")
+    if not ((type(revision) is int and revision > 0) or (isinstance(revision, str) and revision.strip())):
+        raise ValueError("The read receipt needs a revision ordinal or version id.")
+    return {"used_metric": {"id": ident, "revision": revision}, "definition_read": definition}
+
+
+def result_rows(value):
+    from analytics_eval import inline_result
+    result = inline_result(value)
+    columns, rows = result.get("columns"), result.get("rows")
+    if result.get("error") or result.get("truncated") or not isinstance(columns, list) or not isinstance(rows, list):
+        raise ValueError("Fetch the complete inline columns and rows before grading.")
+    if any(not isinstance(name, str) for name in columns) or any(len(row) != len(columns) for row in rows):
+        raise ValueError("Each result row needs one value for every named column.")
+    return result
+
+
+def bounded_evidence(gold, actual, trusted_sql, passed):
+    """Send real rows that preserve the full comparison, even when the first pages look identical."""
+    from analytics_eval import compare
+    expected, rows = gold["rows"], actual["rows"]
+    size = max(len(expected), len(rows))
+    if size <= MAX_ROWS or passed is None:
+        return expected[:MAX_ROWS], rows[:MAX_ROWS]
+
+    def matches(known, observed):
+        return bool(compare({**gold, "rows": known}, {**actual, "rows": observed}, trusted_sql)["pass"])
+
+    for offset in range(0, size, MAX_ROWS):
+        known, observed = expected[offset:offset + MAX_ROWS], rows[offset:offset + MAX_ROWS]
+        if matches(known, observed) == passed:
+            return known, observed
+    return expected[:MAX_ROWS], rows[:MAX_ROWS]
+
+
+def named_rows(columns, rows):
+    names = []
+    reserved, used = set(columns), set()
+    for column in columns:
+        name, suffix = column, 2
+        if name in used:
+            while f"{column}_{suffix}" in used or f"{column}_{suffix}" in reserved:
+                suffix += 1
+            name = f"{column}_{suffix}"
+        names.append(name)
+        used.add(name)
+    return [dict(zip(names, row, strict=True)) for row in rows]
+
+
+def json_size(value):
+    return len(json.dumps(value, allow_nan=False).encode("utf-8"))
+
+
+def fit_evidence(case):
+    if json_size(case) <= METRIC_CASE_BYTES:
+        return
+    case["evidence_partial"] = True
+    samples = {k: case.pop(k) for k in ("rows", "expected_rows")}
+    case.update(rows=[], expected_rows=[])
+    remaining = METRIC_CASE_BYTES - json_size(case)
+    if remaining < 0:
+        raise ValueError("The case exceeds 24 KiB even without rows. Keep the run pending.")
+    for i in range(max(map(len, samples.values()))):
+        for k, rows in samples.items():
+            if i == len(case[k]) and i < len(rows):
+                cost = json_size(rows[i]) + (2 if i else 0)
+                if cost <= remaining:
+                    case[k].append(rows[i])
+                    remaining -= cost
+
+
+def captured_answer(run, a):
+    answer, actual = load_file(a.answer), load_file(a.result)
+    claimed, declined = answer.get("sql"), answer.get("declined")
+    if type(declined) is not bool or not isinstance(claimed, str) or not isinstance(answer.get("answer"), str):
+        raise ValueError("Capture the final answer with its SQL and an explicit declined flag.")
+    if "decline_reason" in answer and not isinstance(answer["decline_reason"], str):
+        raise ValueError("The decline reason must be a string.")
+    ids = answer.get("used_context_ids", [])
+    if not isinstance(ids, list) or not all(isinstance(k, str) for k in ids):
+        raise ValueError("Supply the ids the worker read as a list of strings.")
+
+    sql, measured = "", {"columns": [], "rows": []}
+    if actual is not None or claimed.strip():
+        sql = actual.get("sql") if isinstance(actual, dict) else None
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError("Capture the executor's SQL together with its result.")
+        if claimed.strip() and claimed.strip() != sql.strip():
+            raise ValueError("The worker's claimed SQL differs from the executed SQL.")
+        measured = {"error": actual["error"]} if actual.get("error") else result_rows(actual)
+    read = metric_read(run, load_file(a.readback))
+    cited = next((k for k in ids if k.startswith("metric_")), None)
+    if cited and cited != read.get("used_metric", {}).get("id"):
+        raise ValueError("Capture the actual readback for the metric the worker cited.")
+    case = {"case_id": a.case_id, "question": run["questions"][a.case_id], "answer": answer["answer"],
+            "sql": sql, "declined": declined, **read}
+    if declined and answer.get("decline_reason"):
+        case["decline_reason"] = answer["decline_reason"]
+    if a.session_id:
+        from analytics_eval import session_trace_id
+        case["trace_id"] = session_trace_id(a.harness, a.session_id)
+    elif a.trace_id:
+        case["trace_id"] = a.trace_id
+    return {"case": case, "result": measured}
+
+
+def graded_case(key, capture, trusted):
+    from analytics_eval import grade
+    case, actual = dict(capture["case"]), capture["result"]
+    trusted_sql = key.get("trusted_sql", "")
+    expected = key.get("expected_rows")
+    if expected is None:
+        expected = trusted if trusted_sql else []
+        if expected is None:
+            raise ValueError("Run the trusted SQL and supply its complete result.")
+    gold = result_rows(expected)
+    case["expected_declined"] = key["expected_declined"]
+    row_verdict = None
+    if case["declined"] or key["expected_declined"]:
+        passed = case["declined"] == key["expected_declined"]
+        reason = ("Expected decline" if passed else
+                  "The worker declined an answerable question" if case["declined"] else "The worker answered outside scope")
+    else:
+        verdict = grade(gold, actual, trusted_sql, case["sql"])
+        passed, reason = bool(verdict["grade"]["pass"]), verdict["reason"]
+        if verdict["grade"]["exec_ok"]:
+            row_verdict = passed
+    measured = {"columns": [], "rows": []} if actual.get("error") else actual
+    expected_rows, rows = bounded_evidence(gold, measured, trusted_sql, row_verdict)
+    case.update(passed=passed, rows=named_rows(measured["columns"], rows),
+                expected_rows=named_rows(gold["columns"], expected_rows))
+    if len(rows) < len(measured["rows"]) or len(expected_rows) < len(gold["rows"]):
+        case["evidence_partial"] = True
+    fit_evidence(case)
+    return {"case": case, "passed": passed, "reason": reason}
+
+
+def old_grades(run):
+    # Older checkpoints kept values without column names or executor receipts. Recover the original files.
+    pending = list(run["questions"])[len(run["receipts"]) * METRIC_BATCH:]
+    return [k for k in pending if k in run["graded"] and "passed" not in run["graded"][k]["case"]]
+
+
+def progress(run, show_passes=False):
+    base = {"run_id": run["run_id"], "metric": run["metric"]}
+    recover = old_grades(run)
+    if recover:
+        return {**base, "status": "recover", "cases": recover}
+    todo = [{"case_id": k, "question": q} for k, q in run["questions"].items()
+            if k not in run["graded"] and k not in run.get("captured", {})]
+    if todo:
+        return {**base, "status": "answer", "todo": todo}
+    ungraded = [k for k in run["questions"] if k not in run["graded"]]
+    if ungraded:
+        return {**base, "status": "grade", "cases": ungraded}
+    records = [run["graded"][k] for k in run["questions"]]
+    offset = len(run["receipts"]) * METRIC_BATCH
+    if run.get("sending"):
+        return {**base, "status": "awaiting_receipt", "batch": len(run["receipts"]) + 1}
+    if offset < len(records):
+        return {**base, "status": "submit", "batch": len(run["receipts"]) + 1,
+                "arguments": {"run_id": run["run_id"], "cases": [r["case"] for r in records[offset:offset + METRIC_BATCH]]}}
+    passed = failed = 0
+    causes, suggestions = Counter(), []
+    for number, receipt in enumerate(run["receipts"], 1):
+        if receipt["passed"] + receipt["failed"] == min(number * METRIC_BATCH, len(records)):
+            # A cumulative receipt replaces the earlier counts.
+            passed = failed = 0
+            causes.clear()
+        passed += receipt["passed"]
+        failed += receipt["failed"]
+        causes.update(receipt["by_cause"])
+        suggestion = receipt.get("suggestion_id")
+        if suggestion and suggestion not in suggestions:
+            suggestions.append(suggestion)
+    misses = {}
+    for record in records:
+        if not record["passed"]:
+            misses.setdefault(record["reason"], []).append(record["case"]["question"])
+    result = {**base, "status": "done", "passed": passed, "failed": failed, "by_cause": dict(causes),
+              "suggestion_ids": suggestions, "misses": misses}
+    if show_passes:
+        result["passing_questions"] = [r["case"]["question"] for r in records if r["passed"]]
+    return result
+
+
+def acknowledge(run, batch, receipt):
+    receipts = run["receipts"]
+    if 1 <= batch <= len(receipts) and receipts[batch - 1] == receipt:
+        return
+    n = len(run["questions"])
+    offset = (batch - 1) * METRIC_BATCH
+    if (not run.get("sending") or len(run["graded"]) != n or batch != len(receipts) + 1 or offset >= n
+            or receipt.get("run_id") != run["run_id"]
+            or any(type(receipt.get(k)) is not int or receipt[k] < 0 for k in ("passed", "failed"))
+            or not isinstance(receipt.get("by_cause"), dict)
+            or any(type(v) is not int or v < 0 for v in receipt["by_cause"].values())
+            or receipt["passed"] + receipt["failed"] not in (min(METRIC_BATCH, n - offset), min(offset + METRIC_BATCH, n))):
+        raise ValueError("The submit receipt does not cover this run's pending batch.")
+    receipts.append(receipt)
+    run["sending"] = False
+
+
+def private_file(folder, name):
+    path = folder / name
+    if path.resolve() != path:
+        raise ValueError("Store the check in this project's own directory, without links.")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
+    return path
+
+
+def pending_project_resume(project, metrics):
+    from analytics_eval import _done, read_jsonl, split_sets
+    pending = []
+    for folder in sorted(layout.evals(project).glob("*")):
+        cases = folder / "eval" / "cases.jsonl"
+        if not cases.is_file():
+            if (folder / "work/load.json").is_file() and not (folder / "work/spec.json").exists():
+                pending.append({"status": "project", "evals": str(folder), "next": "gold"})
+            continue
+        ids = {r["case_id"] for r in read_jsonl(cases)}
+        split = load(folder / "eval/split.json")
+        if split:
+            ids -= set(split_sets(split)[2])
+        hill = folder / "hillclimb"
+        retests = sorted(d.name for d in hill.glob("v*") if d.is_dir() and re.fullmatch(r"v[0-9]+", d.name))
+        for variant in ["baseline", "raw", *retests]:
+            covered = load(hill / variant / "questions.json") or ids
+            done = _done(hill / variant / "results.jsonl")
+            if any((case, 0) not in done for case in covered):
+                pending.append({"status": "project", "evals": str(folder), "next": "todo", "variant": variant})
+                break
+    if not pending:
+        return None
+    if len(pending) == 1 and not metrics:
+        return pending[0]
+    return {"status": "choose", "metric_runs": metrics, "project_checks": pending}
+
+
+def metric_database(args):
+    folder = layout.root(args.project.resolve()) / layout.EVALS / "metric-checks"
+
+    db = sqlite3.connect(private_file(folder, "coordinator.sqlite"))
+    db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, data TEXT NOT NULL, done INTEGER NOT NULL)")
+    if args.action in ("start", "gold", "grade"):
+        db.execute("ATTACH DATABASE ? AS grading", (str(private_file(folder, "key.sqlite")),))
+        db.execute("CREATE TABLE IF NOT EXISTS grading.keys (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+    return db
+
+
+def saved_key(db, run):
+    return json.loads(db.execute("SELECT data FROM grading.keys WHERE id = ?", (run["run_id"],)).fetchone()[0])
+
+
+def load_file(path):
+    return json.loads(path.read_text()) if path else None
+
+
+def dispatch_metric(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    if a.action == "start":
+        run = start_metric(json.load(sys.stdin), a.revision)
+        key = run.pop("key")
+        row = db.execute("SELECT data FROM runs WHERE id = ?", (run["run_id"],)).fetchone()
+        if row:
+            saved = json.loads(row[0])
+            if saved_key(db, run) != key or any(saved[k] != run[k] for k in ("questions", "metric", "revision")):
+                raise ValueError("A different check is already saved with this run id.")
+            return progress(saved)
+        db.execute("INSERT INTO grading.keys VALUES (?, ?)", (run["run_id"], json.dumps(key)))
+        db.execute("INSERT INTO runs VALUES (?, ?, 0)", (run["run_id"], json.dumps(run)))
+        return progress(run)
+    if a.run_id:
+        rows = db.execute("SELECT id FROM runs WHERE id = ?", (a.run_id,)).fetchall()
+    else:
+        rows = db.execute("SELECT id FROM runs WHERE done = 0").fetchall()
+        if a.action == "resume":
+            project = pending_project_resume(a.project, [r[0] for r in rows])
+            if project:
+                return project
+    if len(rows) != 1:
+        raise ValueError("Select the saved check with --run-id." + (" Saved: " + ", ".join(r[0] for r in rows)
+                         if rows else " No matching pending check."))
+    run = json.loads(db.execute("SELECT data FROM runs WHERE id = ?", rows[0]).fetchone()[0])
+    if a.action == "resume":
+        return progress(run, a.show_passes)
+    if a.action == "read":
+        return selector(run, a.selected)
+    captured = run.setdefault("captured", {})
+    if a.action == "prompt":
+        if a.case_id in captured or a.case_id in run["graded"]:
+            raise ValueError("This worker already answered. Resume the saved check.")
+        return {"question": run["questions"][a.case_id]}
+    if a.action == "capture" and a.case_id in old_grades(run):
+        del run["graded"][a.case_id]
+        run["sending"] = False
+    if a.action in ("grade", "capture") and a.answer and a.case_id not in run["graded"]:
+        evidence = captured_answer(run, a)
+        if a.case_id in captured and captured[a.case_id] != evidence:
+            raise ValueError("This case already has a different captured answer.")
+        captured[a.case_id] = evidence
+    if a.action in ("gold", "grade") and (old_grades(run) or run["questions"].keys() - captured.keys() - run["graded"].keys()):
+        raise ValueError("Capture every worker's answer before running trusted SQL or grading.")
+    if a.action == "gold":
+        key = saved_key(db, run)[a.case_id]
+        return {"trusted_sql": key["trusted_sql"]} if key.get("expected_rows") is None and key.get("trusted_sql") else {}
+    if a.action == "capture":
+        out = {"status": "captured", "case_id": a.case_id}
+    elif a.action == "grade":
+        if a.case_id not in run["graded"]:
+            run["graded"][a.case_id] = graded_case(saved_key(db, run)[a.case_id], captured.pop(a.case_id),
+                                                  load_file(a.gold_result))
+        record = run["graded"][a.case_id]
+        out = {"passed": record["passed"], "reason": record["reason"]}
+    elif a.action == "send":
+        run["sending"] = False
+        out = progress(run)
+        if out["status"] != "submit":
+            raise ValueError("Check the pending questions or recover the previous submit receipt.")
+        run["sending"] = True
+    else:
+        acknowledge(run, a.batch, json.load(sys.stdin))
+        out = progress(run)
+    db.execute("UPDATE runs SET data = ?, done = ? WHERE id = ?",
+               (json.dumps(run), len(run["receipts"]) * METRIC_BATCH >= len(run["questions"]),
+                run["run_id"]))
+    return out
+
+
+def metric_commands(parser):
+    parser.add_argument("--project", type=pathlib.Path, default=pathlib.Path("."))
+    parser.add_argument("--run-id")
+    cmds = parser.add_subparsers(dest="action", required=True)
+    cmds.add_parser("start").add_argument("--revision", type=int)
+    cmds.add_parser("resume").add_argument("--show-passes", action="store_true")
+    cmds.add_parser("read").add_argument("selected")
+    cmds.add_parser("prompt").add_argument("case_id")
+    cmds.add_parser("send")
+    cmds.add_parser("gold").add_argument("case_id")
+    capture, grade = cmds.add_parser("capture"), cmds.add_parser("grade")
+    grade.add_argument("--gold-result", type=pathlib.Path)
+    for command in (capture, grade):
+        command.add_argument("case_id")
+        command.add_argument("--answer", type=pathlib.Path, required=command is capture)
+        command.add_argument("--result", type=pathlib.Path)
+        command.add_argument("--readback", type=pathlib.Path)
+        trace = command.add_mutually_exclusive_group()
+        trace.add_argument("--trace-id")
+        trace.add_argument("--session-id")
+        command.add_argument("--harness", choices=("claude-code", "codex"))
+    cmds.add_parser("ack").add_argument("batch", type=int)
+    parser.set_defaults(func=cmd_metric)
+
+
+def cmd_metric(a):
+    try:
+        if getattr(a, "session_id", None) and not a.harness:
+            raise ValueError("Name the worker's harness with its session id.")
+        db_file = layout.root(a.project) / layout.EVALS / "metric-checks/coordinator.sqlite"
+        if a.action != "start" and not db_file.is_file():
+            if a.action == "resume" and not a.run_id:
+                project = pending_project_resume(a.project, [])
+                if project:
+                    return project
+            raise ValueError("No saved Trident metric check in this project.")
+        with closing(metric_database(a)) as db, db:
+            return dispatch_metric(db, a)
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, sqlite3.Error) as exc:
+        raise Blocked(str(exc)) from exc
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     s = p.add_subparsers(dest="cmd", required=True)
+    metric_commands(s.add_parser("metric", help="start, grade or resume a Trident metric check"))
     c = s.add_parser("start", help="the built run, where its context lives and the project's eval sets")
     c.add_argument("--project", required=True)
     c.add_argument("--run", help="the run folder to test, when the project holds several")

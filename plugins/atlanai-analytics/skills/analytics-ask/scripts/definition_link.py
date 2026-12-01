@@ -8,7 +8,7 @@ import re
 from urllib.parse import quote, urlencode, urlsplit
 
 
-def definition_link(origin: str, org: str, kind: str, handle: str, workspace: str) -> str:
+def definition_link(origin: str, org: str, kind: str, handle: str, workspace: str, suggestion: str = "") -> str:
     parsed = urlsplit(origin)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
             or parsed.password is not None or parsed.query or parsed.fragment
@@ -26,6 +26,10 @@ def definition_link(origin: str, org: str, kind: str, handle: str, workspace: st
     if not re.fullmatch(r"workspace_[A-Za-z0-9_-]+", workspace):
         raise ValueError("Use the artifact's workspace handle")
     inner = route + quote(handle, safe="") + "?" + urlencode({"workspace": workspace})
+    if suggestion:
+        if kind != "metric" or not re.fullmatch(r"[A-Za-z0-9_-]+", suggestion):
+            raise ValueError("Use the suggestion id returned for this metric")
+        inner = "/?" + urlencode({"workspace": workspace, "suggestion": suggestion})
     outer = urlencode({"path": inner, "ws": workspace}, quote_via=quote)
     return origin.rstrip("/") + "/" + quote(org, safe="") + "/apps/metric?" + outer
 
@@ -59,13 +63,13 @@ def _cli_json(arguments):
     return value
 
 
-def resolve_link(gateway: str, origin: str, kind: str, handle: str, workspace: str) -> str:
-    return _resolve_link(gateway, origin, kind, handle, workspace)
+def resolve_link(gateway: str, origin: str, kind: str, handle: str, workspace: str, suggestion: str = "") -> str:
+    return _resolve_link(gateway, origin, kind, handle, workspace, suggestion)
 
 
-def _resolve_link(gateway: str, origin: str, kind: str, handle: str, workspace: str) -> str:
+def _resolve_link(gateway: str, origin: str, kind: str, handle: str, workspace: str, suggestion: str = "") -> str:
     # Validate all URL/path components before invoking the CLI.
-    definition_link(origin, "validated-later", kind, handle, workspace)
+    definition_link(origin, "validated-later", kind, handle, workspace, suggestion)
     definition_link(gateway, "validated-later", kind, handle, workspace)
     status_args = ["auth", "status", "--json", "state,gateway,orgID"]
     status = _cli_json(status_args)
@@ -84,7 +88,7 @@ def _resolve_link(gateway: str, origin: str, kind: str, handle: str, workspace: 
     matches = [org for org in orgs if isinstance(org, dict) and org.get("id") == org_id]
     if len(matches) != 1 or not isinstance(matches[0].get("slug"), str):
         raise ValueError("I couldn't find the web address of your Atlan organization.")
-    link = definition_link(origin, matches[0]["slug"], kind, handle, workspace)
+    link = definition_link(origin, matches[0]["slug"], kind, handle, workspace, suggestion)
     try:
         artifact = _cli_json([
             "api", "get", "registry:/artifacts/" + kind + "/" + handle,
@@ -122,6 +126,7 @@ def main() -> None:
                         help="Verified dashboard origin for that environment")
     for name in ("kind", "handle", "workspace"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--suggestion", help="Open this metric check's suggestion in Metric Studio")
     args = parser.parse_args()
     try:
         print(resolve_link(**vars(args)))

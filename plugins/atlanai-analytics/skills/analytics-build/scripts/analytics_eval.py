@@ -3258,6 +3258,79 @@ def _selftest_measurement(ok) -> None:
 
 
 # ====================================================================== CLI
+def inline_result(raw):
+    """Unwrap inline executor responses before the project normalizer can follow a result_file."""
+    while True:
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except ValueError:
+                return {"error": "The executor result is not inline JSON."}
+        elif isinstance(raw, dict):
+            if "result_file" in raw or raw.get("error") or raw.get("isError") or _more(raw):
+                return {"error": "Capture the complete inline executor result."}
+            if isinstance(raw.get("manifest"), dict):
+                result = raw.get("result") or {}
+                if (not isinstance(result, dict) or "result_file" in result
+                        or _more(result) or _more(raw["manifest"])):
+                    return {"error": "Fetch the complete Databricks result."}
+                return normalize_result({"manifest": raw["manifest"], "result": result, "status": raw.get("status")})
+            if isinstance(raw.get("result_set"), dict):
+                raw = raw["result_set"]
+                continue
+            meta = raw.get("resultSetMetaData")
+            if isinstance(meta, dict) and isinstance(meta.get("rowType"), list):
+                return normalize_result({"resultSetMetaData": meta, "data": raw.get("data")})
+            if isinstance(raw.get("rows"), list) and isinstance(raw.get("columns", raw.get("column_names")), list):
+                return normalize_result({"column_names": raw.get("columns", raw.get("column_names")), "rows": raw["rows"]})
+            for key in ("structuredContent", "data", "rows", "results", "resultSet", "result", "records", "content"):
+                if key in raw:
+                    raw = raw[key]
+                    break
+            else:
+                return {"error": "Missing inline executor rows."}
+        elif isinstance(raw, list):
+            if raw and all(isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)
+                           for b in raw):
+                raw = "\n".join(b["text"] for b in raw)
+            else:
+                return normalize_result(raw)
+        else:
+            return {"error": "Missing inline executor rows."}
+
+
+def cmd_inline_agent_result(a):
+    """Keep the executed statement and its inline response together for the metric check."""
+    pr = Proj(a.dir)
+    claim = _read_answer(pr.f(a.answer_file)).get("sql") or ""
+    calls, responses = {}, {}
+    for obj in transcript_objects(pr.f(a.transcript)):
+        for block in _blocks((obj.get("message") or obj).get("content")):
+            if block.get("type") == "tool_use":
+                args = block.get("input") or {}
+                if _DISPATCH.search(block.get("name") or ""):
+                    args = args.get("arguments") or {}
+                sql = next((args[k] for k in _SQL_ARGS if isinstance(args.get(k), str) and _READ_SQL.match(args[k])), None)
+                if sql:
+                    calls[block["id"]] = (sql, args)
+            elif block.get("type") == "tool_result":
+                responses[block["tool_use_id"]] = block
+    ran = [k for k in calls if k in responses]
+    if ran:
+        exact = [k for k in ran if calls[k][0].strip() == claim.strip()]
+        call = (exact or ran)[-1]
+        sql, args = calls[call]
+        block = responses[call]
+        result = inline_result(_text_of(block.get("content")))
+        caps = [v for k, v in args.items() if k in _ROW_CAPS and type(v) is int]
+        if (not block.get("is_error") and not result.get("error") and not result.get("truncated")
+                and not any(len(result["rows"]) >= cap for cap in caps)):
+            out = pr.f(a.out)
+            dump_json(out, {**result, "sql": sql, "source": "transcript", "tool_use_id": call})
+            return {"status": "ok", "source": "transcript", "out": out}
+    return {"status": "ok", "source": "replay", "reason": "Capture the executed statement and its full inline result."}
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="analytics_eval.py", description=__doc__.split("\n\n")[0])
     s = p.add_subparsers(dest="cmd", required=True)
@@ -3291,11 +3364,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     c = s.add_parser("agent-result", help="read the result the agent's own run of its SQL returned, from its "
                                           "transcript, so the parent need not run it again")
+    c.add_argument("--inline-only", action="store_true", help="capture the executor SQL and inline rows for a metric check")
     c.add_argument("--dir", required=True)
     c.add_argument("--transcript", required=True)
     c.add_argument("--answer-file", required=True)
     c.add_argument("--out", required=True)
-    c.set_defaults(func=cmd_agent_result)
+    c.set_defaults(func=lambda a: cmd_inline_agent_result(a) if a.inline_only else cmd_agent_result(a))
 
     c = s.add_parser("collect", help="wait in the foreground for a batch of answering helpers and score each as it "
                                      "finishes, so their reports queue inside one turn")

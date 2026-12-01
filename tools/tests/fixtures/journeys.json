@@ -1317,6 +1317,72 @@
    ]
   },
   {
+   "id": "analytics-check-metric",
+   "plugin": "atlanai-analytics",
+   "skill": "accuracy-check",
+   "title": "Check a Trident metric by id and resume a graded run",
+   "route": "Start the run, answer the question through blind metric discovery, grade its executed result, submit the evidence",
+   "calls": {
+    "cold": [
+     {
+      "tool": "extension__metric__start_metric_check",
+      "runner": "call_write_tool",
+      "args": {
+       "metric_id": "<metric id>"
+      }
+     },
+     {
+      "tool": "extension__metric__search_metrics",
+      "runner": "call_read_tool",
+      "args": {
+       "query": "<worker's search>",
+       "include_definition": false
+      }
+     },
+     {
+      "tool": "registry__get_artifact",
+      "runner": "call_read_tool",
+      "args": {
+       "artifact_id": "<worker's selection>",
+       "channel": "latest"
+      }
+     },
+     {
+      "tool": "warehouse.query",
+      "runner": "warehouse",
+      "args": {
+       "sql": "<worker's SQL>"
+      }
+     },
+     {
+      "tool": "extension__metric__submit_metric_check",
+      "runner": "call_write_tool",
+      "args": {
+       "run_id": "<saved run>",
+       "cases": "<= 25 graded cases"
+      }
+     }
+    ],
+    "warm": [
+     {
+      "tool": "extension__metric__submit_metric_check",
+      "runner": "call_write_tool",
+      "args": {
+       "run_id": "<saved run>",
+       "cases": "<= 25 graded cases"
+      }
+     }
+    ]
+   },
+   "budget": {
+    "cold": 5,
+    "warm": 1
+   },
+   "budget_note": "One question, expected rows supplied, executor already known. Warm resumes after grading and before submission.",
+   "targets": null,
+   "measured": null
+  },
+  {
    "id": "analytics-demo-save",
    "plugin": "atlanai-analytics",
    "skill": "analytics-demo",

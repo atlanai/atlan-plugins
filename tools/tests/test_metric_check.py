@@ -1,0 +1,427 @@
+"""A Trident check keeps its answer key private and resumes from acknowledged evidence."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SKILLS = Path(__file__).resolve().parents[2] / "plugins/atlanai-analytics/skills"
+SCRIPT = SKILLS / "accuracy-check/scripts/check.py"
+
+
+def start_response(n=2):
+    return {"run_id": "run_example", "metric": {"id": "metric_target", "name": "Revenue", "revision": 4},
+            "questions": [{"case_id": f"q{i}", "question": f"How many in group {i}?"} for i in range(n)],
+            "key": [{"case_id": f"q{i}", "expected_rows": [[i]], "expected_declined": False} for i in range(n)]}
+
+
+class MetricCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.project = Path(self.temp.name)
+
+    def cli(self, *args, data=None, ok=True):
+        proc = subprocess.run([sys.executable, str(SCRIPT), "metric", "--project", str(self.project), *args],
+                              input=json.dumps(data), capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0 if ok else 2, proc.stderr or proc.stdout)
+        self.assertEqual(proc.stderr, "")
+        return json.loads(proc.stdout)
+
+    def file(self, name, data):
+        path = self.project / name
+        path.write_text(json.dumps(data))
+        return str(path)
+
+    def test_resume_in_a_project_without_a_metric_check_leaves_it_alone(self):
+        self.cli("resume", ok=False)
+        self.assertEqual(list(self.project.iterdir()), [])
+
+    def test_start_and_resume_expose_only_questions_and_keep_key_private(self):
+        source = start_response()
+        source["key"][0] = {"case_id": "q0", "trusted_sql": "SELECT 'private marker'", "expected_declined": False}
+        source["questions"][0]["expected_rows"] = [["private marker"]]
+        self.cli("start", "--revision", "4", data=source)
+        resumed = self.cli("resume")
+        self.assertEqual(resumed["run_id"], source["run_id"])
+        self.assertEqual(resumed["todo"][0], {"case_id": "q0", "question": "How many in group 0?"})
+        self.assertNotIn("private marker", json.dumps(resumed))
+        self.assertNotIn("metric_target", json.dumps(resumed["todo"]))
+        files = [f for f in self.project.rglob("*") if f.is_file()]
+        self.assertTrue(files)
+        secret_files = [f for f in files if b"private marker" in f.read_bytes()]
+        self.assertEqual(len(secret_files), 1)
+        self.assertNotIn(b"How many in group", secret_files[0].read_bytes())
+        self.assertEqual(self.cli("prompt", "q0"), {"question": "How many in group 0?"})
+        for f in files:
+            self.assertTrue(f.is_relative_to(self.project / ".atlan-analytics/evals/metric-checks"))
+            self.assertEqual(f.stat().st_mode & 0o077, 0)
+        self.assertEqual(self.cli("read", "metric_other"), {"artifact_id": "metric_other", "channel": "latest"})
+        self.assertEqual(self.cli("read", "metric_target"), {"artifact_id": "metric_target", "version_ordinal": 4})
+        self.cli("gold", "q0", ok=False)
+
+    def test_submit_uses_executed_results_and_the_definition_actually_read(self):
+        rows = [[n] for n in range(105)]
+        source = start_response()
+        source["key"] = [{"case_id": "q1", "expected_declined": True},
+                         {"case_id": "q0", "trusted_sql": "SELECT value FROM facts", "expected_declined": False}]
+        self.cli("start", data=source)
+        answer = self.file("answer.json", {"answer": "105 values.", "sql": "SELECT n FROM facts", "declined": False,
+                                         "used_metric": {"id": "metric_target", "revision": 99}, "rows": [[999]]})
+        receipt = self.file("receipt.json", {"kind": "metric", "id": "metric_other",
+                            "metadata": {"definition": {"formula": "n"}}, "is_released": True,
+                            "release": {"is_current": True, "release_status": "released", "version_id": "ver_other"}})
+        result = self.file("rows.json", {"columns": ["n"], "rows": rows, "sql": "SELECT n FROM facts"})
+        self.cli("capture", "q0", "--answer", answer, "--result", result, "--readback", receipt, "--trace-id", "trace_example")
+        self.assertEqual([q["case_id"] for q in self.cli("resume")["todo"]], ["q1"])
+        decline = self.file("decline.json", {"answer": "No breakdown exists.", "sql": "", "declined": True,
+                                             "decline_reason": "Region is unavailable."})
+        self.cli("capture", "q1", "--answer", decline)
+        self.assertTrue(self.cli("grade", "q0", "--gold-result", result)["passed"])
+        self.assertTrue(self.cli("grade", "q1")["passed"])
+        args = self.cli("resume")["arguments"]
+        self.assertEqual(args["run_id"], "run_example")
+        measured, declined = args["cases"]
+        self.assertEqual(measured, {"case_id": "q0", "question": "How many in group 0?", "answer": "105 values.",
+                          "sql": "SELECT n FROM facts", "rows": [{"n": i} for i in range(100)],
+                          "expected_rows": [{"n": i} for i in range(100)], "passed": True, "evidence_partial": True,
+                          "declined": False, "expected_declined": False, "used_metric": {"id": "metric_other",
+                          "revision": "ver_other"}, "definition_read": {"formula": "n"}, "trace_id": "trace_example"})
+        self.assertEqual(declined, {"case_id": "q1", "question": "How many in group 1?",
+                         "answer": "No breakdown exists.", "sql": "", "rows": [], "expected_rows": [],
+                         "declined": True, "expected_declined": True, "passed": True, "decline_reason": "Region is unavailable."})
+
+    def test_bounded_evidence_keeps_a_difference_past_the_first_hundred_rows(self):
+        rows = [[i] for i in range(101)]
+        source = start_response(1)
+        source["key"][0]["expected_rows"] = rows
+        self.cli("start", data=source)
+        rows[-1] = [999]
+        result = self.file("result.json", {"sql": "SELECT n FROM facts", "columns": ["n"], "rows": rows})
+        answer = self.file("answer.json", {"answer": "The list.", "sql": "SELECT n FROM facts", "declined": False})
+        self.assertFalse(self.cli("grade", "q0", "--answer", answer, "--result", result)["passed"])
+        case = self.cli("send")["arguments"]["cases"][0]
+        self.assertNotEqual(case["rows"], case["expected_rows"])
+        self.assertIn({"n": 999}, case["rows"])
+        self.assertIn({"c1": 100}, case["expected_rows"])
+
+    def test_a_cited_metric_needs_its_own_readback(self):
+        self.cli("start", data=start_response(1))
+        answer = self.file("answer.json", {"answer": "Zero.", "sql": "SELECT 0", "declined": False,
+                                           "used_context_ids": ["metric_other"]})
+        result = self.file("result.json", {"sql": "SELECT 0", "columns": ["n"], "rows": [[0]]})
+        self.cli("grade", "q0", "--answer", answer, "--result", result, ok=False)
+        wrong = self.file("read.json", {"kind": "metric", "id": "metric_target", "release_id": "rel_target",
+                                       "version_id": "ver_target", "definition": {"formula": "n"}})
+        self.cli("grade", "q0", "--answer", answer, "--result", result, "--readback", wrong, ok=False)
+
+    def test_an_ordinary_read_cannot_use_a_withdrawn_release(self):
+        self.cli("start", data=start_response(1))
+        answer = self.file("answer.json", {"answer": "No data.", "sql": "", "declined": True})
+        receipt = self.file("read.json", {"kind": "metric", "id": "metric_other", "is_released": False,
+                            "metadata": {"definition": {"formula": "n"}}, "release": {"is_current": False,
+                            "release_status": "withdrawn", "version_id": "ver_other", "release_id": "rel_other"}})
+        self.cli("grade", "q0", "--answer", answer, "--readback", receipt, ok=False)
+
+    def test_reported_sql_is_the_one_the_worker_executed(self):
+        self.cli("start", data=start_response(1))
+        answer = self.file("answer.json", {"answer": "Zero.", "sql": "", "declined": False})
+        result = self.file("result.json", {"columns": ["n"], "rows": [[0]], "sql": "SELECT 0",
+                                           "source": "transcript_last_call"})
+        self.cli("grade", "q0", "--answer", answer, "--result", result)
+        self.assertEqual(self.cli("resume")["arguments"]["cases"][0]["sql"], "SELECT 0")
+
+    def test_missing_results_and_wrong_draft_are_never_scored(self):
+        self.cli("start", "--revision", "4", data=start_response(1))
+        answer = self.file("answer.json", {"answer": "Zero.", "sql": "SELECT 0", "declined": False})
+        self.cli("grade", "q0", "--answer", answer, ok=False)
+        result = self.file("result.json", {"sql": "SELECT 0", "columns": ["n"], "rows": [[0]]})
+        readback = self.file("read.json", {"id": "metric_target", "kind": "metric", "version_ordinal": 3,
+                                          "metadata": {"definition": {"formula": "n"}}})
+        self.cli("grade", "q0", "--answer", answer, "--result", result, "--readback", readback, ok=False)
+        self.assertEqual(len(self.cli("resume")["todo"]), 1)
+
+    def test_batch_receipts_resume_without_losing_failures_or_suggestions(self):
+        self.cli("start", data=start_response(26))
+        answer = self.file("answer.json", {"answer": "Unsupported.", "declined": True, "sql": ""})
+        for i in range(26):
+            self.cli("capture", f"q{i}", "--answer", answer)
+        for i in range(26):
+            self.assertFalse(self.cli("grade", f"q{i}")["passed"])
+        first = self.cli("send")
+        self.assertEqual(self.cli("resume")["status"], "awaiting_receipt")
+        self.assertEqual(self.cli("send")["arguments"], first["arguments"])
+        self.assertEqual(len(first["arguments"]["cases"]), 25)
+        ack = {"run_id": "run_example", "passed": 0, "failed": 25,
+               "by_cause": {"declined": 25}, "suggestion_id": "file_example"}
+        self.cli("ack", "1", data=dict(ack, run_id="run_other"), ok=False)
+        self.cli("ack", "1", data=ack)
+        self.cli("ack", "1", data=ack)
+        second = self.cli("send")
+        self.assertEqual([c["case_id"] for c in second["arguments"]["cases"]], ["q25"])
+        self.cli("ack", "2", data={"run_id": "run_example", "passed": 0, "failed": 1, "by_cause": {"declined": 1}})
+        done = self.cli("--run-id", "run_example", "resume")
+        self.assertEqual((done["status"], done["passed"], done["failed"]), ("done", 0, 26))
+        self.assertEqual(done["by_cause"], {"declined": 26})
+        self.assertEqual(done["suggestion_ids"], ["file_example"])
+        self.assertEqual(sum(map(len, done["misses"].values())), 26)
+
+    def test_incomplete_executor_page_does_not_match_a_complete_empty_answer(self):
+        source = start_response(1)
+        source["key"][0]["expected_rows"] = []
+        self.cli("start", data=source)
+        answer = self.file("answer.json", {"answer": "None.", "sql": "SELECT n FROM facts", "declined": False})
+        result = self.file("rows.json", {"sql": "SELECT n FROM facts", "columns": ["n"], "rows": [], "has_more": True})
+        self.cli("grade", "q0", "--answer", answer, "--result", result, ok=False)
+        self.assertEqual(len(self.cli("resume")["todo"]), 1)
+
+    def test_expected_answer_and_real_release_win_over_head_and_worker_claims(self):
+        self.cli("start", data=start_response(1))
+        answer = self.file("answer.json", {"answer": "One.", "sql": "SELECT 1", "declined": False})
+        result = self.file("result.json", {"sql": "SELECT 1", "columns": ["n"], "rows": [[1]]})
+        receipt = {"id": "metric_other", "kind": "metric", "metadata": {"definition": {"formula": "n"}},
+                   "is_released": True, "version_ordinal": 8, "release": {"version_ordinal": 6,
+                       "release_id": "rel_other", "version_id": "ver_other", "release_status": "released",
+                       "is_current": True}}
+        readback = self.file("read.json", receipt)
+        verdict = self.cli("grade", "q0", "--answer", answer, "--result", result, "--readback", readback)
+        self.assertFalse(verdict["passed"])
+        evidence = self.cli("send")["arguments"]["cases"][0]
+        self.assertEqual(evidence["used_metric"], {"id": "metric_other", "revision": 6})
+        self.assertEqual((evidence["rows"], evidence["expected_rows"]), ([{"n": 1}], [{"c1": 0}]))
+
+    def test_resume_after_final_ack_recovers_the_result(self):
+        source = start_response(1)
+        source["key"][0] = {"case_id": "q0", "expected_declined": True}
+        self.cli("start", data=source)
+        answer = self.file("answer.json", {"answer": "Zero.", "sql": "SELECT 0", "declined": False})
+        result = self.file("result.json", {"sql": "SELECT 0", "columns": ["n"], "rows": [[0]]})
+        self.assertFalse(self.cli("grade", "q0", "--answer", answer, "--result", result)["passed"])
+        self.cli("send")
+        self.cli("ack", "1", data={"run_id": source["run_id"], "passed": 0, "failed": 1,
+                                  "by_cause": {"answered_outside_scope": 1}})
+        self.cli("resume", ok=False)
+        self.assertEqual(self.cli("--run-id", source["run_id"], "resume")["failed"], 1)
+
+    def test_invalid_start_does_not_replace_an_interrupted_run(self):
+        response = start_response(1)
+        self.cli("start", data=response)
+        self.cli("start", data={**response, "key": []}, ok=False)
+        self.cli("start", data={**response, "questions": [{"case_id": "q0", "question": "Changed?"}]}, ok=False)
+        self.assertEqual(self.cli("resume")["todo"], response["questions"])
+
+    def test_wire_verdict_and_named_rows(self):
+        self.cli("start", data=start_response(1))
+        answer = self.file("a.json", {"answer": "One.", "sql": "SELECT 1", "declined": False})
+        result = self.file("r.json", {"sql": "SELECT 1", "columns": ["n", "n", "n"], "rows": [[1, 2, 3]]})
+        self.assertFalse(self.cli("grade", "q0", "--answer", answer, "--result", result)["passed"])
+        case = self.cli("send")["arguments"]["cases"][0]
+        self.assertIs(case.get("passed"), False)
+        self.assertEqual(list(case["rows"][0].items()), [("n", 1), ("n_2", 2), ("n_3", 3)])
+        self.assertEqual(case["expected_rows"], [{"c1": 0}])
+
+    def test_gold_waits_for_all_captures_and_resume_reuses_worker_output(self):
+        source = start_response()
+        source["key"][0] = {"case_id": "q0", "trusted_sql": "SELECT 0", "expected_declined": False}
+        self.cli("start", data=source)
+        self.cli("gold", "q0", ok=False)
+        answer = self.file("a.json", {"answer": "No coverage.", "sql": "", "declined": True})
+        self.cli("capture", "q0", "--answer", answer)
+        self.assertEqual(self.cli("resume")["todo"], source["questions"][1:])
+        self.cli("gold", "q0", ok=False)
+        self.cli("grade", "q0", "--gold-result", self.file("gold.json", [[0]]), ok=False)
+        self.cli("capture", "q1", "--answer", answer)
+        Path(answer).unlink()
+        self.assertEqual(self.cli("resume")["status"], "grade")
+        self.assertEqual(self.cli("gold", "q0"), {"trusted_sql": "SELECT 0"})
+        self.assertFalse(self.cli("grade", "q0", "--gold-result", self.file("gold.json", [[0]]))["passed"])
+
+    def test_conflicting_sql_and_invalid_optional_evidence_are_refused(self):
+        self.cli("start", data=start_response(1))
+        answer = {"answer": "Zero.", "sql": "SELECT 'a  b'", "declined": False}
+        result = {"sql": "SELECT 'a b'", "columns": ["n"], "rows": [[0]]}
+        for label, supplied, actual in (
+            ("conflicting statements", answer, result),
+            ("missing executor SQL", answer, {"columns": ["n"], "rows": [[0]]}),
+            ("decline reason", dict(answer, declined=True, decline_reason=42), dict(result, sql=answer["sql"])),
+            ("context ids", dict(answer, used_context_ids="metric_other"), dict(result, sql=answer["sql"])),
+        ):
+            with self.subTest(label):
+                self.cli("grade", "q0", "--answer", self.file("a.json", supplied),
+                         "--result", self.file("r.json", actual), ok=False)
+
+    def test_warehouse_results_are_inline_and_complete(self):
+        sf = {"result_set": {"resultSetMetaData": {"rowType": [{"name": "sf"}], "numRows": 1}, "data": [[0]]}}
+        db = {"manifest": {"schema": {"columns": [{"name": "db"}]}}, "result": {"data_array": [[0]]}}
+        answer = self.file("a.json", {"answer": "Zero.", "sql": "SELECT n", "declined": False})
+        for name, response in (("sf", sf), ("db", db)):
+            with self.subTest(name):
+                self.cli("start", data=dict(start_response(1), run_id=name))
+                out = self.cli("--run-id", name, "grade", "q0", "--answer", answer,
+                               "--result", self.file("r.json", {"sql": "SELECT n", "result": response}))
+                self.assertTrue(out["passed"])
+                self.assertEqual(self.cli("--run-id", name, "send")["arguments"]["cases"][0]["rows"], [{name: 0}])
+
+    def test_nested_file_pointers_and_incomplete_native_results_are_refused(self):
+        answer = self.file("a.json", {"answer": "One.", "sql": "SELECT n", "declined": False})
+        (self.project / "results").mkdir()
+        pointer = self.file("results/inline.json", {"columns": ["n"], "rows": [[0]]})
+        for i, raw in enumerate(({"content": [{"type": "text", "text": json.dumps({"result_file": pointer})}]},
+                    {"manifest": {"schema": {"columns": [{"name": "n"}]}},
+                     "result": {"next_chunk_index": 1, "data_array": [[0]]}},
+                    {"manifest": {"schema": {"columns": [{"name": "n"}]}},
+                     "result": {"has_more": True, "data_array": [[0]]}},
+                    {"status": {"state": "FAILED"}, "manifest": {"schema": {"columns": [{"name": "n"}]}}},
+                    {"result_set": {"result_file": pointer, "resultSetMetaData": {"rowType": [{"name": "n"}]}}},
+                    {"result_set": {"resultSetMetaData": {"rowType": [{"name": "n"}], "numRows": 2}, "data": [[0]]}})):
+            with self.subTest(raw=raw):
+                run_id = f"run_{i}"
+                self.cli("start", data=dict(start_response(1), run_id=run_id))
+                self.cli("--run-id", run_id, "capture", "q0", "--answer", answer, "--result",
+                         self.file("r.json", {"sql": "SELECT n", "result": raw}), ok=False)
+
+    def test_evidence_size_in_bytes_is_limited_before_send(self):
+        rows = [{"label": "界" * 2000} for _ in range(75)]
+        source = start_response(1)
+        source["key"][0]["expected_rows"] = rows
+        self.cli("start", data=source)
+        answer = self.file("a.json", {"answer": "All rows.", "sql": "SELECT label", "declined": False})
+        result = self.file("r.json", {"sql": "SELECT label", "columns": ["label"], "rows": rows})
+        self.cli("grade", "q0", "--answer", answer, "--result", result)
+        case = self.cli("send")["arguments"]["cases"][0]
+        self.assertLessEqual(len(json.dumps(case).encode()), 24 * 1024)
+        self.assertTrue(case["evidence_partial"])
+        self.assertIs(case["passed"], True)
+
+    def test_no_matching_window_keeps_full_verdict_and_marks_partial(self):
+        source = start_response(1)
+        gold = [{"a": 1, "b": 2}] * 200
+        source["key"][0]["expected_rows"] = gold
+        self.cli("start", data=source)
+        rows = [[1, 2]] * 100 + [[2, 1]] * 100
+        answer = self.file("a.json", {"answer": "The list.", "sql": "SELECT a,b", "declined": False})
+        result = self.file("r.json", {"sql": "SELECT a,b", "rows": rows, "columns": ["a", "b"]})
+        self.assertFalse(self.cli("grade", "q0", "--answer", answer, "--result", result)["passed"])
+        case = self.cli("send")["arguments"]["cases"][0]
+        self.assertIs(case["passed"], False)
+        self.assertTrue(case["evidence_partial"])
+        self.assertEqual(case["rows"], gold[:100])
+
+    def test_resend_is_identical_after_lost_response(self):
+        self.cli("start", data=start_response(1))
+        answer = self.file("a.json", {"answer": "No.", "sql": "", "declined": True})
+        self.cli("grade", "q0", "--answer", answer)
+        first = self.cli("send")
+        self.assertEqual(self.cli("send"), first)
+        receipt = {"run_id": "run_example", "passed": 0, "failed": 1, "by_cause": {"declined": 1}}
+        self.assertEqual(self.cli("ack", "1", data=receipt)["failed"], 1)
+
+    def test_unnamed_resume_finds_unfinished_project_before_completed_metric(self):
+        self.cli("start", data=start_response(1))
+        answer = self.file("a.json", {"answer": "No.", "sql": "", "declined": True})
+        self.cli("grade", "q0", "--answer", answer)
+        self.cli("send")
+        self.cli("ack", "1", data={"run_id": "run_example", "passed": 0, "failed": 1, "by_cause": {"declined": 1}})
+        folder = self.project / ".atlan-analytics/evals/local"
+        (folder / "eval").mkdir(parents=True)
+        (folder / "eval/cases.jsonl").write_text(json.dumps({"case_id": "q", "question": "Total?"}) + "\n")
+        result = self.cli("resume")
+        self.assertEqual((result["status"], Path(result["evals"]).resolve()), ("project", folder.resolve()))
+        self.assertEqual(self.cli("--run-id", "run_example", "resume")["status"], "done")
+
+    def test_final_report_groups_misses_and_only_lists_passes_on_request(self):
+        source = start_response(3)
+        source["key"][2]["expected_declined"] = True
+        self.cli("start", data=source)
+        for i in range(3):
+            answer = {"answer": "Zero.", "sql": "SELECT 0", "declined": False}
+            options = ["--result", self.file("r.json", {"sql": "SELECT 0", "rows": [[0]], "columns": ["n"]})]
+            if i == 1:
+                answer, options = {"answer": "No.", "sql": "", "declined": True}, []
+            self.cli("capture", f"q{i}", "--answer", self.file("a.json", answer), *options)
+        for i in range(3):
+            self.cli("grade", f"q{i}")
+        self.cli("send")
+        causes = {"declined": 1, "answered_outside_scope": 1}
+        result = self.cli("ack", "1", data={"run_id": "run_example", "passed": 1, "failed": 2,
+                                           "by_cause": causes, "suggestion_id": "file_example"})
+        self.assertEqual((result["passed"], result["failed"], result["by_cause"], result["suggestion_ids"]),
+                         (1, 2, causes, ["file_example"]))
+        self.assertNotIn(source["questions"][0]["question"], json.dumps(result))
+        self.assertEqual(result["misses"], {"The worker declined an answerable question": ["How many in group 1?"],
+                                            "The worker answered outside scope": ["How many in group 2?"]})
+        result = self.cli("--run-id", "run_example", "resume", "--show-passes")
+        self.assertEqual(result["passing_questions"], [source["questions"][0]["question"]])
+
+    def test_agent_result_captures_the_executed_sql_inline(self):
+        sql = "SELECT 1 AS n"
+        answer = self.file("a.json", {"sql": sql})
+        trace = self.project / "trace.jsonl"
+        target = self.project / "result.json"
+        for value in ({"columns": ["n"], "rows": [[1]]}, {"result_file": str(self.project / "results/rows.json")}):
+            events = [{"message": {"content": [{"type": "tool_use", "id": "call", "name": "query", "input": {"sql": sql}}]}},
+                      {"message": {"content": [{"type": "tool_result", "tool_use_id": "call", "content": json.dumps(value)}]}}]
+            trace.write_text("".join(json.dumps(event) + "\n" for event in events))
+            proc = subprocess.run([sys.executable, str(SKILLS / "analytics-build/scripts/analytics_eval.py"),
+                                   "agent-result", "--inline-only", "--dir", str(self.project), "--transcript", str(trace),
+                                   "--answer-file", answer, "--out", str(target)], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            if "rows" in value:
+                self.assertEqual(json.loads(target.read_text())["sql"], sql)
+                target.unlink()
+                (self.project / "results").mkdir()
+                self.file("results/rows.json", value)
+            else:
+                self.assertEqual(json.loads(proc.stdout)["source"], "replay")
+                self.assertFalse(target.exists())
+
+    def test_incomplete_native_envelope_cannot_smuggle_a_file_pointer(self):
+        self.cli("start", data=start_response(1))
+        (self.project / "results").mkdir()
+        pointer = self.file("results/raw.json", {"columns": ["n"], "rows": [[0]]})
+        result = self.file("r.json", {"sql": "SELECT 0", "manifest": None, "result": {"result_file": pointer}})
+        answer = self.file("a.json", {"answer": "Zero.", "sql": "SELECT 0", "declined": False})
+        self.cli("grade", "q0", "--answer", answer, "--result", result, ok=False)
+
+    def test_resumed_older_grades_recover_original_evidence_before_resend(self):
+        import sqlite3
+        self.cli("start", data=start_response(1))
+        db = self.project / ".atlan-analytics/evals/metric-checks/coordinator.sqlite"
+        with sqlite3.connect(db) as connection:
+            state = json.loads(connection.execute("SELECT data FROM runs").fetchone()[0])
+            state["graded"] = {"q0": {"passed": True, "reason": "match", "case": {"case_id": "q0",
+                              "question": state["questions"]["q0"], "rows": [[0]], "expected_rows": [[0]],
+                              "answer": "Zero.", "sql": "SELECT 0", "declined": False, "expected_declined": False}}}
+            connection.execute("UPDATE runs SET data = ?", (json.dumps(state),))
+        self.assertEqual(self.cli("resume")["status"], "recover")
+        self.cli("send", ok=False)
+        self.cli("prompt", "q0", ok=False)
+        self.cli("capture", "q0", "--answer", self.file("a.json", {"answer": "Zero.", "sql": "SELECT 0", "declined": False}),
+                 "--result", self.file("r.json", {"sql": "SELECT 0", "columns": ["n"], "rows": [[0]]}))
+        self.cli("grade", "q0")
+        case = self.cli("send")["arguments"]["cases"][0]
+        self.assertIs(case["passed"], True)
+        self.assertEqual(case["rows"], [{"n": 0}])
+
+    def test_unfinished_project_retest_can_resume_without_a_metric_database(self):
+        folder = self.project / ".atlan-analytics/evals/local"
+        (folder / "eval").mkdir(parents=True)
+        (folder / "eval/cases.jsonl").write_text('{"case_id":"q","question":"Total?"}\n')
+        for variant in ("baseline", "raw", "v1"):
+            path = folder / "hillclimb" / variant
+            path.mkdir(parents=True)
+            if variant != "v1":
+                (path / "results.jsonl").write_text('{"prompt_id":"q","rep":0,"class":"pass"}\n')
+        res = self.cli("resume")
+        self.assertEqual((res["status"], res["variant"]), ("project", "v1"))
+
+    def test_optional_metric_identity_has_wire_types(self):
+        self.cli("start", data=start_response(1))
+        answer = self.file("a.json", {"answer": "Outside scope.", "sql": "", "declined": True})
+        receipt = {"kind": "metric", "id": "metric_other", "release_id": "rel_other", "version_id": "ver_other",
+                   "channel": "latest", "definition": {"formula": "n"}}
+        for field, invalid in (("id", 2), ("version_id", ["ver_other"]), ("version_ordinal", True)):
+            with self.subTest(field):
+                self.cli("capture", "q0", "--answer", answer,
+                         "--readback", self.file("read.json", {**receipt, field: invalid}), ok=False)

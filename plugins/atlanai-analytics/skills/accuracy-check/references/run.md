@@ -1,17 +1,19 @@
 # Run and score a set
 
-Read when running a set, showing its score and testing again. `CHECK` is
+For a metric named by id or name, or to resume its Trident check, use [check a metric](#check-a-metric).
+Read this procedure when running a project eval set, showing its score and testing again. `CHECK` is
 `python3 "<check-dir>/scripts/check.py"`, with `<check-dir>` this skill's directory. `EVAL` is
 `python3 "<build-dir>/scripts/analytics_eval.py" <command> --dir "<evals-run>"` and `PROJECT` is
 `python3 "<build-dir>/scripts/project.py" --run-dir "<run>"` (without `--run-dir` it refuses every
 query), with `<build-dir>` the `analytics-build` skill directory, `<run>` load's `run` and `<evals-run>`
 load's `evals`. `ACC` is `python3 "<demo-dir>/scripts/accuracy.py"`, with `<demo-dir>` the
 `analytics-demo` skill directory: `ACC result --evals <evals-run>` gives the banner and the
-result's numbers on any check. Every case needs its trusted result in `<evals-run>/eval/gold/`, which
+result's numbers on a project eval set. Each case in that set needs its trusted result in `<evals-run>/eval/gold/`, which
 `CHECK load` writes on a local run and `CHECK gold` writes on a warehouse run.
 
 ## Contents
 
+- Check a metric
 - Where the SQL runs
 - Trusted answers on a warehouse run
 - Why the score can be trusted
@@ -21,6 +23,112 @@ result's numbers on any check. Every case needs its trusted result in `<evals-ru
 - Test again
 - Ask for more
 - Save to Atlan Trident
+
+## Check a metric
+
+A Trident metric check needs the Atlan connection, a fresh worker per question and a
+read-only executor on the data. A project folder holds its checkpoint.
+
+`METRIC` below is `CHECK metric --project <project>`.
+After start, add `--run-id <returned run_id>` before each subcommand. Only the coordinator
+runs this helper. Its answer key and checkpoints live in the private
+`.atlan-analytics/evals/metric-checks/` directory. Keep all captured responses there too,
+under coordinator-chosen filenames. Workers have no access to that directory, the project
+filesystem, other sessions or the coordinator's conversation.
+
+### Start or resume
+
+1. For “resume this check”, run `METRIC resume` in the same project. It looks for unfinished
+   metric checks and project accuracy checks. With `project`, continue the returned eval folder
+   at [trusted answers](#trusted-answers-on-a-warehouse-run) or [run it](#run-it), as its
+   `next` says. When several are pending, ask which one. Reopen a completed metric check only
+   when the person identifies it, using `METRIC --run-id <id> resume`. If a start response
+   arrived before the checkpoint was saved, recover that response from the original call.
+2. For a fresh check, take the given metric id or the one already selected. For a name, search
+   with `extension__metric__search_metrics` using the name as `query`. Use its exact name and
+   workspace match. If several match, ask which workspace. With no match, ask for the metric id.
+3. Find the read-only executor on this data as [where the SQL runs](#where-the-sql-runs)
+   describes. A bound local run uses `PROJECT execute`. With no local setup, use the connected
+   warehouse. Open an Atlan session following the [shared conventions](../../analytics-build/references/conventions.md).
+   Call `extension__metric__start_metric_check` through `mcp__call_write_tool` with
+   `{"metric_id": "<id>"}`. Include `revision` for a requested draft retest and `repeat_of`
+   for the earlier run being repeated. A resume keeps the original run.
+4. Pass the start response body intact on stdin to `METRIC start`. On a draft retest pass
+   `--revision <requested ordinal>` too. Verify the returned metric matches the request.
+   Keep the key private. Use the blind handoff below for every pending case.
+
+### Answer each question blind
+
+Start a fresh worker with no inherited messages, filesystem or general-purpose tools. Give
+it the question from `METRIC prompt <case_id>` and these fixed instructions only:
+
+```
+Answer the data question below. Search for metrics as you ordinarily would. Ask for the
+definition of any candidate you select. Run your final SQL with the read-only executor.
+If you decline, say why. End with JSON containing answer, sql, declined and, for a decline,
+decline_reason. List the metric ids you read in used_context_ids, primary metric first.
+Use an empty sql string if you ran no statement.
+
+<question>
+```
+
+Mediate definition reads for every draft retest. Relay the worker's tool calls if the host
+cannot scope them. Pass its search terms unchanged to ordinary released metric discovery
+with `extension__metric__search_metrics`, using the [analytics-ask search](../../analytics-ask/SKILL.md#2-find-the-definitions). Return the candidates in their original order with
+their ids, names and descriptions. The worker chooses which definitions to read. Keep searches
+free of inline definitions so every definition read goes through the same selector. For
+a selected id, run `METRIC read <selected id>` privately and pass its arguments to
+`registry__get_artifact`. Return the id, name and definition to the worker. This substitutes
+the requested draft ordinal only when discovery selected that metric. Keep every other read
+on its released version. Save the actual response that supplied the definition the worker
+used. When it used several, take the one it cites as the basis of its measure.
+
+Relay SQL only to the selected read-only executor and return its actual result. The worker
+sees its own results. It never sees the intended metric, selectors, run or case ids, sibling
+questions, trusted SQL, expected rows or scoring instructions. If the host cannot isolate a
+worker, keep the run pending and say which capability is missing.
+
+### Grade and submit
+
+1. **Capture every worker before running any trusted SQL.** The warehouse's query history
+   is visible to answering workers. Wait until every worker in this run has returned its final
+   answer and capture each one with `METRIC capture <case_id> --answer <final JSON>`. On
+   resume, use the saved captures first. For a case still in `todo`, check its original
+   worker transcript or coordinator files before starting another worker. For `recover`,
+   recapture the listed cases from their original files. A worker that could see trusted
+   queries in history cannot replace a missing blind answer.
+2. When SQL ran, add `--result <executor receipt>` at capture. Pair the actual statement
+   from the executor request with its complete inline response from the same call,
+   `{"sql": "<executed statement>", "result": <warehouse response>}`. A confirmed SQL
+   failure uses `{"sql": "<executed statement>", "error": "<executor error>"}`. A timeout
+   or partial page still needs the full execution. A transcript can supply the receipt with
+   `python3 "<build-dir>/scripts/analytics_eval.py" agent-result --inline-only --dir
+   <coordinator folder> --transcript <worker transcript> --answer-file <answer> --out <result>`.
+   On `replay`, capture the original statement and a complete read-only execution. A mismatch
+   with the worker's claimed statement needs the correct execution receipt.
+   Add `--readback <metric read response>` for the definition shown to the worker, and
+   `--trace-id <worker trace>` or `--harness <claude-code or codex> --session-id <worker session>`
+   when available.
+3. Once `METRIC resume` returns `grade`, all answers are captured. For each case, run
+   `METRIC gold <case_id>`. Execute any returned trusted SQL unchanged on the same
+   read-only connection and save its complete result. Run `METRIC grade <case_id>`, adding
+   `--gold-result <result>` when SQL was returned. An empty object from `gold` means the
+   key supplies the expected rows or decline. A failed trusted query leaves the case pending.
+4. On `submit`, get the arguments from `METRIC send` and pass them unchanged to
+   `extension__metric__submit_metric_check` through `mcp__call_write_tool`. Each case
+   carries the grader's boolean verdict from the complete results. Evidence uses named
+   columns, up to 100 rows per side and 24 KiB per case. `evidence_partial` marks a sample.
+   Feed the response body to `METRIC ack <batch>` on stdin. On `awaiting_receipt`, acknowledge
+   the saved response if available. If it was lost, run `METRIC send` and resend the same
+   batch. Trident records each run and case once and links any missing results on retry.
+   Continue until `done`.
+5. Lead with the metric, revision and counts passed and failed. Group the misses by Trident's
+   `by_cause` counts. Use the local grader's `misses` for question-level explanations.
+   Include a **Review suggestion** link for each returned `suggestion_id`. Pass
+   `--suggestion <id>` to the [definition link helper](../../analytics-ask/references/definition-links.md)
+   with the verified metric and workspace. An id-only start may need a metric read for its
+   workspace. List passing questions only when asked, using `METRIC resume --show-passes`
+   with the named run id.
 
 ## Where the SQL runs
 
@@ -152,7 +260,7 @@ trusted results come from the warehouse, and no model copies a value:
 
 ## Before and after
 
-Run on every check: whether a person asked here directly, the build offered it or the demo
+Run on every project eval set: whether a person asked here directly, the build offered it or the demo
 started it, and whatever the size of the set. Never skip it because nobody asked for it. The
 same questions
 again, each to a fresh agent with only the source tables' schema and no additional context, as the variant
@@ -309,7 +417,9 @@ full report, never in the chat.
 
 ## Test again
 
-Called again on an eval folder that already has a score, after the context changed: run the test
+For a Trident draft retest, use [check a metric](#check-a-metric).
+
+Called again on a project eval folder that already has a score, after the context changed: run the test
 on the same eval folder as the next variant (`v1`, then `v2`) on the same questions, with no new questions and no
 question first. When the caller names a metric version, add one line to
 each answering agent's prompt: "If you use <metric>, read it at version <N>; read every other
