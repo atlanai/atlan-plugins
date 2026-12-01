@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, nullcontext
 import datetime
 from itertools import accumulate
 import json
@@ -644,53 +644,72 @@ def claude_transcript(session, agent=None):
     return path
 
 
-def start_input(call_id, coordinator_id):
-    if coordinator_id:
-        with claude_transcript(coordinator_id).open() as stream:
-            return start_from_session(stream, call_id)
-    if call_id:
-        return start_from_session(sys.stdin, call_id)
-    return start_body(json.load(sys.stdin))
+def tool_request(block):
+    name, args = block["name"], block.get("input") or {}
+    name = next((name.removeprefix(p) for p in ATLAN_PREFIXES if name.startswith(p)), name)
+    if name in ("mcp__call_read_tool", "mcp__call_write_tool", "mcp__call_tool"):
+        return name, args.get("name"), args.get("arguments") or {}
+    return None, name, args
 
 
-def start_from_session(stream, call_id):
-    calls, replies = set(), []
-    start = "extension__metric__start_metric_check"
+def completed_calls(stream, tool, runners, call_id=None):
+    pending = {}
     for line in stream:
-        message = json.loads(line).get("message") or {}
-        for block in message.get("content") or []:
+        event = json.loads(line)
+        role = event.get("type")
+        if role not in ("assistant", "user"):
+            continue
+        for block in (event.get("message") or {}).get("content") or []:
             if not isinstance(block, dict):
                 continue
-            if block.get("type") == "tool_use" and (not call_id or block.get("id") == call_id):
-                name = block.get("name", "")
-                tool = next((name.removeprefix(p) for p in ATLAN_PREFIXES if name.startswith(p)), name)
-                if tool == start or (tool in ("mcp__call_write_tool", "mcp__call_tool")
-                                     and (block.get("input") or {}).get("name") == start):
-                    calls.add(block["id"])
-            if block.get("type") == "tool_result" and block.get("tool_use_id") in calls and not block.get("is_error"):
-                replies.append(block["content"])
-    if len(replies) != 1:
-        raise ValueError("Select one completed start_metric_check call from this session with --call-id.")
-    return start_body(replies[0])
+            if role == "assistant" and block.get("type") == "tool_use":
+                runner, name, args = tool_request(block)
+                if name == tool and runner in runners and (not call_id or block["id"] == call_id):
+                    pending[block["id"]] = args
+            if role == "user" and block.get("type") == "tool_result":
+                args = pending.pop(block["tool_use_id"], None)
+                if args is not None and not block.get("is_error"):
+                    body = tool_body(block["content"])
+                    if isinstance(body, dict) and not body.get("error") and not body.get("isError"):
+                        yield args, body
 
 
-def start_body(body):
-    if isinstance(body, dict):
-        if body.get("isError") or body.get("error"):
-            raise ValueError("The selected start call failed.")
-        if "run_id" in body:
-            return body
-        if body.get("jsonrpc") == "2.0":
-            return start_body(body["result"])
-        if "structuredContent" in body:
-            return start_body(body["structuredContent"])
-        if "content" in body:
-            return start_body(body["content"])
+def tool_body(body):
     if isinstance(body, list) and len(body) == 1 and body[0].get("type") == "text":
         body = body[0]["text"]
     if isinstance(body, str):
-        return start_body(json.loads(body))
-    raise ValueError("Supply the complete inline start result.")
+        return tool_body(json.loads(body))
+    if isinstance(body, dict) and not (body.get("isError") or body.get("error")):
+        if body.get("jsonrpc") == "2.0":
+            return tool_body(body["result"])
+        if "structuredContent" in body:
+            return tool_body(body["structuredContent"])
+        if "content" in body and isinstance(body["content"], list):
+            return tool_body(body["content"])
+    return body
+
+
+def start_input(a):
+    if a.coordinator_id or a.call_id:
+        source = claude_transcript(a.coordinator_id).open() if a.coordinator_id else nullcontext(sys.stdin)
+        selected = None
+        with source as stream:
+            for args, body in completed_calls(stream, "extension__metric__start_metric_check",
+                                              (None, "mcp__call_write_tool", "mcp__call_tool"), a.call_id):
+                metric = body.get("metric") or {}
+                if (args.get("revision") == a.revision and (not a.metric_id or a.metric_id == metric.get("id"))
+                        and args.get("metric_id", metric.get("id")) == metric.get("id")
+                        and (a.revision is None or metric.get("revision") == a.revision)):
+                    selected = body
+        if selected is None:
+            raise ValueError("No completed start call matches the requested metric and revision.")
+        return selected
+    body = tool_body(json.load(sys.stdin))
+    if not isinstance(body, dict) or "run_id" not in body or body.get("isError") or body.get("error"):
+        raise ValueError("Supply the complete inline start result.")
+    if a.metric_id and body["metric"]["id"] != a.metric_id:
+        raise ValueError("Trident started a different metric than the one requested.")
+    return body
 
 
 def start_metric(response, revision):
@@ -719,6 +738,39 @@ def selector(run, selected):
     return {"artifact_id": selected, "channel": "latest"}
 
 
+def compact_definition(value):
+    if isinstance(value, list):
+        return [compact_definition(v) for v in value]
+    if isinstance(value, dict):
+        return {k: compact_definition(v) for k, v in value.items() if k not in ("examples", "provenance", "extensions")}
+    return value
+
+
+def pinned_read(run, session):
+    pin = selector(run, run["metric"]["id"])
+    with claude_transcript(session).open() as stream:
+        for args, body in completed_calls(stream, "registry__get_artifact", (None, "mcp__call_read_tool")):
+            if (any(args.get(k) != v for k, v in pin.items()) or body.get("id") != pin["artifact_id"]
+                    or body.get("version_ordinal") != pin["version_ordinal"]):
+                continue
+            definition = (body.get("metadata") or {}).get("definition")
+            if not isinstance(definition, dict):
+                raise ValueError("The pinned revision did not return a metric definition.")
+            receipt = {"kind": body.get("kind"), "id": body["id"], "version_ordinal": body["version_ordinal"],
+                       "definition": compact_definition(definition)}
+            metric_read(run, receipt)
+            return receipt
+    raise ValueError("Read the requested metric with its version ordinal before preparing the draft question.")
+
+
+def helper_prompt(run, case_id):
+    question = run["questions"][case_id]
+    if run.get("pinned_read"):
+        return question + "\n\nPinned metric definition:\n" + json.dumps(
+            run["pinned_read"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return question
+
+
 def has_worked_examples(definition):
     examples = definition.get("examples") if isinstance(definition, dict) else None
     return isinstance(examples, list) and bool(examples)
@@ -737,21 +789,6 @@ def embedded_json(text):
             except ValueError:
                 continue
             yield decoded
-
-
-def audited_read(block):
-    name, args = block["name"], block.get("input") or {}
-    name = next((name.removeprefix(p) for p in ATLAN_PREFIXES if name.startswith(p)), name)
-    if name == "mcp__call_read_tool":
-        name, args = args.get("name"), args.get("arguments") or {}
-        if not isinstance(name, str) or not name:
-            raise ValueError("The helper transcript does not identify the read tool.")
-    if (name.startswith(("registry__get_", "registry__list_", "registry__search_",
-                         "extension__metric__get_", "extension__metric__list_", "extension__metric__search_"))
-            or name.rsplit("__", 1)[-1] in ("Read", "read_file", "read_text_file", "read_multiple_files",
-                                            "get_file_content", "get_file_contents")):
-        return args
-    return None
 
 
 def exposed_result(value, sqls, expected, reference, row_field=False):
@@ -781,7 +818,11 @@ def exposed_result(value, sqls, expected, reference, row_field=False):
     return False
 
 
-def audit_helper(session, agent, question, key, run_id, primary):
+class ExposedAnswer(ValueError):
+    """The helper must answer again without the exposed material."""
+
+
+def audit_helper(session, agent, question, key, run_id, primary, sql, measured):
     path = claude_transcript(session, agent)
     reference = re.compile(
         rf"(?<!\w){re.escape(run_id)}(?![\w-])|"
@@ -791,53 +832,101 @@ def audit_helper(session, agent, question, key, run_id, primary):
             for k in key.values() if k.get("trusted_sql")]
     expected = [k["expected_rows"] for k in key.values() if isinstance(k.get("expected_rows"), list)]
     expected += [row_values(rows) for rows in expected if rows and isinstance(rows[0], dict)]
-    pending, asked, final = {}, False, []
+    # The worker can independently produce the trusted SQL and rows. Only its own output,
+    # the corresponding execution, and the wording helper's relay may contain those values.
+    executed = " ".join(sql.strip().rstrip(";").split()).casefold()
+    other_sql = [q for q in sqls if q != executed]
+    other_rows = [r for r in expected if row_values(r) != measured.get("rows")]
+
+    def scan(value, observed=False):
+        if exposed_result(value, other_sql if observed else sqls, other_rows if observed else expected, reference):
+            raise ExposedAnswer("The helper read material from this check. Ask a fresh helper.")
+
+    pending, first, final = {}, True, []
+    reads = None
+    echoes = []
     with path.open() as stream:
         for line in stream:
             event = json.loads(line)
             if event.get("agentId", agent) != agent or event.get("sessionId", session) != session:
                 raise ValueError("The transcript belongs to a different Claude helper.")
-            msg = event.get("message") or {}
-            role, blocks = msg.get("role"), msg.get("content", [])
+            role = event.get("type")
+            if role not in ("assistant", "user", "api-request-blob"):
+                scan(event)
+                continue
+            msg = event.pop("message", {}) or {}
+            sidecar = event.pop("toolUseResult", None)
+            scan(event)
+            blocks = msg.pop("content", [])
+            scan(msg)
             if isinstance(blocks, str):
                 blocks = [{"type": "text", "text": blocks}]
-            results = [b["tool_use_id"] for b in blocks if b.get("type") == "tool_result"]
-            sidecar_id = event.get("toolUseID")
-            if results and all(pending.get(ident) is not None for ident in results):
-                # Unlabelled Claude metadata is safe to inspect when every result came from an audited read.
-                sidecar_id = results[0]
-            if role in ("assistant", "user"):
-                final = []
+            if role == "api-request-blob":
+                scan(sidecar)
+                if not isinstance(blocks, list):
+                    scan(blocks)
+                    continue
+                for block in blocks:
+                    # A replay may omit the caller or add cache controls to a delivered block.
+                    if not isinstance(block, dict):
+                        scan(block)
+                        continue
+                    transport = {k: v for k, v in block.items() if k in ("caller", "cache_control")}
+                    scan(transport)
+                    original = {k: v for k, v in block.items() if k not in transport}
+                    scan(original, (msg.get("role"), original) in echoes)
+                continue
+            if msg.get("role") != role:
+                raise ValueError("The helper transcript has an inconsistent message role.")
+            opening = first
+            if first:
+                text = blocks[0]["text"] if len(blocks) == 1 and blocks[0].get("type") == "text" else ""
+                if (role != "user" or (primary and text != question) or
+                        (not primary and question not in text and json.dumps(question, ensure_ascii=False)[1:-1] not in text)):
+                    raise ValueError("The helper did not start with the expected question.")
+                first = False
+            final = []
+            observed_sidecar = False
             for block in blocks:
-                kind = block.get("type")
-                if kind == "tool_use":
-                    pending[block["id"]] = audited_read(block)
-                elif kind == "tool_result":
+                kind = block["type"]
+                observed = (role == "assistant" and kind in ("thinking", "text")) or (opening and not primary)
+                if role == "assistant" and kind == "tool_use":
+                    runner, name, args = tool_request(block)
+                    if not isinstance(name, str) or not name:
+                        raise ValueError("The helper transcript does not identify the tool.")
+                    metric_tool = runner in (None, "mcp__call_read_tool") and name in (
+                        "extension__metric__get_metric", "extension__metric__search_metrics", "registry__get_artifact")
+                    context_read = (name.startswith(("registry__", "extension__metric__"))
+                                    or name.rsplit("__", 1)[-1] in ("Read", "read_file", "read_text_file",
+                                       "read_multiple_files", "get_file_content", "get_file_contents"))
+                    observed = bool(sql and args.get("sql") == sql and not context_read
+                                    and runner in (None, "mcp__call_read_tool"))
+                    pending[block["id"]] = (name if metric_tool else None, observed)
+                elif role == "user" and kind == "tool_result":
                     ident = block["tool_use_id"]
                     if ident not in pending:
                         raise ValueError("The helper transcript is missing the call that produced a result.")
-                    args = pending.pop(ident)
-                    if args is None:
-                        continue
-                    target = [args.get(k) for k in ("artifact_id", "experiment_id", "run_id", "path", "file_path",
-                                                     "paths", "include_file", "include_files", "files")]
-                    read_check = not block.get("is_error") and any(
-                        isinstance(v, str) and reference.search(v.replace("\\", "/")) for v in _values(target))
-                    content = [block.get("content"), event.get("toolUseResult") if ident == sidecar_id else None]
-                    if read_check or any(exposed_result(v, sqls, expected, reference) for v in content):
-                        raise ValueError("The helper read material from this check. Ask a fresh helper.")
-                elif kind == "text":
-                    content = block.get("text") or ""
-                    if role == "user":
-                        if primary:
-                            asked |= content.strip() == question.strip()
-                        else:
-                            asked |= question in content or json.dumps(question, ensure_ascii=False)[1:-1] in content
-                    elif role == "assistant" and content.strip():
-                        final.append(content)
-    if not asked or not final or pending:
+                    name, observed = pending.pop(ident)
+                    if observed and sidecar is not None:
+                        observed_sidecar |= event.get("toolUseID") == ident or tool_body(block["content"]) == sidecar
+                    if name and not block.get("is_error"):
+                        body = tool_body(block["content"])
+                        if (isinstance(body, dict) and not (body.get("error") or body.get("isError"))
+                                and (name != "registry__get_artifact" or body.get("kind") == "metric")):
+                            if reads is None:
+                                reads = {}
+                            for item in body.get("items", [body]):
+                                if isinstance(item, dict) and item.get("kind", (item.get("release") or {}).get("kind")) == "metric":
+                                    reads[item["id"]] = item
+                elif role == "assistant" and kind == "text" and block.get("text", "").strip():
+                    final.append(block["text"])
+                scan(block, observed)
+                if observed:
+                    echoes.append((role, {k: v for k, v in block.items() if k not in ("caller", "cache_control")}))
+            scan(sidecar, observed_sidecar)
+    if first or not final or pending:
         raise ValueError("Capture the completed foreground helper transcript for this question.")
-    return "\n".join(final)
+    return "\n".join(final), reads
 
 
 def metric_read(run, receipt):
@@ -846,8 +935,8 @@ def metric_read(run, receipt):
     metadata_definition = (receipt.get("metadata") or {}).get("definition")
     definition = receipt.get("definition", metadata_definition)
     if has_worked_examples(definition) or has_worked_examples(metadata_definition):
-        raise ValueError("The helper read the metric's worked examples, which hold this check's answers; "
-                         "ask it again with the compact definition.")
+        raise ExposedAnswer("The helper read the metric's worked examples, which hold this check's answers; "
+                            "ask it again with the compact definition.")
     release = receipt.get("release") or receipt
     revision = release.get("version_ordinal") or receipt.get("version_ordinal") or release.get("version_id")
     ident = receipt.get("id")
@@ -974,7 +1063,36 @@ def bounded_evidence(case, gold, actual, trusted_sql, passed):
     return {**case, "expected_rows": samples[0][:prefix], "rows": samples[1][:prefix]}
 
 
-def captured_answer(run, a):
+def claude_receipt(db, run, a, answer, sql, measured):
+    if not a.agent_id or len(set(a.agent_id)) != len(a.agent_id):
+        raise ValueError("Supply each Claude helper id to verify its own transcript.")
+    session = a.coordinator_id or run.get("coordinator_id") or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    key = saved_key(db, run)
+    pinned = run.get("pinned_read")
+    if run["revision"] is not None and pinned is None:
+        raise ValueError("Prepare the pinned question before capturing a draft answer.")
+    for index, agent in enumerate(a.agent_id):
+        question = run["questions"][a.case_id] if index else helper_prompt(run, a.case_id)
+        final, reads = audit_helper(session, agent, question, key, run["run_id"], index == 0, sql, measured)
+        if index == 0:
+            if (reads is None and not pinned) or (reads is not None and pinned):
+                raise ValueError("The SQL author needs the metric read for this question.")
+            candidates = {pinned["id"]: pinned} if pinned else reads
+            author = next((obj for obj in embedded_json(final) if isinstance(obj, dict) and "used_context_ids" in obj), {})
+    if not any(isinstance(obj, dict) and all(obj.get(k) == answer.get(k) for k in
+               ("answer", "sql", "declined", "decline_reason")) for obj in embedded_json(final)):
+        raise ValueError("Use the final answer from the verified Claude helper.")
+    cited = next((k for k in author.get("used_context_ids", []) if k.startswith("metric_")), None)
+    if cited is None:
+        cited = next((k for k in answer.get("used_context_ids", []) if k.startswith("metric_")), None)
+    if cited is None and len(candidates) == 1:
+        cited = next(iter(candidates))
+    if cited not in candidates and (cited or candidates):
+        raise ValueError("The transcript needs the read for the metric the SQL author cited.")
+    return candidates.get(cited)
+
+
+def captured_answer(db, run, a):
     answer, actual = load_file(a.answer), load_file(a.result)
     claimed, declined = answer.get("sql"), answer.get("declined")
     if type(declined) is not bool or not isinstance(claimed, str) or not isinstance(answer.get("answer"), str):
@@ -993,7 +1111,14 @@ def captured_answer(run, a):
         if claimed.strip() and claimed.strip() != sql.strip():
             raise ValueError("The worker's claimed SQL differs from the executed SQL.")
         measured = {"error": actual["error"]} if actual.get("error") else result_rows(actual)
-    read = metric_read(run, load_file(a.readback))
+    if (a.agent_id or a.coordinator_id or a.harness == "claude-code" or run.get("harness") == "claude-code"
+            or os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_SESSION_ID")):
+        receipt = claude_receipt(db, run, a, answer, sql, measured)
+    elif (a.harness or run.get("harness")) == "codex":
+        receipt = load_file(a.readback)
+    else:
+        raise ValueError("Identify the answering harness before capturing the answer.")
+    read = metric_read(run, receipt)
     cited = next((k for k in ids if k.startswith("metric_")), None)
     if cited and cited != read.get("used_metric", {}).get("id"):
         raise ValueError("Capture the actual readback for the metric the worker cited.")
@@ -1289,7 +1414,7 @@ def load_file(path):
 def dispatch_metric(db, a):
     db.execute("BEGIN IMMEDIATE")
     if a.action == "start":
-        run = start_metric(start_input(a.call_id, a.coordinator_id), a.revision)
+        run = start_metric(start_input(a), a.revision)
         if a.coordinator_id or a.call_id or os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_SESSION_ID"):
             run["harness"] = "claude-code"
             run["coordinator_id"] = a.coordinator_id or os.environ.get("CLAUDE_CODE_SESSION_ID")
@@ -1329,30 +1454,19 @@ def dispatch_metric(db, a):
     if a.action in ("prompt", "execute"):
         if a.case_id in captured or a.case_id in run["graded"]:
             raise ValueError("This worker already answered. Resume the saved check.")
-        question = run["questions"][a.case_id]
         if a.action == "prompt":
-            return {"question": question}
+            if run.get("harness") == "claude-code" and run["revision"] is not None and "pinned_read" not in run:
+                session = a.coordinator_id or run.get("coordinator_id") or os.environ.get("CLAUDE_CODE_SESSION_ID")
+                run["pinned_read"] = pinned_read(run, session)
+                db.execute("UPDATE runs SET data = ? WHERE id = ?", (json.dumps(run), run["run_id"]))
+            return {"question": helper_prompt(run, a.case_id)}
         db.commit()  # Other helpers can capture their answers while the local query runs.
         return relay_sql(a)
     if a.action == "capture" and a.case_id in old_grades(run):
         del run["graded"][a.case_id]
         run["sending"] = False
     if a.action in ("grade", "capture") and a.answer and a.case_id not in run["graded"]:
-        if (a.agent_id or a.coordinator_id or a.harness == "claude-code" or run.get("harness") == "claude-code"
-                or os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_SESSION_ID")):
-            if not a.agent_id:
-                raise ValueError("Supply the Claude helper id to verify its own transcript.")
-            session = a.coordinator_id or run.get("coordinator_id") or os.environ.get("CLAUDE_CODE_SESSION_ID")
-            key = saved_key(db, run)
-            for index, agent in enumerate(a.agent_id):
-                final = audit_helper(session, agent, run["questions"][a.case_id], key, run["run_id"], primary=index == 0)
-            answer = load_file(a.answer)
-            if not any(isinstance(obj, dict) and all(obj.get(k) == answer.get(k) for k in
-                       ("answer", "sql", "declined", "decline_reason")) for obj in embedded_json(final)):
-                raise ValueError("Use the final answer from the verified Claude helper.")
-        elif (a.harness or run.get("harness")) != "codex":
-            raise ValueError("Identify the answering harness before capturing the answer.")
-        evidence = captured_answer(run, a)
+        evidence = captured_answer(db, run, a)
         if a.case_id in captured and captured[a.case_id] != evidence:
             raise ValueError("This case already has a different captured answer.")
         captured[a.case_id] = evidence
@@ -1395,6 +1509,7 @@ def metric_commands(parser):
     parser.add_argument("--run-id")
     cmds = parser.add_subparsers(dest="action", required=True)
     start = cmds.add_parser("start")
+    start.add_argument("--metric-id")
     start.add_argument("--revision", type=int)
     start.add_argument("--harness", choices=("claude-code", "codex"))
     start.add_argument("--coordinator-id", help="read the start result from this Claude session")
@@ -1402,7 +1517,9 @@ def metric_commands(parser):
     cmds.add_parser("resume").add_argument("--show-passes", action="store_true")
     cmds.add_parser("read").add_argument("selected")
     cmds.add_parser("executor").add_argument("--run", type=pathlib.Path)
-    cmds.add_parser("prompt").add_argument("case_id")
+    prompt = cmds.add_parser("prompt")
+    prompt.add_argument("case_id")
+    prompt.add_argument("--coordinator-id")
     execute = cmds.add_parser("execute", help="run the helper's SQL from stdin on the bound local project")
     execute.add_argument("case_id")
     execute.add_argument("--run", type=pathlib.Path)
@@ -1427,22 +1544,62 @@ def metric_commands(parser):
 
 
 def cmd_metric(a):
-    try:
-        if a.action == "executor":
-            return metric_executor(a.project, a.run)
-        if getattr(a, "session_id", None) and not a.harness:
-            raise ValueError("Name the worker's harness with its session id.")
-        db_file = layout.root(a.project) / layout.EVALS / "metric-checks/coordinator.sqlite"
-        if a.action != "start" and not db_file.is_file():
-            if a.action == "resume" and not a.run_id:
-                project = pending_project_resume(a.project, [])
-                if project:
-                    return project
-            raise ValueError("No saved Trident metric check in this project.")
-        with closing(metric_database(a)) as db, db:
-            return dispatch_metric(db, a)
-    except (ValueError, KeyError, TypeError, AttributeError, OSError, sqlite3.Error) as exc:
-        raise Blocked(str(exc)) from exc
+    if a.action == "executor":
+        return metric_executor(a.project, a.run)
+    if getattr(a, "session_id", None) and not a.harness:
+        raise ValueError("Name the worker's harness with its session id.")
+    db_file = layout.root(a.project) / layout.EVALS / "metric-checks/coordinator.sqlite"
+    if a.action != "start" and not db_file.is_file():
+        if a.action == "resume" and not a.run_id:
+            project = pending_project_resume(a.project, [])
+            if project:
+                return project
+        raise ValueError("No saved Trident metric check in this project.")
+    with closing(metric_database(a)) as db, db:
+        return dispatch_metric(db, a)
+
+
+def blocked_result(a, error):
+    action = a.action if a.cmd == "metric" else a.cmd
+    if getattr(a, "evals", None):
+        folder = pathlib.Path(a.evals).resolve() / "private"
+    else:
+        project = pathlib.Path(getattr(a, "project", None) or getattr(a, "run", None) or ".").resolve()
+        # The project may have been refused because it is inside the worker's run.
+        root = next((p for p in (project, *project.parents) if p.name == layout.ROOT), None)
+        folder = (root or layout.root(project)) / layout.EVALS / "metric-checks"
+    if folder.is_dir() or action not in ("resume", "transcript"):
+        try:
+            path = private_file(folder, "diagnostics.log")
+            fd = os.open(path, os.O_APPEND | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(fd, "a") as log:
+                print(json.dumps({"command": action, "detail": str(error)}), file=log)
+        except (ValueError, OSError):
+            pass  # An unavailable private directory must not expose diagnostics on stdout.
+
+    replies = {
+        "start": "Choose the metric and revision to check." if a.cmd == "metric" else "Choose the built agent to check.",
+        "resume": "Name the check you want to resume.",
+        "read": "Select the metric definition to use for this question.",
+        "prompt": "Open the requested metric revision to continue the check.",
+        "transcript": "Resume this question in the session where its helper ran.",
+        "claude-helper": "Resume the check in a session with an isolated helper that can read metrics.",
+        "capture": "Resume this question with a fresh helper that can read the metric.",
+        "executor": "Connect a read-only executor for this data.",
+        "execute": "Run the question again with the connected read-only executor.",
+        "gold": "Finish the pending reference results for this check.",
+        "grade": "Resume the check with the complete results for each question.",
+        "send": "Resume the pending batch from the saved check.",
+        "ack": "Recover the latest confirmation for this batch.",
+        "load": "Select a set with a question and reference query for each entry.",
+        "show": "Select a loaded set to see its questions.",
+        "question": "Select a question from the loaded set.",
+        "edit": "Select an unscored question to reword.",
+        "drop": "Select the questions to keep in an unscored set.",
+        "next": "Open the project that holds the check you want to continue.",
+        "link": "Open the saved check in its Atlan workspace.",
+    }
+    return {"status": "BLOCKED", "reply": replies["capture" if isinstance(error, ExposedAnswer) else action]}
 
 
 def main(argv=None) -> int:
@@ -1504,8 +1661,8 @@ def main(argv=None) -> int:
     try:
         print(json.dumps(a.func(a), indent=1, default=str))
         return 0
-    except Blocked as e:
-        print(json.dumps({"status": "BLOCKED", "reason": str(e)}))
+    except (Blocked, ValueError, KeyError, TypeError, AttributeError, OSError, sqlite3.Error) as e:
+        print(json.dumps(blocked_result(a, e)))
         return 2
 
 

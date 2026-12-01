@@ -22,7 +22,7 @@ def write_helper(folder, ident, question, answer, events):
     messages = [{"message": {"role": "user", "content": question}}, *events,
                 {"message": {"role": "assistant", "content": json.dumps(answer)}}]
     (folder / f"agent-{ident}.jsonl").write_text("\n".join(json.dumps({
-        "sessionId": "session-a", "agentId": ident, **event}) for event in messages))
+        "type": event.get("message", {}).get("role"), "sessionId": "session-a", "agentId": ident, **event}) for event in messages))
 
 
 class MetricCheckTest(unittest.TestCase):
@@ -38,7 +38,23 @@ class MetricCheckTest(unittest.TestCase):
                               input=json.dumps(data), capture_output=True, text=True, env=self.env)
         self.assertEqual(proc.returncode, 0 if ok else 2, proc.stderr or proc.stdout)
         self.assertEqual(proc.stderr, "")
-        return json.loads(proc.stdout)
+        result = json.loads(proc.stdout)
+        if not ok:
+            self.assert_public_block(result)
+        return result
+
+    def assert_public_block(self, result):
+        self.assertEqual(set(result), {"status", "reply"})
+        self.assertEqual(result["status"], "BLOCKED")
+        line = result["reply"]
+        self.assertEqual(line.splitlines(), [line])
+        self.assertLess(len(line.split()), 80)
+        self.assertNotRegex(line, r"[/\\_`]|--|\.py|plugin")
+        self.assertEqual(line.count("."), 1)
+
+    def detail(self):
+        path = self.project / ".atlan-analytics/evals/metric-checks/diagnostics.log"
+        return json.loads(path.read_text().splitlines()[-1])["detail"]
 
     def file(self, name, data):
         path = self.project / name
@@ -80,7 +96,8 @@ class MetricCheckTest(unittest.TestCase):
         events += [{"message": {"content": [{"type": "tool_use", "id": "direct",
                     "name": "extension__metric__start_metric_check", "input": {}}]}},
                    {"message": {"content": [{"type": "tool_result", "tool_use_id": "direct", "content": content}]}}]
-        stream = "\n".join(json.dumps(event) for event in events)
+        stream = "\n".join(json.dumps({"type": "assistant" if i % 2 == 0 else "user", **event})
+                           for i, event in enumerate(events))
         for ident, status in (("other", 2), ("wrong-server", 2), ("start", 0), ("direct", 0)):
             proc = subprocess.run([sys.executable, str(SCRIPT), "metric", "--project", str(self.project),
                                    "start", "--call-id", ident], input=stream, text=True, capture_output=True)
@@ -88,6 +105,212 @@ class MetricCheckTest(unittest.TestCase):
             self.assertEqual(proc.stderr, "")
             self.assertNotIn("expected_rows", proc.stdout)
         self.assertEqual(self.cli("resume")["todo"], source["questions"])
+
+    def claude_session(self):
+        session = self.project / "claude/projects/project/session-a.jsonl"
+        agents = session.parent / "session-a/subagents"
+        agents.mkdir(parents=True)
+        session.touch()
+        return session, agents
+
+    def tool_events(self, name, args, body, ident="read", runner="mcp__call_read_tool"):
+        call = {"type": "tool_use", "id": ident, "name": "mcp__atlan__" + runner,
+                "input": {"name": name, "arguments": args}}
+        result = {"type": "tool_result", "tool_use_id": ident,
+                  "content": [{"type": "text", "text": json.dumps(body)}]}
+        return [{"type": role, "message": {"role": role, "content": [block]}}
+                for role, block in (("assistant", call), ("user", result))]
+
+    def test_session_start_selects_latest_completed_match(self):
+        session, _ = self.claude_session()
+        events = []
+        for ident, metric, revision in (("a", "metric_target", None), ("b", "metric_target", 4),
+                                        ("c", "metric_target", 4), ("d", "metric_target", 5),
+                                        ("e", "metric_other", 4), ("f", "metric_target", 4)):
+            source = dict(start_response(1), run_id=ident)
+            source["metric"].update(id=metric, revision=revision or 4)
+            args = {"metric_id": metric}
+            if revision:
+                args["revision"] = revision
+            call, result = self.tool_events("extension__metric__start_metric_check", args, source, ident,
+                                            "mcp__call_write_tool")
+            events.append(call)
+            if ident != "f":
+                events.append(result)
+        session.write_text("\n".join(map(json.dumps, events)))
+        start = ("start", "--coordinator-id", "session-a", "--metric-id", "metric_target")
+        self.assertEqual(self.cli(*start, "--revision", "4")["run_id"], "c")
+        self.assertEqual(self.cli(*start)["run_id"], "a")
+        self.cli(*start, "--revision", "6", ok=False)
+
+    def test_claude_release_uses_the_sql_authors_own_read_despite_replays(self):
+        _, agents = self.claude_session()
+        source = start_response(1)
+        self.cli("start", "--harness", "claude-code", data=source)
+        question = source["questions"][0]["question"]
+        self.assertEqual(self.cli("prompt", "q0"), {"question": question})
+        item = json.loads((Path(__file__).parent / "fixtures/metric-check-search-item.json").read_text())
+        call, result = self.tool_events("extension__metric__search_metrics", {"definition_view": "compact"},
+                                        {"items": [{**item, "id": "metric_other"}, item]})
+        answer = {"answer": "No data.", "sql": "", "declined": True, "used_context_ids": [item["id"]]}
+        writer = {**answer, "used_context_ids": []}
+        write_helper(agents, "writer", json.dumps({"question": question, "sql": "", "columns": [], "rows": []}),
+                     writer, [])
+        capture = ("capture", "q0", "--coordinator-id", "session-a", "--agent-id", "author",
+                   "--agent-id", "writer", "--answer", self.file("answer.json", writer))
+        write_helper(agents, "author", question, answer, [])
+        self.cli(*capture, "--readback", self.file("read.json", item), ok=False)
+        write_helper(agents, "author", question, answer, [call, result, {**call, "type": "api-request-blob"}])
+        self.cli(*capture)
+        self.cli("grade", "q0")
+        case = self.cli("send")["arguments"]["cases"][0]
+        self.assertEqual(case["definition_read"], item["definition"])
+        self.assertEqual(case["used_metric"], {"id": item["id"], "revision": 4})
+
+    def test_request_replay_neither_opens_nor_completes_a_read(self):
+        _, agents = self.claude_session()
+        source = start_response(1)
+        self.cli("start", "--harness", "claude-code", data=source)
+        question = source["questions"][0]["question"]
+        answer = {"answer": "No metric found.", "sql": "", "declined": True}
+        call, result = self.tool_events("extension__metric__search_metrics", {}, {"items": []})
+        capture = ("capture", "q0", "--coordinator-id", "session-a", "--agent-id", "worker",
+                   "--answer", self.file("answer.json", answer))
+        for events, ok in (([call, {**result, "type": "api-request-blob"}], False),
+                           ([call, result, {**call, "type": "api-request-blob"}], True)):
+            with self.subTest(ok=ok):
+                write_helper(agents, "worker", question, answer, events)
+                self.cli(*capture, ok=ok)
+
+    def test_helper_refuses_key_material_in_every_event_type(self):
+        _, agents = self.claude_session()
+        source = start_response(1)
+        marker = "SELECT reference_total FROM expected_totals"
+        source["key"][0]["trusted_sql"] = marker
+        self.cli("start", "--harness", "claude-code", data=source)
+        question = source["questions"][0]["question"]
+        answer = {"answer": "No data.", "sql": "", "declined": True}
+        reads = self.tool_events("extension__metric__search_metrics", {}, {"items": []})
+        for event in ({"type": "attachment", "attachment": {"content": marker}},
+                      {"type": "system", "content": {"expected_rows": [[0]]}},
+                      {"type": "system", "message": {"content": {"instruction": marker}}},
+                      {"type": "api-request-blob", "message": {"role": "system", "content": marker}},
+                      {"type": "api-request", "params": {"note": marker}},
+                      {"type": "user", "message": {"role": "user", "content": marker}},
+                      {"type": "assistant", "injected": marker}):
+            with self.subTest(event=event["type"]):
+                write_helper(agents, "worker", question, answer, [*reads, event])
+                self.cli("capture", "q0", "--coordinator-id", "session-a", "--agent-id", "worker",
+                         "--answer", self.file("answer.json", answer), ok=False)
+                self.assertEqual(self.cli("resume")["status"], "answer")
+
+    def test_claude_draft_only_accepts_the_prompt_built_from_the_pinned_read(self):
+        session, agents = self.claude_session()
+        source = start_response(1)
+        question = source["questions"][0]["question"]
+        target = source["metric"]["id"]
+        start = self.tool_events("extension__metric__start_metric_check", {"metric_id": target, "revision": 4},
+                                 source, "start", "mcp__call_write_tool")
+        session.write_text("\n".join(map(json.dumps, start)))
+        self.cli("start", "--coordinator-id", "session-a", "--revision", "4")
+        self.cli("prompt", "q0", ok=False)
+        definition = {"formula": "COUNT(*)", "examples": [{"sql": "hidden example"}],
+                      "provenance": "hidden provenance", "extensions": {"hint": "hidden extension"},
+                      "dimensions": [{"name": "group", "extensions": {"notes": "hidden note"}}]}
+        receipt = {"kind": "metric", "id": target, "name": "Total", "version_ordinal": 4,
+                   "metadata": {"definition": definition, "extra": "hidden metadata"}}
+        events = list(start)
+        for args, body in (({"artifact_id": target, "channel": "latest"}, receipt),
+                           ({"artifact_id": target, "version_ordinal": 4}, {**receipt, "version_ordinal": 3})):
+            events.extend(self.tool_events("registry__get_artifact", args, body, str(len(events))))
+            session.write_text("\n".join(map(json.dumps, events)))
+            self.cli("prompt", "q0", ok=False)
+        events.extend(self.tool_events("registry__get_artifact", {"artifact_id": target, "version_ordinal": 4}, receipt))
+        session.write_text("\n".join(map(json.dumps, events)))
+        prompt = self.cli("prompt", "q0")["question"]
+        self.assertIn(question, prompt)
+        self.assertIn("COUNT(*)", prompt)
+        self.assertNotIn("hidden", prompt)
+        self.assertNotIn(source["run_id"], prompt)
+        sql = "SELECT COUNT(*) AS total FROM facts"
+        answer = {"answer": "Zero.", "sql": sql, "declined": False, "used_context_ids": [target]}
+        result = self.file("rows.json", {"sql": sql, "columns": ["total"], "rows": [[0]]})
+        capture = ("capture", "q0", "--agent-id", "worker", "--answer", self.file("answer.json", answer),
+                   "--result", result)
+        for first, rest in ((question, []), (prompt + " ", []),
+                            ("Extra instruction", [{"message": {"role": "user", "content": prompt}}])):
+            write_helper(agents, "worker", first, answer, rest)
+            self.cli(*capture, ok=False)
+        write_helper(agents, "worker", prompt, answer, [])
+        self.cli(*capture)
+        self.assertTrue(self.cli("grade", "q0")["passed"])
+        case = self.cli("send")["arguments"]["cases"][0]
+        self.assertEqual(case["definition_read"], {"formula": "COUNT(*)", "dimensions": [{"name": "group"}]})
+        self.assertEqual(case["used_metric"], {"id": target, "revision": 4})
+        receipt = {"run_id": source["run_id"], "passed": 1, "failed": 0, "by_cause": {"none": 1}}
+        self.assertEqual(self.cli("ack", "1", data=receipt)["status"], "done")
+
+    def test_blocked_diagnostics_only_reach_the_private_log(self):
+        self.cli("start", data=start_response(1))
+        missing = str(self.project / "missing-answer.json")
+        result = self.cli("capture", "q0", "--answer", missing, ok=False)
+        self.assertEqual(set(result), {"status", "reply"})
+        self.assertNotIn(missing, result["reply"])
+        log = self.project / ".atlan-analytics/evals/metric-checks/diagnostics.log"
+        self.assertIn(missing, log.read_text())
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+
+    def test_unavailable_project_set_keeps_the_path_in_the_log(self):
+        run = self.project / ".atlan-analytics/example"
+        (run / "context").mkdir(parents=True)
+        (run / "context/metrics.json").write_text("[]")
+        missing = str(self.project / "missing-set.jsonl")
+        proc = subprocess.run([sys.executable, str(SCRIPT), "load", "--project", str(self.project),
+                               "--run", str(run), "--file", missing], text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertEqual(proc.stderr, "")
+        self.assert_public_block(json.loads(proc.stdout))
+        self.assertIn(missing, self.detail())
+
+    def test_every_blocked_command_returns_one_public_step(self):
+        project = str(self.project)
+        commands = [
+            ["transcript", "--session-id", "missing"], ["claude-helper", "--run", project, "--query-tool", "missing"],
+            ["start", "--project", project], ["load", "--project", project, "--file", "missing"],
+            ["question", "--n", "3"], ["edit", "--question", "3", "--text", "Count?"],
+            ["drop", "--questions", "3"], ["show"], ["gold"], ["next", "--run", project], ["link", "--org", "example"],
+        ]
+        for args in commands[4:]:
+            args.extend(["--evals", project])
+        for action in (["start"], ["resume"], ["executor"], ["read", "metric_target"], ["prompt", "q0"],
+                       ["execute", "q0"], ["capture", "q0", "--answer", "missing"], ["gold", "q0"],
+                       ["grade", "q0"], ["send"], ["ack", "1"]):
+            commands.append(["metric", "--project", project, *action])
+        for args in commands:
+            with self.subTest(args=args):
+                proc = subprocess.run([sys.executable, str(SCRIPT), *args], input="{}", text=True,
+                                      cwd=self.project, env=self.env, capture_output=True)
+                self.assertEqual(proc.returncode, 2, proc.stdout or proc.stderr)
+                self.assertEqual(proc.stderr, "")
+                self.assert_public_block(json.loads(proc.stdout))
+
+    def test_grade_names_the_values_that_differ_in_a_matching_column(self):
+        source = start_response(1)
+        source["key"][0]["expected_rows"] = [{"total": 10}, {"total": 3}]
+        self.cli("start", data=source)
+        sql = "SELECT total FROM counts"
+        answer = self.file("answer.json", {"answer": "Totals.", "sql": sql, "declined": False})
+        result = self.file("result.json", {"columns": ["TOTAL"], "rows": [[3], [12]], "sql": sql})
+        self.assertEqual(self.cli("grade", "q0", "--answer", answer, "--result", result),
+                         {"passed": False, "reason": "total differs: expected 10, got 12"})
+
+    def test_propose_uses_session_attribution_and_the_create_fields(self):
+        guide = (SKILLS / "metrics-generation/references/propose.md").read_text()
+        evidence, create = guide.split("## 5. Preview, then write")
+        self.assertNotIn("requested_by", create)
+        self.assertIn("host", evidence.split("evidence.runs")[-1])
+        self.assertNotIn("time of this\npropose run", evidence)
+        self.assertIn('"unknown"', evidence)
 
     def test_start_accepts_the_inline_mcp_result(self):
         source = start_response(1)
@@ -122,10 +345,8 @@ class MetricCheckTest(unittest.TestCase):
         for reply in (
             "Your check is saved. Resume it in a session with an isolated helper that can read metrics.",
             "Your check is saved. Connect a read-only executor for this data to resume it.",
-            "Checking a published metric runs in Atlan Trident. In Claude Code, open `/mcp`, select "
-            "`plugin:atlanai:atlan` and authenticate. The local accuracy check works without signing in.",
-            "Checking a published metric runs in Atlan Trident. In Codex, run `codex mcp login atlan`. "
-            "The local accuracy check works without signing in.",
+            "Sign in to Atlan in Claude Code to check this metric.",
+            "Sign in to Atlan in Codex to check this metric.",
         ):
             self.assertIn(reply, guide.splitlines())
             self.assertLess(len(reply.split()), 80)
@@ -155,7 +376,8 @@ class MetricCheckTest(unittest.TestCase):
         call = {"type": "tool_use", "id": "start", "name": "mcp__atlan__mcp__call_write_tool",
                 "input": {"name": "extension__metric__start_metric_check"}}
         result = {"type": "tool_result", "tool_use_id": "start", "content": [{"type": "text", "text": json.dumps(source)}]}
-        session.write_text("\n".join(json.dumps({"message": {"content": [b]}}) for b in (call, result)))
+        session.write_text("\n".join(json.dumps({"type": role, "message": {"content": [b]}})
+                                          for role, b in (("assistant", call), ("user", result))))
         self.cli("start", "--coordinator-id", "session-a", "--call-id", "start")
         question = source["questions"][0]["question"]
         answer = {"answer": "Insufficient data.", "sql": "", "declined": True}
@@ -179,7 +401,8 @@ class MetricCheckTest(unittest.TestCase):
                 helper("exposed", body)
                 for action in ("capture", "grade"):
                     blocked = self.cli(action, *capture[1:], "--agent-id", "clean", "--agent-id", "exposed", ok=False)
-                    self.assertIn("fresh helper", blocked["reason"])
+                    self.assertIn("fresh helper", blocked["reply"])
+                    self.assertIn("fresh helper", self.detail())
                     self.assertNotIn("54321", json.dumps(blocked))
                     self.assertEqual(self.cli("resume")["todo"], source["questions"])
         other = self.file("other.json", {**answer, "answer": "A different helper's response."})
@@ -201,8 +424,8 @@ class MetricCheckTest(unittest.TestCase):
         ):
             with self.subTest(tool=tool):
                 helper("artifact", body, second, tool, args, direct)
-                refusal = self.cli("capture", "q1", "--answer", capture[-1], "--agent-id", "artifact", ok=False)
-                self.assertIn("fresh helper", refusal["reason"])
+                self.cli("capture", "q1", "--answer", capture[-1], "--agent-id", "artifact", ok=False)
+                self.assertIn("fresh helper", self.detail())
                 self.assertEqual(self.cli("resume")["todo"], source["questions"][1:])
 
         reads = [{"type": "tool_use", "id": ident, "name": "mcp__atlan__registry__get_artifact"}
@@ -246,8 +469,20 @@ class MetricCheckTest(unittest.TestCase):
             if index:
                 warehouse["message"]["content"].insert(0, discovery["message"]["content"][0])
                 results = [warehouse]
+            events = [*self.tool_events("extension__metric__search_metrics", {}, {"items": []}),
+                      {"message": {"role": "assistant", "content": [query, search]}}, *results]
+            replay = {"type": "api-request-blob", "message": {"role": "assistant", "content": [query]}}
+            write_helper(agents, ident, item["question"], answer, [*events, {
+                **replay, "message": {"role": "assistant", "content": [{**query, "injected": rows}]}}])
+            self.cli("capture", ident, "--coordinator-id", "session-a", "--agent-id", ident,
+                     "--answer", answer_file, "--result", receipt, ok=False)
+            file_read = {"type": "tool_use", "id": "file", "name": "Read",
+                         "input": {"file_path": "notes.json", "sql": sql}}
             write_helper(agents, ident, item["question"], answer, [
-                {"message": {"role": "assistant", "content": [query, search]}}, *results])
+                *events, {"message": {"role": "assistant", "content": [file_read]}}, response("file", rows)])
+            self.cli("capture", ident, "--coordinator-id", "session-a", "--agent-id", ident,
+                     "--answer", answer_file, "--result", receipt, ok=False)
+            write_helper(agents, ident, item["question"], answer, [*events, replay])
             self.cli("capture", ident, "--coordinator-id", "session-a", "--agent-id", ident,
                      "--answer", answer_file, "--result", receipt)
         for item in source["questions"]:
@@ -412,9 +647,9 @@ class MetricCheckTest(unittest.TestCase):
                 run = ("--run-id", run_id)
                 source = dict(start_response(1), run_id=run_id)
                 self.cli("start", data=source)
-                blocked = self.cli(*run, action, "q0", "--answer", self.file("a.json", answer), "--result", result,
+                self.cli(*run, action, "q0", "--answer", self.file("a.json", answer), "--result", result,
                                    "--readback", self.file("read.json", {**receipt, **read}), ok=False)
-                self.assertEqual(blocked["reason"], "The helper read the metric's worked examples, which hold this "
+                self.assertEqual(self.detail(), "The helper read the metric's worked examples, which hold this "
                                  "check's answers; ask it again with the compact definition.")
                 self.assertEqual(self.cli(*run, "resume")["todo"], source["questions"])
                 self.cli(*run, "send", ok=False)
@@ -692,7 +927,8 @@ class MetricCheckTest(unittest.TestCase):
         answer = self.file("answer.json", {"answer": "A value.", "sql": sql, "declined": False})
         result = self.file("result.json", {"sql": sql, "columns": ["n"], "rows": [[0]]})
         self.cli("capture", "q0", "--answer", answer, "--result", result)
-        message = self.cli("grade", "q0", ok=False)["reason"]
+        self.cli("grade", "q0", ok=False)
+        message = self.detail()
         self.assertIn("sql", message.lower())
         self.assertIn("8192", message)
         self.assertEqual(self.cli("resume")["status"], "grade")
@@ -719,7 +955,8 @@ class MetricCheckTest(unittest.TestCase):
                 trace = "値" * 86 if field == "trace_id" else "trace_ok"
                 self.cli(*run, "capture", case_id, "--answer", answer, "--readback", self.file("read.json", read),
                          "--trace-id", trace)
-                self.assertIn(field, self.cli(*run, "grade", case_id, ok=False)["reason"])
+                self.cli(*run, "grade", case_id, ok=False)
+                self.assertIn(field, self.detail())
                 self.cli(*run, "send", ok=False)
 
     def test_previously_graded_oversized_evidence_needs_recovery_before_send(self):
@@ -741,7 +978,8 @@ class MetricCheckTest(unittest.TestCase):
                 source["run_id"] = "run_" + field
                 target = source if field == "run_id" else source["metric"]
                 target[field] = "値" * 86
-                self.assertIn(field, self.cli("start", data=source, ok=False)["reason"])
+                self.cli("start", data=source, ok=False)
+                self.assertIn(field, self.detail())
 
     def test_byte_fallback_uses_largest_fitting_utf8_prefix(self):
         label = "値" * 450 + "a" * 1650

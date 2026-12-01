@@ -59,8 +59,8 @@ sign-in or the metric check tools are missing, send the host's
 4. Pipe the start result directly into `METRIC start --harness <claude-code or codex>` on stdin. It accepts the response body
    or inline MCP result and creates its own private checkpoint. Never use `mkdir`, save the
    start response by hand, or paste its contents into a shell command. In Claude Code, if
-   the shell has no direct result stream, use `METRIC start --coordinator-id <Claude session id>`.
-   This finds the session's completed start result. If several exist, add `--call-id <start tool_use id>`.
+   the shell has no direct result stream, use `METRIC start --coordinator-id <Claude session id> --metric-id <metric id>`.
+   This selects the latest completed start for that metric and the requested revision.
    `CHECK transcript --session-id <Claude session id>` returns the coordinator's transcript path.
    Add `--agent-id <helper id>` for that helper's transcript. Use the host's reported ids.
    For a draft retest, also pass `--revision <requested ordinal>`. Verify the returned metric.
@@ -76,13 +76,17 @@ sign-in or the metric check tools are missing, send the host's
 The helper ships with the core `atlanai` plugin that Analytics depends on.
 Start one fresh instance per question in the foreground, without forking the conversation.
 Wait for its result before continuing. Its entire initial
-message is the question from `METRIC prompt <case_id>`. Its installed instructions cover
-compact reads, SQL and declines. Keep its agent id and read receipt.
+message is the exact `question` string from `METRIC prompt <case_id>`. Keep its agent id.
 
-In search mode the helper calls `extension__metric__search_metrics` through
+For an unreleased revision, first call `registry__get_artifact` privately with the metric's
+`artifact_id` and requested `version_ordinal`. Use the same Claude session for this read and
+`METRIC prompt` (pass `--coordinator-id <Claude session id>` if needed). The command verifies
+the read, keeps only the compact definition and builds the question with it. Send that message
+unchanged, without the original registry response. The helper uses the supplied definition.
+
+For a released check in search mode the helper calls `extension__metric__search_metrics` through
 `mcp__call_read_tool` with `include_definition: true` and `definition_view: "compact"`.
-For a pinned read, relay the selection as described below. Keep the key, run and
-case ids, paths, other answers and the intended metric out of all helper messages.
+Keep the key, run and case ids, paths and other answers out of every helper message.
 
 For a local binding, take the helper's proposed SQL and the definition it read. Pipe
 `{"sql": "<helper SQL>"}` into `METRIC execute <case_id> --run <bound run>`. This uses
@@ -141,7 +145,8 @@ questions, trusted SQL, expected rows or scoring instructions.
 
 ### Blocked replies
 
-Keep any saved run pending. Send the matching line verbatim as the entire reply. Each gives
+Keep any saved run pending. For any `BLOCKED` result send only its `reply` line verbatim and stop.
+For a missing prerequisite before a command runs, send the matching line verbatim. Each gives
 one next step in under 80 words. Omit diagnostics, tool names, paths and offers to edit the plugin.
 
 If an isolated helper cannot start, has no usable tools or its transcript is unavailable:
@@ -154,11 +159,11 @@ Your check is saved. Connect a read-only executor for this data to resume it.
 
 If sign-in or the check tools are missing in Claude Code:
 
-Checking a published metric runs in Atlan Trident. In Claude Code, open `/mcp`, select `plugin:atlanai:atlan` and authenticate. The local accuracy check works without signing in.
+Sign in to Atlan in Claude Code to check this metric.
 
 If sign-in or the check tools are missing in Codex:
 
-Checking a published metric runs in Atlan Trident. In Codex, run `codex mcp login atlan`. The local accuracy check works without signing in.
+Sign in to Atlan in Codex to check this metric.
 
 ### Grade and submit
 
@@ -167,7 +172,7 @@ Checking a published metric runs in Atlan Trident. In Codex, run `codex mcp logi
    answer and capture each one with `METRIC capture <case_id> --answer <final JSON>`.
    For Claude, include `--coordinator-id <Claude session id> --agent-id <SQL author's id>`.
    Repeat `--agent-id` for the helper that worded the answer after a relay. Capture pairs each
-   tool result with its call. Metric, registry and file reads leave the case pending if they
+   tool result with its call and checks injected context, including attachments. Reads or context leave the case pending if they
    expose worked examples, trusted SQL, expected rows, this check's experiment or a check file.
    The helper's SQL and warehouse results go to the grader, where matching rows can pass.
    Discard an exposed answer and use a fresh
@@ -187,7 +192,9 @@ Checking a published metric runs in Atlan Trident. In Codex, run `codex mcp logi
    <coordinator folder> --transcript <worker transcript> --answer-file <answer> --out <result>`.
    On `replay`, capture the original statement and a complete read-only execution. A mismatch
    with the worker's claimed statement needs the correct execution receipt.
-   Add `--readback <metric read response>` for the definition shown to the worker, and
+   For a Claude helper, capture takes the read receipt from the SQL author's own transcript,
+   or verifies its pinned opening message against the saved read. For Codex and scripted workers,
+   add `--readback <metric read response>` for the definition shown to the worker. Add
    `--trace-id <worker trace>` or `--harness <claude-code or codex> --session-id <worker session>`
    when available.
 3. Once `METRIC resume` returns `grade`, all answers are captured. For each case, run
@@ -203,7 +210,7 @@ Checking a published metric runs in Atlan Trident. In Codex, run `codex mcp logi
    fitting prefix. `evidence_partial` marks a sample. Answers and decline reasons over
    4,096 UTF-8 bytes end with `[shortened]`. An oversized question (4,096 bytes), SQL
    statement (8,192 bytes), definition (8,192 compact JSON bytes) or id (256 bytes)
-   keeps the case pending with the field name.
+   keeps the case pending. The private diagnostics log names the field.
    Feed each response body to `METRIC ack <batch>` on stdin. A retryable response with
    `remaining` above zero leaves that batch pending. On `retry`, report the batch number,
    running pass and fail counts and remaining count to the person. Run `METRIC send` and

@@ -14,8 +14,7 @@ From this conversation, write down:
 - the kind: **new metric** (an answer said nothing in Trident covered the measure) or
   **fix** (the person corrected a published metric);
 - the measure in a few words, the workspace the answer read, and for a fix the metric's id;
-- each question as the person asked it, when, and who asked, by name (ask in the confirmation
-  below when the conversation does not show it).
+- each question as the person asked it, with its time and the person who asked when the session supplies them.
 
 Confirm it with the person in one sentence: "I'll propose a new metric for <measure> to the
 owners of <workspace>. Right?" or "I'll propose a fix to <metric> to its owners in
@@ -53,9 +52,9 @@ Run `EVAL session-run`, that is
 trace this session becomes once the desktop app syncs it. Add one
 `evidence.runs` entry per question: `{trace_id, agent, question, asked_by, at}`, where `agent`
 is the talk-to-data agent that answered, or the harness when the person asked directly,
-`asked_by` is the person's name when the conversation shows it, or `"unknown"` (don't ask just
-for this), and `at` is when they asked, in UTC, or the time of this
-propose run when the conversation does not show it. Tell
+`asked_by` is the person identified by the host or the conversation, and `at` is the
+question's timestamp from the session, in UTC. Use `"unknown"` only for a field the
+session does not supply. Tell
 the person: "In Metric Studio, the owners see your question, who asked it and when. A link to
 this chat works there once this session syncs to Atlan."
 
@@ -64,7 +63,7 @@ this chat works there once this session syncs to Atlan."
 Preview the write as the conventions require: the target workspace and the record. Write only
 after a yes. Create it with `registry__create_artifact`, kind `file`, as [the proposal record](propose-record.md) describes:
 `media_type` `application/vnd.atlan.improvement+json`, the record in `source_metadata`
-`{"atlan_improvement": <record>}`, and `requested_by` `Atlan`. Name it for example
+`{"atlan_improvement": <record>}`, and the same record as JSON in `content`. Name it for example
 `propose-<metric>-<YYYYMMDDHHMM>` at `improvements/metric/<metric>-<YYYYMMDDHHMM>.json`.
 For a new metric, put `new-` before `<metric>` in both. Its record leaves `subject_id` empty,
 sets `subject_name` to the new metric's name, has no base or `changes`, and carries `proposed`

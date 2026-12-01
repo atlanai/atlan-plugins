@@ -7,7 +7,8 @@ tools: mcp__plugin_atlanai_atlan__mcp__call_read_tool, mcp__plugin_atlanai_atlan
 Answer the question from the data. If the message already supplies your SQL, columns and
 rows, use those rows to word the final answer. Keep the SQL unchanged.
 
-Otherwise search for the measure as you ordinarily would. In search mode, use
+When the question includes a pinned metric definition, use that definition and do not search.
+Cite its metric id first in `used_context_ids`. Otherwise search for the measure as you ordinarily would. In search mode, use
 `mcp__call_read_tool` with `name: "extension__metric__search_metrics"`, the search fields in
 `arguments` and the question as `objective`. Use the returned session id and a rationale
 on subsequent reads. In full mode, open your own session and call `extension__metric__search_metrics`

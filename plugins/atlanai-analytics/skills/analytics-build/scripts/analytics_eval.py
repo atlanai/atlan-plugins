@@ -323,8 +323,22 @@ def compare(gold: dict, agent: dict, gold_sql: str = "", sig: int = SIG) -> dict
         cj = [i for i, ak in enumerate(a_keys) if ak == k]
         if not cj:
             name = (gold.get("columns") or ["?"] * (j + 1))[j]
-            return {"pass": 0, "extra_cols": len(a_cols) - len(g_cols),
-                    "reason": f"no agent column matches gold column {j + 1} ({name})"}
+            reason = f"no agent column matches gold column {j + 1} ({name})"
+            for i, column in enumerate(agent.get("columns") or []):
+                if str(column).casefold() != str(name).casefold():
+                    continue
+                ac = a_cols[i]
+                if ordered:
+                    expected_row = actual_row = next(r for r in range(len(gc)) if gc[r] != ac[r])
+                else:
+                    missing, extra = Counter(gc) - Counter(ac), Counter(ac) - Counter(gc)
+                    expected_row = next(r for r, value in enumerate(gc) if value in missing)
+                    actual_row = next(r for r, value in enumerate(ac) if value in extra)
+                expected = g_rows[expected_row][j] if j < len(g_rows[expected_row]) else None
+                actual = a_rows[actual_row][i] if i < len(a_rows[actual_row]) else None
+                reason = f"{name} differs: expected {expected}, got {actual}"
+                break
+            return {"pass": 0, "extra_cols": len(a_cols) - len(g_cols), "reason": reason}
         cands.append(cj)
     gold_multiset = Counter(tuple(g_cols[j][r] for j in range(len(g_cols))) for r in range(len(g_rows)))
     tried = 0
@@ -2615,6 +2629,9 @@ def selftest() -> dict:
     ok("half-up rounding", _round_sig(12345.0) == 12350.0)
     ok("extra agent columns allowed", compare(g, {"columns": ["g", "n", "pct"], "rows": [["NOC", 1, 0.3], ["Support", 2, 0.7]]})["extra_cols"] == 1)
     ok("wrong value fails", not compare(g, {"columns": ["g", "n"], "rows": [["NOC", 1], ["Support", 3]]})["pass"])
+    ok("a missing cell differs in the named column",
+       compare({"columns": ["group", "n"], "rows": [["a"]]},
+               {"columns": ["group", "n"], "rows": [["a", 3]]})["reason"] == "n differs: expected None, got 3")
     top = "select grp, n from t order by n desc limit 2"
     ok("ordered top-N checks order", not compare({"columns": ["g", "n"], "rows": [["S", 2], ["N", 1]]},
                                                 {"columns": ["g", "n"], "rows": [["N", 1], ["S", 2]]}, top)["pass"])

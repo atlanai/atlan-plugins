@@ -1,15 +1,16 @@
 ---
 name: accuracy-check
-description: "Atlan Analytics: score answers and explain misses. Use when asked to check this metric by name or id, resume this check, test or score an agent on an eval set, or show a question of a check. Not for writing evals (eval-generation)."
+description: "Atlan Analytics: score answers and explain misses. Use when asked to check this metric by name, id or unreleased revision, resume this check, score an agent on an eval set, or show a question of a check. Not for writing evals (eval-generation)."
 ---
 
 # Check a metric or score an eval set
 
-For “check this metric”, or “resume this check” on a Trident run, follow [check a metric](references/run.md#check-a-metric).
+For “check this metric”, “check unreleased revision N” or “resume this check” on a Trident run, follow [check a metric](references/run.md#check-a-metric).
 Trident supplies the cases and receives their graded evidence. This works in a project with no built run.
-In Claude Code, start a fresh `atlanai:metric-check-helper` with only the question.
+In Claude Code, start a fresh `atlanai:metric-check-helper` with the exact message from `METRIC prompt`.
 Relay local SQL through the project's read-only executor and capture every answer before running trusted SQL.
-In Codex, use the existing blind worker handoff. If sign-in, check tools, an isolated helper
+In Codex, use the existing blind worker handoff. On any `BLOCKED` result show only its `reply`
+line verbatim and stop. If sign-in, check tools, an isolated helper
 or an executor is missing, send only the matching [blocked reply](references/run.md#blocked-replies)
 verbatim. Give one next step in under 80 words, without internal tool names, file paths or
 an offer to edit the plugin. Keep any saved run resumable.
@@ -87,8 +88,8 @@ and never a file path or a step's, gate's or helper's own name.
   `checks`; read them only when the person asks to compare, never to decide what to run.
 - Ask only what these steps ask: which set, and whether to run a generated one. Never ask which
   model, how many runs per question, where to run or whether to publish: this skill fixes them.
-- When `CHECK start` is blocked because the folder holds no built context, say its reason in one
-  line and stop. This skill scores a context built with Atlan Analytics; it does not score an
+- When `CHECK start` is blocked because the folder holds no built context, send only its `reply` line and stop.
+  This skill scores a context built with Atlan Analytics; it does not score an
   Atlan Trident agent's own eval set, and it never falls back to another harness or to memory of an
   earlier run.
 
