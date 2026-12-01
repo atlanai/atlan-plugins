@@ -288,3 +288,22 @@ class DemoFlow(unittest.TestCase):
     def test_without_a_job_every_command_says_how_to_start_one(self):
         with self.assertRaisesRegex(demo_data.FlowError, 'job start --flow'):
             demo_data.state(self.folder)
+
+    def test_a_command_before_its_pick_is_refused_naming_the_pick(self):
+        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        with self.assertRaisesRegex(demo_data.FlowError, 'source add needs picked:demo.setup.ready_to_build.start'):
+            demo_data.add_sample(self.folder, 'yard')
+        with self.assertRaisesRegex(demo_data.FlowError, 'Not now: the job is at setup'):
+            demo_data.get_question(self.folder, 'demo.save.where_to_keep')
+
+    def test_a_card_has_one_shape_and_every_result_says_what_comes_next(self):
+        started = demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        self.assertEqual(started['next'], {'kind': 'question', 'run': 'demo.setup.pick_demo'})
+        card = demo_data.get_question(self.folder, 'demo.setup.pick_demo')
+        self.assertEqual(card['next']['kind'], 'wait')
+        self.assertEqual([o['label'] for o in card['ask_native']['options']], [line.split(':')[0] for line in card['print'].split('\n')[-3:]])
+        picked = demo_data.choose(self.folder, 'demo.setup.pick_demo.yard')
+        self.assertEqual(picked['next'], {'kind': 'question', 'run': 'demo.setup.ready_to_build'})
+        started = demo_data.choose(self.folder, 'demo.setup.ready_to_build.start')
+        self.assertEqual(started['next'], {'kind': 'command', 'run': 'source add --sample yard'})
+        self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
