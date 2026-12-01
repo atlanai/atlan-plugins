@@ -2,18 +2,19 @@
 // Lists the Claude skills this session carries and decides which ones to send to Atlan
 // Trident. Prints JSON for Claude to act on. Never prints, logs or sends skill text.
 //
-//   node plan.mjs [--have <file>] [--skip a,b] [--only a,b] [--include-org-shared]
+//   node plan.mjs [--have <file>|-] [--skip a,b] [--only a,b] [--include-org-shared]
 //
-// --have names a JSON file of what the user's Trident workspace already holds: any JSON
-// containing objects with `source_id` and `source_digest` (a list_artifacts reply, or a
-// plain array of pairs). Skills whose content matches are marked `unchanged`.
+// --have names a JSON file, or `-` for standard input, holding what the user's Trident
+// workspace already has: a list of `{"source_id", "source_digest"}` pairs. Skills whose
+// content matches are marked `unchanged`.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs as parseCommandLine } from "node:util";
 
-/** Trident's inline-files limits for one extension__skill__create call. */
+/** Trident's inline-files limits for one skill in extension__skill__create. */
 export const INLINE = { maxFiles: 128, maxBytes: 256 * 1024 };
 const MAX_DEPTH = 8;
 const ACCOUNT_DIR = /^([0-9a-f-]{36})_([0-9a-f-]{36})$/i;
@@ -22,6 +23,40 @@ const BUILT_IN_SOURCES = new Set(["anthropic", "anthropic-example"]);
 /** Trident's skill name rule: a-z, 0-9 and single hyphens, at most 64. */
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const IGNORED = new Set([".DS_Store"]);
+const NO_FOLLOW = fs.constants.O_NOFOLLOW ?? 0;
+
+// The credential rules of the core's publish helper (plugins/atlanai/claude-hooks/bundle.ts and
+// skills/atlan-author-skills/scripts/check_bundle.py), copied: this add-on cannot import from the
+// core's folder. tools/tests/test_cowork_skill_sync.py runs the shared publish-bundles fixtures
+// through both, so a change there that is not made here fails.
+/** Folders that hold credentials: a skill carrying one is never sent. */
+const CREDENTIAL_DIRS = new Set([".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", "gcloud"]);
+/** Files that hold credentials by design: keys, dotenv, logins, Terraform variables and state. */
+const KEY_FILES =
+  /(?:^\.env(?:\..+)?$|\.(?:pem|key|p12|pfx|tfvars|tfstate)$|\.tfvars\.json$|\.tfstate\.backup$|^id_(?:rsa|dsa|ecdsa|ed25519)$|^(?:\.npmrc|\.netrc|_netrc|\.pgpass|\.pypirc|\.git-credentials)$)/i;
+const NOT_SECRET = "[$<{*%]|(?:synthetic|example|dummy|fake|placeholder|changeme|redacted|your)";
+const SECRETS = [
+  ["GitHub token", /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
+  ["GitHub fine-grained token", /\bgithub_pat_[A-Za-z0-9_]{40,}\b/],
+  ["AWS access key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
+  ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ["Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/],
+  ["API key", /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}\b/],
+  ["JWT", /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/],
+  ["Google API key", /\bAIza[0-9A-Za-z_-]{35}/],
+  ["Google OAuth client secret", /\bGOCSPX-[A-Za-z0-9_-]{28}/],
+  ["Stripe live key", /\b(?:sk|rk)_live_[0-9A-Za-z]{24,}/],
+  ["password in a URL", /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@<>{}$]+:(?!(?:password|passwd|pass|pwd|pw|secret|x+|\*+)@)(?![$<{%*])[^\s/@<>{}$]+@/i],
+  [
+    "password",
+    new RegExp(
+      `(?<![A-Za-z0-9])[A-Za-z0-9_]*(?:password|passwd|client_secret|accountkey|sharedaccesskey)["']?[ \\t]*[:=][ \\t]*` +
+        `(?:"(?!${NOT_SECRET})[^"\\s]{8,}"|'(?!${NOT_SECRET})[^'\\s]{8,}'` +
+        `|(?!${NOT_SECRET})(?=[^\\s"'(),;&\\[\\]]*\\d)[^\\s"'(),;&\\[\\]]{8,}(?=[\\s;,&]|$))`,
+      "i",
+    ),
+  ],
+];
 
 function home() {
   try {
@@ -123,11 +158,31 @@ export function desktopAccounts(root) {
   return accounts;
 }
 
-export class SkillError extends Error {}
+/** A skill that must not be sent: `problem` makes it `invalid`, `tooBig` makes it `too_big`. */
+export class SkillError extends Error {
+  constructor(message, { tooBig = false } = {}) {
+    super(message);
+    this.tooBig = tooBig;
+  }
+}
 
-/** Every file in a skill folder as `{ path, bytes }`, POSIX paths sorted bytewise. Refuses links. */
-export function collectFiles(root) {
-  const files = [];
+/** True when `abs`, or a folder between `stop` and it, is a link. */
+function throughLink(abs, stop) {
+  for (let at = abs; at.startsWith(stop) && at !== stop; at = path.dirname(at)) {
+    if (fs.lstatSync(at).isSymbolicLink()) return true;
+  }
+  return false;
+}
+
+/**
+ * Every file in a skill folder as `{ path, bytes }`, POSIX paths sorted bytewise. Refuses links,
+ * credential folders and key files, and stops at the inline limits before reading a byte.
+ */
+export function collectFiles(root, stop = path.dirname(root)) {
+  if (throughLink(root, stop)) throw new SkillError("its folder is a link");
+  if (!fs.lstatSync(root).isDirectory()) throw new SkillError("its folder is not a folder");
+  const found = [];
+  let bytes = 0;
   const walk = (dir, rel, depth) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (IGNORED.has(entry.name)) continue;
@@ -136,16 +191,33 @@ export function collectFiles(root) {
       const stat = fs.lstatSync(abs);
       if (stat.isSymbolicLink()) throw new SkillError(`${relPath} is a link`);
       if (stat.isDirectory()) {
+        if (CREDENTIAL_DIRS.has(entry.name)) throw new SkillError(`${relPath} is a credential folder`);
         if (depth + 1 >= MAX_DEPTH) throw new SkillError(`${relPath} is nested too deep`);
         walk(abs, relPath, depth + 1);
       } else if (stat.isFile()) {
-        files.push({ path: relPath, bytes: fs.readFileSync(abs) });
+        if (KEY_FILES.test(entry.name)) throw new SkillError(`${relPath} is a credential file`);
+        found.push({ path: relPath, abs });
+        bytes += stat.size;
+        if (found.length > INLINE.maxFiles || bytes > INLINE.maxBytes) {
+          throw new SkillError(`is over ${INLINE.maxFiles} files or 256 KiB`, { tooBig: true });
+        }
       } else {
         throw new SkillError(`${relPath} is not a regular file`);
       }
     }
   };
   walk(root, "", 0);
+  const files = found.map((f) => {
+    const fd = fs.openSync(f.abs, fs.constants.O_RDONLY | NO_FOLLOW);
+    try {
+      return { path: f.path, bytes: fs.readFileSync(fd) };
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+  if (files.reduce((n, f) => n + f.bytes.length, 0) > INLINE.maxBytes) {
+    throw new SkillError(`is over ${INLINE.maxFiles} files or 256 KiB`, { tooBig: true });
+  }
   files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
   return files;
 }
@@ -176,22 +248,32 @@ export function isText(bytes) {
   }
 }
 
-/** The `name` and `description` lines of SKILL.md's frontmatter; Trident parses the full YAML. */
-function frontmatter(text) {
-  const lines = text.replace(/^﻿/, "").split(/\r?\n/);
+/** Where `text` first holds a credential shape, and which kind: never the value. */
+export function credential(text) {
+  for (const [kind, pattern] of SECRETS) {
+    const match = pattern.exec(text);
+    if (match) return `line ${text.slice(0, match.index).split("\n").length} looks like a credential (${kind})`;
+  }
+  return undefined;
+}
+
+/**
+ * SKILL.md must open and close its frontmatter, and a one-line `name:` must match the folder.
+ * Atlan Trident parses the full YAML and refuses anything else itself.
+ */
+function checkSkillMd(text, name) {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   if (lines[0]?.trim() !== "---") throw new SkillError("SKILL.md has no frontmatter");
   const end = lines.findIndex((line, i) => i > 0 && line.trim() === "---");
   if (end < 0) throw new SkillError("SKILL.md frontmatter is not closed");
-  const fields = {};
   for (const line of lines.slice(1, end)) {
-    const m = /^(name|description):\s*(.*)$/.exec(line);
-    if (m) fields[m[1]] = m[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+    const m = /^name:\s*(["']?)([a-z0-9-]+)\1\s*$/.exec(line);
+    if (m && m[2] !== name) throw new SkillError(`SKILL.md names it ${m[2]}`);
   }
-  return fields;
 }
 
-/** Reads one skill folder: its files, size, digest, whether it fits inline, or what's wrong. */
-export function inspect(skill) {
+/** Reads one skill folder: its files, size and digest, or why it can't be sent. */
+export function inspect(skill, stop) {
   const row = { ...skill };
   let files;
   try {
@@ -199,14 +281,18 @@ export function inspect(skill) {
     if (typeof skill.claude_id !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(skill.claude_id)) {
       throw new SkillError("has no Claude skill id");
     }
-    files = collectFiles(skill.folder);
+    files = collectFiles(skill.folder, stop);
     const md = files.find((f) => f.path === "SKILL.md");
     if (!md) throw new SkillError("has no SKILL.md");
-    const fields = frontmatter(md.bytes.toString("utf8"));
-    if (fields.name && fields.name !== skill.name) throw new SkillError(`SKILL.md names it ${fields.name}`);
-    if (!fields.description) throw new SkillError("SKILL.md has no description");
+    checkSkillMd(md.bytes.toString("utf8"), skill.name);
+    for (const file of files) {
+      if (!isText(file.bytes)) continue;
+      const found = credential(file.bytes.toString("utf8"));
+      if (found) throw new SkillError(`${file.path} ${found}`);
+    }
   } catch (error) {
-    row.problem = error instanceof SkillError ? error.message : `can't be read (${error.code ?? error.message})`;
+    if (error instanceof SkillError && error.tooBig) row.too_big = error.message;
+    else row.problem = error instanceof SkillError ? error.message : `can't be read (${error.code ?? error.message})`;
     return { row, files: undefined };
   }
   row.files = files.length;
@@ -216,18 +302,14 @@ export function inspect(skill) {
   return { row, files };
 }
 
-/** `source_id` → `source_digest` from any JSON holding such objects (a list_artifacts reply, or pairs). */
+/** `source_id` → `source_digest` from a list of pairs. Anything else in the list is ignored. */
 export function parseHave(value) {
   const have = new Map();
-  const walk = (node) => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!node || typeof node !== "object") return;
-    if (typeof node.source_id === "string" && typeof node.source_digest === "string") {
-      if (node.kind === undefined || node.kind === "skill") have.set(node.source_id, node.source_digest.toLowerCase());
+  for (const pair of Array.isArray(value) ? value : []) {
+    if (pair && typeof pair.source_id === "string" && typeof pair.source_digest === "string") {
+      have.set(pair.source_id, pair.source_digest.toLowerCase());
     }
-    Object.values(node).forEach(walk);
-  };
-  walk(value);
+  }
   return have;
 }
 
@@ -239,30 +321,9 @@ const names = (text) =>
       .filter(Boolean),
   );
 
-/** Groups the skills to upload into calls that each stay inside the inline limits. */
-export function batch(rows) {
-  const batches = [];
-  let current = [];
-  let files = 0;
-  let bytes = 0;
-  for (const row of rows) {
-    if (current.length && (files + row.files > INLINE.maxFiles || bytes + row.bytes > INLINE.maxBytes)) {
-      batches.push(current);
-      current = [];
-      files = 0;
-      bytes = 0;
-    }
-    current.push(row.name);
-    files += row.files;
-    bytes += row.bytes;
-  }
-  if (current.length) batches.push(current);
-  return batches;
-}
-
 /**
- * The plan: the account the skills come from, one row per skill with an `action`
- * (upload, unchanged, skipped, too_big, invalid), and the upload batches.
+ * The plan: the account the skills come from and one row per skill with an `action`
+ * (upload, unchanged, skipped, too_big, invalid). Each `upload` is sent in its own call.
  */
 export function plan({ env = process.env, have = new Map(), skip = new Set(), only, includeOrgShared = false } = {}) {
   const cloud = syncedAccounts(syncedRoot(env)).filter((a) => a.skills.length);
@@ -279,20 +340,22 @@ export function plan({ env = process.env, have = new Map(), skip = new Set(), on
   const [account] = accounts;
   const rows = [];
   for (const skill of account.skills) {
-    const { row, files } = inspect(skill);
+    // Leave-outs first, so a skill the user skips is never read.
+    if (skip.has(skill.name) || (only && !only.has(skill.name))) {
+      rows.push({ ...skill, action: "skipped", reason: skip.has(skill.name) ? "on the skip list" : "not on the only list" });
+      continue;
+    }
+    if (skill.owner === "org-shared" && !includeOrgShared) {
+      rows.push({ ...skill, action: "skipped", reason: "shared with your organization, so it may be a colleague's" });
+      continue;
+    }
+    const { row, files } = inspect(skill, path.dirname(path.dirname(skill.folder)));
     if (row.problem) {
       row.action = "invalid";
-    } else if (skip.has(row.name) || (only && !only.has(row.name))) {
-      row.action = "skipped";
-      row.reason = skip.has(row.name) ? "on the skip list" : "not on the only list";
-    } else if (row.owner === "org-shared" && !includeOrgShared) {
-      row.action = "skipped";
-      row.reason = "shared with your organization, so it may be a colleague's";
-    } else if (row.binary_files.length || row.files > INLINE.maxFiles || row.bytes > INLINE.maxBytes) {
+    } else if (row.too_big || row.binary_files.length) {
       row.action = "too_big";
-      row.reason = row.binary_files.length
-        ? `has ${row.binary_files.length} non-text file(s); this route sends text only`
-        : `is over ${INLINE.maxFiles} files or 256 KiB`;
+      row.reason = row.too_big ?? `has ${row.binary_files.length} non-text file(s); this route sends text only`;
+      delete row.too_big;
     } else if (have.get(row.claude_id) === row.digest) {
       row.action = "unchanged";
     } else {
@@ -305,7 +368,6 @@ export function plan({ env = process.env, have = new Map(), skip = new Set(), on
     else if (row.binary_files.length > 5) row.binary_files = [...row.binary_files.slice(0, 5), "..."];
     rows.push(row);
   }
-  const uploads = rows.filter((r) => r.action === "upload");
   const summary = {};
   for (const r of rows) summary[r.action] = (summary[r.action] ?? 0) + 1;
   return {
@@ -314,24 +376,33 @@ export function plan({ env = process.env, have = new Map(), skip = new Set(), on
     account: account.account,
     compared_with_trident: have.size > 0,
     summary,
-    batches: batch(uploads),
     skills: rows,
   };
 }
 
 function parseArgs(argv) {
-  const opts = { skip: new Set(), only: undefined, includeOrgShared: false, have: new Map() };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === "--skip") opts.skip = names(argv[++i]);
-    else if (arg === "--only") opts.only = names(argv[++i]);
-    else if (arg === "--include-org-shared") opts.includeOrgShared = true;
-    else if (arg === "--have") {
-      const file = argv[++i];
-      const value = readJson(file);
-      if (value === undefined) throw new Error(`--have: can't read JSON from ${file}`);
-      opts.have = parseHave(value);
-    } else throw new Error(`unknown argument ${arg}`);
+  const { values } = parseCommandLine({
+    args: argv,
+    strict: true,
+    allowPositionals: false,
+    options: {
+      skip: { type: "string" },
+      only: { type: "string" },
+      have: { type: "string" },
+      "include-org-shared": { type: "boolean" },
+    },
+  });
+  const opts = {
+    skip: names(values.skip),
+    only: values.only === undefined ? undefined : names(values.only),
+    includeOrgShared: values["include-org-shared"] === true,
+    have: new Map(),
+  };
+  if (values.only !== undefined && opts.only.size === 0) throw new Error("--only names no skill");
+  if (values.have !== undefined) {
+    const value = readJson(values.have === "-" ? 0 : values.have);
+    if (!Array.isArray(value)) throw new Error(`--have: no JSON list in ${values.have === "-" ? "standard input" : values.have}`);
+    opts.have = parseHave(value);
   }
   return opts;
 }

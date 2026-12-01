@@ -52,7 +52,7 @@ PLUGIN_CONTENT = ("skills", "commands", "agents", "plugin.json", "mcp.json", ".m
 SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 XML_TAG = re.compile(r"<[A-Za-z/][^>]*>")
 CITED_PATH = re.compile(r"`((?:skills|references)/[A-Za-z0-9_./-]+\.md)`")
-CITED_SKILL = re.compile(r"`((?:atlan|analytics)-[a-z0-9-]+|metrics-generation|eval-generation|accuracy-check|source-survey)`")
+CITED_SKILL = re.compile(r"`((?:atlan|analytics|cowork-skill-sync)-[a-z0-9-]+|metrics-generation|eval-generation|accuracy-check|source-survey)`")
 WHEN = re.compile(r"\bUse (?:when|for)\b")
 # Every installed skill's description sits in every session's context, so owned skills keep it
 # short; and SKILL.md is read whole whenever the skill loads, so detail goes in references/ that

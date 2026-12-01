@@ -132,17 +132,17 @@ connector you already have, and asks you to connect one when it is missing. Buil
 evaluating an agent uses Claude Code or the existing isolated Claude/Codex runner. See its [README](plugins/atlanai-analytics) for the full
 list of skills and agents.
 
+New metric runs use the owned metrics module with its original input plugs, readers,
+authoring gates and verification. The plugin drives the interview and keeps its existing
+Atlan Trident publication flow. See [the module boundaries and setup](docs/metrics-module.md).
+
 ### Cowork Skill Sync
 
 A Claude-only add-on, in preview. `/atlanai-cowork-skill-sync:setup` creates a daily Cowork
 scheduled task that sends your new and changed claude.ai and Cowork skills to your personal Atlan
-Trident workspace, through the core plugin's connection. Text skills only, up to 256 KiB per call.
+Trident workspace, through the core plugin's connection. Text skills only, up to 256 KiB each.
 See its [README](plugins/atlanai-cowork-skill-sync) for what an organization owner and each person
 set up.
-
-New metric runs use the owned metrics module with its original input plugs, readers,
-authoring gates and verification. The plugin drives the interview and keeps its existing
-Atlan Trident publication flow. See [the module boundaries and setup](docs/metrics-module.md).
 
 ## What you can ask
 

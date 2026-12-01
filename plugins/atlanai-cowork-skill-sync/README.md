@@ -35,7 +35,7 @@ installs it with `atlanai`.
 | Command | What it does |
 |---|---|
 | `/atlanai-cowork-skill-sync:setup` | Creates or changes the daily task and the list of skills to leave out |
-| `/atlanai-cowork-skill-sync:sync [skip=a,b] [only=a,b]` | Sends new and changed skills now; the daily task runs this |
+| `/atlanai-cowork-skill-sync:sync [skip=a,b] [only=a,b] [include-org-shared]` | Sends new and changed skills now; the daily task runs this. `include-org-shared` also sends skills Claude Desktop marks as shared with your organization |
 
 ## How a sync works
 
@@ -44,8 +44,9 @@ installs it with `atlanai`.
 2. `scripts/plan.mjs` in `cowork-skill-sync-run` reads the skills Claude keeps for your account
    (`~/.claude/skills/synced/` in Cowork, Claude Desktop's skills cache when that has none),
    computes the digest Atlan Trident computes, and marks each skill to send, unchanged, left
-   out, too big or invalid. It prints names, sizes and hashes, never a skill's text.
-3. Claude sends each new or changed skill with `extension__skill__create`:
+   out, too big or invalid. A skill holding a credential file or value is invalid and never
+   sent. It prints names, sizes and hashes, never a skill's text.
+3. Claude sends each new or changed skill, one call each, with `extension__skill__create`:
    - the files, with each one's SHA-256, so Atlan Trident refuses a copy that differs;
    - the Claude skill id as `source_id`, so an edited skill becomes a new version of the same
      Atlan Trident skill;
@@ -57,7 +58,7 @@ Skills land in your personal workspace and go through its security scan and rele
 
 | Limit | Why |
 |---|---|
-| Text files only, up to 128 files and 256 KiB per call | Skills with images, slides or other binaries are reported as too big |
+| Text files only, up to 128 files and 256 KiB per skill | Skills with images, slides or other binaries are reported as too big |
 | A colleague's shared skill syncs until you skip it | In Cowork, Claude cannot tell your skills from ones shared with you |
 | A failed run shows only in the task's history | Cowork does not notify anyone |
 | Each run uses some of your Claude usage | Unchanged skills are skipped before Claude reads them |
@@ -81,7 +82,8 @@ This plugin has no hooks and ships no executable binaries.
   skills already in your personal Atlan Trident workspace.
 - **Sends:** the new and changed skills' files, to your personal Atlan Trident workspace only,
   through the `atlanai` connection, signed in as you.
-- **Writes:** `/tmp/cowork-skill-sync-have.json`, the ids and digests read from Atlan Trident.
+- **Writes:** nothing on disk. The ids and digests read from Atlan Trident reach the script on
+  standard input.
 - **To stop it:** delete the `Sync skills to Atlan` task in Cowork.
 
 See Atlan's [privacy notice](https://atlan.com/privacy-policy/).

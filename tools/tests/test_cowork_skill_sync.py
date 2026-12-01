@@ -27,6 +27,9 @@ PLAN = ROOT / "plugins" / ADDON / "skills" / "cowork-skill-sync-run" / "scripts"
 ORG = "11111111-1111-1111-1111-111111111111"
 ACCOUNT = "22222222-2222-2222-2222-222222222222"
 INLINE_BYTES = 256 * 1024
+FIXTURES = ROOT / "tools" / "tests" / "fixtures" / "publish-bundles.json"
+# Built in two halves so no credential-shaped string is committed.
+FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
 
 
 def node() -> str | None:
@@ -84,8 +87,8 @@ class PlanTest(unittest.TestCase):
         entries = [{"creatorType": "user", "backingPluginId": "plugin_01EXAMPLE", **skill} for skill in skills]
         (folder / "manifest.json").write_text(json.dumps({"skills": entries}))
 
-    def plan(self, *args: str, check: bool = True) -> dict:
-        done = subprocess.run([NODE, str(PLAN), *args], env=self.env, capture_output=True, text=True)
+    def plan(self, *args: str, check: bool = True, stdin: str | None = None) -> dict:
+        done = subprocess.run([NODE, str(PLAN), *args], env=self.env, capture_output=True, text=True, input=stdin)
         if check:
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout)
@@ -115,7 +118,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual((row["action"], row["owner"], row["claude_id"]), ("upload", "unknown", "skill_01MINE"))
         self.assertEqual(sorted(row["sha256"]), ["SKILL.md", "ref/a.md"])
         self.assertRegex(row["idempotency_key"], r"^skill_01MINE-[0-9a-f]{40}$")
-        self.assertEqual(out["batches"], [["meeting-notes"]])
+        self.assertNotIn("batches", out)
         self.assertNotIn("Do the thing", json.dumps(out))
 
     def test_unchanged_skills_are_not_sent_and_edited_ones_become_a_new_version(self) -> None:
@@ -124,21 +127,29 @@ class PlanTest(unittest.TestCase):
             {"id": "skill_01EDIT", "name": "edited", "source": "plugin"},
         ])
         digest = self.row(self.plan(), "same")["digest"]
-        have = self.root / "have.json"
-        have.write_text(json.dumps({"items": [
-            {"kind": "skill", "source_id": "skill_01SAME", "source_digest": digest.upper()},
-            {"kind": "skill", "source_id": "skill_01EDIT", "source_digest": "0" * 64},
-            {"kind": "mcp", "source_id": "skill_01SAME", "source_digest": "f" * 64},
-        ]}))
-        out = self.plan("--have", str(have))
-        self.assertEqual(self.row(out, "same")["action"], "unchanged")
-        self.assertEqual((self.row(out, "edited")["action"], self.row(out, "edited")["new_version"]), ("upload", True))
-        self.assertEqual(out["summary"], {"unchanged": 1, "upload": 1})
+        pairs = [
+            {"source_id": "skill_01SAME", "source_digest": digest.upper()},
+            {"source_id": "skill_01EDIT", "source_digest": "0" * 64},
+            {"source_id": "skill_01EDIT", "nested": {"source_id": "skill_01EDIT", "source_digest": digest}},
+        ]
+        for args, stdin in ((["--have", "-"], json.dumps(pairs)), (["--have", str(self.root / "have.json")], None)):
+            (self.root / "have.json").write_text(json.dumps(pairs))
+            with self.subTest(args=args[1]):
+                out = self.plan(*args, stdin=stdin)
+                self.assertEqual(self.row(out, "same")["action"], "unchanged")
+                self.assertEqual((self.row(out, "edited")["action"], self.row(out, "edited")["new_version"]), ("upload", True))
+                self.assertEqual(out["summary"], {"unchanged": 1, "upload": 1})
 
-    def test_skip_and_only_leave_skills_out(self) -> None:
-        self.cloud([{"id": f"skill_01{n.upper()}", "name": n, "source": "plugin"} for n in ("a", "b", "c")])
-        self.assertEqual(self.row(self.plan("--skip", "b"), "b")["action"], "skipped")
-        self.assertEqual(self.plan("--only", "c")["batches"], [["c"]])
+    def test_skip_and_only_leave_skills_out_without_reading_them(self) -> None:
+        self.cloud([
+            *({"id": f"skill_01{n.upper()}", "name": n, "source": "plugin"} for n in ("a", "c")),
+            {"id": "skill_01BROKEN", "name": "broken", "source": "plugin", "files": {"README.md": "no SKILL.md"}},
+        ])
+        out = self.plan("--skip", "broken")
+        self.assertEqual((self.row(out, "broken")["action"], self.row(out, "broken")["reason"]), ("skipped", "on the skip list"))
+        self.assertNotIn("problem", self.row(out, "broken"))
+        out = self.plan("--only=c")
+        self.assertEqual({s["name"]: s["action"] for s in out["skills"]}, {"a": "skipped", "c": "upload", "broken": "skipped"})
 
     def test_binary_oversized_and_broken_skills_are_not_sent(self) -> None:
         self.cloud([
@@ -146,6 +157,7 @@ class PlanTest(unittest.TestCase):
             {"id": "skill_01BIG", "name": "big", "source": "plugin", "files": {"SKILL.md": skill_md("big"), "big.md": "x" * INLINE_BYTES}},
             {"id": "skill_01NOMD", "name": "no-md", "source": "plugin", "files": {"README.md": "hi"}},
             {"id": "skill_01WRONG", "name": "wrong-name", "source": "plugin", "files": {"SKILL.md": skill_md("other-name")}},
+            {"id": "skill_01OPEN", "name": "unclosed", "source": "plugin", "files": {"SKILL.md": "---\nname: unclosed\n"}},
         ])
         out = self.plan()
         self.assertEqual(self.row(out, "has-binary")["action"], "too_big")
@@ -153,22 +165,75 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.row(out, "big")["action"], "too_big")
         self.assertEqual(self.row(out, "no-md")["action"], "invalid")
         self.assertIn("names it other-name", self.row(out, "wrong-name")["problem"])
-        self.assertEqual(out["batches"], [])
+        self.assertIn("not closed", self.row(out, "unclosed")["problem"])
 
-    def test_a_link_inside_a_skill_is_refused(self) -> None:
-        folder = self.cloud([{"id": "skill_01LINK", "name": "linky", "source": "plugin"}])
+    def test_atlan_trident_judges_the_yaml_so_a_folded_description_is_sent(self) -> None:
+        text = "\ufeff---\nname: folded\ndescription: >\n  Indented text\n  on two lines.\n---\n\nBody.\n"
+        self.cloud([{"id": "skill_01FOLD", "name": "folded", "source": "plugin", "files": {"SKILL.md": text}}])
+        self.assertEqual(self.row(self.plan(), "folded")["action"], "upload")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a file whatever its mode")
+    def test_an_oversized_skill_is_too_big_before_any_file_is_read(self) -> None:
+        folder = self.cloud([{"id": "skill_01HUGE", "name": "huge", "source": "plugin", "files": {"SKILL.md": skill_md("huge")}}])
+        unreadable = folder / "huge" / "huge.md"
+        unreadable.write_bytes(b"x" * (INLINE_BYTES + 1))
+        unreadable.chmod(0)
+        self.addCleanup(unreadable.chmod, 0o644)
+        row = self.row(self.plan(), "huge")
+        self.assertEqual(row["action"], "too_big", row)
+        self.assertIn("256 KiB", row["reason"])
+
+    def test_links_are_refused_inside_a_skill_and_as_its_folder(self) -> None:
+        folder = self.cloud([
+            {"id": "skill_01LINK", "name": "linky", "source": "plugin"},
+            {"id": "skill_01AWAY", "name": "away", "source": "plugin", "files": {}},
+        ])
         (self.root / "secret.txt").write_text("private")
         (folder / "linky" / "secret.txt").symlink_to(self.root / "secret.txt")
-        row = self.row(self.plan(), "linky")
-        self.assertEqual(row["action"], "invalid")
-        self.assertIn("is a link", row["problem"])
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "SKILL.md").write_text(skill_md("away"))
+        (folder / "away").symlink_to(elsewhere, target_is_directory=True)
+        out = self.plan()
+        self.assertEqual((self.row(out, "linky")["action"], self.row(out, "linky")["problem"]), ("invalid", "secret.txt is a link"))
+        self.assertEqual((self.row(out, "away")["action"], self.row(out, "away")["problem"]), ("invalid", "its folder is a link"))
 
-    def test_batches_stay_inside_the_inline_limits(self) -> None:
+    def test_a_linked_desktop_skills_folder_is_refused(self) -> None:
+        self.desktop([{"skillId": "skill_01MINE", "name": "meeting-notes", "partitionBy": "account"}])
+        account = self.claude / "local-agent-mode-sessions" / "skills-plugin" / ORG / ACCOUNT
+        (account / "skills").rename(self.root / "moved")
+        (account / "skills").symlink_to(self.root / "moved", target_is_directory=True)
+        self.assertEqual(self.row(self.plan(), "meeting-notes")["problem"], "its folder is a link")
+
+    def test_credentials_keep_a_skill_from_being_sent_and_are_never_printed(self) -> None:
         self.cloud([
-            {"id": "skill_01A", "name": "a", "source": "plugin", "files": {"SKILL.md": skill_md("a"), "big.md": "x" * (200 * 1024)}},
-            {"id": "skill_01B", "name": "b", "source": "plugin", "files": {"SKILL.md": skill_md("b"), "big.md": "y" * (100 * 1024)}},
+            {"id": "skill_01ENV", "name": "dotenv", "source": "plugin", "files": {"SKILL.md": skill_md("dotenv"), ".env": "TOKEN=x\n"}},
+            {"id": "skill_01AWS", "name": "aws-dir", "source": "plugin", "files": {"SKILL.md": skill_md("aws-dir"), ".aws/config": "[default]\n"}},
+            {"id": "skill_01KEY", "name": "has-key", "source": "plugin", "files": {"SKILL.md": skill_md("has-key"), "ref.md": f"one\nkey: {FAKE_AWS_KEY}\n"}},
         ])
-        self.assertEqual(self.plan()["batches"], [["a"], ["b"]])
+        out = self.plan()
+        self.assertEqual(self.row(out, "dotenv")["problem"], ".env is a credential file")
+        self.assertEqual(self.row(out, "aws-dir")["problem"], ".aws is a credential folder")
+        self.assertEqual(self.row(out, "has-key")["problem"], "ref.md line 2 looks like a credential (AWS access key)")
+        self.assertEqual({s["action"] for s in out["skills"]}, {"invalid"})
+        self.assertNotIn(FAKE_AWS_KEY, json.dumps(out))
+
+    def test_the_credential_rules_match_the_publish_helpers_on_the_shared_fixtures(self) -> None:
+        cases = json.loads(FIXTURES.read_text(encoding="utf-8"))["cases"]
+        cases = [c for c in cases if "applies_to" not in c and (
+            {"credential", "credential-file"} & set(c.get("rules", [])) or c["name"] == "credential-near-misses")]
+        self.assertGreaterEqual(len(cases), 8)
+        for case in cases:
+            with self.subTest(case["name"]):
+                shutil.rmtree(self.synced, ignore_errors=True)
+                files = {rel: text.replace("{{fake_aws_key}}", FAKE_AWS_KEY).replace("{{split}}", "") for rel, text in case["files"].items()}
+                self.cloud([{"id": "skill_01DEMO", "name": "demo", "source": "plugin", "files": files}])
+                row = self.row(self.plan(), "demo")
+                if case["expect"] == "send":
+                    self.assertEqual(row["action"], "upload", row)
+                else:
+                    self.assertEqual(row["action"], "invalid", row)
+                    self.assertIn("credential", row["problem"])
 
     def test_the_desktop_cache_is_used_when_the_cowork_copy_has_no_user_skills(self) -> None:
         self.cloud([{"id": "skill_01PDF", "name": "pdf", "source": "anthropic"}])
@@ -189,7 +254,13 @@ class PlanTest(unittest.TestCase):
         self.cloud([{"id": "skill_01A", "name": "a", "source": "plugin"}])
         self.cloud([{"id": "skill_01B", "name": "b", "source": "plugin"}], account="33333333-3333-3333-3333-333333333333")
         self.assertIn("more than one Claude account", self.plan(check=False)["error"])
-        self.assertIn("unknown argument", self.plan("--bogus", check=False)["error"])
+
+    def test_a_flag_without_its_value_is_an_error_not_an_empty_list(self) -> None:
+        self.cloud([{"id": "skill_01A", "name": "a", "source": "plugin"}])
+        for args in (["--bogus"], ["--only"], ["--only", ""], ["--skip", "--have", "x.json"], ["--have"], ["--have", "missing.json"]):
+            with self.subTest(args=args):
+                self.assertIn("error", self.plan(*args, check=False))
+        self.assertIn("error", self.plan("--have", "-", stdin="{}", check=False))
 
 
 class ClaudeOnlyAddonTest(unittest.TestCase):
@@ -234,6 +305,13 @@ class ClaudeOnlyAddonTest(unittest.TestCase):
         stray.mkdir()
         self.addCleanup(shutil.rmtree, stray, True)
         self.assertTrue(any(".cursor-plugin" in e for e in lint.lint_addon(ROOT / self.base)))
+
+    def test_lint_wants_its_hand_written_readme(self) -> None:
+        readme = ROOT / self.base / "README.md"
+        kept = readme.read_bytes()
+        readme.unlink()
+        self.addCleanup(readme.write_bytes, kept)
+        self.assertTrue(any("README.md" in e and "by hand" in e for e in lint.lint_addon(ROOT / self.base)))
 
 
 if __name__ == "__main__":

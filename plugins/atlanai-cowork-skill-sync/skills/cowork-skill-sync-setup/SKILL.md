@@ -34,9 +34,10 @@ Run with a shell:
 node "${CLAUDE_PLUGIN_ROOT}/skills/cowork-skill-sync-run/scripts/plan.mjs"
 ```
 
-It prints JSON with names, sizes and hashes, never a skill's text. With `error`, show it and
-stop. Show one table: name, files, size, and what happens (`upload` syncs; `too_big` and
-`invalid` do not, with the row's `reason` or `problem`).
+The script is in the sibling `cowork-skill-sync-run` skill's `scripts/` folder if
+`CLAUDE_PLUGIN_ROOT` is unset. It prints JSON with names, sizes and hashes, never a skill's text.
+With `error`, show it and stop. Show one table: name, files, size, and what happens (`upload`
+syncs; `skipped`, `too_big` and `invalid` do not, with the row's `reason` or `problem`).
 
 ## 4. Leave out other people's skills
 
@@ -67,4 +68,5 @@ Without that, the scheduled run waits for an approval nobody gives, or ends with
 ## 7. First sync
 
 Offer to send the skills now. On a yes, load `cowork-skill-sync-run` (the Skill tool's
-`atlanai-cowork-skill-sync:cowork-skill-sync-run`) and follow it with the same skip list.
+`atlanai-cowork-skill-sync:cowork-skill-sync-run`) and follow it with the same skip list and
+the `session_id` you already have.
