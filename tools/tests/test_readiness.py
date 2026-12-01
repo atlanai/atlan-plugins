@@ -381,7 +381,8 @@ class BuildSteps(Sandbox):
     def test_each_connection_gets_one_sign_in_check(self):
         self.tool('snow', SNOW)
         self.tool('databricks', DATABRICKS)
-        _, out = self.cli('connections', '--check')
+        # As the build calls it. Without --kind, a real gcloud on the machine (CI runners have one) is listed too.
+        _, out = self.cli('connections', '--check', '--kind', 'snowflake', '--kind', 'databricks')
         self.assertEqual([(c['label'], c['answer']) for c in out['connections']],
                          [('snowflake connection 1', 'answered'), ('work', 'answered'),
                           ('databricks profile 1', 'answered')])
