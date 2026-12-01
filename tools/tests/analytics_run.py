@@ -143,7 +143,7 @@ def at(run, stage, status='complete'):
 
 
 def facts():
-    return json.loads((DEMO / 'yard.json').read_text(encoding='utf-8'))
+    return json.loads((DEMO.parent / 'assets' / 'yard' / 'demo.json').read_text(encoding='utf-8'))['facts']
 
 
 def stop_pages(root):

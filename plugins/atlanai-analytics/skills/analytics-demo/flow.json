@@ -1,6 +1,6 @@
 {
  "stages": {
-  "_about": "The demo's stages as data. DEMO state evaluates them; the SKILL.md never fixes an order. Conditions read the run's checklist steps (checklist.py) and the picks recorded by DEMO choose.",
+  "_about": "The demo's stages as data, read by the Foundation Analytics Toolkit's `job state`. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). The SKILL.md never fixes an order.",
   "flow": "demo",
   "fallback": "stay in the last stage reached and offer its questions again",
   "stages": [
@@ -14,9 +14,9 @@
      "demo.setup.ready_to_build"
     ],
     "tools": [
-     "DEMO question",
-     "DEMO choose",
-     "DEMO setup"
+     "question get",
+     "question choose",
+     "source add"
     ],
     "milestones": [
      "sources"
@@ -31,8 +31,8 @@
      "demo.scope.build_from"
     ],
     "tools": [
-     "DEMO question",
-     "DEMO choose"
+     "question get",
+     "question choose"
     ]
    },
    {
@@ -41,9 +41,9 @@
      "step:test"
     ],
     "tools": [
-     "DEMO build",
+     "metrics configure",
      "the metrics engine (metrics-generation, its gate loop)",
-     "PROJECT check-all"
+     "milestone show"
     ],
     "milestones": [
      "next (the engine's chips, in order)"
@@ -58,8 +58,8 @@
      "demo.save.where_to_keep"
     ],
     "tools": [
-     "DEMO question",
-     "DEMO choose"
+     "question get",
+     "question choose"
     ]
    },
    {
@@ -73,8 +73,8 @@
     ],
     "tools": [
      "analytics-ask",
-     "DEMO answered",
-     "DEMO show"
+     "answer record",
+     "milestone show"
     ],
     "milestones": [
      "answer"
@@ -94,7 +94,7 @@
      },
      {
       "when": "picked:demo.ask.after_answer.dashboard",
-      "then": "analytics-ask references/dashboard.md, then DEMO choose demo.ask.after_answer.dashboard_built"
+      "then": "analytics-ask references/dashboard.md, then question choose demo.ask.after_answer.dashboard_built"
      },
      {
       "when": "picked:demo.ask.after_answer.change_rule",
@@ -106,7 +106,7 @@
      },
      {
       "when": "picked:demo.ask.after_answer.done",
-      "then": "DEMO question demo.wrap.close"
+      "then": "question get demo.wrap.close"
      }
     ]
    }
@@ -121,18 +121,18 @@
     "in": "accuracy.py fixes / edit_metric.py"
    },
    {
-    "rule": "Nothing goes to Atlan unless they chose it; keep-local is recorded with PROJECT journey keep-local.",
-    "in": "DEMO choose"
+    "rule": "Nothing goes to Atlan unless they chose it.",
+    "in": "question choose (option effect storage.keep_local)"
    }
   ]
  },
  "questions": {
-  "_about": "Every question the demo asks, named <skill>.<stage>.<moment>. DEMO question renders the card (text, question, options with a default first) or passes a helper's composed question through. Each option names where it leads; DEMO choose records the pick and returns it as next.",
+  "_about": "Every question the demo asks, named <skill>.<stage>.<moment>. The toolkit's `question get` renders the card (text, question, options with the default first) or passes a helper's composed question through; `question choose` records the pick, refuses an option the question does not have, and returns where it leads as `next`.",
   "demo.setup.pick_demo": {
    "header": "Demo",
-   "text": "Atlan Analytics builds an agent that answers your data questions in plain English. Try it first on a made-up firm's data. Which demo should I build?",
+   "text": "Atlan Analytics builds an agent that answers your data questions in plain English. Try it first on a made-up firm's data.",
    "question": "Which demo should I build?",
-   "options_from": "assets/*/demo.json picker",
+   "options_from": "samples",
    "extra_options": [
     {
      "id": "own_data",
@@ -141,19 +141,20 @@
      "leads_to": "load analytics-build"
     }
    ],
-   "default": "first demo",
-   "leads_to": "DEMO question demo.setup.ready_to_build"
+   "default": "first",
+   "leads_to": "question get demo.setup.ready_to_build",
+   "sets": "sample"
   },
   "demo.setup.ready_to_build": {
    "header": "Ready?",
-   "text_from": "the welcome block of the demo's facts file (references/<facts>.md)",
-   "question": "Ready to build?",
+   "text_from": "sample.welcome",
+   "question": "",
    "options": [
     {
      "id": "start",
      "label": "Start building",
      "description": "I'll add the demo's files to this folder and read them.",
-     "leads_to": "DEMO setup"
+     "leads_to": "source add --sample <the picked demo>"
     },
     {
      "id": "not_now",
@@ -162,7 +163,8 @@
      "leads_to": "stop; repeat the tour link in one line"
     }
    ],
-   "default": "start"
+   "default": "start",
+   "mark_default": false
   },
   "demo.scope.build_from": {
    "header": "Build from",
@@ -182,31 +184,45 @@
      "id": "dashboard_and_history",
      "label": "Dashboard and past queries",
      "description": "The dashboard's {dashboard_metrics} metrics, plus what {firm}'s analysts actually ask. More metrics and saved queries, and a few minutes longer.",
-     "leads_to": "DEMO build --sources dashboard+history"
+     "leads_to": "metrics configure --sources dashboard+history"
     },
     {
      "id": "dashboard",
      "label": "Dashboard only",
      "description": "The dashboard's {dashboard_metrics} metrics. Fastest.",
-     "leads_to": "DEMO build --sources dashboard"
+     "leads_to": "metrics configure --sources dashboard"
     }
    ],
    "default": "dashboard_and_history"
   },
   "demo.save.where_to_keep": {
-   "composed_by": "PROJECT question save --data <facts>",
-   "options": {
-    "local": {
-     "leads_to": "DEMO choose demo.save.where_to_keep.local (records keep-local), then DEMO question demo.ask.ready"
+   "composed_by": {
+    "helper": "question",
+    "kind": "save",
+    "facts": true
+   },
+   "options": [
+    {
+     "id": "local",
+     "effect": "storage.keep_local",
+     "leads_to": "question get demo.ask.ready"
     },
-    "atlan": {
-     "leads_to": "metrics-generation save (references/metrics/publish.md), then DEMO question demo.ask.ready"
+    {
+     "id": "atlan",
+     "leads_to": "metrics-generation save (references/metrics/publish.md), then question get demo.ask.ready"
     }
-   }
+   ]
   },
   "demo.ask.ready": {
-   "composed_by": "PROJECT question ready --data <facts>",
-   "leads_to": "answer through analytics-ask, then DEMO answered"
+   "composed_by": {
+    "helper": "question",
+    "kind": "ready",
+    "facts": true,
+    "flags_when": {
+     "--accuracy": "!job:check"
+    }
+   },
+   "leads_to": "answer through analytics-ask, then answer record"
   },
   "demo.ask.after_answer": {
    "header": "Next",
@@ -217,29 +233,30 @@
      "id": "ask_more",
      "label": "Ask more questions",
      "description": "Type another question, or pick one your agent answers.",
-     "leads_to": "answer through analytics-ask, then DEMO answered"
+     "leads_to": "answer through analytics-ask, then answer record"
     },
     {
      "id": "check",
      "label": "Check how accurate it is",
      "description": "Test your agent on questions {firm}'s analysts already ask, and fix the rule behind any miss. So far, the tests only checked that each metric returns a value.",
-     "when": "no check yet",
-     "description_after_check": "Your agent got {right} of {n} right on the last check. Run it again after you change a rule.",
-     "leads_to": "references/accuracy.md"
+     "leads_to": "references/accuracy.md",
+     "description_when": {
+      "job:check": "Your agent got {right} of {n} right on the last check. Run it again after you change a rule."
+     }
     },
     {
      "id": "dashboard",
      "label": "Build a dashboard",
      "description": "I build a page from your metrics that you can open, and change it if you ask.",
-     "when": "no dashboard yet",
-     "leads_to": "analytics-ask references/dashboard.md"
+     "leads_to": "analytics-ask references/dashboard.md, then question choose demo.ask.after_answer.dashboard_built",
+     "show_when": "!job:dashboard_built"
     },
     {
      "id": "change_rule",
      "label": "Change a rule and see what happens",
      "description": "Change one metric's rule, and see your agent's answer change with it.",
-     "when": "dashboard built",
-     "leads_to": "references/edit-metric.md"
+     "leads_to": "references/edit-metric.md",
+     "show_when": "job:dashboard_built"
     },
     {
      "id": "own_data",
@@ -251,7 +268,15 @@
      "id": "done",
      "label": "I'm done",
      "description": "Finish the demo here.",
-     "leads_to": "DEMO question demo.wrap.close"
+     "leads_to": "question get demo.wrap.close"
+    },
+    {
+     "id": "dashboard_built",
+     "hidden": true,
+     "effect": "dashboard.built",
+     "label": "Dashboard built",
+     "description": "",
+     "leads_to": "question get demo.ask.after_answer"
     }
    ],
    "max_native_options": 4,
@@ -260,13 +285,16 @@
    "mark_default": false
   },
   "demo.wrap.close": {
-   "composed_by": "PROJECT question close"
+   "composed_by": {
+    "helper": "question",
+    "kind": "close"
+   }
   }
  },
  "milestones": {
-  "_about": "What the person sees when work lands. Each maps to a chip or card kind drawn by PROJECT visual (visuals.py), the tracker (checklist.py) and the side page (side_page.py). DEMO show draws the due one; the model prints its show_first block as is, before any words.",
+  "_about": "What the person sees when work lands. The toolkit's `milestone show` draws the due one; its show_first block is printed as it is, before any words.",
   "sources": {
-   "after": "DEMO setup",
+   "after": "source add",
    "visual": "sources",
    "tracker": "sources",
    "side_page": "opens on the run"
@@ -283,7 +311,11 @@
   },
   "close": {
    "after": "demo.wrap.close",
-   "composed_by": "PROJECT question close"
+   "composed_by": {
+    "helper": "question",
+    "kind": "close"
+   }
   }
- }
+ },
+ "job": "demo"
 }

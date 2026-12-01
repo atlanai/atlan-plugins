@@ -25,6 +25,7 @@ export const TELEMETRY = {
     "atlanai-analytics:analytics-ask",
     "atlanai-analytics:analytics-build",
     "atlanai-analytics:analytics-demo",
+    "atlanai-analytics:analytics-foundation-toolkit",
     "atlanai-analytics:eval-generation",
     "atlanai-analytics:metrics-generation",
     "atlanai-analytics:source-survey"

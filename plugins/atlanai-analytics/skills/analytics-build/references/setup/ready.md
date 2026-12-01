@@ -21,8 +21,7 @@ On own data, [check accuracy](accuracy.md) says whether this question offers the
 check, and adds its result to the ready block once it has run.
 
 Run `PROJECT question ready`, adding `--data` with the demo's facts file for a demo
-([Fixit](../../../analytics-demo/references/yard.json),
-[Ticketfuddle](../../../analytics-demo/references/box-office.json)), and nothing for own data.
+(the `facts` path in the toolkit's `job state`), and nothing for own data.
 On own data, add `--accuracy` when [check accuracy](accuracy.md) says the check is available; on a
 demo, add it until the check has run, so the demo's ready question offers it too.
 Add `--recap` on a resumed run, where the save question was not asked in this chat: only then

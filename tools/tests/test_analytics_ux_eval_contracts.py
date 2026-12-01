@@ -200,9 +200,11 @@ class DemoRunFixtureTest(unittest.TestCase):
             run = str(Path(tmp) / ".atlan-analytics" / "fixit-demo")
             status = json.loads(subprocess.run(helper + [run, "journey", "status"], cwd=tmp, check=True,
                                                capture_output=True, text=True).stdout)
+            facts = Path(tmp) / "yard-facts.json"
+            facts.write_text(json.dumps(json.loads(
+                (PLUGIN / "skills" / "analytics-demo" / "assets" / "yard" / "demo.json").read_text())["facts"]))
             ready = json.loads(subprocess.run(
-                helper + [run, "question", "ready", "--data",
-                          str(PLUGIN / "skills" / "analytics-demo" / "references" / "yard.json")],
+                helper + [run, "question", "ready", "--data", str(facts)],
                 cwd=tmp, check=True, capture_output=True, text=True).stdout)
         steps = status["checklist"]["steps"]
         self.assertEqual(len(steps), 8)

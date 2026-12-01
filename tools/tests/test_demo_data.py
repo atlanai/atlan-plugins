@@ -14,9 +14,11 @@ from context_state import resolve_run
 import local_data
 
 SKILL = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-demo'
-spec = importlib.util.spec_from_file_location('demo_data', SKILL / 'scripts/demo_data.py')
+TOOLKIT = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-foundation-toolkit'
+spec = importlib.util.spec_from_file_location('toolkit', TOOLKIT / 'scripts/toolkit.py')
 demo_data = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(demo_data)
+demo_data.SAMPLES = SKILL / 'assets'
 
 
 class BundledDemos(unittest.TestCase):
@@ -45,7 +47,7 @@ class BundledDemos(unittest.TestCase):
         for demo in demo_data.demos():
             facts = demo_data.manifest(demo)
             self.assertIn(facts['bi'], demo_data.files(demo), demo)
-            self.assertIn(f'DEMO open {demo}', (SKILL / 'references' / (demo + '.md')).read_text())
+            self.assertIn(f'source add --sample {demo}', (SKILL / 'references' / (demo + '.md')).read_text())
             self.assertEqual(Path(facts['database']).stem, facts['schema'], demo)
             self.assertFalse((SKILL / 'assets' / demo / facts['database']).exists(), demo)
 
@@ -255,3 +257,34 @@ class BundledDemos(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DemoFlow(unittest.TestCase):
+    """The demo's flow.json, as the toolkit reads it: every name it uses is one the toolkit knows,
+    and a pick the question does not offer is refused."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name).resolve()
+
+    def test_the_demo_flow_is_valid(self):
+        self.assertEqual(demo_data.check_flow(json.loads((SKILL / 'flow.json').read_text())), [])
+
+    def test_an_unknown_condition_or_effect_is_named(self):
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        flow['stages']['stages'][0]['done_when'] = ['finished:sources']
+        flow['questions']['demo.save.where_to_keep']['options'][0]['effect'] = 'storage.upload'
+        problems = ' '.join(demo_data.check_flow(flow))
+        self.assertIn("unknown condition 'finished:sources'", problems)
+        self.assertIn("unknown effect 'storage.upload'", problems)
+
+    def test_a_pick_the_question_does_not_offer_is_refused(self):
+        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        with self.assertRaisesRegex(demo_data.FlowError, "has no option 'nope'"):
+            demo_data.choose(self.folder, 'demo.setup.pick_demo.nope')
+        picked = demo_data.choose(self.folder, 'demo.setup.pick_demo.yard')
+        self.assertEqual(picked['state']['next_question'], 'demo.setup.ready_to_build')
+
+    def test_without_a_job_every_command_says_how_to_start_one(self):
+        with self.assertRaisesRegex(demo_data.FlowError, 'job start --flow'):
+            demo_data.state(self.folder)

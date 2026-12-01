@@ -95,9 +95,10 @@ class Sources(unittest.TestCase):
     def test_a_demos_welcome_counts_past_queries_as_its_chips_do(self):
         # 0.9.74: the sources chip said 75 past queries, the welcome 756.
         # The history ships in parts; the working folder gets it whole, so read it as the demo does.
-        spec = importlib.util.spec_from_file_location('demo_data', SKILLS / 'analytics-demo/scripts/demo_data.py')
+        spec = importlib.util.spec_from_file_location('toolkit', SKILLS / 'analytics-foundation-toolkit/scripts/toolkit.py')
         demo_data = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(demo_data)
+        demo_data.SAMPLES = SKILLS / 'analytics-demo/assets'
         history = 'history/query_history.jsonl'
         lines = demo_data.content(history, demo_data.files('box-office')[history]).decode('utf-8').splitlines()
         rows = [json.loads(line) for line in lines if line.strip()]

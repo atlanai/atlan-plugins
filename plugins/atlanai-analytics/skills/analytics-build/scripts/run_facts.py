@@ -33,12 +33,10 @@ WAREHOUSES = {'snowflake': 'Snowflake', 'databricks': 'Databricks', 'bigquery': 
               'athena': 'Athena', 'synapse': 'Synapse', 'teradata': 'Teradata', 'clickhouse': 'ClickHouse'}
 
 
-DEMOS = Path(__file__).resolve().parents[2] / 'analytics-demo' / 'references'
-
-
 def demo_facts(run):
-    """A demo's facts file (its firm, title, agent and tour), found from the demo's own working folder, so a call that
-    left out `--data` still names the demo. Only a run the journey records as a demo has one."""
+    """A demo's facts (its firm, title, agent and tour), from the file the toolkit writes beside the run for the demo
+    named by the run's working folder, so a call that left out `--data` still names the demo. Only a run the journey
+    records as a demo has one."""
     run = Path(run)
     if read_json(run / 'interaction.json', dict, {}).get('flow') != 'demo':
         return {}
@@ -46,7 +44,7 @@ def demo_facts(run):
     demo = Path(str(root)).name if root else ''
     if not re.fullmatch(r'[a-z][a-z-]{1,30}', demo):
         return {}
-    return read_json(DEMOS / (demo + '.json'), dict, {})
+    return read_json(run.parent / (demo + '-facts.json'), dict, {})
 
 
 def engine_folder(run):

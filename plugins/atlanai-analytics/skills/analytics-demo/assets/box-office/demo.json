@@ -11,6 +11,19 @@
     "focus": "Ticket fees",
     "purpose": "Build a ticket fees agent that answers how much of what fans paid went on fees and why"
   },
-  "facts": "references/box-office.json",
-  "dashboard_metrics": 4
+  "facts": {
+    "firm": "Ticketfuddle",
+    "flow": "demo",
+    "connect": {
+      "title": "Ticket fees agent for Ticketfuddle",
+      "tagline": "Answers questions about Ticketfuddle's sales and fees in plain English, and shows how each number is worked out"
+    },
+    "ready": {
+      "agent": "ticket fees agent",
+      "answers": "Questions about gross sales, fees, net fee revenue and sell-through",
+      "tour": "https://atlanai.github.io/analytics-agent-accelerator/box-office-tour/"
+    }
+  },
+  "dashboard_metrics": 4,
+  "welcome": "../../references/box-office.md"
 }

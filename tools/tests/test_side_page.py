@@ -838,6 +838,9 @@ class Questions(unittest.TestCase):
             meta = json.loads((run / 'run.json').read_text(encoding='utf-8'))
             meta['source_root'] = str(self.root / name / 'atlan-analytics-demo' / 'yard')
             (run / 'run.json').write_text(json.dumps(meta), encoding='utf-8')
+            # The toolkit writes the demo's facts beside its runs; a folder merely named like a demo has none.
+            if demo:
+                (run.parent / 'yard-facts.json').write_text(json.dumps(facts()), encoding='utf-8')
             text = questions.save(run)['question'] + json.dumps(side_page.snapshot(run))
             if demo:
                 self.assertIn("on Fixit's data", text)
