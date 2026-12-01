@@ -1,5 +1,16 @@
 {
   "bi": "powerbi/hard-hat-area-site-performance.pbit",
   "database": "data/site.sqlite",
-  "schema": "site"
+  "schema": "site",
+  "picker": {
+    "label": "Fixit & Co.",
+    "description": "I build a job profit agent for a made-up building firm from its Power BI dashboard. It tells you which jobs lost money and why. About 15 minutes.",
+    "order": 1
+  },
+  "intent": {
+    "focus": "Job margin",
+    "purpose": "Build a job profit agent that answers which jobs lost margin and why"
+  },
+  "facts": "references/yard.json",
+  "dashboard_metrics": 4
 }
