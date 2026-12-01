@@ -205,15 +205,52 @@ class PlanTest(unittest.TestCase):
         (account / "skills").symlink_to(self.root / "moved", target_is_directory=True)
         self.assertEqual(self.row(self.plan(), "meeting-notes")["problem"], "its folder is a link")
 
+    def test_a_dangling_linked_desktop_skills_folder_is_reported_as_a_link(self) -> None:
+        self.desktop([{"skillId": "skill_01MINE", "name": "meeting-notes", "partitionBy": "account"}])
+        account = self.claude / "local-agent-mode-sessions" / "skills-plugin" / ORG / ACCOUNT
+        shutil.rmtree(account / "skills")
+        (account / "skills").symlink_to(self.root / "gone", target_is_directory=True)
+        self.assertEqual(self.row(self.plan(), "meeting-notes")["problem"], "its folder is a link")
+
+    def test_build_output_folders_are_left_out_as_the_publish_helper_leaves_them(self) -> None:
+        self.cloud([
+            {"id": "skill_01PY", "name": "py-skill", "source": "plugin", "files": {
+                "SKILL.md": skill_md("py-skill"),
+                "scripts/__pycache__/helper.cpython-312.pyc": b"\x00\x01binary",
+                ".git/HEAD": "ref: refs/heads/main\n",
+                "node_modules/a/index.js": "module.exports = 1\n",
+            }},
+            {"id": "skill_01PLAIN", "name": "plain", "source": "plugin"},
+        ])
+        out = self.plan()
+        row = self.row(out, "py-skill")
+        self.assertEqual(row["action"], "upload", row)
+        self.assertEqual(list(row["sha256"]), ["SKILL.md"])
+        self.assertEqual((row["files"], row["bytes"]), (1, len(skill_md("py-skill").encode())))
+
+    def test_names_a_shell_or_atlan_trident_cannot_take_are_refused(self) -> None:
+        for name in ("it's.md", "a:b.md", "tab\there.md"):
+            with self.subTest(name=name):
+                shutil.rmtree(self.synced, ignore_errors=True)
+                self.cloud([{"id": "skill_01ODD", "name": "odd", "source": "plugin", "files": {"SKILL.md": skill_md("odd"), f"ref/{name}": "x\n"}}])
+                row = self.row(self.plan(), "odd")
+                self.assertEqual(row["action"], "invalid", row)
+                self.assertIn("rename it", row["problem"])
+        shutil.rmtree(self.synced, ignore_errors=True)
+        self.cloud([{"id": "skill_01OK", "name": "ok", "source": "plugin", "files": {"SKILL.md": skill_md("ok"), "ref/$(x) -a `b`.md": "x\n"}}])
+        self.assertEqual(self.row(self.plan(), "ok")["action"], "upload")
+
     def test_credentials_keep_a_skill_from_being_sent_and_are_never_printed(self) -> None:
         self.cloud([
             {"id": "skill_01ENV", "name": "dotenv", "source": "plugin", "files": {"SKILL.md": skill_md("dotenv"), ".env": "TOKEN=x\n"}},
             {"id": "skill_01AWS", "name": "aws-dir", "source": "plugin", "files": {"SKILL.md": skill_md("aws-dir"), ".aws/config": "[default]\n"}},
+            {"id": "skill_01DOCK", "name": "docker-dir", "source": "plugin", "files": {"SKILL.md": skill_md("docker-dir"), ".DOCKER/config.json": "{}\n"}},
             {"id": "skill_01KEY", "name": "has-key", "source": "plugin", "files": {"SKILL.md": skill_md("has-key"), "ref.md": f"one\nkey: {FAKE_AWS_KEY}\n"}},
         ])
         out = self.plan()
         self.assertEqual(self.row(out, "dotenv")["problem"], ".env is a credential file")
         self.assertEqual(self.row(out, "aws-dir")["problem"], ".aws is a credential folder")
+        self.assertEqual(self.row(out, "docker-dir")["problem"], ".DOCKER is a credential folder")
         self.assertEqual(self.row(out, "has-key")["problem"], "ref.md line 2 looks like a credential (AWS access key)")
         self.assertEqual({s["action"] for s in out["skills"]}, {"invalid"})
         self.assertNotIn(FAKE_AWS_KEY, json.dumps(out))

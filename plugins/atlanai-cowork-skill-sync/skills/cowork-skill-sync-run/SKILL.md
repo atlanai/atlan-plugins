@@ -77,8 +77,9 @@ No row marked `upload`: go to step 5.
 ## 4. Send each skill
 
 Send one create per `upload` row. Read every file named in the row's `sha256`, from its
-`folder`, with `cat` in a shell, never a tool that adds line numbers or cuts long lines. When a
-shell result is cut short, read the file in parts with `sed -n '1,300p'` and so on. Copy each
+`folder`, with `cat -- '<folder>/<path>'` in a shell: always single quotes and `--`, never a tool
+that adds line numbers or cuts long lines. When a shell result is cut short, read the file in
+parts with `sed -n '1,300p' -- '<folder>/<path>'` and so on. Copy each
 file's text exactly, never retyped, fixed or trimmed. Then send:
 
 ```

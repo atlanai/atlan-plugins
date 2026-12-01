@@ -22,7 +22,13 @@ const ACCOUNT_DIR = /^([0-9a-f-]{36})_([0-9a-f-]{36})$/i;
 const BUILT_IN_SOURCES = new Set(["anthropic", "anthropic-example"]);
 /** Trident's skill name rule: a-z, 0-9 and single hyphens, at most 64. */
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const IGNORED = new Set([".DS_Store"]);
+// What the core's publish helper leaves out (SKIPPED_DIRS, SKIPPED_FILES in bundle.ts): Trident's
+// digest covers the files sent, so leaving these out keeps the comparison exact.
+const SKIPPED_DIRS = new Set([".git", "__pycache__", "node_modules"]);
+const SKIPPED_FILES = new Set([".DS_Store"]);
+// Names Trident refuses (`\`, `:`, control characters; pathProblem in bundle.ts), and `'`, so the
+// run skill can always read a file as `cat -- '<path>'`.
+const UNSAFE_NAME = /[\u0000-\u001f\u007f\\:']/;
 const NO_FOLLOW = fs.constants.O_NOFOLLOW ?? 0;
 
 // The credential rules of the core's publish helper (plugins/atlanai/claude-hooks/bundle.ts and
@@ -166,32 +172,37 @@ export class SkillError extends Error {
   }
 }
 
-/** True when `abs`, or a folder between `stop` and it, is a link. */
+/** True when `abs`, or a folder between `stop` and it, is a link. Checks the outermost first. */
 function throughLink(abs, stop) {
-  for (let at = abs; at.startsWith(stop) && at !== stop; at = path.dirname(at)) {
-    if (fs.lstatSync(at).isSymbolicLink()) return true;
+  const chain = [];
+  for (let at = abs; at.startsWith(stop + path.sep) || at === abs; at = path.dirname(at)) {
+    if (at === stop || at === path.dirname(at)) break;
+    chain.unshift(at);
   }
-  return false;
+  return chain.some((at) => fs.lstatSync(at).isSymbolicLink());
 }
 
 /**
  * Every file in a skill folder as `{ path, bytes }`, POSIX paths sorted bytewise. Refuses links,
  * credential folders and key files, and stops at the inline limits before reading a byte.
  */
-export function collectFiles(root, stop = path.dirname(root)) {
+export function collectFiles(folder, outer = path.dirname(path.resolve(folder))) {
+  const root = path.resolve(folder);
+  const stop = path.resolve(outer);
   if (throughLink(root, stop)) throw new SkillError("its folder is a link");
   if (!fs.lstatSync(root).isDirectory()) throw new SkillError("its folder is not a folder");
   const found = [];
   let bytes = 0;
   const walk = (dir, rel, depth) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (IGNORED.has(entry.name)) continue;
       const abs = path.join(dir, entry.name);
       const relPath = rel ? `${rel}/${entry.name}` : entry.name;
+      if (UNSAFE_NAME.test(entry.name)) throw new SkillError(`${JSON.stringify(relPath)} has a character Atlan Trident or a shell cannot take; rename it`);
       const stat = fs.lstatSync(abs);
       if (stat.isSymbolicLink()) throw new SkillError(`${relPath} is a link`);
+      if (stat.isDirectory() ? SKIPPED_DIRS.has(entry.name) : SKIPPED_FILES.has(entry.name)) continue;
       if (stat.isDirectory()) {
-        if (CREDENTIAL_DIRS.has(entry.name)) throw new SkillError(`${relPath} is a credential folder`);
+        if (CREDENTIAL_DIRS.has(entry.name.toLowerCase())) throw new SkillError(`${relPath} is a credential folder`);
         if (depth + 1 >= MAX_DEPTH) throw new SkillError(`${relPath} is nested too deep`);
         walk(abs, relPath, depth + 1);
       } else if (stat.isFile()) {
