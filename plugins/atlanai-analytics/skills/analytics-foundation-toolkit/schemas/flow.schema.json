@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "analytics-foundation-toolkit/schemas/flow.schema.json",
+  "title": "A skill's flow",
+  "description": "The stages, questions and chips of a skill run through the Foundation Analytics Toolkit (`job start --flow`). The toolkit decides the stage from the conditions; the skill's SKILL.md never fixes an order. Keys starting with _ are notes.",
+  "type": "object",
+  "required": [
+    "job",
+    "stages",
+    "questions"
+  ],
+  "properties": {
+    "job": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "The job's name: its record is .atlan-analytics/<job>-job.json and its task list is the checklist's --flow <job>."
+    },
+    "stages": {
+      "type": "object",
+      "required": [
+        "stages"
+      ],
+      "properties": {
+        "_about": {
+          "type": "string"
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/stage"
+          },
+          "description": "In order. The first whose done_when does not all hold is current."
+        },
+        "requires": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "Toolkit commands refused until their condition holds, keyed by command (e.g. `source add`)."
+        },
+        "tasks_when": {
+          "$ref": "#/$defs/condition",
+          "description": "When the host task list is first asked for."
+        },
+        "after_answer": {
+          "type": "string",
+          "description": "The question asked after `answer record`."
+        }
+      },
+      "patternProperties": {
+        "^_": {}
+      },
+      "additionalProperties": false
+    },
+    "questions": {
+      "type": "object",
+      "patternProperties": {
+        "^_": {
+          "type": "string"
+        },
+        "^[a-z][a-z0-9-]*\\.[a-z_]+\\.[a-z_]+$": {
+          "$ref": "#/$defs/question"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Keyed by <skill>.<stage>.<moment>."
+    },
+    "milestones": {
+      "type": "object",
+      "description": "Notes on the chips each moment shows; the toolkit reads the due chips from the run, not from here."
+    }
+  },
+  "patternProperties": {
+    "^\\$schema$": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "condition": {
+      "type": "string",
+      "pattern": "^!?(step|picked|job):.+$",
+      "description": "A condition. step:<task-list step> is done; picked:<question id>[.<option id>] was chosen; job:<flag> is set on the job. A leading ! negates it."
+    },
+    "move": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "description": "Where a pick or a stage leads. The toolkit returns it as a result's `next`, with {placeholders} filled in and a reference's path made absolute.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "command",
+            "question",
+            "skill",
+            "reference",
+            "wait",
+            "stop"
+          ],
+          "description": "command: a toolkit command to run. question: a question id to get. skill: a skill to load by name. reference: a file to read and follow, relative to the flow's folder, or to the plugin when it starts with skills/. wait: show the card and wait for the reply. stop: the job ends."
+        },
+        "run": {
+          "type": "string",
+          "description": "The command, question id, skill name or reference path. {sample} is the picked sample."
+        },
+        "say": {
+          "type": "string",
+          "description": "What to do there, in a sentence, when the move alone does not say it."
+        }
+      }
+    },
+    "option": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "description": "One answer a question offers. Its full id is <question id>.<id>.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "label": {
+          "type": "string",
+          "description": "What the person sees. {firm} and {dashboard_metrics} come from the sample."
+        },
+        "description": {
+          "type": "string"
+        },
+        "leads_to": {
+          "$ref": "#/$defs/move"
+        },
+        "effect": {
+          "enum": [
+            "storage.keep_local",
+            "dashboard.built"
+          ],
+          "description": "What the toolkit records when this is picked."
+        },
+        "show_when": {
+          "$ref": "#/$defs/condition",
+          "description": "Offer the option only while this holds."
+        },
+        "description_when": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "Another description while a condition holds, keyed by the condition."
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Never shown; picked by a move (e.g. dashboard_built after a dashboard is made)."
+        },
+        "match": {
+          "type": "string",
+          "description": "For a composed question: the start of the helper's option label this id stands for."
+        },
+        "sets": {
+          "const": "sample"
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A question the skill asks, keyed by <skill>.<stage>.<moment>. Either the toolkit builds the card from these fields, or `composed_by` names a helper that composes it from the run.",
+      "properties": {
+        "header": {
+          "type": "string",
+          "description": "The question tool's short header."
+        },
+        "text": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Lines before the question. {free_text} is the sentence asked for in free_text."
+        },
+        "text_from": {
+          "enum": [
+            "sample.welcome"
+          ],
+          "description": "Take the text from the picked sample instead."
+        },
+        "question": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          }
+        },
+        "options_from": {
+          "enum": [
+            "samples"
+          ],
+          "description": "Offer each sample in the samples folder as an option, in its picker order."
+        },
+        "extra_options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          },
+          "description": "Options added after options_from's."
+        },
+        "sets": {
+          "const": "sample",
+          "description": "A pick of this question chooses the job's sample."
+        },
+        "default": {
+          "type": "string",
+          "description": "The option id shown first, or `first`."
+        },
+        "mark_default": {
+          "type": "boolean",
+          "default": true,
+          "description": "Add (Recommended) to the default's label."
+        },
+        "free_text": {
+          "type": "object",
+          "required": [
+            "slot"
+          ],
+          "additionalProperties": false,
+          "description": "A sentence the model writes before the card can be built; the toolkit returns needs_free_text until it is passed with --free-text.",
+          "properties": {
+            "slot": {
+              "type": "string"
+            },
+            "examples": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "max_native_options": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "A question tool shows at most this many."
+        },
+        "overflow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Option ids left out first when there are more than max_native_options."
+        },
+        "overflow_line": {
+          "type": "string",
+          "description": "The line that stands in for a left-out option."
+        },
+        "composed_by": {
+          "type": "object",
+          "required": [
+            "helper",
+            "kind"
+          ],
+          "additionalProperties": false,
+          "description": "A helper composes the card from the run's files.",
+          "properties": {
+            "helper": {
+              "const": "question"
+            },
+            "kind": {
+              "enum": [
+                "save",
+                "ready",
+                "next",
+                "close"
+              ]
+            },
+            "facts": {
+              "type": "boolean",
+              "description": "Pass the sample's facts file."
+            },
+            "flags_when": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/condition"
+              },
+              "description": "Helper flags, each added while its condition holds."
+            }
+          }
+        },
+        "leads_to": {
+          "$ref": "#/$defs/move",
+          "description": "Where any pick leads when the option names nothing."
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "done_when": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "The stage is current until all of these hold."
+        },
+        "enters_when": {
+          "$ref": "#/$defs/condition",
+          "description": "For a repeat stage: it is current once this holds."
+        },
+        "repeat": {
+          "type": "boolean",
+          "description": "The stage never ends; its questions are asked again."
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The questions asked in this stage, in order."
+        },
+        "next": {
+          "$ref": "#/$defs/move",
+          "description": "The move once no question is left to ask."
+        }
+      }
+    }
+  }
+}
