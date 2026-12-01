@@ -178,7 +178,7 @@ def compile_declaration(declaration: dict, dialect: str) -> S.Compiled:
     if "<redacted:" in statement:
         return S.Compiled(reason="the catalogue statement depends on a withheld literal")
     sql = card_sql.canonical_statement({
-        "formula": declaration["formula"], "sql": declaration["source"],
+        "formula": declaration["formula"], "sql": declaration["source"], "dialect": dialect,
     })
     if sqlshape.has_dml(statement, dialect) or sqlshape.has_dml(sql, dialect):
         return S.Compiled(reason="the catalogue statement must be read-only")
