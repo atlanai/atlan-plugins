@@ -148,6 +148,8 @@ class ScopeTest(unittest.TestCase):
         self.ev = Path(res["gen"])
         self.assertEqual((res["focus"], res["pool"], res["tiles"]), ("Net Revenue", 6, 1))
         self.assertEqual(res["run"], str(self.run))
+        # The eval engine's environment sits with the sets, outside the run and the metrics runtime.
+        self.assertEqual(Path(res["runtime"]), Path(res["gen"]).parents[1] / "runtime")
         rows = [json.loads(l) for l in (self.ev / "src" / "pool.jsonl").read_text().splitlines()]
         self.assertEqual({r["id"]: r["exec"] for r in rows}["h-head"], 90)
 
@@ -239,6 +241,9 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(Path(res["set"]), self.tmp / ".atlan-analytics" / "evals" / "sets" / "revenue-check.jsonl")
         self.assertEqual(rows, [{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1",
                                  "tests": "Net Revenue", "from": "dashboard tile", "generated": True}])
+        # The set's own ids, so the chip counts the set and not a rejected draft or an unused spare.
+        self.assertEqual(json.loads((gen / "work" / "emitted.json").read_text()), ["m1"])
+        self.assertIn("1 test question", res["show_first"])
         # Written questions are an output: the chip comes with the result, and the side page lists them.
         self.assertIn("test question", res["show_first"])
         self.assertIn("show_first", res["visual"])
@@ -317,7 +322,7 @@ class ScopeTest(unittest.TestCase):
         result = {"accuracy": 100, "baseline": 29, "lift": 71, "outcome": "ahead", "questions": 7, "small_set": False,
                   "misses": [], "turned_around": [1, 2, 3, 4, 5], "lost": [], "left_out": 0, "all_right": True,
                   "lines": {"accuracy": "Accuracy: 100%.",
-                            "before_after": "With column names only: 29%. With your agent: 100%.", "small_set": ""}}
+                            "before_after": "With column names only: 29%. With metrics: 100%.", "small_set": ""}}
         with mock.patch.object(acc, "_score", lambda e, v: scores[v]), \
                 mock.patch.object(acc, "_compare", lambda e, after: compared.append(after) or
                                   {"report": "card", "widget": "<div>card</div>", "result": result}):
@@ -329,7 +334,7 @@ class ScopeTest(unittest.TestCase):
             self.assertNotIn("text", out)
             self.assertEqual((out["accuracy"], out["baseline"], out["outcome"], out["from"]), (100, 29, "ahead", 71))
             self.assertEqual(out["lines"]["fixed"], "Up from 71% before the fix.")
-            self.assertEqual(out["lines"]["before_after"], "With column names only: 29%. With your agent: 100%.")
+            self.assertEqual(out["lines"]["before_after"], "With column names only: 29%. With metrics: 100%.")
             # The comparison is always against the latest run, and a widget only when asked for.
             self.assertEqual(compared, ["v1"])
             self.assertNotIn("widget", out)
@@ -401,6 +406,38 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual([(r["id"], r["review_status"]) for r in spec["records"]], [("m1", "approved")])
         self.assertEqual((res["questions"], res["dropped"][0]["id"], staged, res["generated"]), (1, "q2", ["finance"], False))
         self.assertEqual(json.loads((ev / "work" / "selection.json").read_text())[0]["metric"], "Net Revenue")
+
+    def test_the_only_set_is_one_written_for_this_agent_so_it_loads_without_a_question(self) -> None:
+        # "Check how accurate it is" was picked, then "Which questions?" offered the one set written for it (2026-11-26).
+        sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
+        sets.mkdir(parents=True)
+        (sets / "revenue.jsonl").write_text('{"question": "Q?", "sql": "SELECT 1", "generated": true}\n')
+        res = self.check("start", "--project", str(self.tmp))
+        self.assertNotIn("ask", res)
+        self.assertEqual((res["next"], res["load"]), ("load", str(sets / "revenue.jsonl")))
+        # Beside a set the person brought, they choose.
+        (sets / "finance.jsonl").write_text('{"question": "Q?", "sql": "SELECT 1"}\n')
+        self.assertIn("ask", self.check("start", "--project", str(self.tmp)))
+
+    def test_written_questions_run_once_the_side_page_lists_them(self) -> None:
+        # The person already chose to check: with the page listing the questions, "Test them?" asked twice.
+        sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
+        sets.mkdir(parents=True)
+        (sets / "revenue.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1", "generated": true}\n')
+        (sets / "finance.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1"}\n')
+        import argparse
+        real_gold, real_stage, real_open = check.gold_local, check.stage, check.page_open
+        check.gold_local = lambda run, ev, recs: {"ran": [{"id": "m1", "rows": 1, "first": [9]}], "failed": []}
+        check.stage = lambda ev, slug: None
+        try:
+            load = lambda name: check.cmd_load(argparse.Namespace(project=str(self.tmp), file=str(sets / name), run=None))  # noqa: E731
+            check.page_open = lambda run: True
+            self.assertTrue(load("revenue.jsonl")["run_now"])
+            self.assertFalse(load("finance.jsonl")["run_now"], "a set the person brought runs once they pick it")
+            check.page_open = lambda run: False
+            self.assertFalse(load("revenue.jsonl")["run_now"], "with no page, the table and its question come first")
+        finally:
+            check.gold_local, check.stage, check.page_open = real_gold, real_stage, real_open
 
     def test_a_warehouse_run_is_found_by_name_and_says_its_sql_runs_in_the_host(self) -> None:
         wh = self.warehouse_run()
@@ -631,9 +668,9 @@ class ScopeTest(unittest.TestCase):
     def test_the_run_question_reads_right_for_one_question(self) -> None:
         one, many = check.run_ask(1), check.run_ask(3)
         self.assertEqual(one["question"], "Test your agent on this question?")
-        self.assertEqual(one["options"][0]["description"], "I test it with your agent's metrics and with column names only.")
+        self.assertEqual(one["options"][0]["description"], "I test it with metrics and with column names only.")
         self.assertEqual(many["question"], "Test your agent on these 3 questions?")
-        self.assertEqual(many["options"][0]["description"], "I test all 3, with your agent's metrics and with column names only.")
+        self.assertEqual(many["options"][0]["description"], "I test all 3, with metrics and with column names only.")
         self.assertNotIn("1 questions", json.dumps(one))
 
     def test_the_report_gives_the_misses_and_the_comparison_on_their_own(self) -> None:
@@ -657,7 +694,7 @@ class ScopeTest(unittest.TestCase):
         res = self.harness("before-after", "--dir", str(ev), "--before", "raw", "--after", "v1")["result"]
         # Behind: the honest outcome, never a lift that isn't there.
         self.assertEqual((res["accuracy"], res["baseline"], res["lift"], res["outcome"]), (67, 100, -33, "behind"))
-        self.assertEqual(res["lines"]["before_after"], "With column names only: 100%. With your agent: 67%.")
+        self.assertEqual(res["lines"]["before_after"], "With column names only: 100%. With metrics: 67%.")
         self.assertEqual(res["lines"]["small_set"], "Based on 3 questions. Add more for a sharper score.")
         self.assertEqual((res["misses"], res["lost"]), ([{"number": 3, "question": "Question c?"}], [3]))
 

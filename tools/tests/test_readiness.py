@@ -510,7 +510,9 @@ class SelfContained(unittest.TestCase):
 
     def test_nothing_names_the_skill_it_replaced(self):
         """source-survey's flows live in this skill now: a leftover name would load nothing."""
-        places = [ROOT / 'plugin.toml', ROOT / 'tools/tests/fixtures/journeys.json']
+        places = [ROOT / 'plugin.toml', ROOT / 'tools/tests/fixtures/journeys.json',
+                  ROOT / 'plugins/atlanai/command-hooks/telemetry_config.json',
+                  ROOT / 'plugins/atlanai/claude-hooks/telemetry-config.ts']
         for top in (ROOT / 'plugins/atlanai-analytics', ROOT / 'evals/atlan-analytics/cases'):
             places += [p for p in top.rglob('*') if p.suffix in ('.md', '.py', '.json', '.yaml', '.toml', '.html')]
         for path in places:

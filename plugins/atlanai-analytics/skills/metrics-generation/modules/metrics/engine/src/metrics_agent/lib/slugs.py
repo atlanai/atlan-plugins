@@ -50,6 +50,39 @@ def column_alias(name: str) -> str:
     return kebab(name).replace("-", "_")
 
 
+def unique_column_aliases(names: list[str]) -> dict[str, str]:
+    """{name: alias} for the names, in order, whose `column_alias` is the SAME as an earlier
+    one's (`Cost $` and `Cost ($)` are both `cost_usd`): each later one is numbered
+    (`cost_usd_2`), never an alias another name has. Empty when every alias is its own. The
+    compiler names a statement's columns with it, and whatever matches a column back to its
+    measure must use the same map."""
+    names = list(dict.fromkeys(str(n) for n in names if n))
+    base = {n: column_alias(n) for n in names}
+    taken = set(base.values())
+    seen: set[str] = set()
+    out: dict[str, str] = {}
+    for n in names:
+        a = base[n]
+        if a not in seen:
+            seen.add(a)
+            continue
+        k = 2
+        while f"{a}_{k}" in taken:
+            k += 1
+        out[n] = f"{a}_{k}"
+        taken.add(out[n])
+    return out
+
+
+def metric_ref(name: str) -> str:
+    """A metric's handle within a run: kebab case with a symbol kept as a word, so `Margin ($)`
+    and `Margin (%)` (`margin-usd`, `margin-pct`) are two metrics, as the registry holds them,
+    not one collision."""
+    for sym, word in _ALIAS_WORDS:
+        name = str(name).replace(sym, word)
+    return kebab(name)
+
+
 def artifact_name(*parts: str, max_len: int = MAX_NAME) -> str:
     """Join parts into one handle and enforce Trident's actual rule.
 

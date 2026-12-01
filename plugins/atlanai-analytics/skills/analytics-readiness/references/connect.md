@@ -16,8 +16,9 @@ recorded interpreter. The local executor is a connection and takes precedence ov
 discovery. Rebind if its schema changed; never silently select another database or server.
 
 If `state.json` has `warehouse.tool`, run that warehouse's check statement once. If it works,
-say "<Kind> is connected through <route>.", where the route is Atlan (`via` `atlan`), this app
-(`host`) or the <kind> CLI (`cli`), and return. If it fails, continue at step 1.
+say "<Kind> is connected through <route>.", where the route is Atlan (`via` `atlan`), the
+connector's own display name (`host`, such as "your Sales connector") or the <kind> CLI (`cli`),
+and return. If it fails, continue at step 1.
 
 A setup run does not require DuckDB. `PROJECT answer` reads this same warehouse record and
 returns a validated plan with `execute_in_host`. Use its SQL and separate native bindings
@@ -66,7 +67,9 @@ Only when this harness runs shell commands (Claude Code, Codex, Cursor's agent, 
 mode) and the CLI is already installed and configured: a connection or profile in
 `READY connections --names --kind <snowflake|databricks>` (`READY` as [the survey](survey.md)
 defines it), which reads the CLI's own listing and keeps the names only: record and run its
-`name`. Never install a CLI, and never open its config files: they can
+`name`. It skips a CLI that is not installed rather than failing, so never probe with
+`which a b c`: that exits non-zero when any one is missing, and the host shows a failed command.
+Never install a CLI, and never open its config files: they can
 hold secrets. When there are several connections or profiles, ask "Which <snow / databricks> CLI connection
 should I use?"
 

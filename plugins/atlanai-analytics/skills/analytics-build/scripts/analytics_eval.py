@@ -884,6 +884,18 @@ def cmd_todo(a) -> dict:
     else:
         train, validation, holdout = split_sets(pr.split())
         ids = sorted({"train": train, "validation": validation, "test": validation, "holdout": holdout}[a.ids])
+    if getattr(a, "questions", None):
+        # A question tested again alone after a fix, by its number in the score (or its id).
+        order = [c["case_id"] for c in pr.cases()]
+        want = {q.strip() for q in a.questions.split(",") if q.strip()}
+        ids = [i for n, i in enumerate(order, 1) if str(n) in want or i in want]
+        if len(ids) != len(want):
+            raise Blocked(f"No question {a.questions} in this check: name each by its number, 1 to {len(order)}.")
+        # The pass names what it tests, so the side page keeps every other question's newest answer.
+        covered = pr.vdir(a.variant) / "questions.json"
+        covered.parent.mkdir(parents=True, exist_ok=True)
+        before = json.loads(covered.read_text()) if covered.is_file() else []
+        covered.write_text(json.dumps(sorted(set(before) | set(ids))))
     res_path = pr.vdir(a.variant) / "results.jsonl"
     done = _done(res_path)
     latest = {(r["prompt_id"], int(r["rep"])): r for r in read_results(res_path)}
@@ -1524,7 +1536,13 @@ def summarize(pr: Proj, variant: str, final: bool = False) -> dict:
 
 
 def cmd_summary(a) -> dict:
-    out = summarize(Proj(a.dir), a.variant, a.final)
+    pr = Proj(a.dir)
+    out = summarize(pr, a.variant, a.final)
+    try:  # A usage event, once per arm and read: how many questions, never the score, a question or an answer.
+        import usage_events
+        usage_events.accuracy_scored(out, a.final, variant=a.variant, folder=pr.vdir(a.variant))
+    except Exception:  # noqa: BLE001
+        pass
     if getattr(a, "require_isolation", False) and out["isolation_unverified"]:
         # A host that keeps each answering agent's transcript can prove no answer saw the eval.
         raise Blocked(f"{out['isolation_unverified']} row(s) have no answering-agent transcript, so isolation is unverified.",
@@ -1626,13 +1644,13 @@ def cmd_before_after(a) -> dict:
     width = min(n, 20)
     bar = lambda k: ("\u2588" * round(k / n * width)).ljust(width, "\u2591")  # noqa: E731
     lines = [f"Your agent got {kb} of {n} right, against {ka} of {n} from column names only.", ""]
-    for label, k, c in (("Column names only", ka, ca), ("Your agent", kb, cb)):
+    for label, k, c in (("With column names only", ka, ca), ("With metrics", kb, cb)):
         t = secs(c)
         lines.append(f"  {label:<18} {bar(k)}  {k:>{len(str(n))}} of {n}  {str(whole_percent(k, n)) + '%':>4}" + (f"   {t}" if t else ""))
     # Every line stays under 76 characters, so an 80-column terminal never wraps one mid-sentence.
-    lines += ["", f"  Right with your agent, wrong from column names only: {len(only_after)}."]
+    lines += ["", f"  Right with metrics, wrong with column names only: {len(only_after)}."]
     if only_before:
-        lines.append(f"  Right from column names only, wrong with your agent: {len(only_before)}.")
+        lines.append(f"  Right with column names only, wrong with metrics: {len(only_before)}.")
     lines.append(f"  Right both ways: {both}. Wrong both ways: {neither}.")
     if judged["before"] or judged["after"]:
         lines.append(f"  Judged right without an exact match: your agent {judged['after']}, "
@@ -1647,14 +1665,28 @@ def cmd_before_after(a) -> dict:
     cell = lambda t: " ".join(str(t).split()).replace("|", "\\|")  # noqa: E731
     # The changes, for the chat: the questions the context turned around, then any it lost.
     changes = []
-    for picked, what in ((only_after, "wrong from column names, right with your agent"),
-                         (only_before, "right from column names, wrong with your agent")):
+    for picked, what in ((only_after, "wrong with column names only, right with metrics"),
+                         (only_before, "right with column names only, wrong with metrics")):
         if picked:
             changes += [f"**{len(picked)} {'question' if len(picked) == 1 else 'questions'} {what}**", "",
                         "| # | Question |", "| --- | --- |"]
             changes += [f"| {number[i]} | {cell(text.get(i, ''))} |" for i in picked]
             changes.append("")
-    return {"status": "ok", "before": a.before, "after": a.after, "questions": n,
+    import eval_runs
+    import side_page
+    import side_view
+    try:
+        run = eval_runs.run_of(pr.dir.resolve())
+        on_page = run and eval_runs.questions_folder(run) == pr.dir.resolve() and side_page.running(run)
+        held = eval_runs.questions(pr.dir.resolve()) or {}
+    except (OSError, ValueError):
+        run, on_page, held = None, False, {}
+    widget = _before_after_widget(ids, number, text, ma, mb, (ka, kb), (secs(ca), secs(cb)), only_after, only_before,
+                                  bool(on_page), {r["id"]: r for r in held.get("rows") or []})
+    report = "\n".join(lines)
+    use_widget = side_view.widget_mode(run)
+    card = side_view.card_result(run, 'accuracy', widget if use_widget else report, use_widget, 'accuracy')
+    return {**card, "status": "ok", "before": a.before, "after": a.after, "questions": n,
             "correct": {"before": ka, "after": kb},
             "accuracy": {"before": round(ka / n, 4), "after": round(kb / n, 4)},
             "time_s_p50": {"before": ca["latency_s"]["p50"], "after": cb["latency_s"]["p50"]},
@@ -1663,10 +1695,9 @@ def cmd_before_after(a) -> dict:
             "wrong_both": neither, "judge_passed": judged, "left_out": left_out,
             "per_question": [{"id": i, "question": text.get(i, ""), "before": mark(ma, i), "after": mark(mb, i)}
                              for i in ids],
-            "report": "\n".join(lines), "headline": lines[0], "bars": "\n".join(lines[2:]),
+            "report": report, "headline": lines[0], "bars": "\n".join(lines[2:]),
             "changes": "\n".join(changes).rstrip(),
-            "widget": _before_after_widget(ids, number, text, ma, mb, (ka, kb), (secs(ca), secs(cb)), only_after, only_before,
-                                            _on_page(pr.dir))}
+            "widget": widget}
 
 
 TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9"/></svg>'
@@ -1679,40 +1710,78 @@ WIDGET_CSS = ('<style>.st{display:grid;grid-template-columns:112px repeat(var(--
               '.ls{display:grid;font-size:13px;line-height:18px}.ls div{display:grid;grid-template-columns:minmax(0,1fr) auto;'
               'gap:12px;border-top:.5px solid var(--bd);padding:5px 0}.ls b{font-weight:500;font-size:12px}'
               '.ls b.vy{color:var(--ts)}.ls b.vn{color:var(--cx)}</style>')
+OPENED_CSS = ('<style>.mc [hidden]{display:none}.mc .st i.go{cursor:pointer}.mc .st i.go:hover{outline:1px solid var(--bh)}'
+              '.mc .st i.on{outline:1.5px solid var(--bt);outline-offset:1px}'
+              '.qd{border-top:.5px solid var(--bd);padding:10px 0 4px;display:grid;gap:6px;font-size:13px;line-height:18px}'
+              '.qd .qh{font-size:14px;line-height:20px}.qd .qm,.mc .qf{color:var(--ts)}.mc .qf{font-size:12px;padding-bottom:4px}'
+              '.qd .qg{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:4px 14px;align-items:baseline}'
+              '.qd .qg span{color:var(--ts)}.qd .qg b{font-weight:500}.qd .qg i{font-style:normal;color:var(--cx)}'
+              '.qd .qg i.y{color:var(--sx)}</style>')
+# A mark opens its question below the grid and closes it again; another mark moves to its own. It stays inside the card:
+# the desktop app takes text from a card into the message box once, and after that text is cleared it refuses every
+# later click (2026-11-27). Where scripts do not run, the first miss stays open.
+OPEN_IN_CARD = ("<script>document.querySelectorAll('.mc .st i[data-q]').forEach(function (m) {"
+                "m.classList.add('go'); m.setAttribute('role', 'button'); m.tabIndex = 0;"
+                "var go = function () { var q = m.dataset.q, open = document.querySelector('.mc .qd:not([hidden])'),"
+                " shut = !!open && open.dataset.q === q;"
+                "document.querySelectorAll('.mc .qd').forEach(function (d) { d.hidden = shut || d.dataset.q !== q; });"
+                "document.querySelectorAll('.mc .st i[data-q]').forEach(function (x) {"
+                " x.classList.toggle('on', !shut && x.dataset.q === q); });"
+                "document.querySelectorAll('.mc .qf').forEach(function (f) { f.hidden = shut; }); };"
+                "m.addEventListener('click', go); m.addEventListener('keydown', function (e) {"
+                "if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); });</script>")
 
 
-def _on_page(ev) -> bool:
-    """Whether the run's side page is open, so it lists every question with both answers under the card's numbers."""
-    try:
-        import eval_runs
-        import side_page
-        run = eval_runs.run_of(pathlib.Path(ev))
-        return bool(run and side_page.running(run))
-    except Exception:  # noqa: BLE001 - no page means the card lists the changes itself
-        return False
+def _opened(row, num, before, after) -> str:
+    """One question as it opens in the card, from the side page's own record of it: what it tests, the known answer
+    beside each pass's, and why a miss missed. A table answer reads as its row count; its rows are on the side page."""
+    import visual_kit as k
+    e = k.e
+    short = lambda v: re.sub(r"^(\d+ rows?)\b.*$", r"\1", str(v)) if v else "No result"  # noqa: E731
+
+    def said(p, mark):
+        if mark == 1:
+            return '<i class="y">Right</i>'
+        shown = str(((p or {}).get("cause") or {}).get("shown") or "")
+        return "<i>%s</i>" % e("Missed: " + shown[:1].lower() + shown[1:] if shown else "Missed")
+    a, nm = row.get("agent") or {}, row.get("names") or {}
+    why = str((a.get("cause") or {}).get("detail") or "") if after != 1 else ""
+    return ('<div class="qh"><b>%d.</b> %s</div>' % (num, e(row.get("question") or ""))
+            + ('<div class="qm">Tests %s</div>' % e(row["metric"]) if row.get("metric") else "")
+            + '<div class="qg"><span>Known answer</span><b>%s</b><em></em><span>With metrics</span><b>%s</b>%s'
+              '<span>With column names only</span><b>%s</b>%s</div>'
+            % (e(short(row.get("known"))), e(short(a.get("value"))), said(a, after), e(short(nm.get("value"))),
+               said(nm, before))
+            + ("<div>%s</div>" % e(why) if why else ""))
 
 
-def _before_after_widget(ids, number, text, ma, mb, right, times, only_after, only_before, on_page=False) -> str:
+def _before_after_widget(ids, number, text, ma, mb, right, times, only_after, only_before, on_page=False,
+                         details=None) -> str:
     """The before-and-after card for a host that draws widgets: both scores, every question as a mark in each pass, and
-    the questions that changed, from the same numbers as the text card. No script: it draws in any widget host. With
-    the side page open, the page lists those questions with both answers, so the card counts them instead."""
+    the questions that changed, from the same numbers as the text card. With `details`, the side page's records by
+    question id, a mark opens its question inside the card, the first miss open to begin with. With the side page
+    open, the page lists the questions that changed with both answers, so the card counts them instead."""
     import visual_kit as k
     e, n = k.e, len(ids)
-    rows = [("Column names only", right[0], times[0]), ("Your agent", right[1], times[1])]
+    details = {i: details[i] for i in ids if i in (details or {})} if n <= 30 else {}
+    first = next((i for i in ids if mb[i] != 1 and i in details), None)
+    rows = [("With column names only", right[0], times[0]), ("With metrics", right[1], times[1])]
     ba = ''.join('<span>%s</span><b%s>%d%%</b><span>%d of %d right%s</span>'
-                 % (e(label), ' class="now"' if label != "Column names only" else '', whole_percent(kk, n), kk, n,
+                 % (e(label), ' class="now"' if label != "With column names only" else '', whole_percent(kk, n), kk, n,
                     ', ' + e(t) if t else '') for label, kk, t in rows)
     strip = ''
     if n <= 30:
-        marks = lambda m: ''.join('<i class="%s">%s</i>' % ('y' if m[i] == 1 else 'n', TICK if m[i] == 1 else CROSS)
+        marks = lambda m: ''.join('<i class="%s%s"%s>%s</i>' % ('y' if m[i] == 1 else 'n', ' on' if i == first else '',
+                                                               ' data-q="%d"' % number[i] if i in details else '',
+                                                               TICK if m[i] == 1 else CROSS)
                                   for i in ids)  # noqa: E731
-        strip = ('<div class="st" style="--n:%d"><span></span>%s<span>Column names only</span>%s<span>Your agent</span>%s</div>'
+        strip = ('<div class="st" style="--n:%d"><span></span>%s<span>With column names only</span>%s<span>With metrics</span>%s</div>'
                  % (n, ''.join('<span class="hd">%d</span>' % number[i] for i in ids), marks(ma), marks(mb)))
-    changed = [(i, 'Now right with your agent', 'vy') for i in only_after] + \
-              [(i, 'Right only from column names', 'vn') for i in only_before]
+    changed = [(i, 'Now right with metrics', 'vy') for i in only_after] + \
+              [(i, 'Right only with column names', 'vn') for i in only_before]
     if on_page:
-        counted = [('%d %s right only with your agent' % (len(only_after), 'question' if len(only_after) == 1 else 'questions'), 'vy')] * bool(only_after) + \
-                  [('%d right only from column names' % len(only_before), 'vn')] * bool(only_before)
+        counted = [('%d %s right only with metrics' % (len(only_after), 'question' if len(only_after) == 1 else 'questions'), 'vy')] * bool(only_after) + \
+                  [('%d right only with column names' % len(only_before), 'vn')] * bool(only_before)
         listed = ('<div class="ls">%s</div>' % ''.join('<div><span>%s</span><b class="%s">On the side page</b></div>' % (e(t), c)
                                                        for t, c in counted)
                   if counted else '<div class="mt">No question changed between the two. Each one is on the side page.</div>')
@@ -1720,9 +1789,16 @@ def _before_after_widget(ids, number, text, ma, mb, right, times, only_after, on
         listed = ('<div class="mt">What changed</div><div class="ls">%s</div>' % ''.join(
             '<div><span>%d. %s</span><b class="%s">%s</b></div>' % (number[i], e(text.get(i, '')), c, e(v)) for i, v, c in changed)
                   if changed else '<div class="mt">No question changed between the two.</div>')
-    body = (WIDGET_CSS + '<div class="mh">%s<b>Accuracy: your agent against column names only</b></div><div class="ba">%s</div>%s%s'
-            % (k.icon('check-circle'), ba, strip, listed))
-    return k.card(body, 'Your agent got %d of %d right, against %d of %d from column names only.' % (right[1], n, right[0], n))
+    opened = ''.join('<div class="qd" data-q="%d"%s>%s</div>' % (number[i], '' if i == first else ' hidden',
+                                                                 _opened(details[i], number[i], ma[i], mb[i]))
+                     for i in ids if i in details)
+    if opened and on_page:
+        opened += '<div class="qf"%s>Both answers in full, with their SQL, are on the side page.</div>' % ('' if first else ' hidden')
+    body = (WIDGET_CSS + (OPENED_CSS if opened else '')
+            + '<div class="mh">%s<b>Accuracy: with metrics against column names only</b></div><div class="ba">%s</div>%s%s%s'
+            % (k.icon('check-circle'), ba, strip, opened, listed))
+    return k.card(body, 'Your agent got %d of %d right, against %d of %d from column names only.'
+                  % (right[1], n, right[0], n)) + (OPEN_IN_CARD if opened else '')
 
 
 # ====================================================================== publishing (registry MCP)
@@ -1923,8 +1999,8 @@ def _next_step(pr: Proj, pub: Publication, c: dict, a) -> tuple:
     if full and not exps.get(V):
         name = f"{slug}-{V}"
         # The raw-source pass is the run the context is compared with: name it so in Atlan Trident.
-        shown = {"raw": "column names only", "baseline": "your agent"}.get(V) or (
-            f"your agent, test {int(V[1:]) + 1}" if re.fullmatch(r"v\d+", V) else V)
+        shown = {"raw": "column names only", "baseline": "with metrics"}.get(V) or (
+            f"with metrics, test {int(V[1:]) + 1}" if re.fullmatch(r"v\d+", V) else V)
         body = {"name": name, "workspace_id": ws, "display_name": f"{slug} · {shown}",
                 "description": (load_json(pr.vdir(V) / "summary.json", {}) or {}).get("description") or f"analytics eval {V}",
                 "dataset_id": ids["eval_dataset_id"],
@@ -2349,7 +2425,7 @@ def result_facts(pr: Proj, ba: dict) -> dict:
                        for p in ba.get("per_question") or [] if p["after"] != "right"],
             # The number lines, worded once here so no one rounds or recounts them.
             "lines": {"accuracy": f"Accuracy: {pct(after)}%.",
-                      "before_after": f"With column names only: {pct(before)}%. With your agent: {pct(after)}%.",
+                      "before_after": f"With column names only: {pct(before)}%. With metrics: {pct(after)}%.",
                       "small_set": (f"Based on {_questions(n)}. Add more for a sharper score." if n < SMALL_SET else "")}}
 
 
@@ -2984,7 +3060,7 @@ def _selftest_inputs(ok) -> None:
            card[0] == "Your agent got 1 of 2 right, against 0 of 2 from column names only."
            and "░░" in card[2] and "█░" in card[3] and "| " not in ba["report"])
         ok("the change table names the question the context turned around, under its number",
-           ba["changes"].startswith("**1 question wrong from column names, right with your agent**")
+           ba["changes"].startswith("**1 question wrong with column names only, right with metrics**")
            and any(row.startswith("| ") and row.split("|")[1].strip().isdigit() for row in ba["changes"].splitlines()))
         res = cmd_before_after_result(argparse.Namespace(dir=d, before="raw", after="ctx"))["result"]
         ok("every shown percent rounds half up, as the result lines do (1 of 8 is 13%)",
@@ -2992,13 +3068,13 @@ def _selftest_inputs(ok) -> None:
         ok("the result's numbers are percentages first, with the lift, the outcome and the misses by number",
            (res["accuracy"], res["baseline"], res["lift"], res["outcome"], res["questions"]) == (50, 0, 50, "ahead", 2)
            and res["lines"]["accuracy"] == "Accuracy: 50%."
-           and res["lines"]["before_after"] == "With column names only: 0%. With your agent: 50%."
+           and res["lines"]["before_after"] == "With column names only: 0%. With metrics: 50%."
            and res["lines"]["small_set"] == "Based on 2 questions. Add more for a sharper score."
            and [m["number"] for m in res["misses"]] == [3] and res["turned_around"] == [2])
         w = ba.get("widget") or ""
         ok("the desktop widget draws the same card: both scores, a mark per question, what changed",
            'class="a mc"' in w and "0 of 2" in w and "1 of 2" in w and w.count('class="y"') + w.count('class="n"') == 4
-           and "Now right with your agent" in w and "<script" not in w)
+           and "Now right with metrics" in w and "sendPrompt" not in w)
         summ = summarize(Proj(d), "ctx")
         ok("the summary says how many answers the judge decided",
            summ["graded_by"] == {"script": 1, "judge": 2} and summ["judge_passed"] == 1)
@@ -3240,6 +3316,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--variant", required=True)
     c.add_argument("--ids", choices=["all", "train", "validation", "test", "holdout"], default="all",
                    help="all is every case but the holdout; test is validation's old name")
+    c.add_argument("--questions", help="only these questions, by their numbers in the score or ids, comma separated")
     c.add_argument("--reps", type=int, default=1)
     c.set_defaults(func=cmd_todo)
 

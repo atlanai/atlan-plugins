@@ -34,15 +34,19 @@ Paths. Pass each command as separate argv entries; zsh does not split a string h
   from the run must never see an answer. Never use `PROJECT location` here: it names a new run.
 - `SCOPE` is `python3 "<evals-dir>/scripts/scope.py"`. `EVAL` is
   `python3 "<build-dir>/scripts/analytics_eval.py" <command> --dir "<gen>"`.
-- `EVALGEN` is `uv run --no-project --with "sqlglot>=30.20,<30.21" env
-  PYTHONPATH="<evals-dir>/modules/evals/engine" python -m eval_builder.cli --work
-  "<gen>/work"`. Without `uv`, say "Writing test questions needs uv, a Python tool, on this
-  machine. Install it, then ask again." and stop.
+- `<python>` is the eval engine's own interpreter: before the first `EVALGEN`, run
+  `python3 "<evals-dir>/scripts/setup_runtime.py" --runtime "<runtime>"`, with `<runtime>` as
+  `SCOPE inputs` returns it, and take its `python`. The first time it installs one pinned
+  package into that folder; later it reuses it. When it returns `blocked`, say its `message`
+  and stop.
+- `EVALGEN` is `env PYTHONPATH="<evals-dir>/modules/evals/engine" "<python>" -m eval_builder.cli
+  --work "<gen>/work"`.
 
 ## `generate`: use case first, metric aware
 
 A helper result with `show_first` carries a chip the run has reached: show it before any other
-words or call.
+words or call. Between calls, write nothing of your own: no working notes, no line about a card before or after it,
+and never a file path or a step's, gate's or helper's own name.
 
 1. **Scope.** `SCOPE inputs --project <project>`. It finds the built run, opens the drafting
    folder, reads the use case and focus metric, and writes the pool: every dashboard tile and
@@ -97,4 +101,8 @@ was saved to, else the person's personal workspace (`registry__list_workspaces`,
 
 A result, as [conventions](../analytics-build/references/conventions.md) describes: how many
 questions the set holds, the metrics it covers, where each came from, and where the set lives.
-Each question in a plain line with the metric it tests.
+The questions chip and the side page list each question; only where the chip's lines say no page
+is open, each question in a plain line with the metric it tests. When a person asked for the
+questions themselves, end on one native question, "Test your agent on these <N> questions?"
+(Test them (Recommended), Not now), its text holding the chip's lines in a terminal; on Test them,
+`accuracy-check` runs the set as it is. A skill that called this one asks its own question instead.

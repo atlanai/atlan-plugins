@@ -106,7 +106,7 @@ class Matching(unittest.TestCase):
         visual = {'visual': {'visualContainerObjects': {
             'visualTooltip': [{'properties': {'type': lit('ReportPage'), 'section': lit('tip_page')}}],
             'visualLink': [{'properties': {'drillthroughSection': lit('drill'), 'navigationSection': lit('other')}}]}}}
-        self.assertEqual(sorted(powerbi._page_links(visual, names)), ['Region Detail', 'Margin Tip'])
+        self.assertEqual(sorted(powerbi._page_links(visual, names)), ['Margin Tip', 'Region Detail'])
         self.assertEqual(powerbi._page_links({'section': lit('nowhere')}, names), [])
 
 

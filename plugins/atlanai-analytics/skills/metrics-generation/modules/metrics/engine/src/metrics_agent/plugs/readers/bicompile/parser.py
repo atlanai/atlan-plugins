@@ -47,13 +47,32 @@ def _strip_line_comments(text: str, dax: bool = True) -> str:
             continue
         elif dax and text[i:i + 2] == "/*":
             j = text.find("*/", i + 2)
-            i = n if j < 0 else j + 2
+            i = n if j < 0 else _nested_comment_end(text, i, j)
             out.append(" ")
             continue
         else:
             out.append(ch)
         i += 1
     return "".join(out)
+
+
+def _nested_comment_end(text: str, start: int, flat: int) -> int:
+    """Where the `/*` at `start` ends: after its own `*/` where the comment holds another
+    `/* … */` and every one of them closes (an old version commented out around a comment of
+    its own), else after the first `*/` (`flat`). Read flat, a nested comment ended at the
+    inner `*/` and the rest of the old version was read as code (`trailing tokens from
+    'VAR'`); a comment whose nesting does not close is read flat, as before."""
+    depth, i, n = 1, start + 2, len(text)
+    while i < n:
+        if text[i:i + 2] == "/*":
+            depth, i = depth + 1, i + 2
+        elif text[i:i + 2] == "*/":
+            depth, i = depth - 1, i + 2
+            if depth == 0:
+                return i
+        else:
+            i += 1
+    return flat + 2
 
 
 def tokenize(text: str, dax: bool = True) -> list[tuple[str, str]]:
@@ -746,7 +765,9 @@ class _Parser:
                     # `t.Sales-MTD/YTD` would PARSE (as arithmetic) and answer nonsense.
                     raise CompileError(f"[{col}] is neither a source column nor a calc "
                                        f"the compiler knows")
-                return f"{on}.{col}"
+                # A name that is not a legal bare identifier (`Customer Sk`) is quoted: bare,
+                # `t.Customer Sk` does not parse, and the whole statement was refused for it.
+                return f"{on}.{_legal(col) if self._dax else col}"
             src = self.colmap.get(col.lower())
             if src is None:
                 # Not a column of the query the statement reads. In DAX that is most often a
@@ -904,6 +925,8 @@ class _Parser:
                     date_sets.append(running)
                 elif (looked := self._lookup_dates(toks)) is not None:
                     date_sets.append(looked)
+                elif (treated := self._treatas_dates(toks)) is not None:
+                    date_sets.append(treated)
                 elif head == "FILTER":
                     conds.append(self._filter_table(inner, overrides))
                 elif head == "TREATAS":
@@ -939,9 +962,9 @@ class _Parser:
         window = self._window_for(removal, overrides)
         drops = self._drops
         slot_drops = self._slot_drops
-        cond = " AND ".join(c for c in conds if c)
+        cond = _all_of([c for c in conds if c])
         if self.row_filter and cond:
-            cond = f"({self.row_filter}) AND {cond}"
+            cond = f"({self.row_filter}) AND {_grouped(cond)}"
         elif self.row_filter:
             cond = self.row_filter
         sub = self._child(args[0], row_filter=cond or None, inlining=self.inlining,
@@ -1336,7 +1359,7 @@ class _Parser:
                 # `Void Line Flag` read as `Void_Line_Flag`), as in a measure's own body.
                 phys = table or (_bare(self.home[1]) if self.home else self.ctx.source)
                 col = self.ctx.renames.get((_bare(phys), col.lower()), col)
-            return f"{on}.{col}"
+            return f"{on}.{_legal(col)}"
 
         # Text compared as the model holds it, unless the source compares it (a table read by
         # DirectQuery: the statement's own comparison, case and spaces kept).
@@ -1426,6 +1449,12 @@ class _Parser:
             op = take()
             if op[0] != "op" or op[1] not in _COMPARISONS:
                 raise _NotSimple
+            if (kw("MIN") or kw("MAX")) and peek(1)[0] == "lparen":
+                agg = take()[1].upper()
+                want("lparen")
+                bound_of = take()
+                want("rparen")
+                return self._context_bound(col, op[1], agg, bound_of)
             lit, value = literal()
             if fold and isinstance(value, str):
                 self.used.append("engine.dax_text_key")
@@ -1455,6 +1484,134 @@ class _Parser:
         if pos != len(toks):
             raise _NotSimple
         return out
+
+    def _intersect_count(self) -> str:
+        """`COUNTROWS(INTERSECT(CALCULATETABLE(VALUES(T[k]), A…), CALCULATETABLE(VALUES(T[k]),
+        B…)))`, written by `_intersect_rewrite` as `__SET_COUNT(T[k], (A…), (B…))`: the keys
+        with a row passing A and a row passing B, each in the visual's context with A's (B's)
+        columns replaced. By inclusion and exclusion that is |A| + |B| - |A or B|, three
+        distinct counts of the key the statement computes directly (COUNTROWS(VALUES)
+        counts a blank key too). Exact where the visual neither groups nor filters by a column
+        A or B names: there A replaces the same context B does, so one filter `A || B` is
+        their union. Anywhere else it is refused by name. A count of nothing is blank."""
+        start = self.i
+        end, args = _call_args(self.t, start)
+        if end is None or len(args) != 3:
+            raise CompileError("INTERSECT of two CALCULATETABLEs: unexpected form")
+        key = args[0]
+        sides = [_split_top(_strip_parens(a)) if a[1:-1] else [] for a in args[1:]]
+        cols = {_column_ref(v).lower() for side in sides for f in side for k, v in f
+                if k in ("qualified", "quoted_qualified")}
+        if self.ctx is not None:
+            seen = {str(c).lower() for c, _t, _k in self.ctx.groups} | {
+                str(c).lower() for c, _t in self.ctx.filters}
+            seen |= {str(v).lower() for v in self.ctx.renames.values()
+                     if str(v).lower() in seen}
+            hit = sorted(c for c in cols if c in seen or str(
+                self.ctx.renames.get((_bare(self.home[1]) if self.home else "", c), c)
+            ).lower() in seen)
+            if hit:
+                raise CompileError(
+                    f"COUNTROWS(INTERSECT(...)) of two CALCULATETABLEs whose filters replace "
+                    f"{', '.join(hit)}, which the visual groups or filters by: each side then "
+                    f"reads another context, which one statement's counts do not say")
+        # An outer CALCULATE's row filter on other columns narrows all three counts alike,
+        # and inclusion and exclusion still holds; one on a column a side replaces does not.
+        if self.window is not None or (self.row_filter and any(
+                re.search(rf"\b{re.escape(str(self.ctx.renames.get((_bare(self.home[1]), c), c)) if self.ctx and self.home else c)}\b",
+                          self.row_filter, re.I) or re.search(rf"\b{re.escape(c)}\b",
+                                                              self.row_filter, re.I)
+                for c in cols)):
+            raise CompileError("COUNTROWS(INTERSECT(...)) of two CALCULATETABLEs inside another "
+                               "CALCULATE that removes the visual's grouping or filters a column "
+                               "they filter is not compiled")
+        count = [("func", "COUNTROWS"), ("lparen", "("), ("func", "VALUES"), ("lparen", "(")
+                 ] + key + [("rparen", ")"), ("rparen", ")")]
+
+        def under(filters: list[list]) -> list:
+            if not filters:
+                return count
+            out = [("func", "CALCULATE"), ("lparen", "(")] + count
+            for f in filters:
+                out += [("comma", ",")] + f
+            return out + [("rparen", ")")]
+
+        def conj(filters: list[list]) -> list:
+            out: list = [("lparen", "(")]
+            for i, f in enumerate(filters):
+                out += ([("op", "&&")] if i else []) + [("lparen", "(")] + f + [("rparen", ")")]
+            return out + [("rparen", ")")]
+        a, b = sides
+        if not a or not b:
+            parts = [under(b if not a else a)]
+        else:
+            parts = [under(a), under(b), under([conj(a) + [("op", "||")] + conj(b)])]
+        sqls = []
+        for toks in parts:
+            sub = self._child(toks, row_filter=self.row_filter, inlining=self.inlining,
+                              share_vars=True)
+            try:
+                sqls.append(sub.parse())
+            finally:
+                self._absorb(sub)
+                self.calc_columns |= sub.calc_columns
+        self.i = end + 1
+        self.used.append("engine.dax_intersect_count")
+        if len(sqls) == 1:
+            return f"({sqls[0]})"
+        return (f"NULLIF(COALESCE({sqls[0]}, 0) + COALESCE({sqls[1]}, 0) - "
+                f"COALESCE({sqls[2]}, 0), 0)")
+
+    def _context_bound(self, col: str, op: str, agg: str, tok: tuple[str, str]) -> str:
+        """`T[c] <op> MIN(D[d])` (or MAX) as a filter: the bound is D's lowest (highest) `d`
+        in the visual's context, which DAX reads in the context the CALCULATE is evaluated
+        in, before its own filters apply. Typical of a date range: `T[changed] >=
+        MIN('Date'[Date])` and `<= MAX('Date'[Date])` keep the rows dated within the visual's
+        dates.
+
+        Compiled where that context leaves D whole: D is not the measure's own table, and
+        nothing the visual groups or filters by reaches D along a relationship. D's bound is
+        then one number for every row, a scalar subquery over D. Where the visual narrows D
+        (it groups by a month, a slicer picks a year) the bound differs per row, and that is
+        refused by name. A blank `c` compares as DAX's blank does: 0, or 30 December 1899
+        for a date column, so it passes `<=` a later date."""
+        k, v = tok
+        if k not in ("qualified", "quoted_qualified") or self.home is None or self.ctx is None:
+            raise _NotSimple
+        table, dcol = _table_ref(v) or "", _column_ref(v)
+        table_of, source = self.home
+        physical = table_of.get(table.lower())
+        if not physical:
+            raise _NotSimple
+        dbare = _bare(physical)
+        what = f"{agg}('{table}'[{dcol}])"
+        if dbare == _bare(source):
+            raise CompileError(f"{what} in a CALCULATE filter reads the measure's own rows in "
+                               f"the visual's context, which a row filter does not have")
+        if (self.row_filter or self.window is not None or self.slots is not None
+                or self.date_set is not None):
+            raise CompileError(f"{what} in a CALCULATE filter inside another filter context "
+                               f"(a CALCULATE, a removal or a date set): its context is not "
+                               f"the visual's")
+        narrowing = {t for _c, t, _k in self.ctx.groups if t} | {
+            t for _c, t in self.ctx.filters if t}
+        graph = list(self.ctx.graph or [])
+        if any(_bare(t) == dbare for t in narrowing) or (
+                narrowing and _filter_reaches(narrowing, physical, graph)):
+            raise CompileError(
+                f"{what} in a CALCULATE filter, where the visual groups or filters by a column "
+                f"that reaches '{table}': the bound differs per row of the visual, which one "
+                f"scalar does not say")
+        phys_col = self.ctx.renames.get((dbare, dcol.lower()), dcol)
+        bound = f"(SELECT {agg}(cs.{_legal(phys_col)}) FROM {physical} cs)"
+        is_date = "date" in str(self.ctx.types.get((table.lower(), dcol.lower())) or "").lower()
+        # DAX's blank against a date is day 0, against text "", against a number 0.
+        blank = ("CAST('1899-12-30' AS DATE)" if is_date
+                 else "''" if self.ctx.is_text(table, dcol) else "0")
+        self.used.append("engine.dax_context_bound")
+        pred = f"{col} {op} {bound}"
+        # DAX's blank is 0 (a date's day 0): it passes where 0 <op> the bound holds.
+        return f"({pred} OR ({col} IS NULL AND {blank} {op} {bound}))"
 
     @staticmethod
     def _text_key(sql: str) -> str:
@@ -2089,6 +2246,8 @@ class _Parser:
             out = self._calculate()
             if out is not None:
                 return out
+        if self._dax and up == _SET_COUNT:
+            return self._intersect_count()
         if self._dax and up == "SWITCH":
             return self._switch()
         if self._dax and up == "COUNTROWS":
@@ -2170,6 +2329,21 @@ class _Parser:
             raise CompileError(f"{up} inside a row iterator aggregates in each row's filter "
                                f"context (a context transition), which one aggregate over "
                                f"the rows does not express")
+        if (self.slots is not None and self.window is None and self.date_set is None
+                and not self.row_filter and not self.slot_drops and self.slot_keep is None
+                and not gated and _AGGREGATE_CALL.search(emit.get("template") or "")):
+            # Beside time intelligence, outside every date set and CALCULATE: a function
+            # whose own rule aggregates (SELECTEDVALUE's one value of a column) reads the
+            # visual row's own rows, which the ordinary sub-statement holds. It is one more
+            # of that statement's slots (`_compile_time_unit`), as a plain aggregate there is.
+            slots, self.slots = self.slots, None
+            try:
+                sql = self.call(name)
+            finally:
+                self.slots = slots
+            self.slots.append({"sql": sql, "date_set": None, "drops": [], "keep": None})
+            self.used.append("engine.dax_time_intelligence_row_slot")
+            return f"MAX(u.s{len(self.slots)})"
         if (self.window is not None or self.slots is not None) and not gated \
                 and _AGGREGATE_CALL.search(emit.get("template") or ""):
             raise CompileError(f"{up} aggregates inside its own rule, which is not summed "
@@ -3319,7 +3493,7 @@ class _Parser:
             if t2 is not None and (source is None or t2 == source):
                 pred = self._row_predicate(parts[1])
                 self.i = end + 1
-                gate = f"({self.row_filter}) AND {pred}" if self.row_filter else pred
+                gate = f"({self.row_filter}) AND {_grouped(pred)}" if self.row_filter else pred
                 self.used.append("engine.dax_count_blank")
                 return self._combine("COUNTROWS", emit,
                                      f"NULLIF(COUNT(CASE WHEN {gate} THEN 1 END), 0)",
@@ -3590,13 +3764,55 @@ class _Parser:
         left, right = pred[:at[0]], pred[at[0] + 1:]
         vh, vin = _call_head(right)
         match, via = self._column_arg(left), self._column_arg(vin) if vh in (
-            "VALUES", "DISTINCT") else None
+            "VALUES", "DISTINCT", _EACH_DATE) else None
         if match is None or via is None or match[1] != table or via[1] != table:
             return None
         key = _lookup_key(self.ctx, table)
         if key is None:
             return None
         self.used.append("engine.dax_time_lookup")
+        if vh == _EACH_DATE:
+            self.used.append("engine.dax_time_lookup_each_date")
+        return _DateSet("lookup", key, match=match[0], via=via[0], per_date=vh == _EACH_DATE)
+
+    def _treatas_dates(self, toks) -> "_DateSet | None":
+        """`TREATAS(SUMMARIZE(D, D[via]), D[match])` (or `VALUES(D[via])`): the dates whose
+        `match` is one of the row's dates' `via` values, as the lookup (`_lookup_dates`)
+        reads them, where the visual neither groups nor filters by anything that reaches D.
+        TREATAS keeps D's other filters where `FILTER(ALL(D), …)` removes them; with none,
+        the two are the same set. Anywhere else, None (and the declared limit)."""
+        head, inner = _call_head(toks)
+        if head != "TREATAS" or self.ctx is None or self.home is None:
+            return None
+        if (self.row_filter or self.window is not None or self.date_set is not None
+                or self.slot_drops or self.slot_keep is not None):
+            # Inside another CALCULATE, a filter on D's other columns may hold, which TREATAS
+            # keeps and the lookup's ALL(D) would drop.
+            return None
+        parts = _split_top(inner)
+        if len(parts) != 2:
+            return None
+        sh, sin = _call_head(_strip_parens(parts[0]))
+        sargs = _split_top(sin) if sh in ("SUMMARIZE", "VALUES") else []
+        via_toks = (sargs[1] if sh == "SUMMARIZE" and len(sargs) == 2 else
+                    sargs[0] if sh == "VALUES" and len(sargs) == 1 else None)
+        if via_toks is None:
+            return None
+        via, match = self._column_arg(via_toks), self._column_arg(parts[1])
+        if via is None or match is None or via[1] != match[1] or (
+                sh == "SUMMARIZE" and self._table_arg(sargs[0]) != match[1]):
+            return None
+        table = match[1]
+        physical = next((t for t in self.home[0].values() if _bare(t) == table), table)
+        narrowing = {t for _c, t, _k in self.ctx.groups if t} | {
+            t for _c, t in self.ctx.filters if t}
+        if any(_bare(t) == table for t in narrowing) or (
+                narrowing and _filter_reaches(narrowing, physical, list(self.ctx.graph or []))):
+            return None
+        key = _lookup_key(self.ctx, table)
+        if key is None:
+            return None
+        self.used.append("engine.dax_time_lookup_treatas")
         return _DateSet("lookup", key, match=match[0], via=via[0])
 
     def _today(self, toks) -> "_SqlDate | None":
@@ -3707,6 +3923,10 @@ from .expressions import (  # noqa: E402
     _top_colon,
     _year_end,
     dax_year_sql,
+    _EACH_DATE,
+    _SET_COUNT,
+    _all_of,
+    _grouped,
 )
 from .statements import (  # noqa: E402
     _DAX_AGGREGATES,
@@ -3714,6 +3934,9 @@ from .statements import (  # noqa: E402
     _ident,
     _literal,
     _literal_list,
+    _filter_reaches,
+    _legal,
+    _strip_parens,
 )
 from .joins import (  # noqa: E402
     _LIMIT,
