@@ -1,0 +1,11 @@
+interface:
+  display_name: "Sync Claude Skills"
+  short_description: "Send new and changed Claude skills to your Atlan workspace"
+  default_prompt: "Use $cowork-skill-sync-run to send my new and changed Claude skills to Atlan now."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "atlan"
+      description: "Atlan's MCP server, signed in with OAuth"
+      transport: "streamable_http"
+      url: "https://api.atlan.com/mcp"

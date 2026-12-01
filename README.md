@@ -83,6 +83,7 @@ covers each agent in detail.
 |---|---|
 | [**Atlan Trident**](plugins/atlanai) (`atlanai`) | Atlan's remote MCP server and the skills to find, use and publish what is in Atlan Trident. Every other plugin here builds on it. |
 | [**Analytics**](plugins/atlanai-analytics) (`atlanai-analytics`) | Answers data questions from your managed metrics, mines your warehouse's past queries into metrics and saved queries, and builds, evaluates and improves a talk-to-data agent on them. Works with Snowflake, Databricks or another warehouse. |
+| [**Cowork Skill Sync**](plugins/atlanai-cowork-skill-sync) (`atlanai-cowork-skill-sync`) | Claude only, preview. Keeps the skills you create in claude.ai and Cowork synced to your personal Atlan Trident workspace, with a daily Cowork scheduled task. |
 | [**Trident Mods**](plugins/atlanai-mods) (`atlanai-mods`) | Claude Code only. Atlan Trident reads run without a prompt, writes ask first, and an archive or move shows what depends on the artifact. Fixes misplaced session ids and rationales, shows each Atlan call as one readable line, lists what the session read and changed in a pane, follows a skill publish in a band above the prompt, and picks a skill to load with `/atlan skills`. Reports a broken connection on the status line. |
 
 ### Atlan Trident
@@ -131,6 +132,14 @@ connector you already have, and asks you to connect one when it is missing. Buil
 evaluating an agent uses Claude Code or the existing isolated Claude/Codex runner. See its [README](plugins/atlanai-analytics) for the full
 list of skills and agents.
 
+### Cowork Skill Sync
+
+A Claude-only add-on, in preview. `/atlanai-cowork-skill-sync:setup` creates a daily Cowork
+scheduled task that sends your new and changed claude.ai and Cowork skills to your personal Atlan
+Trident workspace, through the core plugin's connection. Text skills only, up to 256 KiB per call.
+See its [README](plugins/atlanai-cowork-skill-sync) for what an organization owner and each person
+set up.
+
 New metric runs use the owned metrics module with its original input plugs, readers,
 authoring gates and verification. The plugin drives the interview and keeps its existing
 Atlan Trident publication flow. See [the module boundaries and setup](docs/metrics-module.md).
@@ -156,7 +165,7 @@ These work in any host once you are signed in.
 flowchart LR
   agent["Your coding agent<br/>Claude Code, Codex, Cursor, Copilot"]
   plugin["atlanai plugin<br/>skills and commands"]
-  addon["Add-ons<br/>atlanai-analytics"]
+  addon["Add-ons<br/>atlanai-analytics, atlanai-cowork-skill-sync"]
   gateway["Atlan MCP gateway<br/>api.atlan.com/mcp<br/>OAuth, permissions, sessions"]
   registry["Atlan Trident<br/>skills, agents, knowledge, files, outputs"]
   servers["Your organization's MCP servers<br/>Slack, Linear, warehouses, ..."]
@@ -184,7 +193,8 @@ and point at live tools instead of copying reference data that would go stale.
 ## Privacy and security
 
 - **Little runs on your machine.** The add-ons have no hooks and no binaries. Analytics' skills
-  run the Python helpers bundled with them and keep their working files in your project.
+  run the Python helpers bundled with them and keep their working files in your project. Cowork
+  Skill Sync runs one Node script that lists your Claude skills and their hashes.
   `atlanai` adds one hook, the publish helper, in Claude Code, Codex and Cursor
   (in Codex and Cursor only once you trust its hooks, and only where `python3` is installed):
   when the agent publishes a skill with `files_from`, it reads that one folder in your working

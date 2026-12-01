@@ -401,6 +401,14 @@ def mod_names() -> set[str]:
         return {mod["name"] for mod in tomllib.load(handle).get("mods", [])}
 
 
+def claude_only_addons() -> set[str]:
+    """The add-ons plugin.toml marks `claude_only`: Claude's manifest alone and a README by hand."""
+    if not (ROOT / "plugin.toml").is_file():
+        return set()
+    with (ROOT / "plugin.toml").open("rb") as handle:
+        return {addon["name"] for addon in tomllib.load(handle).get("addons", []) if addon.get("claude_only")}
+
+
 def lint_mod(root: Path) -> list[str]:
     """A mod reaches Atlan through the core's server, and its hooks are one hooks module: settings
     hooks (shell commands) are the least portable component and stay out."""
@@ -433,6 +441,12 @@ def lint_addon(root: Path) -> list[str]:
     manifest = root / ".claude-plugin" / "plugin.json"
     if manifest.is_file() and "mcpServers" in json.loads(manifest.read_text(encoding="utf-8")):
         errors.append(f"{relative}/.claude-plugin/plugin.json: an add-on declares no mcpServers")
+    if root.name in claude_only_addons():
+        for name in ("plugin.json", ".codex-plugin", ".cursor-plugin", ".cortex-plugin"):
+            if (root / name).exists():
+                errors.append(f"{relative}/{name}: a claude_only add-on is installed by Claude alone; delete it")
+        if not (root / "README.md").is_file():
+            errors.append(f"{relative}/README.md: a claude_only add-on's README is written by hand")
     return errors
 
 

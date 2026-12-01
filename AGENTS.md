@@ -38,7 +38,7 @@ plugins/atlanai-analytics/skills/analytics-build/scripts/
                                   the core's sender and list, and this add-on's config (generated)
   README.md                       written by hand
 plugins/atlanai-<workload>/       add-ons: skills, commands and agents written here; manifests and
-                                  README generated
+                                  README generated (a `claude_only` add-on's README by hand)
 plugins/atlanai-mods/             the Claude Code mod: hooks module, tests and README written
                                   here; manifest generated from [[mods]]
 plugins/*/assets/logo.svg, LICENSE  copies of the root files, generated: a plugin cannot point
@@ -162,7 +162,11 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   `bin/`: two plugins registering the `atlan` server would show every Atlan tool twice, and
   `make check` refuses it. Only Claude Code installs the dependency; in other hosts the add-on's
   skills check for the Atlan tools and say what to install. Rules every Analytics skill follows live in
-  `analytics-build/references/conventions.md`.
+  `analytics-build/references/conventions.md`. A workload only Claude can run sets
+  `claude_only = true`: `atlanai-cowork-skill-sync` reads the skills Claude keeps for the account
+  and runs from a Cowork scheduled task. The build writes its Claude manifest alone and lists it in
+  the Claude marketplace alone, as it does a mod, and its README is written by hand; `make check`
+  refuses another host's manifest in its folder.
 - **Cortex Code reads its own manifest.** CoCo reads `.cortex-plugin/plugin.json` before
   `.claude-plugin/`, so the build writes one for the core and each add-on (none for a mod) with no
   hooks: CoCo runs neither the hooks module nor the command hooks, whose `items_from` expansion

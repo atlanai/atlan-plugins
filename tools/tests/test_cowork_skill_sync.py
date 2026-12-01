@@ -1,0 +1,240 @@
+"""Cowork Skill Sync's plan script (plugins/atlanai-cowork-skill-sync/.../plan.mjs), run with Node.
+
+The script reads the skills Claude keeps for the account and decides which to send to Atlan
+Trident. These tests build throwaway skill folders, point the script at them through its two
+environment overrides, and read the JSON it prints. They skip when Node 20 or later is missing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import build  # noqa: E402
+import lint  # noqa: E402
+
+ADDON = "atlanai-cowork-skill-sync"
+PLAN = ROOT / "plugins" / ADDON / "skills" / "cowork-skill-sync-run" / "scripts" / "plan.mjs"
+ORG = "11111111-1111-1111-1111-111111111111"
+ACCOUNT = "22222222-2222-2222-2222-222222222222"
+INLINE_BYTES = 256 * 1024
+
+
+def node() -> str | None:
+    found = shutil.which("node")
+    if not found:
+        return None
+    try:
+        major = subprocess.run([found, "-p", "process.versions.node.split('.')[0]"], capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return found if int(major.strip() or 0) >= 20 else None
+
+
+NODE = node()
+
+
+def skill_md(name: str) -> str:
+    return f"---\nname: {name}\ndescription: Example skill {name}\n---\n\n# {name}\n\nDo the thing.\n"
+
+
+@unittest.skipUnless(NODE, "Node 20 or later is not installed")
+class PlanTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="cowork-skill-sync-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.synced = self.root / "synced"
+        self.claude = self.root / "Claude"
+        self.env = {
+            **os.environ,
+            "ATLAN_COWORK_SKILL_SYNC_SKILLS_DIR": str(self.synced),
+            "ATLAN_COWORK_SKILL_SYNC_CLAUDE_DIR": str(self.claude),
+        }
+
+    def cloud(self, skills: list[dict], account: str = ACCOUNT) -> Path:
+        """A Cowork copy: `<synced>/<org>_<account>/{manifest.json, <name>/...}`, plus hidden litter."""
+        folder = self.synced / f"{ORG}_{account}"
+        (self.synced / ".bucket-abc").mkdir(parents=True, exist_ok=True)
+        for skill in skills:
+            files = skill.get("files", {"SKILL.md": skill_md(skill["name"])})
+            for relative, text in files.items():
+                path = folder / skill["name"] / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(text if isinstance(text, bytes) else text.encode())
+        entries = [{k: v for k, v in skill.items() if k != "files"} for skill in skills]
+        (folder / "manifest.json").write_text(json.dumps({"lastUpdated": 1, "skills": entries}))
+        return folder
+
+    def desktop(self, skills: list[dict]) -> None:
+        """Claude Desktop's cache: `<Claude>/local-agent-mode-sessions/skills-plugin/<org>/<account>/`."""
+        folder = self.claude / "local-agent-mode-sessions" / "skills-plugin" / ORG / ACCOUNT
+        for skill in skills:
+            path = folder / "skills" / skill["name"] / "SKILL.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(skill_md(skill["name"]))
+        entries = [{"creatorType": "user", "backingPluginId": "plugin_01EXAMPLE", **skill} for skill in skills]
+        (folder / "manifest.json").write_text(json.dumps({"skills": entries}))
+
+    def plan(self, *args: str, check: bool = True) -> dict:
+        done = subprocess.run([NODE, str(PLAN), *args], env=self.env, capture_output=True, text=True)
+        if check:
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return json.loads(done.stdout)
+
+    @staticmethod
+    def row(out: dict, name: str) -> dict | None:
+        return next((s for s in out["skills"] if s["name"] == name), None)
+
+    def test_the_digest_matches_atlan_tridents_bundle_digest(self) -> None:
+        # app-sdk's bundle_digest test vector, computed independently over path, NUL, hex digest.
+        script = (
+            f"import({json.dumps(PLAN.as_uri())}).then(m => console.log(m.skillDigest(["
+            "{path: '日本語/a', bytes: Buffer.from('')}, {path: 'a', bytes: Buffer.from('abc')}, {path: 'Z', bytes: Buffer.from('x')}])))"
+        )
+        digest = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(digest, "1f68dc77c279dc824978fcc561de0fa75321854ee37968508463078c305eaa88")
+
+    def test_a_cowork_copy_plans_an_upload_with_hashes_and_never_prints_skill_text(self) -> None:
+        self.cloud([
+            {"id": "skill_01MINE", "name": "meeting-notes", "source": "plugin", "files": {"SKILL.md": skill_md("meeting-notes"), "ref/a.md": "A\n"}},
+            {"id": "skill_01PDF", "name": "pdf", "source": "anthropic"},
+        ])
+        out = self.plan()
+        self.assertEqual(out["where"], "cloud")
+        self.assertEqual([s["name"] for s in out["skills"]], ["meeting-notes"])
+        row = self.row(out, "meeting-notes")
+        self.assertEqual((row["action"], row["owner"], row["claude_id"]), ("upload", "unknown", "skill_01MINE"))
+        self.assertEqual(sorted(row["sha256"]), ["SKILL.md", "ref/a.md"])
+        self.assertRegex(row["idempotency_key"], r"^skill_01MINE-[0-9a-f]{40}$")
+        self.assertEqual(out["batches"], [["meeting-notes"]])
+        self.assertNotIn("Do the thing", json.dumps(out))
+
+    def test_unchanged_skills_are_not_sent_and_edited_ones_become_a_new_version(self) -> None:
+        self.cloud([
+            {"id": "skill_01SAME", "name": "same", "source": "plugin"},
+            {"id": "skill_01EDIT", "name": "edited", "source": "plugin"},
+        ])
+        digest = self.row(self.plan(), "same")["digest"]
+        have = self.root / "have.json"
+        have.write_text(json.dumps({"items": [
+            {"kind": "skill", "source_id": "skill_01SAME", "source_digest": digest.upper()},
+            {"kind": "skill", "source_id": "skill_01EDIT", "source_digest": "0" * 64},
+            {"kind": "mcp", "source_id": "skill_01SAME", "source_digest": "f" * 64},
+        ]}))
+        out = self.plan("--have", str(have))
+        self.assertEqual(self.row(out, "same")["action"], "unchanged")
+        self.assertEqual((self.row(out, "edited")["action"], self.row(out, "edited")["new_version"]), ("upload", True))
+        self.assertEqual(out["summary"], {"unchanged": 1, "upload": 1})
+
+    def test_skip_and_only_leave_skills_out(self) -> None:
+        self.cloud([{"id": f"skill_01{n.upper()}", "name": n, "source": "plugin"} for n in ("a", "b", "c")])
+        self.assertEqual(self.row(self.plan("--skip", "b"), "b")["action"], "skipped")
+        self.assertEqual(self.plan("--only", "c")["batches"], [["c"]])
+
+    def test_binary_oversized_and_broken_skills_are_not_sent(self) -> None:
+        self.cloud([
+            {"id": "skill_01BIN", "name": "has-binary", "source": "plugin", "files": {"SKILL.md": skill_md("has-binary"), "x.png": b"\x00\x01"}},
+            {"id": "skill_01BIG", "name": "big", "source": "plugin", "files": {"SKILL.md": skill_md("big"), "big.md": "x" * INLINE_BYTES}},
+            {"id": "skill_01NOMD", "name": "no-md", "source": "plugin", "files": {"README.md": "hi"}},
+            {"id": "skill_01WRONG", "name": "wrong-name", "source": "plugin", "files": {"SKILL.md": skill_md("other-name")}},
+        ])
+        out = self.plan()
+        self.assertEqual(self.row(out, "has-binary")["action"], "too_big")
+        self.assertEqual(self.row(out, "has-binary")["binary_files"], ["x.png"])
+        self.assertEqual(self.row(out, "big")["action"], "too_big")
+        self.assertEqual(self.row(out, "no-md")["action"], "invalid")
+        self.assertIn("names it other-name", self.row(out, "wrong-name")["problem"])
+        self.assertEqual(out["batches"], [])
+
+    def test_a_link_inside_a_skill_is_refused(self) -> None:
+        folder = self.cloud([{"id": "skill_01LINK", "name": "linky", "source": "plugin"}])
+        (self.root / "secret.txt").write_text("private")
+        (folder / "linky" / "secret.txt").symlink_to(self.root / "secret.txt")
+        row = self.row(self.plan(), "linky")
+        self.assertEqual(row["action"], "invalid")
+        self.assertIn("is a link", row["problem"])
+
+    def test_batches_stay_inside_the_inline_limits(self) -> None:
+        self.cloud([
+            {"id": "skill_01A", "name": "a", "source": "plugin", "files": {"SKILL.md": skill_md("a"), "big.md": "x" * (200 * 1024)}},
+            {"id": "skill_01B", "name": "b", "source": "plugin", "files": {"SKILL.md": skill_md("b"), "big.md": "y" * (100 * 1024)}},
+        ])
+        self.assertEqual(self.plan()["batches"], [["a"], ["b"]])
+
+    def test_the_desktop_cache_is_used_when_the_cowork_copy_has_no_user_skills(self) -> None:
+        self.cloud([{"id": "skill_01PDF", "name": "pdf", "source": "anthropic"}])
+        self.desktop([
+            {"skillId": "skill_01MINE", "name": "meeting-notes", "partitionBy": "account"},
+            {"skillId": "skill_01TEAM", "name": "team-skill", "partitionBy": "organization"},
+            {"skillId": "local-tool", "name": "injected", "partitionBy": "account"},
+        ])
+        out = self.plan()
+        self.assertEqual(out["where"], "desktop")
+        self.assertEqual((self.row(out, "meeting-notes")["owner"], self.row(out, "meeting-notes")["action"]), ("yours", "upload"))
+        self.assertEqual(self.row(out, "team-skill")["action"], "skipped")
+        self.assertIsNone(self.row(out, "injected"))
+        self.assertEqual(self.row(self.plan("--include-org-shared"), "team-skill")["action"], "upload")
+
+    def test_no_skills_more_than_one_account_or_a_bad_argument_is_an_error(self) -> None:
+        self.assertIn("no Claude skills found", self.plan(check=False)["error"])
+        self.cloud([{"id": "skill_01A", "name": "a", "source": "plugin"}])
+        self.cloud([{"id": "skill_01B", "name": "b", "source": "plugin"}], account="33333333-3333-3333-3333-333333333333")
+        self.assertIn("more than one Claude account", self.plan(check=False)["error"])
+        self.assertIn("unknown argument", self.plan("--bogus", check=False)["error"])
+
+
+class ClaudeOnlyAddonTest(unittest.TestCase):
+    """`claude_only = true`: an add-on that only Claude can use is built and listed for Claude alone."""
+
+    def setUp(self) -> None:
+        self.source = build.load()
+        self.addon = next(a for a in self.source["addons"] if a["name"] == ADDON)
+        self.documents = build.outputs(self.source)
+        self.base = build.addon_dir(self.addon)
+
+    def test_it_gets_the_claude_manifest_alone_depending_on_the_core(self) -> None:
+        manifest = self.documents[f"{self.base}/.claude-plugin/plugin.json"]
+        self.assertEqual(manifest["dependencies"], [self.source["plugin"]["name"]])
+        self.assertNotIn("mcpServers", manifest)
+        for path in ("plugin.json", ".codex-plugin/plugin.json", ".cursor-plugin/plugin.json", ".cortex-plugin/plugin.json"):
+            self.assertNotIn(f"{self.base}/{path}", self.documents, path)
+            self.assertFalse((ROOT / self.base / path).exists(), path)
+
+    def test_only_the_claude_marketplace_lists_it(self) -> None:
+        claude = [p["name"] for p in self.documents[".claude-plugin/marketplace.json"]["plugins"]]
+        self.assertIn(ADDON, claude)
+        for path in (".agents/plugins/marketplace.json", ".cursor-plugin/marketplace.json"):
+            self.assertNotIn(ADDON, [p["name"] for p in self.documents[path]["plugins"]], path)
+
+    def test_its_readme_is_written_by_hand(self) -> None:
+        self.assertNotIn(f"{self.base}/README.md", build.plugin_assets(self.source))
+        self.assertTrue((ROOT / self.base / "README.md").is_file())
+
+    def test_refuses_a_non_boolean_flag_or_a_generated_readme(self) -> None:
+        import copy
+
+        for change in ({"claude_only": "yes"}, {"readme": {"intro": "x"}}):
+            broken = copy.deepcopy(self.source)
+            next(a for a in broken["addons"] if a["name"] == ADDON).update(change)
+            with self.subTest(change=sorted(change)), self.assertRaises(SystemExit):
+                build.validate(broken)
+
+    def test_lint_refuses_another_hosts_manifest_in_its_folder(self) -> None:
+        stray = ROOT / self.base / ".cursor-plugin"
+        self.assertFalse(stray.exists())
+        stray.mkdir()
+        self.addCleanup(shutil.rmtree, stray, True)
+        self.assertTrue(any(".cursor-plugin" in e for e in lint.lint_addon(ROOT / self.base)))
+
+
+if __name__ == "__main__":
+    unittest.main()

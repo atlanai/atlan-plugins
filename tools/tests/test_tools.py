@@ -42,10 +42,11 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(documents[path]["name"], name, path)
             self.assertEqual(documents[path]["version"], version, path)
         addons = [addon["name"] for addon in self.source.get("addons", [])]
+        portable = [addon["name"] for addon in build.portable_addons(self.source)]
         mods = [mod["name"] for mod in self.source.get("mods", [])]
         self.assertEqual([p["name"] for p in documents[".claude-plugin/marketplace.json"]["plugins"]], [name, *addons, *mods])
         for path in (".agents/plugins/marketplace.json", ".cursor-plugin/marketplace.json"):
-            self.assertEqual([p["name"] for p in documents[path]["plugins"]], [name, *addons], path)
+            self.assertEqual([p["name"] for p in documents[path]["plugins"]], [name, *portable], path)
 
     def test_both_mcp_files_point_at_one_url_with_each_tools_transport_label(self) -> None:
         documents = build.outputs(self.source)
@@ -66,11 +67,14 @@ class BuildTest(unittest.TestCase):
         roots = {path for path in documents if not path.startswith("plugins/")}
         self.assertEqual(roots, {".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", ".cursor-plugin/marketplace.json"})
         names = [self.source["plugin"]["name"], *(addon["name"] for addon in self.source["addons"])]
+        portable = [self.source["plugin"]["name"], *(addon["name"] for addon in build.portable_addons(self.source))]
         claude = documents[".claude-plugin/marketplace.json"]["plugins"]
         cursor = documents[".cursor-plugin/marketplace.json"]["plugins"]
         codex = documents[".agents/plugins/marketplace.json"]["plugins"]
         for index, name in enumerate(names):
             self.assertEqual(claude[index]["source"], f"./plugins/{name}")
+        # A `claude_only` add-on is listed by Claude alone.
+        for index, name in enumerate(portable):
             self.assertEqual(cursor[index]["source"], f"./plugins/{name}")
             self.assertEqual(codex[index]["source"], {"source": "local", "path": f"./plugins/{name}"})
 
