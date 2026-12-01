@@ -1,8 +1,7 @@
 {
  "stages": {
-  "_about": "The demo's stages as data, read by the Foundation Analytics Toolkit's `job state`. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). The SKILL.md never fixes an order.",
+  "_about": "The demo's stages as data, read by the Foundation Analytics Toolkit. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). A move says what comes next: {kind: command|question|skill|reference|wait|stop, run, say}. requires: a command the toolkit refuses until its condition holds. tasks_when: when the task list is first shown.",
   "flow": "demo",
-  "fallback": "stay in the last stage reached and offer its questions again",
   "stages": [
    {
     "id": "setup",
@@ -13,14 +12,10 @@
      "demo.setup.pick_demo",
      "demo.setup.ready_to_build"
     ],
-    "tools": [
-     "question get",
-     "question choose",
-     "source add"
-    ],
-    "milestones": [
-     "sources"
-    ]
+    "next": {
+     "kind": "command",
+     "run": "source add --sample {sample}"
+    }
    },
    {
     "id": "scope",
@@ -29,10 +24,6 @@
     ],
     "questions": [
      "demo.scope.build_from"
-    ],
-    "tools": [
-     "question get",
-     "question choose"
     ]
    },
    {
@@ -40,14 +31,11 @@
     "done_when": [
      "step:test"
     ],
-    "tools": [
-     "metrics configure",
-     "the metrics engine (metrics-generation, its gate loop)",
-     "milestone show"
-    ],
-    "milestones": [
-     "next (the engine's chips, in order)"
-    ]
+    "next": {
+     "kind": "reference",
+     "run": "skills/metrics-generation/references/metrics-engine.md",
+     "say": "Run the engine from this config as its sections 2-3 say: prepare, then advance the same run through all its gates. After each gate, milestone show. Then every check on the loaded data, as skills/analytics-build/references/setup/build-check.md says. The source choice authorizes the whole local build: ask nothing until the checks have run."
+    }
    },
    {
     "id": "save",
@@ -56,10 +44,6 @@
     ],
     "questions": [
      "demo.save.where_to_keep"
-    ],
-    "tools": [
-     "question get",
-     "question choose"
     ]
    },
    {
@@ -70,14 +54,6 @@
     "questions": [
      "demo.ask.ready",
      "demo.ask.after_answer"
-    ],
-    "tools": [
-     "analytics-ask",
-     "answer record",
-     "milestone show"
-    ],
-    "milestones": [
-     "answer"
     ]
    },
    {
@@ -86,45 +62,15 @@
     "repeat": true,
     "questions": [
      "demo.ask.after_answer"
-    ],
-    "conditions": [
-     {
-      "when": "picked:demo.ask.after_answer.check",
-      "then": "references/accuracy.md"
-     },
-     {
-      "when": "picked:demo.ask.after_answer.dashboard",
-      "then": "analytics-ask references/dashboard.md, then question choose demo.ask.after_answer.dashboard_built"
-     },
-     {
-      "when": "picked:demo.ask.after_answer.change_rule",
-      "then": "references/edit-metric.md"
-     },
-     {
-      "when": "picked:demo.ask.after_answer.own_data",
-      "then": "load analytics-build"
-     },
-     {
-      "when": "picked:demo.ask.after_answer.done",
-      "then": "question get demo.wrap.close"
-     }
     ]
    }
   ],
-  "gates": [
-   {
-    "rule": "The accuracy check runs only after an answer (step:ask), or on questions the person brought.",
-    "in": "references/accuracy.md, CHECK"
-   },
-   {
-    "rule": "A metric changes only after the person picks the change.",
-    "in": "accuracy.py fixes / edit_metric.py"
-   },
-   {
-    "rule": "Nothing goes to Atlan unless they chose it.",
-    "in": "question choose (option effect storage.keep_local)"
-   }
-  ]
+  "requires": {
+   "source add": "picked:demo.setup.ready_to_build.start",
+   "metrics configure": "picked:demo.scope.build_from"
+  },
+  "tasks_when": "picked:demo.setup.ready_to_build.start",
+  "after_answer": "demo.ask.after_answer"
  },
  "questions": {
   "_about": "Every question the demo asks, named <skill>.<stage>.<moment>. The toolkit's `question get` renders the card (text, question, options with the default first) or passes a helper's composed question through; `question choose` records the pick, refuses an option the question does not have, and returns where it leads as `next`.",
@@ -138,11 +84,18 @@
      "id": "own_data",
      "label": "Use your own data",
      "description": "I build your agent from your own warehouse or dashboard instead.",
-     "leads_to": "load analytics-build"
+     "leads_to": {
+      "kind": "skill",
+      "run": "analytics-build",
+      "say": "Their own data: hand over to analytics-build in this chat."
+     }
     }
    ],
    "default": "first",
-   "leads_to": "question get demo.setup.ready_to_build",
+   "leads_to": {
+    "kind": "question",
+    "run": "demo.setup.ready_to_build"
+   },
    "sets": "sample"
   },
   "demo.setup.ready_to_build": {
@@ -154,13 +107,19 @@
      "id": "start",
      "label": "Start building",
      "description": "I'll add the demo's files to this folder and read them.",
-     "leads_to": "source add --sample <the picked demo>"
+     "leads_to": {
+      "kind": "command",
+      "run": "source add --sample {sample}"
+     }
     },
     {
      "id": "not_now",
      "label": "Not now",
      "description": "Stop here. Ask for the Atlan Analytics demo any time to start again.",
-     "leads_to": "stop; repeat the tour link in one line"
+     "leads_to": {
+      "kind": "stop",
+      "say": "Stop, and repeat the tour link in one line."
+     }
     }
    ],
    "default": "start",
@@ -184,13 +143,19 @@
      "id": "dashboard_and_history",
      "label": "Dashboard and past queries",
      "description": "The dashboard's {dashboard_metrics} metrics, plus what {firm}'s analysts actually ask. More metrics and saved queries, and a few minutes longer.",
-     "leads_to": "metrics configure --sources dashboard+history"
+     "leads_to": {
+      "kind": "command",
+      "run": "metrics configure --sources dashboard+history"
+     }
     },
     {
      "id": "dashboard",
      "label": "Dashboard only",
      "description": "The dashboard's {dashboard_metrics} metrics. Fastest.",
-     "leads_to": "metrics configure --sources dashboard"
+     "leads_to": {
+      "kind": "command",
+      "run": "metrics configure --sources dashboard"
+     }
     }
    ],
    "default": "dashboard_and_history"
@@ -204,12 +169,21 @@
    "options": [
     {
      "id": "local",
+     "match": "Keep it on this machine",
      "effect": "storage.keep_local",
-     "leads_to": "question get demo.ask.ready"
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.ready"
+     }
     },
     {
      "id": "atlan",
-     "leads_to": "metrics-generation save (references/metrics/publish.md), then question get demo.ask.ready"
+     "match": "Save to Atlan Trident",
+     "leads_to": {
+      "kind": "reference",
+      "run": "skills/metrics-generation/references/metrics/publish.md",
+      "say": "Save the context to Atlan Trident as it says, then question get demo.ask.ready."
+     }
     }
    ]
   },
@@ -222,24 +196,53 @@
      "--accuracy": "!job:check"
     }
    },
-   "leads_to": "answer through analytics-ask, then answer record"
+   "leads_to": {
+    "kind": "skill",
+    "run": "analytics-ask",
+    "say": "Answer the question they picked or typed, its answer card first as it prints it; then answer record --question \"<it>\"."
+   },
+   "options": [
+    {
+     "id": "check",
+     "match": "Check how accurate it is",
+     "leads_to": {
+      "kind": "reference",
+      "run": "references/accuracy.md"
+     }
+    },
+    {
+     "id": "done",
+     "match": "I'm done",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.wrap.close"
+     }
+    }
+   ]
   },
   "demo.ask.after_answer": {
    "header": "Next",
-   "text": "{after_answer_text}",
+   "text": "{free_text}",
    "question": "What would you like to do next?",
    "options": [
     {
      "id": "ask_more",
      "label": "Ask more questions",
      "description": "Type another question, or pick one your agent answers.",
-     "leads_to": "answer through analytics-ask, then answer record"
+     "leads_to": {
+      "kind": "skill",
+      "run": "analytics-ask",
+      "say": "Answer it, its answer card first; then answer record --question \"<it>\"."
+     }
     },
     {
      "id": "check",
      "label": "Check how accurate it is",
      "description": "Test your agent on questions {firm}'s analysts already ask, and fix the rule behind any miss. So far, the tests only checked that each metric returns a value.",
-     "leads_to": "references/accuracy.md",
+     "leads_to": {
+      "kind": "reference",
+      "run": "references/accuracy.md"
+     },
      "description_when": {
       "job:check": "Your agent got {right} of {n} right on the last check. Run it again after you change a rule."
      }
@@ -248,27 +251,41 @@
      "id": "dashboard",
      "label": "Build a dashboard",
      "description": "I build a page from your metrics that you can open, and change it if you ask.",
-     "leads_to": "analytics-ask references/dashboard.md, then question choose demo.ask.after_answer.dashboard_built",
+     "leads_to": {
+      "kind": "reference",
+      "run": "skills/analytics-ask/references/dashboard.md",
+      "say": "Build the dashboard as it says, then question choose demo.ask.after_answer.dashboard_built."
+     },
      "show_when": "!job:dashboard_built"
     },
     {
      "id": "change_rule",
      "label": "Change a rule and see what happens",
      "description": "Change one metric's rule, and see your agent's answer change with it.",
-     "leads_to": "references/edit-metric.md",
+     "leads_to": {
+      "kind": "reference",
+      "run": "references/edit-metric.md"
+     },
      "show_when": "job:dashboard_built"
     },
     {
      "id": "own_data",
      "label": "Build one on your own data",
      "description": "Start with your own dashboard link, local folder or BI export, here in this chat.",
-     "leads_to": "load analytics-build"
+     "leads_to": {
+      "kind": "skill",
+      "run": "analytics-build",
+      "say": "A separate run on their own data: nothing of the demo carries over."
+     }
     },
     {
      "id": "done",
      "label": "I'm done",
      "description": "Finish the demo here.",
-     "leads_to": "question get demo.wrap.close"
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.wrap.close"
+     }
     },
     {
      "id": "dashboard_built",
@@ -276,23 +293,38 @@
      "effect": "dashboard.built",
      "label": "Dashboard built",
      "description": "",
-     "leads_to": "question get demo.ask.after_answer"
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer"
+     }
     }
    ],
    "max_native_options": 4,
    "overflow_line": "You can also type \"Build one on your own data\".",
    "default": "ask_more",
-   "mark_default": false
+   "mark_default": false,
+   "free_text": {
+    "slot": "one sentence on what explains the number, in the firm's terms; never restate the answer",
+    "examples": [
+     "<Job> lost the most, because its rework cost more than its margin."
+    ]
+   },
+   "overflow": [
+    "own_data"
+   ]
   },
   "demo.wrap.close": {
    "composed_by": {
     "helper": "question",
     "kind": "close"
+   },
+   "leads_to": {
+    "kind": "stop"
    }
   }
  },
  "milestones": {
-  "_about": "What the person sees when work lands. The toolkit's `milestone show` draws the due one; its show_first block is printed as it is, before any words.",
+  "_about": "What the person sees when work lands. A result that carries a chip returns it as show_first; milestone show draws any other that is due.",
   "sources": {
    "after": "source add",
    "visual": "sources",

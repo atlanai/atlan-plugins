@@ -27,75 +27,14 @@ reply text or native question payload exactly as directed; never replace a momen
 a tool description or status line. This is the [presentation flow](../../analytics-build/references/setup/presentation.md) used
 throughout setup.
 
-A native question holds four options. When the demo's "What would you like to do next?" table offers
-five, leave Build one on your own data out of the options and end the question's text with one
-line: You can also type "Build one on your own data".
+## After an answer
 
-## After the first answer
-
-The demo's "What would you like to do next?" question keeps to what the person can't already
-see (the team's copy budget, 2026-11-19):
-
-- With `show_widget`, the `answer` card is drawn above it, so the text is one line naming what
-  the answer used, such as "Behind this answer: Rework cost (metric), Rework cost by job
-  (saved query).", then the question. Do not restate the answer.
-- In a terminal, the text is the `answer` visual's lines as it prints them, one sentence on
-  what explains the number, then the question.
-- On every host, leave out the line that answers come from the context (the card's sources
-  say it) and, while the context is only on this machine, the Atlan proof lines and
-  any nudge to save. Once it is saved, keep one proof line per metric and query, as
-  [definition links](../../analytics-ask/references/definition-links.md) says.
-- When Build one on your own data is left out of the options, end with its line, as above.
-
-Check how accurate it is reads: "Test your agent on questions `<firm>`'s analysts already ask,
-and fix the rule behind any miss. So far, the tests only checked that each metric returns a value."
-Once a check has run, it gives that check's result instead: "Your agent got `<right>` of `<N>`
-right on the last check. Run it again after you change a rule."
-
-Change a rule and see what happens reads: "Change one metric's rule, and see your agent's
-answer change with it."
-
-### Without a question tool
-
-End the message on the question itself: "What would you like to do next?" on its own line,
-then one plain line per option (its name, a colon, its description), and nothing after them:
-no table, no "pick one" line. List every option that applies, Build one on your own data
-included: the four-option limit, and the line that stands in for a left-out option, are the
-question tool's alone. Offer Check how accurate it is until the check has run. Never
-tell the person about a helper you ran, skipped or could not run.
-
-## Coming back to a demo
-
-When the working folder already holds a demo's run (`.atlan-analytics/<run>/` whose
-`interaction.json` has `"flow": "demo"`) and the person asks to continue it or what they can
-do with it, carry on from where it stopped: never show the demo picker, open the demo again or
-rebuild. Read `PROJECT journey status`, put its `checklist` in the host's task list, and go to
-the step it names: once the context is saved or kept on this machine, that is [Ask your agent a question](../SKILL.md#stages-flowjson-demo-state-decides-which-applies)'s ready
-question, from `PROJECT question ready` with the demo's facts file as `--data`. Its counts and
-questions come from the run, never from memory or the person's message. With two demo runs,
-ask which one, naming each by its demo.
-
-## The welcome: right after the demo is chosen
-
-**The welcome is the question's own text**, as
-[text before a native question](../../analytics-build/references/conventions.md#text-before-a-native-question-is-lost)
-requires. Read the chosen demo's file, then, before any other tool call or file search, ask
-one native question whose text is that file's welcome lines, whole and as written (they end
-with "Ready to build?"). Keep the tour link exactly as written; it is the person's way to see
-the firm while the build runs.
-
-| Option | Description |
-| --- | --- |
-| Start building | I'll add the demo's files to this folder and read them. |
-| Not now | Stop here. Ask for the Atlan Analytics demo any time to start again. |
-
-Where there is no question tool at all, print the welcome lines as the last thing in the
-message, then the two choices as plain lines, and call no tool after it.
-
-The person may open the tour while the build runs; do not wait for them to finish looking.
-On "Not now", stop and repeat the tour link in one line, so they can explore meanwhile.
-After "Start building", print the first step tracker, then do step 1's work as the skill
-lists it.
+With `show_widget`, the `answer` card is drawn above the "What would you like to do next?"
+question, so its text is one line naming what the answer used, such as "Behind this answer:
+Rework cost (metric), Rework cost by job (saved query).", not a sentence restating it. While the
+context is only on this machine, leave out the Atlan proof lines and any nudge to save; once it
+is saved, keep one proof line per metric and query, as
+[definition links](../../analytics-ask/references/definition-links.md) says.
 
 ## Say what and why at every moment
 
@@ -114,7 +53,7 @@ opens with a native question (Workspace question) puts its two lines at the top 
 question's text instead of printing them before it, as plain `Doing:` and `Why:` with no `**`:
 question text is shown as written, so Markdown markers show as stars. The Ready moment and
 the Sources question have no pair: the ready block says it, and the Sources question keeps to
-what the person can't already see (step 2).
+what the person can't already see.
 
 | Moment | Doing | Why |
 | --- | --- | --- |
@@ -128,10 +67,8 @@ what the person can't already see (step 2).
 | Workspace question | Asking where to save your agent's metrics. | A workspace decides who sees them. Your personal one is only yours. |
 | Save | Saving your agent's metrics and saved queries to `<workspace>`. | Once saved, each metric has a page in Atlan Trident that shows how it's worked out. |
 
-Print the first tracker right after "Start building", before reading setup's references or
-opening the demo, and record whether you keep a task list, as progress says. What the sources
-revealed goes in the Sources question (step 2). The metric steps between Build and Check have
-their chips, so they get no pair.
+What the sources revealed goes in the sentence the Sources question asks of you. The metric
+steps between Build and Check have their chips, so they get no pair.
 
 **No named people.** Never name a person at the firm in the demo's own words: the brief,
 the steps, a question or an example. Use the firm's name. A name
@@ -142,34 +79,3 @@ a customer's personal details.
 metrics and saved queries, counted the same way every time ("Your agent answers from 7 metrics and
 12 saved queries"), your agent for the whole and your context for what it answers from. Say "what
 this answer is based on".
-
-## Step 2: ask what to build from
-
-The demo's focus is already chosen, so skip both [intent](../../analytics-build/references/setup/intent.md)
-questions and its source summary; step 1 recorded the preset. This replaces intent's rule
-against recording an unselected answer, for the demo only.
-
-After loading the data, ask one native question. Its text says only what the person can't
-already see (the team's copy budget, 2026-11-19): no Doing or Why lines, and no recap of what
-was read, since the `sources` chip says it. In order:
-
-1. In a terminal only, the `sources` chip's lines, as its `visual` result directs.
-2. One sentence on what the sources revealed that bears on this choice, with a count: what
-   the past queries cover that the dashboard does not, such as "Most of Fixit's 110 past
-   queries are about crew hours and labour cost on each job, and the dashboard shows none of
-   that."
-3. "Your agent answers from metrics. A metric is one number `<firm>` cares about, with one
-   definition, so the same question gets the same number." This is where the person first meets the word metric, so it stays on every host.
-4. "What should I build your agent from?"
-
-| Option | Description |
-| --- | --- |
-| Dashboard and past queries (Recommended) | The dashboard's 4 metrics, plus what `<firm>`'s analysts actually ask. More metrics and saved queries, and a few minutes longer. |
-| Dashboard only | The dashboard's 4 metrics. Fastest. |
-
-Scope the run to the answer through [inspect and scope](../../source-survey/references/inspect-scope.md). With "Dashboard
-only", author from the dashboard's measures alone and leave the past queries out. The data
-tables are used either way, to check the context. Continue through the complete build and
-checks after this choice, showing what each step produced (`PROJECT visual next`) and no intermediate metric-list
-celebration or build confirmation. The next decision is where to keep the completed
-context. Ask during the build only for a genuine missing input or blocker.
