@@ -238,7 +238,7 @@ cause is unknown, say so. Keep raw grading reasons, SQL, service names and diagn
 | Unreleased fix | `Unreleased revision {revision} already has this fix.` |
 | Released fix | `Released revision {revision} already has this fix.` |
 
-If `fix_on_head` is present, use its revision and release status for the fix sentence,
+If `fix_on_head` is present, use its `revision` and `is_released` for the fix sentence,
 even when a suggestion was also returned. For an unreleased fix, use “Review and release
 revision N”. For a released fix, use “Review the metric”. Never ask to add the change again.
 

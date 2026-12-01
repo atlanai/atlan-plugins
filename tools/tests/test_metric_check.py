@@ -1048,7 +1048,7 @@ class MetricCheckTest(unittest.TestCase):
                        "remaining": 3 - finished, "retryable": True, "by_cause": {"declined": finished}}
             if finished == 1:
                 partial["suggestion_id"] = "file_partial"
-                partial["fix_on_head"] = {"revision": 5, "released": False}
+                partial["fix_on_head"] = {"revision": 5, "is_released": False}
             update = self.cli("ack", "1", data=partial)
             self.assertEqual((update["status"], update["batch"], update["passed"], update["failed"], update["remaining"]),
                              ("retry", 1, 0, finished, 3 - finished))
@@ -1067,14 +1067,14 @@ class MetricCheckTest(unittest.TestCase):
         result = self.cli("ack", "1", data=final)
         self.assertEqual((result["status"], result["failed"], result["by_cause"], result["suggestion_ids"]),
                          ("done", 3, {"declined": 3}, ["file_partial"]))
-        self.assertEqual(result.get("fix_on_head"), {"revision": 5, "released": False})
+        self.assertEqual(result.get("fix_on_head"), {"revision": 5, "is_released": False})
 
     def test_resume_recovers_the_fix_from_an_older_partial_receipt(self):
         import sqlite3
         self.cli("start", data=start_response(1))
         self.cli("grade", "q0", "--answer", self.file("a.json", {"answer": "No.", "sql": "", "declined": True}))
         self.cli("send")
-        fix = {"revision": 6, "released": False}
+        fix = {"revision": 6, "is_released": False}
         partial = {"run_id": "run_example", "passed": 0, "failed": 0, "remaining": 1, "retryable": True,
                    "by_cause": {}, "fix_on_head": fix}
         self.cli("ack", "1", data=partial)
@@ -1191,7 +1191,7 @@ class MetricCheckTest(unittest.TestCase):
             self.cli("grade", f"q{i}")
         self.cli("send")
         causes = {"declined": 1, "answered_outside_scope": 1}
-        fix = {"revision": 5, "released": True}
+        fix = {"revision": 5, "is_released": True}
         result = self.cli("ack", "1", data={"run_id": "run_example", "passed": 1, "failed": 2,
                                            "by_cause": causes, "suggestion_id": "file_example", "fix_on_head": fix})
         self.assertEqual(result.get("fix_on_head"), fix)
