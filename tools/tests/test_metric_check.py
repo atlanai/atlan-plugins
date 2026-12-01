@@ -181,6 +181,26 @@ class MetricCheckTest(unittest.TestCase):
                             "release_status": "withdrawn", "version_id": "ver_other", "release_id": "rel_other"}})
         self.cli("grade", "q0", "--answer", answer, "--readback", receipt, ok=False)
 
+    def test_selected_compact_search_item_is_a_released_or_pinned_read_receipt(self):
+        item = json.loads((Path(__file__).parent / "fixtures/metric-check-search-item.json").read_text())
+        answer = self.file("a.json", {"answer": "Zero.", "sql": "SELECT 0", "declined": False,
+                                     "used_context_ids": [item["id"]]})
+        result = self.file("r.json", {"sql": "SELECT 0", "columns": ["n"], "rows": [[0]]})
+        for name, revision in (("ordinary", []), ("draft", ["--revision", "4"])):
+            with self.subTest(name):
+                run = ("--run-id", name)
+                self.cli("start", *revision, data=dict(start_response(1), run_id=name))
+                args = (*run, "grade", "q0", "--answer", answer, "--result", result, "--readback")
+                invalid = ({"version_ordinal": 3} if revision else
+                           {"release": {**item["release"], "is_current": False}})
+                for change in (invalid, {"release": {**item["release"], "kind": "sql_query"}},
+                               {"release": {**item["release"], "artifact_id": "metric_other"}}):
+                    self.cli(*args, self.file("read.json", {**item, **change}), ok=False)
+                self.assertTrue(self.cli(*args, self.file("read.json", item))["passed"])
+                case = self.cli(*run, "send")["arguments"]["cases"][0]
+                self.assertEqual(case["used_metric"], {"id": item["id"], "revision": 4})
+                self.assertEqual(case["definition_read"], item["definition"])
+
     def test_reported_sql_is_the_one_the_worker_executed(self):
         self.cli("start", data=start_response(1))
         answer = self.file("answer.json", {"answer": "Zero.", "sql": "", "declined": False})
@@ -210,13 +230,16 @@ class MetricCheckTest(unittest.TestCase):
         self.assertEqual(self.cli("resume")["status"], "awaiting_receipt")
         self.assertEqual(self.cli("send")["arguments"], first["arguments"])
         self.assertEqual(len(first["arguments"]["cases"]), 25)
-        ack = {"run_id": "run_example", "passed": 0, "failed": 25,
+        ack = {"run_id": "run_example", "passed": 0, "failed": 25, "remaining": 1, "retryable": False,
                "by_cause": {"declined": 25}, "suggestion_id": "file_example"}
         self.cli("ack", "1", data=dict(ack, run_id="run_other"), ok=False)
         self.cli("ack", "1", data=ack)
         self.cli("ack", "1", data=ack)
         second = self.cli("send")
         self.assertEqual([c["case_id"] for c in second["arguments"]["cases"]], ["q25"])
+        partial = {**ack, "retryable": True}
+        self.assertEqual(self.cli("ack", "2", data=partial)["status"], "retry")
+        self.assertEqual(self.cli("send")["arguments"], second["arguments"])
         self.cli("ack", "2", data={"run_id": "run_example", "passed": 0, "failed": 1, "by_cause": {"declined": 1}})
         done = self.cli("--run-id", "run_example", "resume")
         self.assertEqual((done["status"], done["passed"], done["failed"]), ("done", 0, 26))
@@ -489,6 +512,68 @@ class MetricCheckTest(unittest.TestCase):
         self.assertEqual(self.cli("send"), first)
         receipt = {"run_id": "run_example", "passed": 0, "failed": 1, "by_cause": {"declined": 1}}
         self.assertEqual(self.cli("ack", "1", data=receipt)["failed"], 1)
+
+    def test_partial_submit_replays_the_batch_until_the_final_running_totals(self):
+        self.cli("start", data=start_response(3))
+        answer = self.file("a.json", {"answer": "No.", "sql": "", "declined": True})
+        for i in range(3):
+            self.cli("capture", f"q{i}", "--answer", answer)
+        for i in range(3):
+            self.cli("grade", f"q{i}")
+        batch = self.cli("send")["arguments"]
+        for finished in (1, 2):
+            partial = {"run_id": "run_example", "passed": 0, "failed": finished,
+                       "remaining": 3 - finished, "retryable": True, "by_cause": {"declined": finished}}
+            if finished == 1:
+                partial["suggestion_id"] = "file_partial"
+            update = self.cli("ack", "1", data=partial)
+            self.assertEqual((update["status"], update["batch"], update["passed"], update["failed"], update["remaining"]),
+                             ("retry", 1, 0, finished, 3 - finished))
+            self.assertNotIn("arguments", update)
+            self.assertEqual(self.cli("ack", "1", data=partial), update)
+            self.assertEqual(self.cli("resume"), update)
+            self.assertEqual(self.cli("send")["arguments"], batch)
+            if finished == 1:
+                self.assertEqual(self.cli("resume")["status"], "awaiting_receipt")
+                self.assertEqual(self.cli("send")["arguments"], batch)
+        older = dict(partial, failed=1, remaining=2, by_cause={"declined": 1})
+        self.cli("ack", "1", data=older, ok=False)
+        self.assertEqual(self.cli("resume")["remaining"], 1)
+        final = {"run_id": "run_example", "passed": 0, "failed": 3, "by_cause": {"declined": 3},
+                 "remaining": 0, "retryable": False}
+        result = self.cli("ack", "1", data=final)
+        self.assertEqual((result["status"], result["failed"], result["by_cause"], result["suggestion_ids"]),
+                         ("done", 3, {"declined": 3}, ["file_partial"]))
+
+    def test_partial_submit_pauses_after_five_resends_and_keeps_the_batch(self):
+        self.cli("start", data=start_response(1))
+        self.cli("grade", "q0", "--answer", self.file("a.json", {"answer": "No.", "sql": "", "declined": True}))
+        batch = self.cli("send")["arguments"]
+        partial = {"run_id": "run_example", "passed": 0, "failed": 0, "by_cause": {}, "remaining": 1, "retryable": True}
+        for _ in range(5):
+            self.assertEqual(self.cli("ack", "1", data=partial)["status"], "retry")
+            self.assertEqual(self.cli("send")["arguments"], batch)
+        paused = self.cli("ack", "1", data=partial)
+        self.assertEqual((paused["status"], paused["remaining"]), ("retry_limit", 1))
+        self.assertEqual(self.cli("resume"), paused)
+        self.cli("send", ok=False)
+        self.assertEqual(self.cli("send", "--resume-retries")["arguments"], batch)
+        final = dict(partial, failed=1, remaining=0, retryable=False, by_cause={"declined": 1})
+        self.assertEqual(self.cli("ack", "1", data=final)["status"], "done")
+
+    def test_partial_receipt_resumes_an_inflight_batch_saved_before_retry_counts(self):
+        import sqlite3
+        self.cli("start", data=start_response(1))
+        self.cli("grade", "q0", "--answer", self.file("a.json", {"answer": "No.", "sql": "", "declined": True}))
+        batch = self.cli("send")["arguments"]
+        db = self.project / ".atlan-analytics/evals/metric-checks/coordinator.sqlite"
+        with sqlite3.connect(db) as connection:
+            state = json.loads(connection.execute("SELECT data FROM runs").fetchone()[0])
+            state.pop("submit_attempts", None)
+            connection.execute("UPDATE runs SET data = ?", (json.dumps(state),))
+        partial = {"run_id": "run_example", "passed": 0, "failed": 0, "remaining": 1, "retryable": True, "by_cause": {}}
+        self.assertEqual(self.cli("ack", "1", data=partial)["retries_left"], 5)
+        self.assertEqual(self.cli("send")["arguments"], batch)
 
     def test_unnamed_resume_finds_unfinished_project_before_completed_metric(self):
         self.cli("start", data=start_response(1))

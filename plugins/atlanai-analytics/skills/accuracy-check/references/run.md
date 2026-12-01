@@ -74,19 +74,23 @@ Use an empty sql string if you ran no statement.
 <question>
 ```
 
-Scope every worker's metric reads to `definition_view: "compact"`. Relay the reads yourself
-when the host cannot enforce the view or when a draft retest needs a pinned revision.
-Pass its search terms unchanged to ordinary released metric discovery
-with `extension__metric__search_metrics`, using the [analytics-ask search](../../analytics-ask/SKILL.md#2-find-the-definitions). Return the candidates in their original order with
-their ids, names and descriptions. The worker chooses which definitions to read. Keep searches
-free of inline definitions so every definition read goes through the same selector. For
-a selected id, run `METRIC read <selected id>` privately and pass its arguments to
-`registry__get_artifact` privately. The registry read has no `definition_view` parameter.
-Before the worker sees the response, omit `examples`, `provenance` and `extensions` from
-the definition, then return only the id, name and compact definition. This substitutes the
-requested draft ordinal only when discovery selected that metric. Keep every other read on
-its released version. Save the revision receipt with exactly the definition shown to the
-worker. When it used several, take the one it cites as the basis of its measure.
+Scope every worker's metric reads to `definition_view: "compact"`. For an ordinary check,
+pass its search terms unchanged to `extension__metric__search_metrics` with
+`include_definition: true` and the compact view, as in [analytics-ask](../../analytics-ask/SKILL.md#2-find-the-definitions).
+Keep the original candidate order. Save the selected item itself as the read receipt when
+it contains the definition the worker used, its revision and its current release. If the
+selected hit has no definition, fetch it by exact name and workspace with the same compact view.
+If its release receipt is missing, use the private registry read below and verify the id,
+revision and compact definition against the item the worker saw.
+
+Relay the reads yourself when the host cannot enforce the view or a draft retest needs a
+pinned revision. For a draft retest, show only candidate ids, names and descriptions until
+the worker selects one. Resolve its id with `METRIC read <selected id>` and pass the selector
+privately to `registry__get_artifact`. This reads the pin only for the intended metric and
+the released revision for any other selection. The registry has no `definition_view` parameter.
+Omit `examples`, `provenance` and `extensions` before showing the worker the id, name and
+compact definition. Save the revision receipt with exactly the definition the worker saw.
+When it used several definitions, take the one it cites as the basis of its measure.
 
 Relay SQL only to the selected read-only executor and return its actual result. The worker
 sees its own results. It never sees the intended metric, selectors, run or case ids, sibling
@@ -130,9 +134,13 @@ worker, keep the run pending and say which capability is missing.
    4,096 UTF-8 bytes end with `[shortened]`. An oversized question (4,096 bytes), SQL
    statement (8,192 bytes), definition (8,192 compact JSON bytes) or id (256 bytes)
    keeps the case pending with the field name.
-   Feed the response body to `METRIC ack <batch>` on stdin. On `awaiting_receipt`, acknowledge
-   the saved response if available. If it was lost, run `METRIC send` and resend the same
-   batch. Trident records each run and case once and links any missing results on retry.
+   Feed each response body to `METRIC ack <batch>` on stdin. A retryable response with
+   `remaining` above zero leaves that batch pending. On `retry`, report the batch number,
+   running pass and fail counts and remaining count to the person. Run `METRIC send` and
+   submit its same arguments again. Trident keeps each finished case. On `awaiting_receipt`,
+   acknowledge the saved response if available or resend the batch if the response was lost.
+   Allow five resends per batch, including lost responses. At the limit, report the saved
+   progress and stop. When the person resumes after the limit, use `METRIC send --resume-retries`.
    Continue until `done`.
 5. Lead with the metric, revision and counts passed and failed. Group the misses by Trident's
    `by_cause` counts. Use the local grader's `misses` for question-level explanations.

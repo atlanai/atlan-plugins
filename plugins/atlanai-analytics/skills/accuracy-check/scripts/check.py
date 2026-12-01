@@ -610,6 +610,7 @@ def cmd_link(a) -> dict:
 
 
 METRIC_BATCH = 25
+MAX_SUBMIT_RETRIES = 5
 METRIC_CASE_BYTES = 24 * 1024
 ID_BYTES = 256
 TEXT_BYTES = 4096
@@ -668,7 +669,9 @@ def metric_read(run, receipt):
     release = receipt.get("release") or receipt
     revision = release.get("version_ordinal") or receipt.get("version_ordinal") or release.get("version_id")
     ident = receipt.get("id")
-    if receipt.get("kind") != "metric" or not isinstance(ident, str) or not ident or not isinstance(definition, dict):
+    kind = receipt.get("kind", release.get("kind"))
+    if (kind != "metric" or release.get("kind", kind) != kind or release.get("artifact_id", ident) != ident
+            or not isinstance(ident, str) or not ident or not isinstance(definition, dict)):
         raise ValueError("Use the read receipt for the metric definition the worker received.")
     pin = selector(run, receipt["id"]).get("version_ordinal")
     if pin is not None:
@@ -883,7 +886,7 @@ def reopen_exposed_answers(run):
                 run["sending"] = False
 
 
-def progress(run, show_passes=False):
+def progress(run, show_passes=False, for_send=False):
     reopen_exposed_answers(run)
     base = {"run_id": run["run_id"], "metric": run["metric"]}
     check_bytes("run_id", run["run_id"], ID_BYTES)
@@ -901,13 +904,23 @@ def progress(run, show_passes=False):
         return {**base, "status": "grade", "cases": ungraded}
     records = [run["graded"][k] for k in run["questions"]]
     offset = len(run["receipts"]) * METRIC_BATCH
-    if run.get("sending"):
-        return {**base, "status": "awaiting_receipt", "batch": len(run["receipts"]) + 1}
     if offset < len(records):
-        return {**base, "status": "submit", "batch": len(run["receipts"]) + 1,
+        batch = {**base, "batch": len(run["receipts"]) + 1}
+        partial = run.get("partial_receipt")
+        attempts = run.get("submit_attempts", 0)
+        if partial and not for_send:
+            batch.update({k: partial[k] for k in ("passed", "failed", "remaining")})
+            batch["retries_left"] = MAX_SUBMIT_RETRIES + 1 - attempts
+        if run.get("sending"):
+            return {**batch, "status": "awaiting_receipt"}
+        if attempts > MAX_SUBMIT_RETRIES:
+            return {**batch, "status": "retry_limit"}
+        if partial and not for_send:
+            return {**batch, "status": "retry"}
+        return {**batch, "status": "submit",
                 "arguments": {"run_id": run["run_id"], "cases": [r["case"] for r in records[offset:offset + METRIC_BATCH]]}}
     passed = failed = 0
-    causes, suggestions = Counter(), []
+    causes, suggestions = Counter(), list(run.get("partial_suggestions", []))
     for number, receipt in enumerate(run["receipts"], 1):
         if receipt["passed"] + receipt["failed"] == min(number * METRIC_BATCH, len(records)):
             # A cumulative receipt replaces the earlier counts.
@@ -936,14 +949,37 @@ def acknowledge(run, batch, receipt):
         return
     n = len(run["questions"])
     offset = (batch - 1) * METRIC_BATCH
+    if (batch == len(receipts) + 1 and not run.get("sending")
+            and "partial_receipt" in run and run["partial_receipt"] == receipt):
+        return
+    remaining = receipt.get("remaining", 0)
+    retryable = receipt.get("retryable", False)
     if (not run.get("sending") or len(run["graded"]) != n or batch != len(receipts) + 1 or offset >= n
             or receipt.get("run_id") != run["run_id"]
             or any(type(receipt.get(k)) is not int or receipt[k] < 0 for k in ("passed", "failed"))
             or not isinstance(receipt.get("by_cause"), dict)
             or any(type(v) is not int or v < 0 for v in receipt["by_cause"].values())
-            or receipt["passed"] + receipt["failed"] not in (min(METRIC_BATCH, n - offset), min(offset + METRIC_BATCH, n))):
+            or type(remaining) is not int or not 0 <= remaining <= n or type(retryable) is not bool):
         raise ValueError("The submit receipt does not cover this run's pending batch.")
-    receipts.append(receipt)
+    total = receipt["passed"] + receipt["failed"]
+    end = min(offset + METRIC_BATCH, n)
+    if retryable and remaining:
+        if not offset <= total <= end:
+            raise ValueError("The running totals do not cover this batch's progress.")
+        previous = run.get("partial_receipt")
+        if previous and (remaining > previous["remaining"]
+                         or any(receipt[k] < previous[k] for k in ("passed", "failed"))):
+            raise ValueError("This receipt is older than the saved progress. Recover the latest response.")
+        run["partial_receipt"] = receipt
+        suggestion = receipt.get("suggestion_id")
+        if suggestion and suggestion not in run.setdefault("partial_suggestions", []):
+            run["partial_suggestions"].append(suggestion)
+    else:
+        if total not in (end - offset, end) or remaining > n - end:
+            raise ValueError("The submit receipt does not cover this run's pending batch.")
+        receipts.append(receipt)
+        run.pop("partial_receipt", None)
+        run.pop("submit_attempts", None)
     run["sending"] = False
 
 
@@ -1029,6 +1065,8 @@ def dispatch_metric(db, a):
         raise ValueError("Select the saved check with --run-id." + (" Saved: " + ", ".join(r[0] for r in rows)
                          if rows else " No matching pending check."))
     run = json.loads(db.execute("SELECT data FROM runs WHERE id = ?", rows[0]).fetchone()[0])
+    if run.get("sending"):
+        run.setdefault("submit_attempts", 1)
     if a.action == "resume":
         return progress(run, a.show_passes)
     if a.action == "read":
@@ -1062,10 +1100,16 @@ def dispatch_metric(db, a):
         record = run["graded"][a.case_id]
         out = {"passed": record["passed"], "reason": record["reason"]}
     elif a.action == "send":
+        attempts = run.get("submit_attempts", 0)
+        if a.resume_retries and attempts > MAX_SUBMIT_RETRIES:
+            attempts = run["submit_attempts"] = 1
         run["sending"] = False
-        out = progress(run)
+        out = progress(run, for_send=True)
+        if out["status"] == "retry_limit":
+            raise ValueError("Five retries used. The batch is pending. Use send --resume-retries to continue.")
         if out["status"] != "submit":
             raise ValueError("Check the pending questions or recover the previous submit receipt.")
+        run["submit_attempts"] = attempts + 1
         run["sending"] = True
     else:
         acknowledge(run, a.batch, json.load(sys.stdin))
@@ -1084,7 +1128,8 @@ def metric_commands(parser):
     cmds.add_parser("resume").add_argument("--show-passes", action="store_true")
     cmds.add_parser("read").add_argument("selected")
     cmds.add_parser("prompt").add_argument("case_id")
-    cmds.add_parser("send")
+    cmds.add_parser("send").add_argument("--resume-retries", action="store_true",
+                                          help="continue this batch after its automatic retry limit")
     cmds.add_parser("gold").add_argument("case_id")
     capture, grade = cmds.add_parser("capture"), cmds.add_parser("grade")
     grade.add_argument("--gold-result", type=pathlib.Path)

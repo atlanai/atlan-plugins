@@ -1336,15 +1336,8 @@
       "runner": "call_read_tool",
       "args": {
        "query": "<worker's search>",
-       "include_definition": false
-      }
-     },
-     {
-      "tool": "registry__get_artifact",
-      "runner": "call_read_tool",
-      "args": {
-       "artifact_id": "<worker's selection>",
-       "channel": "latest"
+       "include_definition": true,
+       "definition_view": "compact"
       }
      },
      {
@@ -1375,10 +1368,10 @@
     ]
    },
    "budget": {
-    "cold": 5,
+    "cold": 4,
     "warm": 1
    },
-   "budget_note": "One question, expected rows supplied, executor already known. Warm resumes after grading and before submission.",
+   "budget_note": "One question, selected compact search item with a release receipt, expected rows supplied, executor already known. Warm resumes after grading and before submission.",
    "targets": null,
    "measured": null
   },
