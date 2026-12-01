@@ -9,8 +9,10 @@ For “check this metric”, or “resume this check” on a Trident run, follow
 Trident supplies the cases and receives their graded evidence. This works in a project with no built run.
 In Claude Code, start a fresh `atlanai:metric-check-helper` with only the question.
 Relay local SQL through the project's read-only executor and capture every answer before running trusted SQL.
-In Codex, use the existing blind worker handoff. If a helper or executor is missing, keep the
-run resumable and give one next step in under 80 words.
+In Codex, use the existing blind worker handoff. If sign-in, check tools, an isolated helper
+or an executor is missing, send only the matching [blocked reply](references/run.md#blocked-replies)
+verbatim. Give one next step in under 80 words, without internal tool names, file paths or
+an offer to edit the plugin. Keep any saved run resumable.
 An unqualified resume finds unfinished metric or project checks. Reopen a completed metric check only when named.
 For a project eval set, continue its [unfinished questions](references/run.md#run-it).
 

@@ -38,6 +38,10 @@ filesystem, other sessions or the coordinator's conversation.
 
 ### Start or resume
 
+Resolve an unqualified resume locally first. For a published metric, if Atlan needs
+sign-in or the metric check tools are missing, send the host's
+[sign-in reply](#blocked-replies) and stop.
+
 1. For “resume this check”, run `METRIC resume` in the same project. It looks for unfinished
    metric checks and project accuracy checks. With `project`, continue the returned eval folder
    at [trusted answers](#trusted-answers-on-a-warehouse-run) or [run it](#run-it), as its
@@ -52,34 +56,40 @@ filesystem, other sessions or the coordinator's conversation.
    Call `extension__metric__start_metric_check` through `mcp__call_write_tool` with
    `{"metric_id": "<id>"}`. Include `revision` for a requested draft retest and `repeat_of`
    for the earlier run being repeated. A resume keeps the original run.
-4. Pipe the start result directly into `METRIC start` on stdin. It accepts the response body
+4. Pipe the start result directly into `METRIC start --harness <claude-code or codex>` on stdin. It accepts the response body
    or inline MCP result and creates its own private checkpoint. Never use `mkdir`, save the
    start response by hand, or paste its contents into a shell command. In Claude Code, if
-   the shell has no direct result stream, use `METRIC start --call-id <start tool_use id>
-   < "<this coordinator session's transcript.jsonl>"`. The helper extracts that call only.
+   the shell has no direct result stream, use `METRIC start --coordinator-id <Claude session id>`.
+   This finds the session's completed start result. If several exist, add `--call-id <start tool_use id>`.
+   `CHECK transcript --session-id <Claude session id>` returns the coordinator's transcript path.
+   Add `--agent-id <helper id>` for that helper's transcript. Use the host's reported ids.
    For a draft retest, also pass `--revision <requested ordinal>`. Verify the returned metric.
-5. Find the read-only executor as [where the SQL runs](#where-the-sql-runs) describes. A
-   bound local run uses `PROJECT execute`. With no local setup, use the connected warehouse.
-   If the executor is missing, keep the saved check pending.
+5. Run `METRIC executor`. It reads the project's execution binding even when no agent has been
+   built. A local binding uses the same read-only executor as `PROJECT execute`. A warehouse
+   binding names the query tool. For several bindings, pass the selected project run with
+   `--run`. With no binding, use the connected warehouse's verified read-only query tool
+   if available. If the executor is missing, keep the saved check pending.
 
 ### Answer each question blind
 
 **Claude Code.** Use the Agent tool with subagent type `atlanai:metric-check-helper`.
 The helper ships with the core `atlanai` plugin that Analytics depends on.
-Start one fresh instance per question, without forking the conversation. Its entire initial
+Start one fresh instance per question in the foreground, without forking the conversation.
+Wait for its result before continuing. Its entire initial
 message is the question from `METRIC prompt <case_id>`. Its installed instructions cover
 compact reads, SQL and declines. Keep its agent id and read receipt.
 
-In search mode, the gateway exposes a general read dispatcher. Relay the helper's search
-or selection yourself and return only the compact candidates or definition to the same
-helper using its agent id. Use this relay for pinned reads as well. Keep the key, run and
+In search mode the helper calls `extension__metric__search_metrics` through
+`mcp__call_read_tool` with `include_definition: true` and `definition_view: "compact"`.
+For a pinned read, relay the selection as described below. Keep the key, run and
 case ids, paths, other answers and the intended metric out of all helper messages.
 
 For a local binding, take the helper's proposed SQL and the definition it read. Pipe
 `{"sql": "<helper SQL>"}` into `METRIC execute <case_id> --run <bound run>`. This uses
 the same read-only executor as `PROJECT execute` and returns a receipt pairing the SQL with
-its columns and rows. For a host MCP warehouse, use the verified query tool if it is
-bound to the helper. Otherwise relay its SQL through that exact tool and keep its receipt.
+its columns and rows. For an Atlan MCP warehouse read, the helper executes its SQL through
+the same read runner with the verified query tool as `name`. If the tool name was not bound
+at startup, give the SQL author that name on its foreground continuation. Keep the execution receipt.
 If rows are needed to word the answer, start a fresh instance of the same agent with only
 the question, its SQL and its result columns and rows. Capture the final wording with the
 SQL author's read receipt, metric ids and trace. A decline needs no execution receipt
@@ -89,8 +99,8 @@ Claude Code launchers that already verified a project-specific read-only MCP que
 can bind it directly at session startup. Supply the output of `CHECK claude-helper --run
 <bound run> --query-tool <verified fully qualified tool> --core-plugin <installed atlanai folder>`
 as one `--agents` argument.
-The definition adds just the matching tool recorded for the project. An already-open
-session can use coordinator relay immediately.
+The definition names the project's warehouse read for the runner, or adds the exact
+direct tool for a host that lists it separately.
 
 **Codex.** Start a fresh worker with no inherited messages, filesystem or general-purpose
 tools. Give it the question from `METRIC prompt <case_id>` and these fixed instructions only:
@@ -116,7 +126,7 @@ selected hit has no definition, fetch it by exact name and workspace with the sa
 If its release receipt is missing, use the private registry read below and verify the id,
 revision and compact definition against the item the worker saw.
 
-Relay the reads yourself when the host cannot enforce the view or a draft retest needs a
+Relay the reads yourself when the host lacks compact metric search or a draft retest needs a
 pinned revision. For a draft retest, show only candidate ids, names and descriptions until
 the worker selects one. Resolve its id with `METRIC read <selected id>` and pass the selector
 privately to `registry__get_artifact`. This reads the pin only for the intended metric and
@@ -129,19 +139,39 @@ Relay SQL only to the selected read-only executor and return its actual result. 
 sees its own results. It never sees the intended metric, selectors, run or case ids, sibling
 questions, trusted SQL, expected rows or scoring instructions.
 
-**If the check is blocked.** Keep the run pending. Use only the reply for the missing
-capability, in under 80 words with one next step.
+### Blocked replies
 
-- Missing isolated helper: “This session lacks an isolated metric-check helper. Your check
-  is saved. Resume it in Claude Code with the core Atlan plugin version 0.6.0 or later.”
-- Missing executor: “This session has no read-only executor for this data. Your check is
-  saved. Connect the executor to resume it.”
+Keep any saved run pending. Send the matching line verbatim as the entire reply. Each gives
+one next step in under 80 words. Omit diagnostics, tool names, paths and offers to edit the plugin.
+
+If an isolated helper cannot start, has no usable tools or its transcript is unavailable:
+
+Your check is saved. Resume it in a session with an isolated helper that can read metrics.
+
+If the executor is missing:
+
+Your check is saved. Connect a read-only executor for this data to resume it.
+
+If sign-in or the check tools are missing in Claude Code:
+
+Checking a published metric runs in Atlan Trident. In Claude Code, open `/mcp`, select `plugin:atlanai:atlan` and authenticate. The local accuracy check works without signing in.
+
+If sign-in or the check tools are missing in Codex:
+
+Checking a published metric runs in Atlan Trident. In Codex, run `codex mcp login atlan`. The local accuracy check works without signing in.
 
 ### Grade and submit
 
 1. **Capture every worker before running any trusted SQL.** The warehouse's query history
    is visible to answering workers. Wait until every worker in this run has returned its final
-   answer and capture each one with `METRIC capture <case_id> --answer <final JSON>`. On
+   answer and capture each one with `METRIC capture <case_id> --answer <final JSON>`.
+   For Claude, include `--coordinator-id <Claude session id> --agent-id <SQL author's id>`.
+   Repeat `--agent-id` for the helper that worded the answer after a relay. Capture pairs each
+   tool result with its call. Metric, registry and file reads leave the case pending if they
+   expose worked examples, trusted SQL, expected rows, this check's experiment or a check file.
+   The helper's SQL and warehouse results go to the grader, where matching rows can pass.
+   Discard an exposed answer and use a fresh
+   foreground helper. For a Codex worker, pass `--harness codex`. On
    resume, use the saved captures first. For a case still in `todo`, check its original
    worker transcript or coordinator files before starting another worker. If a worker read
    worked examples, discard its answer and receipt and start a fresh worker with compact

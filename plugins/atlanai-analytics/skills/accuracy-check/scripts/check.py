@@ -615,6 +615,7 @@ METRIC_CASE_BYTES = 24 * 1024
 ID_BYTES = 256
 TEXT_BYTES = 4096
 JSON_BYTES = 8192
+ATLAN_PREFIXES = ("mcp__plugin_atlanai_atlan__", "mcp__atlan__")
 
 
 def indexed(items):
@@ -627,27 +628,50 @@ def indexed(items):
     return rows
 
 
-def start_input(call_id):
+def claude_transcript(session, agent=None):
+    if not all(isinstance(i, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,256}", i)
+               for i in ([session, agent] if agent is not None else [session])):
+        raise Blocked("Supply the session and helper ids reported by Claude Code.")
+    projects = pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR") or pathlib.Path.home() / ".claude") / "projects"
+    matches = list(projects.glob(f"*/{session}.jsonl"))
+    if len(matches) != 1:
+        raise Blocked("The coordinator transcript could not be identified from its session id.")
+    path = matches[0]
+    if agent is not None:
+        path = path.parent / session / "subagents" / f"agent-{agent}.jsonl"
+    if not path.is_file() or path.resolve() != projects.resolve() / path.relative_to(projects):
+        raise Blocked("The Claude transcript is unavailable. Keep this question pending.")
+    return path
+
+
+def start_input(call_id, coordinator_id):
+    if coordinator_id:
+        with claude_transcript(coordinator_id).open() as stream:
+            return start_from_session(stream, call_id)
     if call_id:
-        matched = False
-        for line in sys.stdin:
-            message = json.loads(line).get("message") or {}
-            for block in message.get("content") or []:
-                if not isinstance(block, dict):
-                    continue
-                if block.get("type") == "tool_use" and block.get("id") == call_id:
-                    name = block.get("name", "")
-                    for prefix in ("mcp__plugin_atlanai_atlan__", "mcp__atlan__"):
-                        name = name.removeprefix(prefix)
-                    start = "extension__metric__start_metric_check"
-                    matched = name == start or (name == "mcp__call_write_tool"
-                                                and (block.get("input") or {}).get("name") == start)
-                if matched and block.get("type") == "tool_result" and block.get("tool_use_id") == call_id:
-                    if block.get("is_error"):
-                        raise ValueError("The selected start call failed.")
-                    return start_body(block["content"])
-        raise ValueError("Supply the completed start_metric_check call from this session.")
+        return start_from_session(sys.stdin, call_id)
     return start_body(json.load(sys.stdin))
+
+
+def start_from_session(stream, call_id):
+    calls, replies = set(), []
+    start = "extension__metric__start_metric_check"
+    for line in stream:
+        message = json.loads(line).get("message") or {}
+        for block in message.get("content") or []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and (not call_id or block.get("id") == call_id):
+                name = block.get("name", "")
+                tool = next((name.removeprefix(p) for p in ATLAN_PREFIXES if name.startswith(p)), name)
+                if tool == start or (tool in ("mcp__call_write_tool", "mcp__call_tool")
+                                     and (block.get("input") or {}).get("name") == start):
+                    calls.add(block["id"])
+            if block.get("type") == "tool_result" and block.get("tool_use_id") in calls and not block.get("is_error"):
+                replies.append(block["content"])
+    if len(replies) != 1:
+        raise ValueError("Select one completed start_metric_check call from this session with --call-id.")
+    return start_body(replies[0])
 
 
 def start_body(body):
@@ -698,6 +722,122 @@ def selector(run, selected):
 def has_worked_examples(definition):
     examples = definition.get("examples") if isinstance(definition, dict) else None
     return isinstance(examples, list) and bool(examples)
+
+
+def row_values(rows):
+    return [list(row.values()) if isinstance(row, dict) else row for row in rows]
+
+
+def embedded_json(text):
+    decoder, end = json.JSONDecoder(), 0
+    for match in re.finditer(r"[\[{]", text):
+        if match.start() >= end:
+            try:
+                decoded, end = decoder.raw_decode(text, match.start())
+            except ValueError:
+                continue
+            yield decoded
+
+
+def audited_read(block):
+    name, args = block["name"], block.get("input") or {}
+    name = next((name.removeprefix(p) for p in ATLAN_PREFIXES if name.startswith(p)), name)
+    if name == "mcp__call_read_tool":
+        name, args = args.get("name"), args.get("arguments") or {}
+        if not isinstance(name, str) or not name:
+            raise ValueError("The helper transcript does not identify the read tool.")
+    if (name.startswith(("registry__get_", "registry__list_", "registry__search_",
+                         "extension__metric__get_", "extension__metric__list_", "extension__metric__search_"))
+            or name.rsplit("__", 1)[-1] in ("Read", "read_file", "read_text_file", "read_multiple_files",
+                                            "get_file_content", "get_file_contents")):
+        return args
+    return None
+
+
+def exposed_result(value, sqls, expected, reference, row_field=False):
+    if isinstance(value, dict):
+        return has_worked_examples(value) or any(
+            exposed_result(v, sqls, expected, reference, k in ("expected_rows", "rows", "data", "data_array"))
+            for k, v in value.items())
+    if isinstance(value, list):
+        if not value:
+            return row_field and [] in expected
+        if isinstance(value[0], (list, dict)):
+            for values in (value, row_values(value)):
+                for rows in expected:
+                    if rows and any(values[i:i + len(rows)] == rows for i, r in enumerate(values) if r == rows[0]):
+                        return True
+        return any(exposed_result(v, sqls, expected, reference) for v in value)
+    if isinstance(value, str):
+        flat = " ".join(value.split()).casefold()
+        if any(sql in flat for sql in sqls) or reference.search(value.replace("\\", "/")):
+            return True
+        if value.lstrip().startswith('"'):
+            try:
+                return exposed_result(json.loads(value), sqls, expected, reference, row_field)
+            except json.JSONDecodeError:
+                pass
+        return any(exposed_result(obj, sqls, expected, reference, True) for obj in embedded_json(value))
+    return False
+
+
+def audit_helper(session, agent, question, key, run_id, primary):
+    path = claude_transcript(session, agent)
+    reference = re.compile(
+        rf"(?<!\w){re.escape(run_id)}(?![\w-])|"
+        r"(?<![\w.-])(?:\.atlan-analytics/(?:evals|[^/\s]+/(?:eval|hillclimb))|\.atlan-evals|metric-checks|gold_results)/"
+        r"|(?<![\w.-])(?:answers\.jsonl|key\.sqlite|coordinator\.sqlite)(?![\w.-])", re.I)
+    sqls = [" ".join(k["trusted_sql"].strip().rstrip(";").split()).casefold()
+            for k in key.values() if k.get("trusted_sql")]
+    expected = [k["expected_rows"] for k in key.values() if isinstance(k.get("expected_rows"), list)]
+    expected += [row_values(rows) for rows in expected if rows and isinstance(rows[0], dict)]
+    pending, asked, final = {}, False, []
+    with path.open() as stream:
+        for line in stream:
+            event = json.loads(line)
+            if event.get("agentId", agent) != agent or event.get("sessionId", session) != session:
+                raise ValueError("The transcript belongs to a different Claude helper.")
+            msg = event.get("message") or {}
+            role, blocks = msg.get("role"), msg.get("content", [])
+            if isinstance(blocks, str):
+                blocks = [{"type": "text", "text": blocks}]
+            results = [b["tool_use_id"] for b in blocks if b.get("type") == "tool_result"]
+            sidecar_id = event.get("toolUseID")
+            if results and all(pending.get(ident) is not None for ident in results):
+                # Unlabelled Claude metadata is safe to inspect when every result came from an audited read.
+                sidecar_id = results[0]
+            if role in ("assistant", "user"):
+                final = []
+            for block in blocks:
+                kind = block.get("type")
+                if kind == "tool_use":
+                    pending[block["id"]] = audited_read(block)
+                elif kind == "tool_result":
+                    ident = block["tool_use_id"]
+                    if ident not in pending:
+                        raise ValueError("The helper transcript is missing the call that produced a result.")
+                    args = pending.pop(ident)
+                    if args is None:
+                        continue
+                    target = [args.get(k) for k in ("artifact_id", "experiment_id", "run_id", "path", "file_path",
+                                                     "paths", "include_file", "include_files", "files")]
+                    read_check = not block.get("is_error") and any(
+                        isinstance(v, str) and reference.search(v.replace("\\", "/")) for v in _values(target))
+                    content = [block.get("content"), event.get("toolUseResult") if ident == sidecar_id else None]
+                    if read_check or any(exposed_result(v, sqls, expected, reference) for v in content):
+                        raise ValueError("The helper read material from this check. Ask a fresh helper.")
+                elif kind == "text":
+                    content = block.get("text") or ""
+                    if role == "user":
+                        if primary:
+                            asked |= content.strip() == question.strip()
+                        else:
+                            asked |= question in content or json.dumps(question, ensure_ascii=False)[1:-1] in content
+                    elif role == "assistant" and content.strip():
+                        final.append(content)
+    if not asked or not final or pending:
+        raise ValueError("Capture the completed foreground helper transcript for this question.")
+    return "\n".join(final)
 
 
 def metric_read(run, receipt):
@@ -1042,8 +1182,10 @@ def private_file(folder, name):
 def cmd_claude_helper(a):
     warehouse = load(a.run / "state.json", {}).get("warehouse") or {}
     tool = a.query_tool
+    direct = tool.startswith("mcp__")
     if (warehouse.get("via") != "host" or warehouse.get("tool") != tool
-            or not re.fullmatch(r"mcp__[\w.-]+__[\w.-]+", tool) or "__mcp__call_" in tool):
+            or not re.fullmatch(r"(?:mcp__)?[\w.-]+__[\w.-]+", tool)
+            or (direct and tool.count("__") < 2) or "mcp__call_" in tool):
         raise Blocked("Select the exact read-only MCP query tool verified for this project.")
     core = a.core_plugin or pathlib.Path(__file__).resolve().parents[4] / "atlanai"
     agent = core / "agents" / "metric-check-helper.md"
@@ -1051,18 +1193,49 @@ def cmd_claude_helper(a):
         raise Blocked("Pass --core-plugin with the installed atlanai folder containing the metric-check helper.")
     _, front, prompt = agent.read_text().split("---", 2)
     fields = dict(line.split(": ", 1) for line in front.strip().splitlines())
+    tools = fields["tools"].split(", ")
+    if direct:
+        tools.append(tool)
+    runner_name = next((tool.removeprefix(prefix) for prefix in ATLAN_PREFIXES if tool.startswith(prefix)),
+                       None if direct else tool)
+    binding = f"The bound read-only warehouse query tool is {tool}."
+    if runner_name:
+        binding += f" In search mode pass name: {runner_name} to mcp__call_read_tool."
     return {"atlanai:metric-check-helper": {
-        "description": fields["description"], "tools": [*fields["tools"].split(", "), tool],
-        "prompt": f"{prompt.strip()}\n\nThe bound read-only warehouse query tool is {tool}."}}
+        "description": fields["description"], "tools": tools,
+        "prompt": f"{prompt.strip()}\n\n{binding}"}}
+
+
+def metric_executor(project, run):
+    from project import Project
+    project = project.resolve()
+    manifests = [(project / run / "run.json")] if run else sorted(layout.root(project).glob("*/run.json"))
+    choices = []
+    for manifest in manifests:
+        if manifest.resolve() != manifest or not manifest.is_relative_to(project) or not manifest.is_file():
+            continue
+        if load(manifest, {}).get("entrypoint") != "project":
+            continue
+        binding = Project(manifest.parent).execution_binding() or {}
+        kind = binding.get("kind")
+        if kind in ("sqlite", "duckdb"):
+            choices.append({"via": "local", "kind": kind, "run": str(manifest.parent)})
+        elif kind == "warehouse" and binding.get("tool"):
+            choices.append({"via": "host", "tool": binding["tool"], "run": str(manifest.parent)})
+    if len(choices) > 1:
+        raise ValueError("Select one of the project's bound executors with --run.")
+    if not choices:
+        raise ValueError("No read-only executor is bound in this project.")
+    return choices[0]
 
 
 def relay_sql(a):
     from project import Project
-    folder = (a.project / a.run).resolve()
-    if not folder.is_relative_to(a.project.resolve()) or not (folder / "run.json").is_file():
-        raise ValueError("Select this project's bound run to execute the helper's SQL.")
+    executor = metric_executor(a.project, a.run)
+    if executor["via"] != "local":
+        raise ValueError("Run the query with the bound read-only warehouse tool.")
     sql = json.load(sys.stdin)["sql"]
-    result = result_rows(Project(folder).execute({"sql": sql, "limit": 1000}))
+    result = result_rows(Project(executor["run"]).execute({"sql": sql, "limit": 1000}))
     return {"sql": sql, "result": {"columns": result["columns"], "rows": result["rows"]}}
 
 
@@ -1099,7 +1272,7 @@ def metric_database(args):
 
     db = sqlite3.connect(private_file(folder, "coordinator.sqlite"))
     db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, data TEXT NOT NULL, done INTEGER NOT NULL)")
-    if args.action in ("start", "gold", "grade"):
+    if args.action in ("start", "capture", "gold", "grade"):
         db.execute("ATTACH DATABASE ? AS grading", (str(private_file(folder, "key.sqlite")),))
         db.execute("CREATE TABLE IF NOT EXISTS grading.keys (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
     return db
@@ -1116,7 +1289,12 @@ def load_file(path):
 def dispatch_metric(db, a):
     db.execute("BEGIN IMMEDIATE")
     if a.action == "start":
-        run = start_metric(start_input(a.call_id), a.revision)
+        run = start_metric(start_input(a.call_id, a.coordinator_id), a.revision)
+        if a.coordinator_id or a.call_id or os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            run["harness"] = "claude-code"
+            run["coordinator_id"] = a.coordinator_id or os.environ.get("CLAUDE_CODE_SESSION_ID")
+        elif a.harness:
+            run["harness"] = a.harness
         key = run.pop("key")
         row = db.execute("SELECT data FROM runs WHERE id = ?", (run["run_id"],)).fetchone()
         if row:
@@ -1160,6 +1338,20 @@ def dispatch_metric(db, a):
         del run["graded"][a.case_id]
         run["sending"] = False
     if a.action in ("grade", "capture") and a.answer and a.case_id not in run["graded"]:
+        if (a.agent_id or a.coordinator_id or a.harness == "claude-code" or run.get("harness") == "claude-code"
+                or os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_SESSION_ID")):
+            if not a.agent_id:
+                raise ValueError("Supply the Claude helper id to verify its own transcript.")
+            session = a.coordinator_id or run.get("coordinator_id") or os.environ.get("CLAUDE_CODE_SESSION_ID")
+            key = saved_key(db, run)
+            for index, agent in enumerate(a.agent_id):
+                final = audit_helper(session, agent, run["questions"][a.case_id], key, run["run_id"], primary=index == 0)
+            answer = load_file(a.answer)
+            if not any(isinstance(obj, dict) and all(obj.get(k) == answer.get(k) for k in
+                       ("answer", "sql", "declined", "decline_reason")) for obj in embedded_json(final)):
+                raise ValueError("Use the final answer from the verified Claude helper.")
+        elif (a.harness or run.get("harness")) != "codex":
+            raise ValueError("Identify the answering harness before capturing the answer.")
         evidence = captured_answer(run, a)
         if a.case_id in captured and captured[a.case_id] != evidence:
             raise ValueError("This case already has a different captured answer.")
@@ -1204,13 +1396,16 @@ def metric_commands(parser):
     cmds = parser.add_subparsers(dest="action", required=True)
     start = cmds.add_parser("start")
     start.add_argument("--revision", type=int)
+    start.add_argument("--harness", choices=("claude-code", "codex"))
+    start.add_argument("--coordinator-id", help="read the start result from this Claude session")
     start.add_argument("--call-id", help="read this start call from the coordinator's Claude JSONL on stdin")
     cmds.add_parser("resume").add_argument("--show-passes", action="store_true")
     cmds.add_parser("read").add_argument("selected")
+    cmds.add_parser("executor").add_argument("--run", type=pathlib.Path)
     cmds.add_parser("prompt").add_argument("case_id")
     execute = cmds.add_parser("execute", help="run the helper's SQL from stdin on the bound local project")
     execute.add_argument("case_id")
-    execute.add_argument("--run", type=pathlib.Path, required=True)
+    execute.add_argument("--run", type=pathlib.Path)
     cmds.add_parser("send").add_argument("--resume-retries", action="store_true",
                                           help="continue this batch after its automatic retry limit")
     cmds.add_parser("gold").add_argument("case_id")
@@ -1221,6 +1416,8 @@ def metric_commands(parser):
         command.add_argument("--answer", type=pathlib.Path, required=command is capture)
         command.add_argument("--result", type=pathlib.Path)
         command.add_argument("--readback", type=pathlib.Path)
+        command.add_argument("--coordinator-id")
+        command.add_argument("--agent-id", action="append", help="audit this Claude helper, repeat for a relay")
         trace = command.add_mutually_exclusive_group()
         trace.add_argument("--trace-id")
         trace.add_argument("--session-id")
@@ -1231,6 +1428,8 @@ def metric_commands(parser):
 
 def cmd_metric(a):
     try:
+        if a.action == "executor":
+            return metric_executor(a.project, a.run)
         if getattr(a, "session_id", None) and not a.harness:
             raise ValueError("Name the worker's harness with its session id.")
         db_file = layout.root(a.project) / layout.EVALS / "metric-checks/coordinator.sqlite"
@@ -1250,6 +1449,10 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     s = p.add_subparsers(dest="cmd", required=True)
     metric_commands(s.add_parser("metric", help="start, grade or resume a Trident metric check"))
+    transcript = s.add_parser("transcript", help="locate the reported Claude session or helper transcript")
+    transcript.add_argument("--session-id", default=os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    transcript.add_argument("--agent-id")
+    transcript.set_defaults(func=lambda a: {"transcript": str(claude_transcript(a.session_id, a.agent_id))})
     helper = s.add_parser("claude-helper", help="Claude Code --agents definition with the project's verified warehouse tool")
     helper.add_argument("--run", type=pathlib.Path, required=True)
     helper.add_argument("--query-tool", required=True)

@@ -1,5 +1,6 @@
 """A Trident check keeps its answer key private and resumes from acknowledged evidence."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -17,6 +18,13 @@ def start_response(n=2):
             "key": [{"case_id": f"q{i}", "expected_rows": [[i]], "expected_declined": False} for i in range(n)]}
 
 
+def write_helper(folder, ident, question, answer, events):
+    messages = [{"message": {"role": "user", "content": question}}, *events,
+                {"message": {"role": "assistant", "content": json.dumps(answer)}}]
+    (folder / f"agent-{ident}.jsonl").write_text("\n".join(json.dumps({
+        "sessionId": "session-a", "agentId": ident, **event}) for event in messages))
+
+
 class MetricCheckTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -24,8 +32,10 @@ class MetricCheckTest(unittest.TestCase):
         self.project = Path(self.temp.name)
 
     def cli(self, *args, data=None, ok=True):
+        if args[0] == "start" and not any(k in args for k in ("--harness", "--coordinator-id", "--call-id")):
+            args = (*args, "--harness", "codex")
         proc = subprocess.run([sys.executable, str(SCRIPT), "metric", "--project", str(self.project), *args],
-                              input=json.dumps(data), capture_output=True, text=True)
+                              input=json.dumps(data), capture_output=True, text=True, env=self.env)
         self.assertEqual(proc.returncode, 0 if ok else 2, proc.stderr or proc.stdout)
         self.assertEqual(proc.stderr, "")
         return json.loads(proc.stdout)
@@ -34,6 +44,11 @@ class MetricCheckTest(unittest.TestCase):
         path = self.project / name
         path.write_text(json.dumps(data))
         return str(path)
+
+    @property
+    def env(self):
+        return {**os.environ, "CLAUDE_CONFIG_DIR": str(self.project / "claude"),
+                "CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}
 
     def test_resume_in_a_project_without_a_metric_check_leaves_it_alone(self):
         self.cli("resume", ok=False)
@@ -62,8 +77,11 @@ class MetricCheckTest(unittest.TestCase):
             events.extend([{"message": {"content": [{"type": "tool_use", "id": ident,
                             "name": f"mcp__{host}__mcp__call_write_tool", "input": {"name": name}}]}},
                            {"message": {"content": [{"type": "tool_result", "tool_use_id": ident, "content": content}]}}])
+        events += [{"message": {"content": [{"type": "tool_use", "id": "direct",
+                    "name": "extension__metric__start_metric_check", "input": {}}]}},
+                   {"message": {"content": [{"type": "tool_result", "tool_use_id": "direct", "content": content}]}}]
         stream = "\n".join(json.dumps(event) for event in events)
-        for ident, status in (("other", 2), ("wrong-server", 2), ("start", 0)):
+        for ident, status in (("other", 2), ("wrong-server", 2), ("start", 0), ("direct", 0)):
             proc = subprocess.run([sys.executable, str(SCRIPT), "metric", "--project", str(self.project),
                                    "start", "--call-id", ident], input=stream, text=True, capture_output=True)
             self.assertEqual(proc.returncode, status, proc.stdout or proc.stderr)
@@ -84,12 +102,157 @@ class MetricCheckTest(unittest.TestCase):
         fields = dict(line.split(": ", 1) for line in front.strip().splitlines())
         self.assertEqual(fields["name"], "metric-check-helper")
         expected = {prefix + name for prefix in ("mcp__plugin_atlanai_atlan__", "mcp__atlan__")
-                    for name in ("extension__metric__search_metrics", "mcp__initialise")}
-        self.assertEqual(set(fields["tools"].split(", ")), expected)
+                    for name in ("extension__metric__search_metrics", "mcp__initialise", "mcp__call_read_tool")}
+        tools = set(fields["tools"].split(", "))
+        self.assertEqual(tools, expected)
+        self.assertTrue(tools.isdisjoint({"Read", "Write", "Edit", "Bash", "Glob", "Grep", "Task", "Agent"}))
+        self.assertFalse(any(tool.endswith(("__mcp__call_tool", "__mcp__call_write_tool")) for tool in tools))
+        self.assertIn("mcp__call_read_tool", prompt)
         self.assertIn('definition_view: "compact"', prompt)
         self.assertIn("SQL", prompt)
         for path in ("accuracy-check/SKILL.md", "accuracy-check/references/run.md"):
             self.assertIn("atlanai:metric-check-helper", (SKILLS / path).read_text())
+
+    def test_metric_blocked_replies_are_verbatim_and_host_specific(self):
+        skill = (SKILLS / "accuracy-check/SKILL.md").read_text()
+        guide = (SKILLS / "accuracy-check/references/run.md").read_text()
+        self.assertIn("verbatim", skill)
+        self.assertIn("verbatim", guide)
+        self.assertIn("foreground", guide.split("**Claude Code.**")[1].split("**Codex.**")[0])
+        for reply in (
+            "Your check is saved. Resume it in a session with an isolated helper that can read metrics.",
+            "Your check is saved. Connect a read-only executor for this data to resume it.",
+            "Checking a published metric runs in Atlan Trident. In Claude Code, open `/mcp`, select "
+            "`plugin:atlanai:atlan` and authenticate. The local accuracy check works without signing in.",
+            "Checking a published metric runs in Atlan Trident. In Codex, run `codex mcp login atlan`. "
+            "The local accuracy check works without signing in.",
+        ):
+            self.assertIn(reply, guide.splitlines())
+            self.assertLess(len(reply.split()), 80)
+
+    def test_transcript_lookup_uses_the_reported_session_and_helper(self):
+        session = self.project / "claude/projects/project/session-a.jsonl"
+        agent = session.parent / "session-a/subagents/agent-helper-a.jsonl"
+        agent.parent.mkdir(parents=True)
+        session.touch()
+        agent.touch()
+        def lookup(*args):
+            return subprocess.run([sys.executable, str(SCRIPT), "transcript", *args],
+                                  env={**self.env, "CLAUDE_CODE_SESSION_ID": "session-a"}, capture_output=True, text=True)
+        for args, path in (((), session), (("--session-id", "session-a", "--agent-id", "helper-a"), agent)):
+            result = lookup(*args)
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+            self.assertEqual(Path(json.loads(result.stdout)["transcript"]).resolve(), path.resolve())
+        for ident in ("missing", "../session-a"):
+            self.assertEqual(lookup("--agent-id", ident).returncode, 2)
+
+    def test_claude_capture_refuses_exposed_metric_registry_and_file_reads(self):
+        source = start_response(2)
+        source["key"][1].update(trusted_sql="SELECT private_total FROM reference", expected_rows=[{"n": 54321, "m": 8}])
+        session = self.project / "claude/projects/project/session-a.jsonl"
+        agents = session.parent / "session-a/subagents"
+        agents.mkdir(parents=True)
+        call = {"type": "tool_use", "id": "start", "name": "mcp__atlan__mcp__call_write_tool",
+                "input": {"name": "extension__metric__start_metric_check"}}
+        result = {"type": "tool_result", "tool_use_id": "start", "content": [{"type": "text", "text": json.dumps(source)}]}
+        session.write_text("\n".join(json.dumps({"message": {"content": [b]}}) for b in (call, result)))
+        self.cli("start", "--coordinator-id", "session-a", "--call-id", "start")
+        question = source["questions"][0]["question"]
+        answer = {"answer": "Insufficient data.", "sql": "", "declined": True}
+        def helper(ident, body, prompt=question, tool="extension__metric__search_metrics", args=None, direct=False):
+            call = {"type": "tool_use", "id": "read", "name": "mcp__atlan__mcp__call_read_tool",
+                    "input": {"name": tool, "arguments": args or {}}}
+            if direct:
+                call.update(name=tool, input=args or {})
+            result = {"type": "tool_result", "tool_use_id": "read", "content": [{"type": "text", "text": json.dumps(body)}]}
+            write_helper(agents, ident, prompt, answer, [
+                {"message": {"role": "assistant", "content": [call]}}, {"message": {"role": "user", "content": [result]}}])
+        helper("clean", {"definition": {"formula": "a + b", "examples": []}})
+        capture = ("capture", "q0", "--answer", self.file("answer.json", answer))
+        for args in ((), ("--harness", "codex"), ("--agent-id", "missing")):
+            self.cli(*capture, *args, ok=False)
+        for body in ({"irrelevant": {"examples": [{"sql": "example"}]}},
+                     json.dumps({"definition": {"examples": ["worked"]}}),
+                     {"note": "Previously ran SELECT private_total FROM reference here."},
+                     {"expected_rows": [{"m": 8, "n": 54321}]}, {"result": {"columns": ["n", "m"], "rows": [[54321, 8]]}}):
+            with self.subTest(body=body):
+                helper("exposed", body)
+                for action in ("capture", "grade"):
+                    blocked = self.cli(action, *capture[1:], "--agent-id", "clean", "--agent-id", "exposed", ok=False)
+                    self.assertIn("fresh helper", blocked["reason"])
+                    self.assertNotIn("54321", json.dumps(blocked))
+                    self.assertEqual(self.cli("resume")["todo"], source["questions"])
+        other = self.file("other.json", {**answer, "answer": "A different helper's response."})
+        self.cli("capture", "q0", "--agent-id", "clean", "--answer", other, ok=False)
+        helper("writer", {}, json.dumps({"question": question, "sql": "", "columns": [], "rows": []}))
+        self.cli(*capture, "--agent-id", "writer", ok=False)
+        self.cli(*capture, "--agent-id", "clean", "--agent-id", "writer")
+        self.assertEqual(self.cli("resume")["todo"], source["questions"][1:])
+
+        second = source["questions"][1]["question"]
+        for tool, args, body, direct in (
+            ("mcp__plugin_atlanai_atlan__registry__get_artifact", {}, {"kind": "experiment", "id": source["run_id"]}, True),
+            ("registry__get_related_artifacts", {}, {"items": [{"id": source["run_id"], "kind": "experiment"}]}, False),
+            ("registry__get_artifact", {"artifact_id": source["run_id"]}, {"config": {"revision": 4}}, False),
+            ("mcp__atlan__extension__metric__get_metric", {}, {"definition": {"examples": ["worked"]}}, True),
+            ("registry__get_file_content", {}, {"path": ".atlan-analytics/evals/metric-checks/key.sqlite"}, False),
+            ("Read", {"file_path": ".atlan-analytics/evals/metric-checks/questions.json"}, "one question", True),
+            ("registry__get_file_contents", {}, {"files": [{"path": "metric-checks/q0.json"}]}, False),
+        ):
+            with self.subTest(tool=tool):
+                helper("artifact", body, second, tool, args, direct)
+                refusal = self.cli("capture", "q1", "--answer", capture[-1], "--agent-id", "artifact", ok=False)
+                self.assertIn("fresh helper", refusal["reason"])
+                self.assertEqual(self.cli("resume")["todo"], source["questions"][1:])
+
+        reads = [{"type": "tool_use", "id": ident, "name": "mcp__atlan__registry__get_artifact"}
+                 for ident in ("first", "second")]
+        replies = [{"type": "tool_result", "tool_use_id": call["id"], "content": "Returned."} for call in reads]
+        write_helper(agents, "both", second, answer, [
+            {"message": {"role": "assistant", "content": reads}},
+            {"message": {"role": "user", "content": replies}, "toolUseResult": {"kind": "experiment", "id": source["run_id"]}}])
+        self.cli("capture", "q1", "--answer", capture[-1], "--agent-id", "both", ok=False)
+        self.assertEqual(self.cli("resume")["todo"], source["questions"][1:])
+
+    def test_matching_warehouse_rows_and_worker_sql_pass_capture_and_grading(self):
+        source = start_response(2)
+        sql = "SELECT total FROM daily_totals"
+        rows = {"columns": ["total"], "rows": [[37]]}
+        for entry in source["key"]:
+            entry.update(trusted_sql=sql, expected_rows=[[37]])
+        self.cli("start", "--harness", "claude-code", data=source)
+        session = self.project / "claude/projects/project/session-a.jsonl"
+        agents = session.parent / "session-a/subagents"
+        agents.mkdir(parents=True)
+        session.touch()
+        answer = {"answer": "37", "sql": sql, "declined": False}
+        answer_file = self.file("answer.json", answer)
+        receipt = self.file("result.json", {"sql": sql, **rows})
+        for index, item in enumerate(source["questions"]):
+            ident = item["case_id"]
+            query = {"type": "tool_use", "id": "warehouse", "name": "mcp__warehouse__query", "input": {"sql": sql}}
+            if index:
+                query.update(name="mcp__plugin_atlanai_atlan__mcp__call_read_tool",
+                             input={"name": "warehouse__query", "arguments": {"sql": sql}})
+            search = {"type": "tool_use", "id": "registry", "name": "mcp__atlan__registry__search_artifacts",
+                      "input": {"query": "total"}}
+            def response(call_id, body):
+                block = {"type": "tool_result", "tool_use_id": call_id, "content": json.dumps(body)}
+                return {"message": {"role": "user", "content": [block]}, "toolUseResult": body}
+            discovery = response("registry", {"id": "experiment_other", "kind": "experiment",
+                                              "description": "The measure uses the gold_results column."})
+            warehouse = response("warehouse", {"sql": sql, **rows})
+            results = [discovery, warehouse]
+            if index:
+                warehouse["message"]["content"].insert(0, discovery["message"]["content"][0])
+                results = [warehouse]
+            write_helper(agents, ident, item["question"], answer, [
+                {"message": {"role": "assistant", "content": [query, search]}}, *results])
+            self.cli("capture", ident, "--coordinator-id", "session-a", "--agent-id", ident,
+                     "--answer", answer_file, "--result", receipt)
+        for item in source["questions"]:
+            self.assertTrue(self.cli("grade", item["case_id"])["passed"])
+        self.assertEqual([c["passed"] for c in self.cli("send")["arguments"]["cases"]], [True, True])
 
     def test_local_relay_executes_helper_sql_and_keeps_gold_sealed(self):
         import sqlite3
@@ -102,15 +265,16 @@ class MetricCheckTest(unittest.TestCase):
                                  input=json.dumps({"binding": binding, "operation": "inspect"}), capture_output=True,
                                  text=True, check=True)
         schema = json.loads(inspect.stdout)
-        folder = self.project / "bound"
-        folder.mkdir()
-        self.file("bound/run.json", {"entrypoint": "project", "execution": {
+        folder = self.project / ".atlan-analytics/bound"
+        folder.mkdir(parents=True)
+        self.file(".atlan-analytics/bound/run.json", {"entrypoint": "project", "execution": {
             **binding, "tables": schema["tables"], "schema_hash": schema["schema_hash"]}})
         source = start_response(2)
         source["key"][0]["expected_rows"] = [[7]]
         self.cli("start", data=source)
         sql = "SELECT SUM(n) AS total FROM records.events"
-        result = self.cli("execute", "q0", "--run", str(folder.resolve()), data={"sql": sql})
+        self.assertEqual(self.cli("executor"), {"via": "local", "kind": "sqlite", "run": str(folder.resolve())})
+        result = self.cli("execute", "q0", data={"sql": sql})
         self.assertEqual(result, {"sql": sql, "result": {"columns": ["total"], "rows": [[7]]}})
         self.cli("execute", "q0", "--run", str(folder.resolve()), data={"sql": "DELETE FROM records.events"}, ok=False)
         self.cli("capture", "q0", "--answer", self.file("a.json", {"answer": "Seven.", "declined": False, "sql": sql}),
@@ -133,6 +297,18 @@ class MetricCheckTest(unittest.TestCase):
         self.assertEqual(agent["tools"], [*defaults, name])
         self.assertIn(source.split("---", 2)[2].strip(), agent["prompt"])
         self.assertIn(name, agent["prompt"])
+        gateway_tool = "warehouse__query"
+        self.file("state.json", {"warehouse": {"via": "host", "tool": gateway_tool}})
+        routed = profile(gateway_tool)
+        self.assertEqual(routed.returncode, 0, routed.stderr or routed.stdout)
+        routed_agent = json.loads(routed.stdout)["atlanai:metric-check-helper"]
+        self.assertEqual(routed_agent["tools"], defaults)
+        self.assertIn(gateway_tool, routed_agent["prompt"])
+        qualified = "mcp__plugin_atlanai_atlan__" + gateway_tool
+        self.file("state.json", {"warehouse": {"via": "host", "tool": qualified}})
+        qualified_agent = json.loads(profile(qualified).stdout)["atlanai:metric-check-helper"]
+        self.assertIn(f"name: {gateway_tool}", qualified_agent["prompt"])
+        self.file("state.json", {"warehouse": {"via": "host", "tool": name}})
         installed = self.project / "cache/atlan/atlanai/0.6.0"
         (installed / "agents").mkdir(parents=True)
         (installed / "agents" / CORE_HELPER.name).write_text(source + "\nUse this installed copy.\n")
