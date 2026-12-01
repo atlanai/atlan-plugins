@@ -822,11 +822,16 @@ class Project(ContextState):
         return result
 
     def execute(self, request):
-        state = self.current()
-        if not state.get('execution') or state['execution'].get('kind') not in LOCAL:
-            raise ProjectError('Use the selected warehouse tool, or bind the local database before local execution.')
-        return local_data.call(state['execution'], 'execute', request['sql'], request.get('parameters'),
-                               request.get('limit', 100))
+        try:
+            state = self.current()
+            if not state.get('execution') or state['execution'].get('kind') not in LOCAL:
+                raise ProjectError('Use the selected warehouse tool, or bind the local database before local execution.')
+            return local_data.call(state['execution'], 'execute', request['sql'], request.get('parameters'),
+                                   request.get('limit', 100))
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            if isinstance(request, dict) and isinstance(request.get('sql'), str):
+                exc.statement = local_data.statement_fields(request['sql'], request.get('parameters'))
+            raise
 
     def execution_binding(self):
         state = self.current()
@@ -1502,7 +1507,13 @@ def main():
             result = {**_saved_card(project.root, payload), **result}
         elif args.command in ('execute', 'answer'):
             # A saved query's answer draws its card as a query's does: `answer` alone drew none (2026-11-26).
-            request = project.read(safe_path(args.request))
+            if args.command == 'execute' and str(args.request) == '-':
+                raw = sys.stdin.buffer.read(4_000_001)
+                if len(raw) > 4_000_000:
+                    raise ValueError('Select a bounded JSON artifact.')
+                request = json.loads(raw.decode('utf-8'))
+            else:
+                request = project.read(safe_path(args.request))
             result = _with_answer_card(project.root, request, getattr(project, args.command)(request))
         elif args.command == 'acquisition': result = acquisition.cached(project, project.read(safe_path(args.request)))
         else: result = getattr(project, args.command.replace('-', '_'))(project.read(safe_path(args.request)))
@@ -1534,6 +1545,8 @@ def main():
                 compact = {**{k: result[k] for k in ('side_page', 'visual', 'show_first') if k in result},
                            'status': result.get('status', 'ok'), 'result_file': str(target),
                            'next': 'Read the relevant fields from this private result artifact.'}
+                if 'sql_hash' in result:
+                    compact.update({k: result[k] for k in ('sql', 'parameters', 'sql_hash') if k in result})
                 if result.get('status') == 'execute_in_host':
                     compact['next'] = result['next']
                 if args.command == 'preview':
@@ -1579,7 +1592,8 @@ def main():
             missing_run = bool(args.run_dir) and Path(args.run_dir).is_dir() and not (Path(args.run_dir) / 'run.json').is_file()
         except (OSError, AttributeError):
             missing_run = False
-        print(json.dumps({'status': 'blocked', 'message': str(exc) if isinstance(exc, (ProjectError, local_data.DataError, retrieval.RetrievalError, mine.Blocked,
+        print(json.dumps({'status': 'blocked', **getattr(exc, 'statement', {}),
+                          'message': str(exc) if isinstance(exc, (ProjectError, local_data.DataError, retrieval.RetrievalError, mine.Blocked,
                                                                                 journey.JourneyError))
                           else 'This run has no record yet: run `PROJECT survey` on the working folder first, which creates it.'
                           if missing_run else
