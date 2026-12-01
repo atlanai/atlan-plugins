@@ -1,6 +1,6 @@
 # The interview: warehouse, what to do, then one of three branches
 
-The interview belongs to `analytics-build`. `source-survey` reads and reports and never asks
+The interview belongs to `analytics-build`. The `analytics-readiness` steps read and report and never ask
 the person anything. This file is every question asked before metric generation starts.
 
 ```
@@ -14,12 +14,14 @@ confirmation: [the dashboard branch](dashboard-flow.md) has them.
 
 A question the request already answered is not asked: a named warehouse skips the first; a
 named dashboard file or link is the dashboard branch with step 1 done; a use case named
-with its tables is the third branch with step 1 done. Nothing is preselected, and free text
-is always accepted.
+with its tables is the third branch with step 1 done. A readiness check run in this folder
+answers questions the same way ([when a readiness check already ran](#when-a-readiness-check-already-ran)).
+Nothing is preselected, and free text is always accepted.
 
 ## Contents
 
 - Before card 1: see what is already connected, silently
+- When a readiness check already ran
 - Card 1: two questions
 - Arriving from the demo
 - After card 1: the warehouse must answer
@@ -32,11 +34,14 @@ is always accepted.
 
 ## Before card 1: see what is already connected, silently
 
-Two quick looks, so the choices offered are the person's own. Neither reads data.
+Three quick looks, so the choices offered are the person's own. None reads data.
 
-- `source-survey` `connections`: the warehouse connections this machine already has.
+- `analytics-readiness` `connections`: the warehouse connections this machine already has.
 - `PROJECT discover --workspace "<working-directory>"`: BI files in the working folder, by
   name only. Demo files are never listed.
+- `READY handoff --names`: what a readiness check in this folder already settled. `READY` is the
+  `analytics-readiness` script, as [the survey](../../../analytics-readiness/references/survey.md)
+  defines it.
 
 **Say nothing about these looks.** No `**Doing:**` or `**Why:**`, no "checking what's
 connected", no "before the first question", and no explanation of where the options came
@@ -44,6 +49,25 @@ from. If the host shows a line while tools run, that line is exactly "Getting se
 once, and nothing more. The person's first sight of this skill is the opening and the first question. How the options
 were found, that a check ran, and which tool answered are internal and never appear in the
 card, an option or its description.
+
+## When a readiness check already ran
+
+The person answered the readiness check's questions before the build, so the build does not
+ask them again. With `status` `ok` from `READY handoff --names` (a check in this folder, in the
+last 30 days), its answers count as answers the request gave:
+
+| It returns | Then |
+| --- | --- |
+| A `warehouse` that `connections` still shows answering | Card 1 does not ask where the data lives. A CLI route uses that connection's `name` with no question about which; with `gone`, ask which as usual |
+| `bi.file`, a dashboard file in this folder, and `bi.inside_file` not `yes` | The dashboard branch, step 2, on that file |
+| `bi.tables_known` `yes` with `bi.tables` | The known-tables branch with the use case and those tables, through the access check |
+| `use_case` | The use case in the person's words: the domain for discovery, and `PROJECT journey domain` |
+
+What the request says wins over the readiness result. When card 1 still asks what to build
+from, its last line says what was kept: "Your readiness check found <Product>, so I'll use it.
+What do you want your agent to do?" in place of "First, where does your data live, and what do
+you want your agent to do?" When both of card 1's questions are answered, there is no card 1,
+and the build's start line ends "From your readiness check." `none` or `stale` changes nothing.
 
 ## Card 1: two questions
 
@@ -135,14 +159,14 @@ database, files, intent and approvals never carry over.
 ## After card 1: the warehouse must answer
 
 A chosen warehouse that needs sign-in, or is not connected yet, is connected now, in every
-branch, as [warehouse discovery](../../../source-survey/references/connect.md) describes:
+branch, as [warehouse discovery](../../../analytics-readiness/references/connect.md) describes:
 discovery and the access checks both need it. Say what the person has to do in one line and
 continue when its check answers. With "No warehouse", only branch B can run, from a
 file; say so if they chose A or C, and mention `analytics-demo`.
 
 ## Branch A: Suggest from your warehouse
 
-1. **Discover.** No question. `source-survey` `discover` on the chosen warehouse, with the
+1. **Discover.** No question. `analytics-readiness` `discover` on the chosen warehouse, with the
    discovery Doing and Why lines.
 2. **What should your agent answer?** [The use cases](names.md): up to three, each one line with its
    tables, then "Add a dashboard". More than one can be picked. Picking the dashboard
@@ -243,7 +267,7 @@ already picked "Add a dashboard" in the menu, and on a resume that is past this 
    | Suggest from your warehouse | Branch A from its start |
    | Start from a dashboard | Branch B from its start |
 
-2. **Access check.** `source-survey` `access` on each table and dashboard they named.
+2. **Access check.** `analytics-readiness` `access` on each table and dashboard they named.
 3. **Build**, as [starting the build](#starting-the-build-discovery-and-known-tables) says.
 
 ## The access check, in branches B and C

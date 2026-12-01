@@ -5,7 +5,7 @@ export const TELEMETRY = {
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai",
-  "version": "0.5.67",
+  "version": "0.5.68",
   "mcp_url": "https://api.atlan.com/mcp",
   "skills": [
     "atlanai:atlan-author-agents",
@@ -25,9 +25,9 @@ export const TELEMETRY = {
     "atlanai-analytics:analytics-ask",
     "atlanai-analytics:analytics-build",
     "atlanai-analytics:analytics-demo",
+    "atlanai-analytics:analytics-readiness",
     "atlanai-analytics:eval-generation",
-    "atlanai-analytics:metrics-generation",
-    "atlanai-analytics:source-survey"
+    "atlanai-analytics:metrics-generation"
   ],
   "commands": [
     "atlanai:continue",
