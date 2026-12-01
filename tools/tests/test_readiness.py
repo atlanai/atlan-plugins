@@ -487,24 +487,23 @@ class SelfContained(unittest.TestCase):
     def test_the_readiness_check_needs_no_build_helper(self):
         """It runs before the build's Python is in place, so its files use nothing outside the skill."""
         folder = SCRIPT.parents[1]
-        for path in (folder / 'references' / 'readiness.md', folder / 'references' / 'warehouse-checks.md', SCRIPT):
+        for path in (folder / 'references' / 'readiness.md', SCRIPT):
             text = path.read_text()
             for outside in ('PROJECT', 'project.py', 'analytics-build', 'atlan-share', '../'):
                 self.assertNotIn(outside, text, '%s names %s' % (path.relative_to(folder), outside))
-        for path in (folder / 'references' / 'readiness.md', folder / 'references' / 'warehouse-checks.md'):
-            self.assertNotIn('--names', path.read_text(), 'the readiness check keeps labels: %s' % path.name)
+        self.assertNotIn('--names', (folder / 'references' / 'readiness.md').read_text(), 'the readiness check keeps labels')
 
     def test_the_build_calls_the_shared_script(self):
         """The CLI listing, the dashboard-file check and the hand-off exist once, in the script."""
         skills = SCRIPT.parents[2]
-        uses = {'analytics-readiness/references/discovery.md': ('READY connections', 'READY dashboard'),
+        uses = {'analytics-readiness/references/survey.md': ('READY connections', 'READY dashboard'),
                 'analytics-readiness/references/connect.md': ('READY connections',),
                 'analytics-build/references/setup/intent.md': ('READY handoff',)}
         for name, commands in uses.items():
             text = (skills / name).read_text()
             for command in commands:
                 self.assertTrue(command in text, '%s does not run %s' % (name, command))
-        for name in ('analytics-readiness/references/connect.md', 'analytics-readiness/references/discovery.md'):
+        for name in ('analytics-readiness/references/connect.md', 'analytics-readiness/references/survey.md'):
             for listing in ('snow connection list', '`databricks auth profiles`'):
                 self.assertFalse(listing in (skills / name).read_text(), '%s lists connections itself' % name)
 

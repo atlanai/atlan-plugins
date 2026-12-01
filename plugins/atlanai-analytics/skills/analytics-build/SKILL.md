@@ -77,7 +77,7 @@ the first survey on, as [visuals](references/setup/visuals.md) says. A helper re
 1. **Choose what your agent answers.** [The interview](references/setup/intent.md)'s card 1, and the
    branch's own ask. Skip what the request already said.
 2. **Find your sources.** By branch: `analytics-readiness` `discover` through
-   [discovery](../analytics-readiness/references/discovery.md), or `access` on the dashboard and
+   [discovery](../analytics-readiness/references/survey.md), or `access` on the dashboard and
    tables the person named. The side page opens as the first saved queries are drafted,
    when `PROJECT visual next` names `connect`.
 3. **Pick tables and dashboards.** In the discovery branch,

@@ -16,18 +16,17 @@ started it picks the flow:
 
 A question about named sources (a folder, these dashboards, these tables) is the survey, even
 when it asks whether they can be used. A question about the person's whole setup before a build
-is the readiness check. The readiness check uses only its own file,
-[warehouse checks](references/warehouse-checks.md) and `scripts/readiness.py`: no step below and
-no build helper, so it runs on any Python 3. The steps share that script for the warehouse CLI
+is the readiness check. The readiness check uses only its own file and
+`scripts/readiness.py`: no step below and no build helper, so it runs on any Python 3. The steps share that script for the warehouse CLI
 listing and the dashboard-file check, and the build reads the readiness result through it.
 
 ## Steps
 
 | Step | Does | Procedure |
 | --- | --- | --- |
-| `connections` | Lists the warehouse connections already configured on this machine, and whether each answers | [Connections, discovery and access](references/discovery.md) |
-| `discover` | On a chosen warehouse, for a domain or with none: finds the schemas in use and the tables that matter, reads their columns and returns use cases, each with its tables | [Connections, discovery and access](references/discovery.md) |
-| `access` | For sources the person named (a dashboard, a list of tables): whether each opens and can be read, and exactly what cannot | [Connections, discovery and access](references/discovery.md) |
+| `connections` | Lists the warehouse connections already configured on this machine, and whether each answers | [Survey](references/survey.md#connections-what-is-already-configured) |
+| `discover` | On a chosen warehouse, for a domain or with none: finds the schemas in use and the tables that matter, reads their columns and returns use cases, each with its tables | [Survey](references/survey.md#discover-suggest-the-tables) |
+| `access` | For sources the person named (a dashboard, a list of tables): whether each opens and can be read, and exactly what cannot | [Survey](references/survey.md#access-can-the-named-sources-be-read) |
 | `inventory` | Reads every supplied source in full (models, dashboards, query history, SQL, local data) and says what they cover and could answer | [Survey](references/survey.md#inventory), then [inspect and scope](references/inspect-scope.md) section 1 |
 | `plan` | Orders the sources to build from: governed metric catalogues and BI reports or models, then query history, then table definitions | [Inspect and scope](references/inspect-scope.md), section 2 |
 | `scope` | Selects pages, measures and query-history tables | [Inspect and scope](references/inspect-scope.md), section 2 |

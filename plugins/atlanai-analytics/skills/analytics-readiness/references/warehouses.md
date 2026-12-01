@@ -15,8 +15,8 @@ never rewrite the definition to get it to run.
 Read only the section for the recorded warehouse, or for the dialect a metric names when none
 is recorded. Three topics live apart, because most runs
 never need them: [query history](warehouses/query-history.md) (metrics mode's pull, its
-fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) and
-[adding a server here](warehouses/add-server.md).
+fallbacks and the view an admin can create), [through a CLI](connect.md#through-a-cli) and
+[adding a server here](connect.md#adding-a-warehouse-server-to-this-tool).
 
 ## Snowflake
 
@@ -26,7 +26,7 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 - **Columns:** `select column_name, data_type, comment from <db>.information_schema.columns
   where table_schema = '<SCHEMA>' and table_name = '<TABLE>'`
 - **Query history:** [query history](warehouses/query-history.md), only when metrics mode pulls it.
-- **Table usage**, for [discovery](discovery.md). Try in order; stop at the first that answers.
+- **Table usage**, for [discovery](survey.md#discover-suggest-the-tables). Try in order; stop at the first that answers.
   1. Account-wide access, with the `GOVERNANCE_VIEWER` database role or imported privileges.
      It returns no rows on an edition that does not record access history: treat empty as
      refused and go to 2.
@@ -105,7 +105,7 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 - **Columns:** `select column_name, data_type, comment from <catalog>.information_schema.columns
   where table_schema = '<schema>' and table_name = '<table>'`
 - **Query history:** [query history](warehouses/query-history.md), only when metrics mode pulls it.
-- **Table usage**, for [discovery](discovery.md). Try in order; stop at the first that answers.
+- **Table usage**, for [discovery](survey.md#discover-suggest-the-tables). Try in order; stop at the first that answers.
   1. Account-wide access, when the person can read system tables:
 
      ```sql
