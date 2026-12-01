@@ -116,8 +116,13 @@ worker, keep the run pending and say which capability is missing.
    key supplies the expected rows or decline. A failed trusted query leaves the case pending.
 4. On `submit`, get the arguments from `METRIC send` and pass them unchanged to
    `extension__metric__submit_metric_check` through `mcp__call_write_tool`. Each case
-   carries the grader's boolean verdict from the complete results. Evidence uses named
-   columns, up to 100 rows per side and 24 KiB per case. `evidence_partial` marks a sample.
+   carries the grader's boolean verdict from the complete results. Each side can hold 100
+   named rows and 8,192 compact JSON bytes, within 24 KiB for the case. The helper looks
+   for a fitting window that reproduces the verdict. If none does, it sends the largest
+   fitting prefix. `evidence_partial` marks a sample. Answers and decline reasons over
+   4,096 UTF-8 bytes end with `[shortened]`. An oversized question (4,096 bytes), SQL
+   statement (8,192 bytes), definition (8,192 compact JSON bytes) or id (256 bytes)
+   keeps the case pending with the field name.
    Feed the response body to `METRIC ack <batch>` on stdin. On `awaiting_receipt`, acknowledge
    the saved response if available. If it was lost, run `METRIC send` and resend the same
    batch. Trident records each run and case once and links any missing results on retry.

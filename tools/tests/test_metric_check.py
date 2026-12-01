@@ -294,12 +294,116 @@ class MetricCheckTest(unittest.TestCase):
         self.assertTrue(case["evidence_partial"])
         self.assertIs(case["passed"], True)
 
-    def test_no_matching_window_keeps_full_verdict_and_marks_partial(self):
+    def test_wide_named_rows_keep_the_mismatch_within_both_byte_limits(self):
+        column = "dimension_" * 8
+        gold = [{column: "region"} for _ in range(100)]
         source = start_response(1)
-        gold = [{"a": 1, "b": 2}] * 200
         source["key"][0]["expected_rows"] = gold
         self.cli("start", data=source)
-        rows = [[1, 2]] * 100 + [[2, 1]] * 100
+        answer = self.file("answer.json", {"answer": "The list.", "sql": "SELECT n", "declined": False})
+        rows = gold[:-1] + [{column: "other"}]
+        result = self.file("result.json", {"sql": "SELECT n", "columns": [column], "rows": rows})
+        self.assertFalse(self.cli("grade", "q0", "--answer", answer, "--result", result)["passed"])
+        case = self.cli("send")["arguments"]["cases"][0]
+        for key in ("rows", "expected_rows"):
+            self.assertLessEqual(len(json.dumps(case[key], ensure_ascii=False, separators=(",", ":")).encode()), 8192)
+        self.assertIn(rows[-1], case["rows"])
+        self.assertNotEqual(case["rows"], case["expected_rows"])
+        self.assertTrue(case["evidence_partial"])
+
+    def test_long_answer_and_decline_reason_keep_a_marked_utf8_prefix(self):
+        self.cli("start", data=start_response(1))
+        original = "値" * 1400
+        reply = self.file("answer.json", {"answer": original, "declined": True, "sql": "",
+                                         "decline_reason": original + "?"})
+        self.cli("grade", "q0", "--answer", reply)
+        case = self.cli("send")["arguments"]["cases"][0]
+        for key in ("answer", "decline_reason"):
+            self.assertLessEqual(len(case[key].encode()), 4096)
+            self.assertTrue(case[key].endswith("[shortened]"))
+            prefix = case[key].removesuffix("[shortened]").rstrip()
+            self.assertTrue(prefix and original.startswith(prefix))
+
+    def test_long_executed_sql_leaves_the_captured_case_pending(self):
+        self.cli("start", data=start_response(1))
+        sql = "SELECT '" + "値" * 2730 + "'"
+        answer = self.file("answer.json", {"answer": "A value.", "sql": sql, "declined": False})
+        result = self.file("result.json", {"sql": sql, "columns": ["n"], "rows": [[0]]})
+        self.cli("capture", "q0", "--answer", answer, "--result", result)
+        message = self.cli("grade", "q0", ok=False)["reason"]
+        self.assertIn("sql", message.lower())
+        self.assertIn("8192", message)
+        self.assertEqual(self.cli("resume")["status"], "grade")
+        self.cli("send", ok=False)
+
+    def test_oversized_question_ids_and_definition_keep_the_case_pending(self):
+        receipt = {"kind": "metric", "id": "metric_other", "channel": "latest", "version_id": "ver_other",
+                   "release_id": "rel_other", "definition": {"formula": "n"}}
+        for field in ("question", "case_id", "trace_id", "used_metric.id", "used_metric.revision", "definition_read"):
+            with self.subTest(field=field):
+                source = start_response(1)
+                source["run_id"] = "run_" + field
+                if field in ("question", "case_id"):
+                    source["questions"][0][field] = "値" * (1366 if field == "question" else 86)
+                case_id = source["key"][0]["case_id"] = source["questions"][0]["case_id"]
+                self.cli("start", data=source)
+                run = ("--run-id", source["run_id"])
+                read = dict(receipt)
+                if field == "definition_read":
+                    read["definition"] = {"formula": "値" * 2730}
+                if field.startswith("used_metric."):
+                    read["id" if field.endswith(".id") else "version_id"] = "値" * 86
+                answer = self.file("answer.json", {"answer": "Outside scope.", "sql": "", "declined": True})
+                trace = "値" * 86 if field == "trace_id" else "trace_ok"
+                self.cli(*run, "capture", case_id, "--answer", answer, "--readback", self.file("read.json", read),
+                         "--trace-id", trace)
+                self.assertIn(field, self.cli(*run, "grade", case_id, ok=False)["reason"])
+                self.cli(*run, "send", ok=False)
+
+    def test_previously_graded_oversized_evidence_needs_recovery_before_send(self):
+        import sqlite3
+        self.cli("start", data=start_response(1))
+        self.cli("grade", "q0", "--answer", self.file("a.json", {"answer": "No.", "sql": "", "declined": True}))
+        db = self.project / ".atlan-analytics/evals/metric-checks/coordinator.sqlite"
+        with sqlite3.connect(db) as connection:
+            state = json.loads(connection.execute("SELECT data FROM runs").fetchone()[0])
+            state["graded"]["q0"]["case"]["rows"] = [{"n": "a" * 8192}]
+            connection.execute("UPDATE runs SET data = ?", (json.dumps(state),))
+        self.assertEqual(self.cli("resume")["status"], "recover")
+        self.cli("send", ok=False)
+
+    def test_check_identity_must_fit_before_a_run_can_submit(self):
+        for field in ("run_id", "id", "name", "revision"):
+            with self.subTest(field=field):
+                source = start_response(1)
+                source["run_id"] = "run_" + field
+                target = source if field == "run_id" else source["metric"]
+                target[field] = "値" * 86
+                self.assertIn(field, self.cli("start", data=source, ok=False)["reason"])
+
+    def test_byte_fallback_uses_largest_fitting_utf8_prefix(self):
+        label = "値" * 450 + "a" * 1650
+        gold = [{"n": label}] * 3 + [{"n": "x" * 8200}]
+        source = start_response(1)
+        source["key"][0]["expected_rows"] = gold
+        self.cli("start", data=source)
+        answer = self.file("answer.json", {"answer": "Four.", "sql": "SELECT n", "declined": False})
+        rows = [*gold[:3], {"n": "y" * 8200}]
+        result = self.file("result.json", {"sql": "SELECT n", "columns": ["n"], "rows": rows})
+        self.cli("grade", "q0", "--answer", answer, "--result", result)
+        case = self.cli("send")["arguments"]["cases"][0]
+        self.assertFalse(case["passed"])
+        self.assertTrue(case["evidence_partial"])
+        self.assertEqual(case["expected_rows"], gold[:2])
+        self.assertEqual(case["rows"], gold[:2])
+
+    def test_no_matching_window_keeps_full_verdict_and_marks_partial(self):
+        source = start_response(1)
+        neutral = [{"a": 0, "b": 0}] * 100
+        gold = [{"a": 1, "b": 2}] * 100 + neutral + [{"a": 1, "b": 2}] * 100
+        source["key"][0]["expected_rows"] = gold
+        self.cli("start", data=source)
+        rows = [[1, 2]] * 100 + [[0, 0]] * 100 + [[2, 1]] * 100
         answer = self.file("a.json", {"answer": "The list.", "sql": "SELECT a,b", "declined": False})
         result = self.file("r.json", {"sql": "SELECT a,b", "rows": rows, "columns": ["a", "b"]})
         self.assertFalse(self.cli("grade", "q0", "--answer", answer, "--result", result)["passed"])
@@ -307,6 +411,18 @@ class MetricCheckTest(unittest.TestCase):
         self.assertIs(case["passed"], False)
         self.assertTrue(case["evidence_partial"])
         self.assertEqual(case["rows"], gold[:100])
+
+    def test_overlapping_window_keeps_a_column_mismatch_between_pages(self):
+        source = start_response(1)
+        source["key"][0]["expected_rows"] = [{"a": 1, "b": 2}] * 200
+        self.cli("start", data=source)
+        rows = [[1, 2]] * 100 + [[2, 1]] * 100
+        result = self.file("r.json", {"sql": "SELECT a,b", "columns": ["a", "b"], "rows": rows})
+        answer = self.file("a.json", {"answer": "The list.", "sql": "SELECT a,b", "declined": False})
+        self.assertFalse(self.cli("grade", "q0", "--answer", answer, "--result", result)["passed"])
+        case = self.cli("send")["arguments"]["cases"][0]
+        self.assertIn({"a": 1, "b": 2}, case["rows"])
+        self.assertIn({"a": 2, "b": 1}, case["rows"])
 
     def test_resend_is_identical_after_lost_response(self):
         self.cli("start", data=start_response(1))

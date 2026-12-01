@@ -32,6 +32,7 @@ import argparse
 from collections import Counter
 from contextlib import closing
 import datetime
+from itertools import accumulate
 import json
 import os
 import pathlib
@@ -610,6 +611,9 @@ def cmd_link(a) -> dict:
 
 METRIC_BATCH = 25
 METRIC_CASE_BYTES = 24 * 1024
+ID_BYTES = 256
+TEXT_BYTES = 4096
+JSON_BYTES = 8192
 
 
 def indexed(items):
@@ -686,24 +690,6 @@ def result_rows(value):
     return result
 
 
-def bounded_evidence(gold, actual, trusted_sql, passed):
-    """Send real rows that preserve the full comparison, even when the first pages look identical."""
-    from analytics_eval import compare
-    expected, rows = gold["rows"], actual["rows"]
-    size = max(len(expected), len(rows))
-    if size <= MAX_ROWS or passed is None:
-        return expected[:MAX_ROWS], rows[:MAX_ROWS]
-
-    def matches(known, observed):
-        return bool(compare({**gold, "rows": known}, {**actual, "rows": observed}, trusted_sql)["pass"])
-
-    for offset in range(0, size, MAX_ROWS):
-        known, observed = expected[offset:offset + MAX_ROWS], rows[offset:offset + MAX_ROWS]
-        if matches(known, observed) == passed:
-            return known, observed
-    return expected[:MAX_ROWS], rows[:MAX_ROWS]
-
-
 def named_rows(columns, rows):
     names = []
     reserved, used = set(columns), set()
@@ -722,22 +708,76 @@ def json_size(value):
     return len(json.dumps(value, allow_nan=False).encode("utf-8"))
 
 
-def fit_evidence(case):
-    if json_size(case) <= METRIC_CASE_BYTES:
-        return
+def compact_size(value):
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+
+
+def check_bytes(field, value, limit):
+    if isinstance(value, str) and len(value.encode("utf-8")) > limit:
+        raise ValueError(f"{field} exceeds {limit} UTF-8 bytes. Keep the run pending.")
+
+
+def shorten(text):
+    data = text.encode("utf-8")
+    if len(data) <= TEXT_BYTES:
+        return text
+    marker = " [shortened]"
+    return data[:TEXT_BYTES - len(marker)].decode("utf-8", errors="ignore") + marker
+
+
+def check_fields(case):
+    for field in ("answer", "question", "decline_reason"):
+        check_bytes(field, case.get(field), TEXT_BYTES)
+    check_bytes("sql", case["sql"], JSON_BYTES)
+    for field in ("case_id", "trace_id"):
+        check_bytes(field, case.get(field), ID_BYTES)
+    for field, value in case.get("used_metric", {}).items():
+        check_bytes(f"used_metric.{field}", value, ID_BYTES)
+    if "definition_read" in case and compact_size(case["definition_read"]) > JSON_BYTES:
+        raise ValueError(f"definition_read exceeds {JSON_BYTES} compact JSON bytes. Keep the run pending.")
+
+
+def bounded_evidence(case, gold, actual, trusted_sql, passed):
+    """Select the aligned row window using the sizes of the named rows on the wire."""
+    from analytics_eval import compare
+    samples = [named_rows(r["columns"], r["rows"]) for r in (gold, actual)]
+    size = max(map(len, samples))
+    case.update(expected_rows=[], rows=[])
+    whole = {**case, "expected_rows": samples[0], "rows": samples[1]}
+    if (size <= MAX_ROWS and all(compact_size(rows) <= JSON_BYTES for rows in samples)
+            and json_size(whole) <= METRIC_CASE_BYTES):
+        return whole
+
     case["evidence_partial"] = True
-    samples = {k: case.pop(k) for k in ("rows", "expected_rows")}
-    case.update(rows=[], expected_rows=[])
-    remaining = METRIC_CASE_BYTES - json_size(case)
-    if remaining < 0:
+    budget = METRIC_CASE_BYTES - json_size(case)
+    if budget < 0:
         raise ValueError("The case exceeds 24 KiB even without rows. Keep the run pending.")
-    for i in range(max(map(len, samples.values()))):
-        for k, rows in samples.items():
-            if i == len(case[k]) and i < len(rows):
-                cost = json_size(rows[i]) + (2 if i else 0)
-                if cost <= remaining:
-                    case[k].append(rows[i])
-                    remaining -= cost
+
+    # Prefix sums include a separator per row. A nonempty slice has one fewer separator.
+    compact = [list(accumulate((compact_size(r) + 1 for r in rows), initial=0)) for rows in samples]
+    outer = [list(accumulate((json_size(r) + 2 for r in rows), initial=0)) for rows in samples]
+
+    def row_bytes(costs, start, end, separator):
+        end = min(end, len(costs) - 1)
+        return costs[end] - costs[start] - separator if start < end else 0
+
+    prefix = 0
+    for start in range(size):
+        for end in range(min(start + MAX_ROWS, size), start, -1):
+            if (any(2 + row_bytes(c, start, end, 1) > JSON_BYTES for c in compact)
+                    or sum(row_bytes(c, start, end, 2) for c in outer) > budget):
+                continue
+            if start == 0:
+                prefix = max(prefix, end)
+            expected, observed = gold["rows"][start:end], actual["rows"][start:end]
+            if passed is False and expected == observed:
+                break  # Every shorter window at this offset also matches.
+            if passed is None or compare({**gold, "rows": expected}, {**actual, "rows": observed},
+                                         trusted_sql)["pass"] == passed:
+                return {**case, "expected_rows": samples[0][start:end], "rows": samples[1][start:end]}
+        if passed is None:
+            break
+    return {**case, "expected_rows": samples[0][:prefix], "rows": samples[1][:prefix]}
 
 
 def captured_answer(run, a):
@@ -778,6 +818,10 @@ def captured_answer(run, a):
 def graded_case(key, capture, trusted):
     from analytics_eval import grade
     case, actual = dict(capture["case"]), capture["result"]
+    for field in ("answer", "decline_reason"):
+        if field in case:
+            case[field] = shorten(case[field])
+    check_fields(case)
     trusted_sql = key.get("trusted_sql", "")
     expected = key.get("expected_rows")
     if expected is None:
@@ -797,23 +841,35 @@ def graded_case(key, capture, trusted):
         if verdict["grade"]["exec_ok"]:
             row_verdict = passed
     measured = {"columns": [], "rows": []} if actual.get("error") else actual
-    expected_rows, rows = bounded_evidence(gold, measured, trusted_sql, row_verdict)
-    case.update(passed=passed, rows=named_rows(measured["columns"], rows),
-                expected_rows=named_rows(gold["columns"], expected_rows))
-    if len(rows) < len(measured["rows"]) or len(expected_rows) < len(gold["rows"]):
-        case["evidence_partial"] = True
-    fit_evidence(case)
+    case["passed"] = passed
+    case = bounded_evidence(case, gold, measured, trusted_sql, row_verdict)
     return {"case": case, "passed": passed, "reason": reason}
 
 
 def old_grades(run):
-    # Older checkpoints kept values without column names or executor receipts. Recover the original files.
+    # Recover the original files when a checkpoint lacks receipts or exceeds the submit limits.
     pending = list(run["questions"])[len(run["receipts"]) * METRIC_BATCH:]
-    return [k for k in pending if k in run["graded"] and "passed" not in run["graded"][k]["case"]]
+    recover = []
+    for k in pending:
+        if k not in run["graded"]:
+            continue
+        case = run["graded"][k]["case"]
+        try:
+            check_fields(case)
+        except ValueError:
+            recover.append(k)
+            continue
+        if ("passed" not in case or any(len(case[f]) > MAX_ROWS or compact_size(case[f]) > JSON_BYTES
+                                        for f in ("rows", "expected_rows")) or json_size(case) > METRIC_CASE_BYTES):
+            recover.append(k)
+    return recover
 
 
 def progress(run, show_passes=False):
     base = {"run_id": run["run_id"], "metric": run["metric"]}
+    check_bytes("run_id", run["run_id"], ID_BYTES)
+    for field, value in run["metric"].items():
+        check_bytes(f"metric.{field}", value, ID_BYTES)
     recover = old_grades(run)
     if recover:
         return {**base, "status": "recover", "cases": recover}
