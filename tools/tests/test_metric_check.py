@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -51,6 +52,7 @@ class MetricCheckTest(unittest.TestCase):
         self.assertLess(len(line.split()), 80)
         self.assertNotRegex(line, r"[/\\_`]|--|\.py|plugin")
         self.assertEqual(line.count("."), 1)
+        self.assertNotRegex(line, r"(?i)\b(keys?|gold|helpers?|coordinators?)\b")
 
     def detail(self):
         path = self.project / ".atlan-analytics/evals/metric-checks/diagnostics.log"
@@ -343,7 +345,7 @@ class MetricCheckTest(unittest.TestCase):
         self.assertIn("verbatim", guide)
         self.assertIn("foreground", guide.split("**Claude Code.**")[1].split("**Codex.**")[0])
         for reply in (
-            "Your check is saved. Resume it in a session with an isolated helper that can read metrics.",
+            "Your check is saved. Resume it in a fresh session with access to the metric.",
             "Your check is saved. Connect a read-only executor for this data to resume it.",
             "Sign in to Atlan in Claude Code to check this metric.",
             "Sign in to Atlan in Codex to check this metric.",
@@ -401,7 +403,7 @@ class MetricCheckTest(unittest.TestCase):
                 helper("exposed", body)
                 for action in ("capture", "grade"):
                     blocked = self.cli(action, *capture[1:], "--agent-id", "clean", "--agent-id", "exposed", ok=False)
-                    self.assertIn("fresh helper", blocked["reply"])
+                    self.assertIn("fresh session", blocked["reply"])
                     self.assertIn("fresh helper", self.detail())
                     self.assertNotIn("54321", json.dumps(blocked))
                     self.assertEqual(self.cli("resume")["todo"], source["questions"])
@@ -1046,6 +1048,7 @@ class MetricCheckTest(unittest.TestCase):
                        "remaining": 3 - finished, "retryable": True, "by_cause": {"declined": finished}}
             if finished == 1:
                 partial["suggestion_id"] = "file_partial"
+                partial["fix_on_head"] = {"revision": 5, "released": False}
             update = self.cli("ack", "1", data=partial)
             self.assertEqual((update["status"], update["batch"], update["passed"], update["failed"], update["remaining"]),
                              ("retry", 1, 0, finished, 3 - finished))
@@ -1064,6 +1067,25 @@ class MetricCheckTest(unittest.TestCase):
         result = self.cli("ack", "1", data=final)
         self.assertEqual((result["status"], result["failed"], result["by_cause"], result["suggestion_ids"]),
                          ("done", 3, {"declined": 3}, ["file_partial"]))
+        self.assertEqual(result.get("fix_on_head"), {"revision": 5, "released": False})
+
+    def test_resume_recovers_the_fix_from_an_older_partial_receipt(self):
+        import sqlite3
+        self.cli("start", data=start_response(1))
+        self.cli("grade", "q0", "--answer", self.file("a.json", {"answer": "No.", "sql": "", "declined": True}))
+        self.cli("send")
+        fix = {"revision": 6, "released": False}
+        partial = {"run_id": "run_example", "passed": 0, "failed": 0, "remaining": 1, "retryable": True,
+                   "by_cause": {}, "fix_on_head": fix}
+        self.cli("ack", "1", data=partial)
+        db = self.project / ".atlan-analytics/evals/metric-checks/coordinator.sqlite"
+        with sqlite3.connect(db) as connection:
+            state = json.loads(connection.execute("SELECT data FROM runs").fetchone()[0])
+            state.pop("fix_on_head", None)
+            connection.execute("UPDATE runs SET data = ?", (json.dumps(state),))
+        self.cli("send")
+        done = self.cli("ack", "1", data={"run_id": "run_example", "passed": 0, "failed": 1, "by_cause": {"declined": 1}})
+        self.assertEqual(done.get("fix_on_head"), fix)
 
     def test_partial_submit_pauses_after_five_resends_and_keeps_the_batch(self):
         self.cli("start", data=start_response(1))
@@ -1108,6 +1130,53 @@ class MetricCheckTest(unittest.TestCase):
         self.assertEqual((result["status"], Path(result["evals"]).resolve()), ("project", folder.resolve()))
         self.assertEqual(self.cli("--run-id", "run_example", "resume")["status"], "done")
 
+    def report_templates(self):
+        guide = (SKILLS / "accuracy-check/references/run.md").read_text()
+        report = guide.partition("### Metric check report")[2].split("\n## ", 1)[0]
+        return dict(re.findall(r"^\| ([^|]+) \| `([^`]+)` \|$", report, re.M))
+
+    def test_metric_report_template_uses_plain_words_and_one_review_step(self):
+        templates = self.report_templates()
+        self.assertIn("references/run.md#metric-check-report", (SKILLS / "accuracy-check/SKILL.md").read_text())
+        self.assertIn("Score", templates)
+        for template in templates.values():
+            self.assertNotRegex(template, r"(?i)\b(keys?|gold|helpers?|coordinators?|workers?)\b|__|\.py|--")
+        score = templates["Score"].format(metric="Order value", revision=3, passed=1, failed=2)
+        misses = [templates["Each miss"].format(label=label, expected=expected, actual=actual,
+                                                cause="cancelled orders were included")
+                  for label, expected, actual in (("all orders", "£90", "£95"), ("exports", "£20", "£25"))]
+        self.assertIn("1 passed, 2 failed", score)
+        self.assertIn("expected £90, got £95", misses[0])
+        self.assertIn("cancelled orders were included", misses[1])
+        draft = templates["Unreleased fix"].format(revision=4)
+        released = templates["Released fix"].format(revision=4)
+        self.assertEqual(draft, "Unreleased revision 4 already has this fix.")
+        self.assertEqual(released, "Released revision 4 already has this fix.")
+        for head, state, action in (("", "Suggestion", "Review the suggestion"),
+                                    (draft, "Unreleased fix to review", "Review and release revision 4"),
+                                    (released, "Metric", "Review the metric"),
+                                    (draft, "Link unavailable", "review and release revision 4")):
+            with self.subTest(state=state):
+                step = templates[state].format(url="https://example.org/review", revision=4, action=action)
+                report = "\n".join(filter(None, [score, *misses, head, step]))
+                self.assertIn(action, step)
+                self.assertLess(len(report.split()), 80)
+                self.assertLessEqual(len(report.splitlines()), 7)
+                self.assertEqual(report.count("](https://"), int(state != "Link unavailable"))
+                self.assertEqual(report.count("Sign in"), int(state == "Link unavailable"))
+                self.assertNotRegex(report, r"(?i)add a filter|check again|passing question")
+
+    def test_metric_comparison_template_follows_the_signed_change(self):
+        templates = self.report_templates()
+        for earlier, later, expected in ((150, 110, "removes £40"), (110, 150, "adds £40"),
+                                         (150, 150, "is unchanged")):
+            with self.subTest(earlier=earlier, later=later):
+                relation = "<" if later < earlier else ">" if later > earlier else "="
+                condition = f"Later {relation} earlier"
+                self.assertIn(condition, templates)
+                sentence = templates[condition].format(amount=f"£{abs(later - earlier)}", measure="order value")
+                self.assertIn(expected, sentence)
+
     def test_final_report_groups_misses_and_only_lists_passes_on_request(self):
         source = start_response(3)
         source["key"][2]["expected_declined"] = True
@@ -1122,14 +1191,17 @@ class MetricCheckTest(unittest.TestCase):
             self.cli("grade", f"q{i}")
         self.cli("send")
         causes = {"declined": 1, "answered_outside_scope": 1}
+        fix = {"revision": 5, "released": True}
         result = self.cli("ack", "1", data={"run_id": "run_example", "passed": 1, "failed": 2,
-                                           "by_cause": causes, "suggestion_id": "file_example"})
+                                           "by_cause": causes, "suggestion_id": "file_example", "fix_on_head": fix})
+        self.assertEqual(result.get("fix_on_head"), fix)
         self.assertEqual((result["passed"], result["failed"], result["by_cause"], result["suggestion_ids"]),
                          (1, 2, causes, ["file_example"]))
         self.assertNotIn(source["questions"][0]["question"], json.dumps(result))
         self.assertEqual(result["misses"], {"The worker declined an answerable question": ["How many in group 1?"],
                                             "The worker answered outside scope": ["How many in group 2?"]})
         result = self.cli("--run-id", "run_example", "resume", "--show-passes")
+        self.assertEqual(result.get("fix_on_head"), fix)
         self.assertEqual(result["passing_questions"], [source["questions"][0]["question"]])
 
     def test_agent_result_captures_the_executed_sql_inline(self):

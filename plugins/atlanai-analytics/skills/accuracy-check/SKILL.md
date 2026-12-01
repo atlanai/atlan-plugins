@@ -14,6 +14,10 @@ line verbatim and stop. If sign-in, check tools, an isolated helper
 or an executor is missing, send only the matching [blocked reply](references/run.md#blocked-replies)
 verbatim. Give one next step in under 80 words, without internal tool names, file paths or
 an offer to edit the plugin. Keep any saved run resumable.
+Keep routine progress silent. When an update is needed, give only the number of questions checked or remaining.
+Keep internal terms (`key`, `gold`, `helper`, `coordinator`) and tool names out of every progress update and reply.
+Use the [metric check report](references/run.md#metric-check-report) for the final reply. Keep it under 80 words.
+Give counts passed and failed, each miss with its expected value, actual value and cause, then one review or sign-in step.
 An unqualified resume finds unfinished metric or project checks. Reopen a completed metric check only when named.
 For a project eval set, continue its [unfinished questions](references/run.md#run-it).
 

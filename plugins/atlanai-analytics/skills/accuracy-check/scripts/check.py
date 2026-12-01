@@ -1245,6 +1245,11 @@ def progress(run, show_passes=False, for_send=False):
             misses.setdefault(record["reason"], []).append(record["case"]["question"])
     result = {**base, "status": "done", "passed": passed, "failed": failed, "by_cause": dict(causes),
               "suggestion_ids": suggestions, "misses": misses}
+    # Older checkpoints keep the signal only in the original submit receipt.
+    fix = run.get("fix_on_head") or next((r["fix_on_head"] for r in reversed(run["receipts"])
+                                         if r.get("fix_on_head")), None)
+    if fix:
+        result["fix_on_head"] = fix
     if show_passes:
         result["passing_questions"] = [r["case"]["question"] for r in records if r["passed"]]
     return result
@@ -1270,10 +1275,10 @@ def acknowledge(run, batch, receipt):
         raise ValueError("The submit receipt does not cover this run's pending batch.")
     total = receipt["passed"] + receipt["failed"]
     end = min(offset + METRIC_BATCH, n)
+    previous = run.get("partial_receipt") or {}
     if retryable and remaining:
         if not offset <= total <= end:
             raise ValueError("The running totals do not cover this batch's progress.")
-        previous = run.get("partial_receipt")
         if previous and (remaining > previous["remaining"]
                          or any(receipt[k] < previous[k] for k in ("passed", "failed"))):
             raise ValueError("This receipt is older than the saved progress. Recover the latest response.")
@@ -1287,6 +1292,9 @@ def acknowledge(run, batch, receipt):
         receipts.append(receipt)
         run.pop("partial_receipt", None)
         run.pop("submit_attempts", None)
+    fix = receipt.get("fix_on_head") or previous.get("fix_on_head")
+    if fix:
+        run["fix_on_head"] = fix
     run["sending"] = False
 
 
@@ -1582,9 +1590,9 @@ def blocked_result(a, error):
         "resume": "Name the check you want to resume.",
         "read": "Select the metric definition to use for this question.",
         "prompt": "Open the requested metric revision to continue the check.",
-        "transcript": "Resume this question in the session where its helper ran.",
-        "claude-helper": "Resume the check in a session with an isolated helper that can read metrics.",
-        "capture": "Resume this question with a fresh helper that can read the metric.",
+        "transcript": "Resume this question in the session where it was answered.",
+        "claude-helper": "Resume the check in a fresh session with access to the metric.",
+        "capture": "Retry this question in a fresh session with access to the metric.",
         "executor": "Connect a read-only executor for this data.",
         "execute": "Run the question again with the connected read-only executor.",
         "gold": "Finish the pending reference results for this check.",

@@ -151,7 +151,7 @@ one next step in under 80 words. Omit diagnostics, tool names, paths and offers 
 
 If an isolated helper cannot start, has no usable tools or its transcript is unavailable:
 
-Your check is saved. Resume it in a session with an isolated helper that can read metrics.
+Your check is saved. Resume it in a fresh session with access to the metric.
 
 If the executor is missing:
 
@@ -212,20 +212,58 @@ Sign in to Atlan in Codex to check this metric.
    statement (8,192 bytes), definition (8,192 compact JSON bytes) or id (256 bytes)
    keeps the case pending. The private diagnostics log names the field.
    Feed each response body to `METRIC ack <batch>` on stdin. A retryable response with
-   `remaining` above zero leaves that batch pending. On `retry`, report the batch number,
-   running pass and fail counts and remaining count to the person. Run `METRIC send` and
+   `remaining` above zero leaves that batch pending. On `retry`, report only the counts passed, failed and remaining. Run `METRIC send` and
    submit its same arguments again. Trident keeps each finished case. On `awaiting_receipt`,
    acknowledge the saved response if available or resend the batch if the response was lost.
    Allow five resends per batch, including lost responses. At the limit, report the saved
    progress and stop. When the person resumes after the limit, use `METRIC send --resume-retries`.
    Continue until `done`.
-5. Lead with the metric, revision and counts passed and failed. Group the misses by Trident's
-   `by_cause` counts. Use the local grader's `misses` for question-level explanations.
-   Include a **Review suggestion** link for each returned `suggestion_id`. Pass
-   `--suggestion <id>` to the [definition link helper](../../analytics-ask/references/definition-links.md)
-   with the verified metric and workspace. An id-only start may need a metric read for its
-   workspace. List passing questions only when asked, using `METRIC resume --show-passes`
-   with the named run id.
+5. On `done`, give the [metric check report](#metric-check-report).
+
+### Metric check report
+
+Keep the whole reply under 80 words and within seven lines outside a table. Start with
+the score. For each miss give a short business label, expected and observed values with
+units, and the cause in plain language. For a decline, describe the expected and actual
+response. Group shared causes once and use a compact table when needed. Omit passing questions.
+
+Use `misses` and the submitted case evidence for the values. When `by_cause` lists several
+causes, use the saved result for the individual question to identify its cause. If the
+cause is unknown, say so. Keep raw grading reasons, SQL, service names and diagnostics private.
+
+| Include | Person-facing wording |
+| --- | --- |
+| Score | `{metric}, revision {revision}. {passed} passed, {failed} failed.` |
+| Each miss | `For {label}, expected {expected}, got {actual} because {cause}.` |
+| Unreleased fix | `Unreleased revision {revision} already has this fix.` |
+| Released fix | `Released revision {revision} already has this fix.` |
+
+If `fix_on_head` is present, use its revision and release status for the fix sentence,
+even when a suggestion was also returned. For an unreleased fix, use “Review and release
+revision N”. For a released fix, use “Review the metric”. Never ask to add the change again.
+
+End with one [verified review link](../../analytics-ask/references/definition-links.md).
+Use the metric and its workspace, reading the metric for the workspace if needed. Only
+use `--suggestion <id>` when reviewing a suggestion. For a passing draft, use the release
+review line. If the link cannot be built, use only the sign-in line with the intended
+action, such as “review and release revision 4”.
+
+| Last line | Person-facing wording |
+| --- | --- |
+| Unreleased fix to review | `[Review and release revision {revision}]({url}).` |
+| Suggestion | `[Review the suggestion]({url}).` |
+| Metric | `[Review the metric]({url}).` |
+| Link unavailable | `Sign in to the Atlan command line with the account used for this check to {action}.` |
+
+When comparing checks, compare the same question, measure, group and unit. Use the earlier
+and later **observed** amounts. Choose the wording from their order and format the absolute
+difference in the original unit. Omit the amount comparison when the observations cannot be paired.
+
+| Comparison | Person-facing wording |
+| --- | --- |
+| Later < earlier | `This revision removes {amount} from {measure}.` |
+| Later > earlier | `This revision adds {amount} to {measure}.` |
+| Later = earlier | `{measure} is unchanged.` |
 
 ## Where the SQL runs
 
