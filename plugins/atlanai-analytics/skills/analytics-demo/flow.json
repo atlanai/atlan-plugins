@@ -1,7 +1,6 @@
 {
  "stages": {
   "_about": "The demo's stages as data, read by the Foundation Analytics Toolkit. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). A move says what comes next: {kind: command|question|skill|reference|wait|stop, run, say}. requires: a command the toolkit refuses until its condition holds. tasks_when: when the task list is first shown.",
-  "flow": "demo",
   "stages": [
    {
     "id": "setup",

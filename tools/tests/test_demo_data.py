@@ -2,6 +2,7 @@
 the engine configuration a local setup run writes for itself."""
 import importlib.util
 import json
+import re
 from pathlib import Path
 import shutil
 import tempfile
@@ -307,3 +308,83 @@ class DemoFlow(unittest.TestCase):
         started = demo_data.choose(self.folder, 'demo.setup.ready_to_build.start')
         self.assertEqual(started['next'], {'kind': 'command', 'run': 'source add --sample yard'})
         self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
+
+
+SCHEMAS = TOOLKIT / 'schemas'
+
+
+def schema_errors(value, schema, root, where='$'):
+    """The subset of JSON Schema the toolkit's schemas use, checked with the standard library only."""
+    if '$ref' in schema:
+        target = root
+        for part in schema['$ref'].lstrip('#/').split('/'):
+            target = target[part]
+        return schema_errors(value, target, root, where)
+    errors = []
+    if 'oneOf' in schema:
+        if sum(not schema_errors(value, s, root, where) for s in schema['oneOf']) != 1:
+            errors.append(f'{where}: matches none of oneOf')
+        return errors
+    kind = schema.get('type')
+    types = {'object': dict, 'array': list, 'string': str, 'integer': int, 'boolean': bool}
+    if kind and not isinstance(value, types[kind]):
+        return [f'{where}: not {kind}']
+    if 'enum' in schema and value not in schema['enum']:
+        errors.append(f'{where}: {value!r} not in {schema["enum"]}')
+    if 'const' in schema and value != schema['const']:
+        errors.append(f'{where}: {value!r} is not {schema["const"]!r}')
+    if 'pattern' in schema and isinstance(value, str) and not re.search(schema['pattern'], value):
+        errors.append(f'{where}: {value!r} does not match {schema["pattern"]}')
+    if isinstance(value, list):
+        if len(value) < schema.get('minItems', 0):
+            errors.append(f'{where}: fewer than {schema["minItems"]} items')
+        for i, item in enumerate(value):
+            errors += schema_errors(item, schema.get('items', {}), root, f'{where}[{i}]')
+    if isinstance(value, dict):
+        errors += [f'{where}: missing {k}' for k in schema.get('required', []) if k not in value]
+        for key, item in value.items():
+            if 'propertyNames' in schema:
+                errors += schema_errors(key, schema['propertyNames'], root, f'{where} key {key}')
+            if key in schema.get('properties', {}):
+                errors += schema_errors(item, schema['properties'][key], root, f'{where}.{key}')
+                continue
+            matched = [s for p, s in schema.get('patternProperties', {}).items() if re.search(p, key)]
+            for s in matched:
+                errors += schema_errors(item, s, root, f'{where}.{key}')
+            extra = schema.get('additionalProperties', True)
+            if not matched and extra is False:
+                errors.append(f'{where}: {key} is not in the schema')
+            elif not matched and isinstance(extra, dict):
+                errors += schema_errors(item, extra, root, f'{where}.{key}')
+    return errors
+
+
+class DataFormats(unittest.TestCase):
+    """flow.json and each sample's demo.json follow the toolkit's schemas, and the schemas name
+    exactly the conditions, moves, effects and sources the toolkit knows."""
+    def schema(self, name):
+        return json.loads((SCHEMAS / f'{name}.schema.json').read_text())
+
+    def test_the_demo_flow_follows_the_flow_schema(self):
+        schema = self.schema('flow')
+        self.assertEqual(schema_errors(json.loads((SKILL / 'flow.json').read_text()), schema, schema), [])
+
+    def test_each_sample_follows_the_sample_schema(self):
+        schema = self.schema('sample')
+        for manifest in sorted((SKILL / 'assets').glob('*/demo.json')):
+            self.assertEqual(schema_errors(json.loads(manifest.read_text()), schema, schema), [], manifest.parent.name)
+
+    def test_the_flow_schema_and_the_toolkit_know_the_same_names(self):
+        d = self.schema('flow')['$defs']
+        kinds = re.search(r'\(([^)]*)\)', d['condition']['pattern']).group(1).split('|')
+        self.assertEqual(tuple(kinds), demo_data.CONDITIONS)
+        self.assertEqual(tuple(d['move']['properties']['kind']['enum']), demo_data.NEXT_KINDS)
+        self.assertEqual(tuple(d['option']['properties']['effect']['enum']), demo_data.EFFECTS)
+        self.assertEqual(tuple(d['question']['properties']['options_from']['enum']), demo_data.OPTION_SOURCES)
+        self.assertEqual(tuple(d['question']['properties']['text_from']['enum']), demo_data.TEXT_SOURCES)
+
+    def test_a_flow_with_a_field_the_schema_does_not_know_is_caught(self):
+        schema = self.schema('flow')
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        flow['questions']['demo.scope.build_from']['options'][0]['colour'] = 'red'
+        self.assertTrue(any('colour is not in the schema' in e for e in schema_errors(flow, schema, schema)))

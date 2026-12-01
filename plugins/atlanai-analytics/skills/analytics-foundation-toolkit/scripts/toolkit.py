@@ -15,7 +15,7 @@
     toolkit.py source requests <id> --run-dir R --samples <dir>
 
 A skill keeps its own data (flow.json, sample folders) and passes their paths in; the toolkit
-knows no skill. Every flow command's result ends with `state`. A call the flow does not allow is
+knows no skill. Their formats: ../schemas/flow.schema.json and ../schemas/sample.schema.json. Every flow command's result ends with `state`. A call the flow does not allow is
 refused with the reason, never guessed around. Standard library only; nothing is downloaded.
 
 A sample source is a folder with a demo.json (its dashboard file, database, schema, picker row,
