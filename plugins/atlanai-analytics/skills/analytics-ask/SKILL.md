@@ -7,13 +7,12 @@ description: "Atlan Analytics: answer data questions from metrics and saved quer
 
 Read [shared conventions](../analytics-build/references/conventions.md) first; its **Source of
 truth**, read-only SQL and safety rules apply. Answer here without a new project,
-eval, agent or Atlan Trident write. It needs no subagent. Between calls, write nothing of your own: no working notes, no line about a card before or after it,
+eval, agent, subagent or Atlan Trident write. Between calls, write nothing of your own: no working notes, no line about a card before or after it,
 no file path.
 
 If a setup run was selected, or this folder holds one kept local, follow
 [setup retrieval](references/retrieval.md) and return. Otherwise continue
-below using existing Atlan context. Ordinary questions need no local run, publication
-receipt or DuckDB. Never search the whole machine or substitute drafts for released context.
+below using existing Atlan context. Never search the whole machine or substitute drafts for released context.
 
 ## 1. Frame the question
 
@@ -25,8 +24,11 @@ you meant something else."
 
 ## 2. Find the definitions
 
+First, where local files can be read, check the person's Brain
+([Brain metrics](references/brain-metrics.md)); a fit skips both searches.
+
 1. Open a session as **Atlan Trident calls** in the conventions describes, with the question
-   as the `objective`. Its first call is step 2's search; send nothing else until it returns.
+   as the `objective`. Its first call is that read or the search; send nothing else until it returns.
 2. Search released metrics in every workspace at once: call
    `extension__metric__search_metrics` with the measure and its business nouns as `query`,
    `semantic: true`, `include_definition: true`, `definition_view: "compact"`,
@@ -134,9 +136,9 @@ good ÷ answered ratings, Q2 2026: 94.1%"). Then, in the layout of
 
 ## 6. Close the gap
 
-For missing definitions, corrections or a request to save/share the answer, follow
-[answer follow-ups](references/ask-followups.md). For a dashboard from the answers, a
-question no published metric covers, or a wrong rule, follow [next steps](references/next-steps.md).
+For missing definitions, corrections, a request to save/share the answer, a dashboard from the
+answers, a question no published metric covers, or a wrong rule, follow
+[next steps](references/next-steps.md).
 
 End with one `Next:` line: one a step above names, else "Next: ask a follow-up, or ask to
 see the SQL." A setup run ends as [retrieval](references/retrieval.md) says.

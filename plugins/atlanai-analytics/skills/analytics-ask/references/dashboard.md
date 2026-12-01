@@ -20,7 +20,8 @@ and no questions first. Only when the person asks to see a plan before anything 
 give the layout in words and stop. Keep it real and small:
 
 - A tile for each of the context's metrics, one breakdown and one chart, chosen from what the
-  metrics and the person's questions so far say matters. When the context was built from a
+  metrics and the person's questions so far say matters. For a dashboard of "my metrics" or "my
+  Brain", the tiles are the Brain's metrics, as [Brain metrics](brain-metrics.md) says. When the context was built from a
   dashboard, look at it for ideas, not as a template to copy: its tile titles, chart types,
   sort and filters are in the engine's `fragments/` (a `*.widget.json` per tile with its
   `title`, `visual_type`, `sort` and `filters`). Use what helps; the new one can look and

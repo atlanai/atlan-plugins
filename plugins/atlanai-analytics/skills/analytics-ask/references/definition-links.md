@@ -26,7 +26,8 @@ Next: <one next step>
 returned none. Use the artifact's name as the link label. With no metric, it holds one line:
 "My own SQL. No metric in Atlan Trident covers <measure>. I assumed <formula and filters>."
 Keep artifact, workspace and release ids inside URLs only; do not repeat them in prose,
-code spans or caveats. A **Based on** line needs only the linked name and released version.
+code spans or caveats. A **Based on** line needs only the linked name and released version, and for a metric read from
+the person's Brain ([Brain metrics](brain-metrics.md)), ", from your Brain" at its end.
 Show a workspace's display name only when it helps, never its handle. Do not append
 hypothetical warnings about valid, successfully resolved links.
 
