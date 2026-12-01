@@ -1,9 +1,8 @@
 # Demo: Ticketfuddle, the box office
 
 Read right after the person picks this demo, and again at each later moment for its facts.
-The demo is `box-office`. It lives in this skill's `assets/box-office/`; `DEMO open box-office`
-sets up its working folder, and `DEMO requests box-office` prints its dashboard file, database
-and schema.
+The demo is `box-office`. It lives in this skill's `assets/box-office/`; `source add --sample box-office`
+sets up its working folder, loads and reads it.
 
 ## The welcome
 

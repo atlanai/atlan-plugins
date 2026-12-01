@@ -1,8 +1,7 @@
 # Demo: Fixit & Co., the builder's yard
 
 Read right after the person picks this demo, and again at each later moment for its facts.
-The demo is `yard`. It lives in this skill's `assets/yard/`; `DEMO open yard` sets up its
-working folder, and `DEMO requests yard` prints its dashboard file, database and schema.
+The demo is `yard`. It lives in this skill's `assets/yard/`; `source add --sample yard` sets up its working folder, loads and reads it.
 
 ## The welcome
 

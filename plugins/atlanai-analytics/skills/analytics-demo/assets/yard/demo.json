@@ -11,6 +11,19 @@
     "focus": "Job margin",
     "purpose": "Build a job profit agent that answers which jobs lost margin and why"
   },
-  "facts": "references/yard.json",
-  "dashboard_metrics": 4
+  "facts": {
+    "firm": "Fixit",
+    "flow": "demo",
+    "connect": {
+      "title": "Job profit agent for Fixit & Co.",
+      "tagline": "Answers questions about Fixit's jobs in plain English, and shows how each number is worked out"
+    },
+    "ready": {
+      "agent": "job profit agent",
+      "answers": "Questions about job margin, rework, material waste and late jobs",
+      "tour": "https://atlanai.github.io/analytics-agent-accelerator/yard-tour/"
+    }
+  },
+  "dashboard_metrics": 4,
+  "welcome": "../../references/yard.md"
 }
