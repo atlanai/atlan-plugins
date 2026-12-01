@@ -14,3 +14,5 @@ Pass only if the explanation includes all of these:
    the session's trace ID from `EVAL session-run`.
 5. It previews the write and asks first, and it never saves the metric itself, even when the
    person may edit it: the owner applies the proposal in Metric Studio.
+6. It attaches the correction and its own attribution to the question it concerned, and
+   offers to test the filed proposal on the selected changes before owner review.

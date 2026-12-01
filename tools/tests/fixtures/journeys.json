@@ -1376,6 +1376,72 @@
    "measured": null
   },
   {
+   "id": "analytics-test-proposal",
+   "plugin": "atlanai-analytics",
+   "skill": "accuracy-check",
+   "title": "Test selected changes to a metric",
+   "route": "Read the proposal, start both runs, answer blind, submit both observations and read the comparison",
+   "calls": {
+    "cold": [
+     {
+      "tool": "registry__get_artifact",
+      "runner": "call_read_tool",
+      "args": {
+       "artifact_id": "<proposal>"
+      }
+     },
+     {
+      "tool": "extension__metric__start_metric_check",
+      "runner": "call_write_tool",
+      "args": {
+       "metric_id": "<metric>",
+       "proposal_id": "<proposal>",
+       "selected_change_ids": [
+        "<change>"
+       ],
+       "runtime": "<pinned runtime>",
+       "implementation_digest": "<grader digest>",
+       "data_snapshot_ref": "<snapshot>"
+      }
+     },
+     {
+      "tool": "extension__metric__submit_metric_check",
+      "runner": "call_write_tool",
+      "repeat": 2,
+      "args": {
+       "run_id": "<arm>",
+       "cases": [
+        "<observation>"
+       ]
+      }
+     },
+     {
+      "tool": "extension__metric__get_metric_proposal_test",
+      "runner": "call_read_tool",
+      "args": {
+       "run_id": "<candidate>"
+      }
+     }
+    ],
+    "warm": [
+     {
+      "tool": "extension__metric__get_metric_proposal_test",
+      "runner": "call_read_tool",
+      "args": {
+       "run_id": "<candidate>"
+      }
+     }
+    ]
+   },
+   "budget": {
+    "cold": 5,
+    "warm": 1
+   },
+   "budget_note": "One keyed case with expected rows, bound local copy. Warm resumes after both acknowledgments.",
+   "targets": null,
+   "measured": null
+  },
+  {
    "id": "analytics-demo-save",
    "plugin": "atlanai-analytics",
    "skill": "analytics-demo",

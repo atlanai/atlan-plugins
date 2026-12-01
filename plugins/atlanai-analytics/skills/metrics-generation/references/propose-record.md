@@ -10,8 +10,14 @@ List the workspace's `file` artifacts with `registry__list_artifacts`, passing `
 so each row carries its path (list rows are summaries otherwise), and read those under
 `improvements/metric/`.
 
-- **Fix:** if a proposal for this `subject_id` is still `ready` with the same change, write
-  no other. Tell the person: "A proposal for this already exists, so I didn't add another."
+- **Fix:** compare ready proposals for the same metric and base hash by field path and
+  replacement value. When either selection contains the other, keep the larger selection,
+  preserving existing change ids. Append the question and its correction once, preserving
+  `evidence.checks`, `reason_experiment_id` and other people's evidence. Preview the joined
+  record, then use `registry__append_artifact_version` with the observed `etag` as `if_match`,
+  the existing file's path, source metadata and matching content. On a version conflict
+  read the latest record and reconcile. Reuse an identical record. Conflicting values
+  stay on separate proposals linked by `conflicts_with`.
 - **New metric:** if a proposal with an empty `subject_id` already proposes this
   `subject_name`, or the same measure under another name, whatever its
   `improvement_status`, write no other. If it was dismissed, say "Its owners already

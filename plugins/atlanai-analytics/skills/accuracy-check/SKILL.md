@@ -1,15 +1,21 @@
 ---
 name: accuracy-check
-description: "Atlan Analytics: score answers and explain misses. Use when asked to check this metric by name, id or unreleased revision, resume this check, score an agent on an eval set, or show a question of a check. Not for writing evals (eval-generation)."
+description: "Atlan Analytics: score answers and explain misses. Use when asked to check this metric or revision, test this fix, test a proposal, resume a check, score an eval set or show a question. Not for writing evals (eval-generation)."
 ---
 
 # Check a metric or score an eval set
+
+For “test this fix” or “test proposal <id>”, including selected changes, run the
+[paired proposal test](references/run.md#test-a-proposed-fix) in Claude Code, Codex or Cursor.
+Its report gives the verdict, fixed, newly failing and still failing counts, the change
+for the person's question, and one next step in under 80 words. If any questions could not
+be decided, give their count and the reason.
 
 For “check this metric”, “check unreleased revision N” or “resume this check” on a Trident run, follow [check a metric](references/run.md#check-a-metric).
 Trident supplies the cases and receives their graded evidence. This works in a project with no built run.
 In Claude Code, start a fresh `atlanai:metric-check-helper` with the exact message from `METRIC prompt`.
 Relay local SQL through the project's read-only executor and capture every answer before running trusted SQL.
-In Codex, use the existing blind worker handoff. On any `BLOCKED` result show only its `reply`
+In Codex and Cursor, use the blind worker handoff. On any `BLOCKED` result show only its `reply`
 line verbatim and stop. If sign-in, check tools, an isolated helper
 or an executor is missing, send only the matching [blocked reply](references/run.md#blocked-replies)
 verbatim. Give one next step in under 80 words, without internal tool names, file paths or
@@ -17,7 +23,8 @@ an offer to edit the plugin. Keep any saved run resumable.
 Keep routine progress silent. When an update is needed, give only the number of questions checked or remaining.
 Keep internal terms (`key`, `gold`, `helper`, `coordinator`) and tool names out of every progress update and reply.
 Use the [metric check report](references/run.md#metric-check-report) for the final reply. Keep it under 80 words.
-Give counts passed and failed, each miss with its expected value, actual value and cause, then one review or sign-in step.
+Give counts passed and failed. Say how many could not be decided and why. Give each confirmed
+miss with its expected value, actual value and cause, then one review or sign-in step.
 An unqualified resume finds unfinished metric or project checks. Reopen a completed metric check only when named.
 For a project eval set, continue its [unfinished questions](references/run.md#run-it).
 

@@ -66,7 +66,398 @@ class MetricCheckTest(unittest.TestCase):
     @property
     def env(self):
         return {**os.environ, "CLAUDE_CONFIG_DIR": str(self.project / "claude"),
-                "CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}
+                "CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": "", "CODEX_THREAD_ID": ""}
+
+    def prepare(self, host="claude-code", *extra):
+        return self.cli("prepare", "--metric-id", "metric_target", "--proposal-id", "file_fix",
+                        "--change-id", "active", "--harness", host, "--helper-agent", "metric-check-helper",
+                        *extra)
+
+    def pair_response(self):
+        questions = [{"case_id": name, "dataset_record_id": f"dataset_record_{name}", "question": question}
+                     for name, question in (("example", "How many entries?"), ("effect", "How many today?"))]
+        return {arm: {"run_id": f"experiment_{arm}", "definition": {
+                    "formula": formula, "source": {"table": "entries", "rationale": "private"},
+                    "examples": [{"question": "private"}], "provenance": "private",
+                    "extensions": {"note": "private"}, "correction": "private"}}
+                for arm, formula in (("base", "count(*)"), ("candidate", "count(distinct id)"))} | {
+                    "questions": questions, "key": [{**questions[0], "columns": ["n"],
+                                                     "expected_rows": [{"n": 2}], "expected_declined": False}]}
+
+    def paired_start(self, host="claude-code", *extra):
+        prepared = self.prepare(host, *extra)
+        source = self.pair_response()
+        out = self.cli("start", "--prepared", prepared["prepared"], "--harness", host,
+                       "--trace-id", "1" * 32, data=source)
+        self.assertEqual(out["run_id"], source["candidate"]["run_id"])
+        return source
+
+    def test_proposal_prepare_pins_grading_files_settings_selection_and_data(self):
+        import hashlib
+        version = json.loads((SKILLS.parent / "plugin.json").read_text())["version"]
+        args = self.prepare("codex", "--model", "example-model")["arguments"]
+        digest = hashlib.sha256(SCRIPT.read_bytes() + (SKILLS / "analytics-build/scripts/analytics_eval.py").read_bytes())
+        self.assertEqual(args, {"metric_id": "metric_target", "proposal_id": "file_fix",
+            "selected_change_ids": ["active"], "runtime": {"name": "codex", "revision": "sha256:" + digest.hexdigest(),
+            "effective_config": {"helper_agent": "metric-check-helper", "model": "example-model", "plugin_version": version}},
+            "implementation_digest": "sha256:" + digest.hexdigest()})
+        warehouse = self.prepare("cursor", "--warehouse", "example", "--as-of", "2026-01-01T00:00:00Z")["arguments"]
+        self.assertEqual(warehouse["data_snapshot_ref"], "example@2026-01-01T00:00:00Z")
+        self.assertNotIn("model", warehouse["runtime"]["effective_config"])
+
+    def test_proposal_local_data_is_a_frozen_copy(self):
+        import sqlite3
+        data = self.project / "records.sqlite"
+        with sqlite3.connect(data) as db:
+            db.execute("CREATE TABLE entries (id INTEGER)")
+            db.execute("INSERT INTO entries VALUES (2)")
+        folder = self.project / ".atlan-analytics/bound"
+        folder.mkdir(parents=True)
+        binding = {"kind": "sqlite", "schema": "records", "path": str(data.resolve())}
+        inspected = subprocess.run([sys.executable, str(SKILLS / "analytics-build/scripts/local_data.py"), "--worker"],
+                                   input=json.dumps({"binding": binding, "operation": "inspect"}), text=True,
+                                   capture_output=True, check=True)
+        schema = json.loads(inspected.stdout)
+        self.file(".atlan-analytics/bound/run.json", {"entrypoint": "project", "execution":
+                  {**binding, "tables": schema["tables"], "schema_hash": schema["schema_hash"]}})
+        prepared = self.prepare("codex", "--run", str(folder.resolve()))
+        self.assertRegex(prepared["arguments"]["data_snapshot_ref"], r"^sha256:[0-9a-f]{64}$")
+        self.cli("start", "--prepared", prepared["prepared"], data=self.pair_response())
+        with sqlite3.connect(data) as db:
+            db.execute("UPDATE entries SET id=3")
+        for arm in ("base", "candidate"):
+            out = self.cli("--arm", arm, "execute", "example", data={"sql": "SELECT id FROM records.entries"})
+            self.assertEqual(out["result"]["rows"], [[2]])
+
+    def test_local_copy_that_cannot_be_frozen_still_starts_both_arms(self):
+        from unittest import mock
+        import contextlib
+        import importlib.util
+        import io
+        data = self.project / "sample.duckdb"
+        data.touch()
+        folder = self.project / ".atlan-analytics/bound"
+        folder.mkdir(parents=True)
+        self.file(".atlan-analytics/bound/run.json", {"entrypoint": "project", "execution": {
+                  "kind": "duckdb", "path": str(data.resolve())}})
+        spec = importlib.util.spec_from_file_location("metric_check_script", SCRIPT)
+        check = importlib.util.module_from_spec(spec)
+        original_path = sys.path.copy()
+        self.addCleanup(sys.path.__setitem__, slice(None), original_path)
+        spec.loader.exec_module(check)
+        output = io.StringIO()
+        with mock.patch("shutil.copyfile", side_effect=OSError("copy unavailable")), contextlib.redirect_stdout(output):
+            status = check.main(["metric", "--project", str(self.project), "prepare", "--metric-id", "metric_target",
+                                 "--proposal-id", "file_fix", "--change-id", "active", "--helper-agent", "worker",
+                                 "--harness", "codex", "--run", str(folder.resolve())])
+        self.assertEqual(status, 0, output.getvalue())
+        prepared = json.loads(output.getvalue())
+        self.assertNotIn("data_snapshot_ref", prepared["arguments"])
+        self.assertEqual(len(self.cli("start", "--prepared", prepared["prepared"], data=self.pair_response())["arms"]), 2)
+
+    def pair_capture(self, agents, arm, case, value, *, events=(), first=None, error=None, ident=None):
+        prefix = ("--arm", arm)
+        ident = ident or arm + case
+        prompt = self.cli(*prefix, "prompt", case)["question"]
+        self.assertNotIn("private", prompt)
+        self.assertIn("count(distinct id)" if arm == "candidate" else "count(*)", prompt)
+        sql = "SELECT count(id) AS n FROM entries"
+        answer = {"answer": str(value), "declined": error == "abstention", "sql": "" if error == "abstention" else sql}
+        write_helper(agents, ident, first or prompt, answer, events)
+        opts = []
+        if answer["sql"]:
+            receipt = ({"error": "query failed"} if error else {"columns": ["n"], "rows": [[value]]})
+            opts = ["--result", self.file("result.json", {"sql": sql, **receipt})]
+        return self.cli(*prefix, "capture", case, "--coordinator-id", "session-a", "--agent-id", ident,
+                        "--answer", self.file("answer.json", answer), *opts)
+
+    def exercise_proposal_tools(self, before, after, snapshot=None):
+        _, agents = self.claude_session()
+        data = ("--warehouse", "example", "--as-of", "2026-01-01T00:00:00Z") if snapshot else ()
+        source = self.paired_start("claude-code", *data)
+        observed = {}
+        for arm, value in (("base", before), ("candidate", after)):
+            for case in ("example", "effect"):
+                self.pair_capture(agents, arm, case, value)
+            if arm == "base":
+                for action in ("grade", "gold"):
+                    self.cli("--arm", arm, action, "example", ok=False)
+        for arm, value in (("base", before), ("candidate", after)):
+            for q in source["questions"]:
+                case = q["case_id"]
+                self.assertEqual(self.cli("--arm", arm, "gold", case), {})
+                self.cli("--arm", arm, "grade", case)
+            for index, q in enumerate(source["questions"], 1):
+                sent = self.cli("--arm", arm, "send")
+                args = sent["arguments"]
+                self.assertEqual(args["run_id"], source[arm]["run_id"])
+                observation, = args["cases"]
+                self.assertEqual(observation["dataset_record_id"], q["dataset_record_id"])
+                self.assertEqual(observation["trace_id"], "1" * 32)
+                self.assertEqual(observation["rows"], [{"n": value}])
+                if q["case_id"] == "effect":
+                    observed[arm, "effect"] = {"status": "unscored", "output": {"rows": observation["rows"]}}
+                    self.assertFalse(set(observation) & {"passed", "expected_declined", "expected_rows"})
+                else:
+                    self.assertIs(observation["passed"], value == 2)
+                    score = int(observation["passed"])
+                    observed[arm, "example"] = {"status": "scored", "score": score, "result_id": "result_" + arm}
+                    self.assertEqual(observation["expected_rows"], [{"n": 2}])
+                self.assertEqual(self.cli("--arm", arm, "send"), sent)
+                self.cli("--arm", arm, "ack", str(index), data={
+                    "run_id": args["run_id"], "result_count": index, "remaining": 2 - index})
+        self.assertEqual(self.cli("resume")["comparison"], {"run_id": "experiment_candidate"})
+        fixed, regression = int(before != 2 and after == 2), int(before == 2 and after != 2)
+        verdict_name = "inconclusive" if snapshot is None else ("pass" if fixed else "fail")
+        verdict = {"run_id": "experiment_candidate", "baseline_experiment_id": "experiment_base",
+                   "proposal_id": "file_fix", "selected_change_ids": ["active"], "verdict": verdict_name,
+                   "data_snapshot_ref": snapshot, "reason": "data_snapshot_missing" if not snapshot else
+                   ("fixed_without_regression" if fixed else "newly_failing"), "fixed": fixed, "newly_failing": regression,
+                   "cases": [{**q, "keyed": q["case_id"] == "example", "before": observed["base", q["case_id"]],
+                              "after": observed["candidate", q["case_id"]]} for q in source["questions"]]}
+        report = self.cli("comparison", data=verdict)
+        self.assertEqual(report["verdict"], verdict_name)
+        self.assertEqual(report["still_failing"], 0)
+        self.assertEqual(report["cases"], verdict["cases"])
+        self.assertEqual(report["outcomes"]["example"], "fixed" if fixed else "newly failing")
+        self.assertEqual(report["outcomes"]["effect"], "before and after observed")
+        if not snapshot:
+            self.assertIn("the data could not be pinned, so this cannot count as a pass", report["reason"].lower())
+        self.assertEqual(self.cli("--run-id", "experiment_candidate", "resume"), report)
+
+    def test_paired_contract_barrier_effect_scores_traces_and_verdict(self):
+        self.exercise_proposal_tools(3, 2)
+
+    def test_pinned_proposal_passes_with_a_fix(self):
+        self.exercise_proposal_tools(3, 2, "example@2026-01-01T00:00:00Z")
+
+    def test_pinned_proposal_fails_with_a_regression(self):
+        self.exercise_proposal_tools(2, 3, "example@2026-01-01T00:00:00Z")
+
+    def test_paired_receipt_completes_an_unscored_case_and_reports_the_recorded_reason(self):
+        _, agents = self.claude_session()
+        prepared = self.prepare("claude-code", "--warehouse", "example", "--as-of", "2026-01-01T00:00:00Z")
+        source = self.pair_response()
+        source["questions"] = source["questions"][:1]
+        self.cli("start", "--prepared", prepared["prepared"], "--harness", "claude-code", data=source)
+        for arm in ("base", "candidate"):
+            self.pair_capture(agents, arm, "example", 2)
+        for arm in ("base", "candidate"):
+            prefix = ("--arm", arm)
+            self.cli(*prefix, "grade", "example")
+            self.assertTrue(self.cli(*prefix, "send")["arguments"]["cases"][0]["passed"])
+            receipt = {"run_id": source[arm]["run_id"], "result_count": 1, "remaining": 0}
+            progress = self.cli(*prefix, "ack", "1", data=receipt)
+            self.assertEqual(self.cli(*prefix, "ack", "1", data=receipt), progress)
+            self.cli(*prefix, "send", ok=False)
+        q, = source["questions"]
+        rid = "experiment_result_example"
+        comparison = {"run_id": source["candidate"]["run_id"], "baseline_experiment_id": source["base"]["run_id"],
+                      "proposal_id": "file_fix", "selected_change_ids": ["active"], "verdict": "inconclusive",
+                      "data_snapshot_ref": prepared["arguments"]["data_snapshot_ref"], "reason": "incomplete_coverage",
+                      "fixed": 0, "newly_failing": 0, "cases": [{**q, "keyed": True, "reference": "pinned_rows",
+                      "before": {"status": "scored", "score": 1, "result_id": "experiment_result_base"},
+                      "after": {"status": "unscored", "score": None, "result_id": rid}}]}
+        self.assertEqual(self.cli("comparison", data=comparison)["read_results"], [rid])
+        result = {"kind": "experiment_result", "id": rid, "metadata": {"experiment_id": source["candidate"]["run_id"],
+                  "case_id": q["case_id"], "dataset_record_id": q["dataset_record_id"],
+                  "expected": {"reference": "pinned_rows"}, "error": "The submitted grade disagrees with the server's comparison."}}
+        wrong = {**result, "metadata": {**result["metadata"], "experiment_id": source["base"]["run_id"]}}
+        self.cli("comparison", "--result", self.file("wrong.json", wrong), data=comparison, ok=False)
+        report = self.cli("comparison", "--result", self.file("result.json", result), data=comparison)
+        self.assertEqual((report["inconclusive"], report["fixed"], report["newly_failing"], report["still_failing"]),
+                         (1, 0, 0, 0))
+        self.assertIn("disagreed", report["outcomes"]["example"])
+        self.assertEqual(report["cases"][0]["reference"], "pinned_rows")
+        self.assertEqual(self.cli("--run-id", source["candidate"]["run_id"], "resume"), report)
+
+    def test_paired_contamination_and_executor_errors_cannot_score_zero(self):
+        _, agents = self.claude_session()
+        self.paired_start()
+        wrong = self.cli("--arm", "candidate", "prompt", "example")["question"]
+        self.pair_capture(agents, "base", "example", 0, first=wrong)
+        self.pair_capture(agents, "base", "effect", 0, error="execution_error")
+        extra = {"type": "user", "message": {"role": "user", "content": "Change the filter."}}
+        self.pair_capture(agents, "candidate", "example", 2, events=[extra])
+        self.pair_capture(agents, "candidate", "effect", 0, error="abstention")
+        for arm in ("base", "candidate"):
+            for i, case in enumerate(("example", "effect"), 1):
+                self.cli("--arm", arm, "grade", case)
+                sent = self.cli("--arm", arm, "send")["arguments"]
+                obs, = sent["cases"]
+                self.assertEqual(obs["error"], "abstention" if (arm, case) == ("candidate", "effect")
+                                 else "execution_error")
+                self.assertFalse(set(obs) & {"passed", "expected_rows", "rows"})
+                self.cli("--arm", arm, "ack", str(i), data={"run_id": sent["run_id"], "remaining": 2 - i, "result_count": i})
+
+    def test_compact_pair_keeps_dimension_mappings_and_drops_unlisted_fields(self):
+        prepared = self.prepare("codex")
+        source = self.pair_response()
+        source["base"]["definition"]["dimensions"] = [{
+            "name": "class", "value_map": {"a": "active", "b": "inactive"}, "rationale": "hidden"}]
+        self.cli("start", "--prepared", prepared["prepared"], data=source)
+        prompt = self.cli("--arm", "base", "prompt", "example")["question"]
+        definition = json.loads(prompt.split("Pinned metric definition:\n")[1])
+        self.assertEqual(definition["dimensions"], [{"name": "class", "value_map": {"a": "active", "b": "inactive"}}])
+
+    def test_native_codex_and_cursor_helpers_require_the_pinned_opening(self):
+        for host in ("codex", "cursor"):
+            source = self.pair_response()
+            source["candidate"]["run_id"] += host
+            prepared = self.prepare(host)
+            self.cli("start", "--prepared", prepared["prepared"], "--harness", host, data=source)
+            prefix = ("--run-id", source["candidate"]["run_id"], "--arm", "base")
+            prompt = self.cli(*prefix, "prompt", "example")["question"]
+            answer = {"sql": "", "declined": True, "answer": "No data."}
+            events = [(role, text) for role, text in (("user", prompt), ("assistant", json.dumps(answer)))]
+            if host == "codex":
+                rows = [{"type": "response_item", "payload": {"type": "message", "role": role,
+                         "content": [{"type": "input_text" if role == "user" else "output_text", "text": text}]}}
+                        for role, text in events]
+            else:
+                rows = [{"role": role, "message": {"content": [{"type": "text", "text": text}]}} for role, text in events]
+            transcript = self.project / (host + ".jsonl")
+            transcript.write_text("\n".join(map(json.dumps, rows)))
+            self.assertEqual(self.cli(*prefix, "capture", "example", "--transcript", str(transcript),
+                             "--answer", self.file("answer.json", answer))["status"], "captured")
+
+    def test_paired_codex_refuses_an_extra_delivered_message_and_hidden_context(self):
+        self.paired_start("codex")
+        answer = {"sql": "", "declined": True, "answer": "No data."}
+        prefix = ("--arm", "base")
+        for case in ("example", "effect"):
+            prompt = self.cli(*prefix, "prompt", case)["question"]
+            def message(role, text):
+                return {"type": "response_item", "payload": {"type": "message", "role": role,
+                        "content": [{"type": "input_text" if role == "user" else "output_text", "text": text}]}}
+            rows = [message("user", prompt)]
+            if case == "example":
+                rows += [{"type": "event_msg", "payload": {"type": "user_message", "message": "Use a different total."}}]
+            else:
+                rows[0]["payload"]["content"].append({"type": "input_file", "name": "check result"})
+            rows.append(message("assistant", json.dumps(answer)))
+            transcript = self.project / (case + ".jsonl")
+            transcript.write_text("\n".join(map(json.dumps, rows)))
+            out = self.cli(*prefix, "capture", case, "--transcript", str(transcript), "--answer", self.file("a", answer))
+            self.assertEqual(out["status"], "collection_error")
+
+    def test_paired_answer_only_effect_and_no_execution_for_a_keyed_question(self):
+        _, agents = self.claude_session()
+        self.paired_start()
+        answer = {"sql": "", "answer": "Outside the reporting period.", "declined": False}
+        for side in ("base", "candidate"):
+            for case in ("example", "effect"):
+                prefix = ("--arm", side)
+                prompt = self.cli(*prefix, "prompt", case)["question"]
+                write_helper(agents, side + case, prompt, answer, [])
+                self.cli(*prefix, "capture", case, "--answer", self.file("a", answer),
+                         "--agent-id", side + case, "--coordinator-id", "session-a")
+        for i, case in enumerate(("example", "effect"), 1):
+            self.cli("--arm", "base", "grade", case)
+            obs, = self.cli("--arm", "base", "send")["arguments"]["cases"]
+            if i == 1:
+                self.assertEqual(obs.get("error"), "execution_error")
+            else:
+                self.assertEqual(obs["answer"], answer["answer"])
+                self.assertFalse(set(obs) & {"passed", "expected_rows", "rows", "error"})
+            self.cli("--arm", "base", "ack", str(i), data={"run_id": "experiment_base", "result_count": i, "remaining": 2 - i})
+
+    def test_wording_receipt_stays_with_the_arm_on_warehouse_capture(self):
+        _, agents = self.claude_session()
+        self.paired_start()
+        sql = "SELECT count(id) AS n FROM entries"
+        answer = {"sql": sql, "answer": "Counted.", "declined": False}
+        base = ("--arm", "base")
+        receipt = {"sql": sql, "columns": ["n"], "rows": [[1]]}
+        self.cli(*base, "wording", "example", "--result", self.file("receipt", receipt))
+        prompt = self.cli(*base, "prompt", "example")["question"]
+        write_helper(agents, "author", prompt, answer, [])
+        self.cli(*base, "capture", "example", "--answer", self.file("a", answer), "--coordinator-id", "session-a",
+                 "--agent-id", "author", "--result", self.file("different", {**receipt, "rows": [[2]]}), ok=False)
+
+    def test_native_cursor_refuses_a_read_even_if_its_output_contains_no_key(self):
+        self.paired_start("cursor")
+        prefix = ("--arm", "base")
+        prompt = self.cli(*prefix, "prompt", "effect")["question"]
+        answer = {"sql": "", "answer": "Outside the period.", "declined": True}
+        rows = [{"role": "user", "message": {"content": prompt}},
+                {"role": "tool", "message": {"content": "No matching records."}},
+                {"role": "assistant", "message": {"content": json.dumps(answer)}}]
+        transcript = self.project / "cursor.jsonl"
+        transcript.write_text("\n".join(map(json.dumps, rows)))
+        self.assertEqual(self.cli(*prefix, "capture", "effect", "--transcript", str(transcript),
+                         "--answer", self.file("a", answer))["status"], "collection_error")
+
+    def test_paired_wording_receipt_rejects_modified_rows(self):
+        _, agents = self.claude_session()
+        self.paired_start()
+        sql = "SELECT count(id) AS n FROM entries"
+        receipt = self.file("rows", {"sql": sql, "columns": ["n"], "rows": [[2]]})
+        answer = {"sql": sql, "answer": "Two.", "declined": False}
+        for side in ("base", "candidate"):
+            prefix = ("--arm", side)
+            prompt = self.cli(*prefix, "prompt", "example")["question"]
+            relay = self.cli(*prefix, "wording", "example", "--result", receipt)["message"]
+            write_helper(agents, side, prompt, answer, [])
+            if side == "candidate":
+                relay = relay.replace("[[2]]", "[[3]]")
+            write_helper(agents, side + "wording", relay, answer, [])
+            status = self.cli(*prefix, "capture", "example", "--answer", self.file("a", answer),
+                              "--coordinator-id", "session-a", "--agent-id", side, "--agent-id", side + "wording",
+                              "--result", receipt)["status"]
+            self.assertEqual(status, "captured" if side == "base" else "collection_error")
+
+    def test_correction_and_suggestion_enter_the_same_test(self):
+        propose = (SKILLS / "metrics-generation/references/propose.md").read_text()
+        self.assertIn("correction", propose.split("evidence.runs", 1)[1].split("## 5.")[0])
+        self.assertIn("Test this fix?", propose)
+        guide = (SKILLS / "accuracy-check/references/run.md").read_text()
+        self.assertIn("Test this fix?", guide.split("### Metric check report")[1])
+        self.assertIn("test this fix", (SKILLS / "accuracy-check/SKILL.md").read_text().lower())
+
+    def test_local_fallback_grades_without_a_workspace_write(self):
+        self.assertIn("This check runs on your machine instead.", (SKILLS / "accuracy-check/references/run.md").read_text())
+        metric = {"id": "metric_target", "kind": "metric", "version_ordinal": 4, "name": "Total", "metadata": {
+                  "definition": {"formula": "COUNT(*)", "examples": [{"question": "Count?", "sql": "SELECT 2"}]}}}
+        local_id = self.cli("local-start", "--harness", "codex", data=metric)["run_id"]
+        self.cli("capture", "example-1", "--answer", self.file("answer.json", {"answer": "No.", "sql": "", "declined": True}))
+        self.cli("grade", "example-1", "--gold-result", self.file("gold.json", {"columns": ["n"], "rows": [[2]]}))
+        out = self.cli("--run-id", local_id, "resume")
+        self.assertEqual((out["failed"], out["next"]), (1, "propose"))
+        self.cli("--run-id", local_id, "send", ok=False)
+
+    def test_paired_helper_profile_has_no_tools_and_grader_pin_survives_resume(self):
+        import shutil
+        self.paired_start("codex")
+        changed = self.project / "install/skills/accuracy-check/scripts/check.py"
+        shutil.copytree(SKILLS, changed.parents[2], ignore=shutil.ignore_patterns("__pycache__"))
+        changed.write_bytes(SCRIPT.read_bytes() + b"\n")
+        proc = subprocess.run([sys.executable, str(changed), "metric", "--project", str(self.project),
+                               "--arm", "base", "prompt", "example"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(proc.returncode, 2, proc.stdout)
+        self.assert_public_block(json.loads(proc.stdout))
+        self.assertIn("grading implementation", self.detail())
+        agent = CORE_HELPER.with_name("proposal-check-helper.md")
+        self.assertIn("tools: []", agent.read_text().split("---")[1])
+        self.assertIn("atlanai:proposal-check-helper", (SKILLS / "accuracy-check/references/run.md").read_text())
+
+    def test_local_fallback_recovers_the_requested_registry_read_in_claude(self):
+        session, _ = self.claude_session()
+        receipt = {"id": "metric_target", "name": "Count", "kind": "metric", "version_ordinal": 4,
+                   "metadata": {"definition": {"formula": "COUNT(*)", "examples": [
+                       {"question": "How many entries?", "sql": "SELECT count(*) FROM entries"}]}}}
+        events = self.tool_events("registry__get_artifact", {"artifact_id": receipt["id"], "version_ordinal": 4}, receipt)
+        session.write_text("\n".join(map(json.dumps, events)))
+        args = ("local-start", "--coordinator-id", "session-a", "--metric-id", receipt["id"])
+        self.cli(*args, "--revision", "3", ok=False)
+        out = self.cli(*args, "--revision", "4")
+        self.assertEqual(out["todo"], [{"case_id": "example-1", "question": "How many entries?"}])
+
+    def test_diagnostic_carries_the_coordinator_trace_on_every_result(self):
+        self.cli("start", "--harness", "codex", "--trace-id", "2" * 32, data=start_response(1))
+        answer = self.file("answer.json", {"sql": "", "answer": "No.", "declined": True})
+        self.cli("grade", "q0", "--answer", answer)
+        self.assertEqual(self.cli("send")["arguments"]["cases"][0]["trace_id"], "2" * 32)
 
     def test_resume_in_a_project_without_a_metric_check_leaves_it_alone(self):
         self.cli("resume", ok=False)
@@ -599,12 +990,14 @@ class MetricCheckTest(unittest.TestCase):
         self.cli("capture", "q1", "--answer", decline)
         self.assertTrue(self.cli("grade", "q0", "--gold-result", result)["passed"])
         self.assertTrue(self.cli("grade", "q1")["passed"])
-        args = self.cli("resume")["arguments"]
+        batch = self.cli("resume")
+        self.assertEqual(batch["partial_evidence"], ["q0"])
+        args = batch["arguments"]
         self.assertEqual(args["run_id"], "run_example")
         measured, declined = args["cases"]
         self.assertEqual(measured, {"case_id": "q0", "question": "How many in group 0?", "answer": "105 values.",
                           "sql": "SELECT n FROM facts", "rows": [{"n": i} for i in range(100)],
-                          "expected_rows": [{"n": i} for i in range(100)], "passed": True, "evidence_partial": True,
+                          "expected_rows": [{"n": i} for i in range(100)], "passed": True,
                           "declined": False, "expected_declined": False, "used_metric": {"id": "metric_other",
                           "revision": "ver_other"}, "definition_read": {"formula": "n"}, "trace_id": "trace_example"})
         self.assertEqual(declined, {"case_id": "q1", "question": "How many in group 1?",
@@ -888,9 +1281,11 @@ class MetricCheckTest(unittest.TestCase):
         answer = self.file("a.json", {"answer": "All rows.", "sql": "SELECT label", "declined": False})
         result = self.file("r.json", {"sql": "SELECT label", "columns": ["label"], "rows": rows})
         self.cli("grade", "q0", "--answer", answer, "--result", result)
-        case = self.cli("send")["arguments"]["cases"][0]
+        batch = self.cli("send")
+        case = batch["arguments"]["cases"][0]
         self.assertLessEqual(len(json.dumps(case).encode()), 24 * 1024)
-        self.assertTrue(case["evidence_partial"])
+        self.assertEqual(batch["partial_evidence"], ["q0"])
+        self.assertNotIn("evidence_partial", case)
         self.assertIs(case["passed"], True)
 
     def test_wide_named_rows_keep_the_mismatch_within_both_byte_limits(self):
@@ -903,12 +1298,14 @@ class MetricCheckTest(unittest.TestCase):
         rows = gold[:-1] + [{column: "other"}]
         result = self.file("result.json", {"sql": "SELECT n", "columns": [column], "rows": rows})
         self.assertFalse(self.cli("grade", "q0", "--answer", answer, "--result", result)["passed"])
-        case = self.cli("send")["arguments"]["cases"][0]
+        batch = self.cli("send")
+        case = batch["arguments"]["cases"][0]
         for key in ("rows", "expected_rows"):
             self.assertLessEqual(len(json.dumps(case[key], ensure_ascii=False, separators=(",", ":")).encode()), 8192)
         self.assertIn(rows[-1], case["rows"])
         self.assertNotEqual(case["rows"], case["expected_rows"])
-        self.assertTrue(case["evidence_partial"])
+        self.assertEqual(batch["partial_evidence"], ["q0"])
+        self.assertNotIn("evidence_partial", case)
 
     def test_long_answer_and_decline_reason_keep_a_marked_utf8_prefix(self):
         self.cli("start", data=start_response(1))
@@ -993,9 +1390,11 @@ class MetricCheckTest(unittest.TestCase):
         rows = [*gold[:3], {"n": "y" * 8200}]
         result = self.file("result.json", {"sql": "SELECT n", "columns": ["n"], "rows": rows})
         self.cli("grade", "q0", "--answer", answer, "--result", result)
-        case = self.cli("send")["arguments"]["cases"][0]
+        batch = self.cli("send")
+        case = batch["arguments"]["cases"][0]
         self.assertFalse(case["passed"])
-        self.assertTrue(case["evidence_partial"])
+        self.assertEqual(batch["partial_evidence"], ["q0"])
+        self.assertNotIn("evidence_partial", case)
         self.assertEqual(case["expected_rows"], gold[:2])
         self.assertEqual(case["rows"], gold[:2])
 
@@ -1009,9 +1408,11 @@ class MetricCheckTest(unittest.TestCase):
         answer = self.file("a.json", {"answer": "The list.", "sql": "SELECT a,b", "declined": False})
         result = self.file("r.json", {"sql": "SELECT a,b", "rows": rows, "columns": ["a", "b"]})
         self.assertFalse(self.cli("grade", "q0", "--answer", answer, "--result", result)["passed"])
-        case = self.cli("send")["arguments"]["cases"][0]
+        batch = self.cli("send")
+        case = batch["arguments"]["cases"][0]
         self.assertIs(case["passed"], False)
-        self.assertTrue(case["evidence_partial"])
+        self.assertEqual(batch["partial_evidence"], ["q0"])
+        self.assertNotIn("evidence_partial", case)
         self.assertEqual(case["rows"], gold[:100])
 
     def test_overlapping_window_keeps_a_column_mismatch_between_pages(self):
@@ -1034,6 +1435,69 @@ class MetricCheckTest(unittest.TestCase):
         self.assertEqual(self.cli("send"), first)
         receipt = {"run_id": "run_example", "passed": 0, "failed": 1, "by_cause": {"declined": 1}}
         self.assertEqual(self.cli("ack", "1", data=receipt)["failed"], 1)
+
+    def test_completed_disagreement_is_not_retried_or_named_as_a_miss(self):
+        source = start_response(3)
+        for i, key in enumerate(source["key"]):
+            key.update(columns=["n"], expected_rows=[{"n": i}])
+        source["key"][0] = {"case_id": "q0", "trusted_sql": "SELECT 0", "expected_declined": False}
+        self.cli("start", data=source)
+        sql = "SELECT n FROM entries"
+        rows = self.file("rows.json", {"columns": ["n"], "rows": [[0]], "sql": sql})
+        answer = self.file("answer.json", {"answer": "Zero.", "sql": sql, "declined": False})
+        for q in source["questions"]:
+            self.cli("capture", q["case_id"], "--answer", answer, "--result", rows)
+        for q in source["questions"]:
+            self.cli("grade", q["case_id"], "--gold-result", rows)
+        self.cli("send")
+        receipt = {"run_id": source["run_id"], "passed": 1, "failed": 1, "inconclusive": 1,
+                   "remaining": 0, "by_cause": {"none": 1, "data": 1}}
+        done = self.cli("ack", "1", data=receipt)
+        self.assertEqual((done["status"], done["passed"], done["failed"], done["inconclusive"]), ("done", 1, 1, 1))
+        self.assertIn("disagreed", done["inconclusive_reason"])
+        self.assertEqual(done["misses"], {})
+        self.assertEqual(done["references"], {"q0": "client_ran_trusted_sql", "q1": "pinned_rows", "q2": "pinned_rows"})
+        run = ("--run-id", source["run_id"])
+        self.assertEqual(self.cli(*run, "ack", "1", data=receipt), done)
+        self.assertEqual(self.cli(*run, "resume", "--show-passes")["passing_questions"],
+                         [source["questions"][0]["question"]])
+        self.cli(*run, "send", ok=False)
+
+    def test_server_receives_the_whole_pin_when_the_observed_rows_need_sampling(self):
+        source = start_response(1)
+        expected = [{"n": i} for i in range(100)]
+        source["key"][0].update(expected_rows=expected, columns=["n"])
+        self.cli("start", data=source)
+        sql = "SELECT n FROM entries"
+        observed = self.file("rows.json", {"sql": sql, "columns": ["n"], "rows": [[i] for i in range(101)]})
+        answer = self.file("answer.json", {"answer": "101 entries.", "sql": sql, "declined": False})
+        self.cli("grade", "q0", "--answer", answer, "--result", observed)
+        case, = self.cli("send")["arguments"]["cases"]
+        self.assertEqual(case["expected_rows"], expected)
+        self.assertNotIn("evidence_partial", case)
+        self.assertLessEqual(len(case["rows"]), 100)
+        self.assertFalse(case["passed"])
+
+    def test_retry_receipt_counts_disagreement_as_recorded_progress(self):
+        source = start_response(2)
+        for i, key in enumerate(source["key"]):
+            key.update(columns=["n"], expected_rows=[{"n": i}])
+        self.cli("start", data=source)
+        answer = self.file("answer.json", {"answer": "No.", "sql": "", "declined": True})
+        for q in source["questions"]:
+            self.cli("capture", q["case_id"], "--answer", answer)
+        for q in source["questions"]:
+            self.cli("grade", q["case_id"])
+        self.cli("send")
+        partial = {"run_id": source["run_id"], "passed": 0, "failed": 0, "inconclusive": 1, "by_cause": {},
+                   "retryable": True, "remaining": 1}
+        update = self.cli("ack", "1", data=partial)
+        self.assertEqual((update["status"], update["inconclusive"], update["remaining"]), ("retry", 1, 1))
+        self.cli("send")
+        self.cli("ack", "1", data={**partial, "inconclusive": 0, "failed": 1}, ok=False)
+        done = self.cli("ack", "1", data={**partial, "failed": 1, "by_cause": {"data": 1},
+                                          "retryable": False, "remaining": 0})
+        self.assertEqual((done["status"], done["inconclusive"], done["failed"]), ("done", 1, 1))
 
     def test_partial_submit_replays_the_batch_until_the_final_running_totals(self):
         self.cli("start", data=start_response(3))

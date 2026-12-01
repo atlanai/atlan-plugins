@@ -29,8 +29,7 @@ Open a Trident session as **Atlan Trident calls** in the conventions describes, 
   and point the person to it: "<metric> already covers this, so I didn't propose a new one. Your
   agent missed it when answering."
 - **Both:** list the workspace's proposals and apply the duplicate rules in
-  [the proposal record](propose-record.md). If one already covers it, write nothing and tell the person: "A
-  proposal for this already exists, so I didn't add another." If it was dismissed, say "Its
+  [the proposal record](propose-record.md). For a compatible ready fix, keep the question and correction on the existing proposal using its etag. If it was dismissed, say "Its
   owners already decided against this, so I didn't propose it again."
 
 ## 3. Draft
@@ -46,22 +45,25 @@ Open a Trident session as **Atlan Trident calls** in the conventions describes, 
 
 ## 4. Attach this conversation as the run
 
-Run `EVAL session-run`, that is
+In Claude Code or Codex run `EVAL session-run`, that is
 `python3 "<build-dir>/scripts/analytics_eval.py" session-run`, with `<build-dir>` the `analytics-build` skill directory
 (from Codex, add `--harness codex --session-id <its session id>`). Its `trace_id` names the
-trace this session becomes once the desktop app syncs it. Add one
+trace this session becomes once the desktop app syncs it. In Cursor use the trace id the host gives, if available. Add one
 `evidence.runs` entry per question: `{trace_id, agent, question, asked_by, at}`, where `agent`
 is the talk-to-data agent that answered, or the harness when the person asked directly,
 `asked_by` is the person identified by the host or the conversation, and `at` is the
-question's timestamp from the session, in UTC. Use `"unknown"` only for a field the
-session does not supply. Tell
-the person: "In Metric Studio, the owners see your question, who asked it and when. A link to
-this chat works there once this session syncs to Atlan."
+question's timestamp from the session, in UTC. For a fix, attach
+`correction: {text, asked_by, at, trace_id?, role?, revision?}` to that question's run.
+Use the correction message's own text, speaker, UTC timestamp and trace when known.
+A correction is evidence about the question. Never append it as another question.
+Keep only the structured fields under a drop capture policy. Include question and correction
+text only with consent and a store policy, and omit an unknown trace. Use `"unknown"` only for a field the
+session does not supply. Preview exactly what the owners will see.
 
 ## 5. Preview, then write
 
 Preview the write as the conventions require: the target workspace and the record. Write only
-after a yes. Create it with `registry__create_artifact`, kind `file`, as [the proposal record](propose-record.md) describes:
+after a yes. Append a joined fix as described in the proposal record. Create a separate proposal with `registry__create_artifact`, kind `file`, as [the proposal record](propose-record.md) describes:
 `media_type` `application/vnd.atlan.improvement+json`, the record in `source_metadata`
 `{"atlan_improvement": <record>}`, and the same record as JSON in `content`. Name it for example
 `propose-<metric>-<YYYYMMDDHHMM>` at `improvements/metric/<metric>-<YYYYMMDDHHMM>.json`.
@@ -75,5 +77,10 @@ proposal nowhere else: Metric Studio lists only the proposals in the metric's wo
 full record, so the draft is not lost. Then say who can file it: for a fix, "The metric's owner
 can file it." (its `owner_id`); otherwise "Anyone who can edit <workspace> can file it."
 
-Tell the person "Filed proposal <id>. Its owners review it in Metric Studio's metrics list in
+For a filed or joined fix, say “Filed the fix for owner review. Test this fix?” On yes,
+run the [paired proposal test](../../accuracy-check/references/run.md#test-a-proposed-fix) in this session
+with that file id and its selected change ids. If testing was already requested, continue
+directly. Keep the proposal open for owner review after the verdict.
+
+For a new metric, tell the person "Filed proposal <id>. Its owners review it in Metric Studio's metrics list in
 Atlan." (`suggestion=<file id>` opens it there directly.) End naturally with the result and the owners' next action, as `conventions.md` describes.
