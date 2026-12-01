@@ -652,10 +652,19 @@ def selector(run, selected):
     return {"artifact_id": selected, "channel": "latest"}
 
 
+def has_worked_examples(definition):
+    examples = definition.get("examples") if isinstance(definition, dict) else None
+    return isinstance(examples, list) and bool(examples)
+
+
 def metric_read(run, receipt):
     if receipt is None:
         return {}
-    definition = receipt.get("definition", (receipt.get("metadata") or {}).get("definition"))
+    metadata_definition = (receipt.get("metadata") or {}).get("definition")
+    definition = receipt.get("definition", metadata_definition)
+    if has_worked_examples(definition) or has_worked_examples(metadata_definition):
+        raise ValueError("The helper read the metric's worked examples, which hold this check's answers; "
+                         "ask it again with the compact definition.")
     release = receipt.get("release") or receipt
     revision = release.get("version_ordinal") or receipt.get("version_ordinal") or release.get("version_id")
     ident = receipt.get("id")
@@ -865,7 +874,17 @@ def old_grades(run):
     return recover
 
 
+def reopen_exposed_answers(run):
+    pending = list(run["questions"])[len(run["receipts"]) * METRIC_BATCH:]
+    for records in (run.get("captured", {}), run["graded"]):
+        for case_id in pending:
+            if case_id in records and has_worked_examples(records[case_id]["case"].get("definition_read")):
+                del records[case_id]
+                run["sending"] = False
+
+
 def progress(run, show_passes=False):
+    reopen_exposed_answers(run)
     base = {"run_id": run["run_id"], "metric": run["metric"]}
     check_bytes("run_id", run["run_id"], ID_BYTES)
     for field, value in run["metric"].items():
@@ -1014,6 +1033,8 @@ def dispatch_metric(db, a):
         return progress(run, a.show_passes)
     if a.action == "read":
         return selector(run, a.selected)
+    if a.action in ("prompt", "capture", "grade", "gold"):
+        reopen_exposed_answers(run)
     captured = run.setdefault("captured", {})
     if a.action == "prompt":
         if a.case_id in captured or a.case_id in run["graded"]:

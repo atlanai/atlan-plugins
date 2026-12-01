@@ -64,7 +64,9 @@ it the question from `METRIC prompt <case_id>` and these fixed instructions only
 
 ```
 Answer the data question below. Search for metrics as you ordinarily would. Ask for the
-definition of any candidate you select. Run your final SQL with the read-only executor.
+definition of any candidate you select. Request definition_view: "compact" on every metric
+read. Never read worked examples, an experiment or any check file.
+Run your final SQL with the read-only executor.
 If you decline, say why. End with JSON containing answer, sql, declined and, for a decline,
 decline_reason. List the metric ids you read in used_context_ids, primary metric first.
 Use an empty sql string if you ran no statement.
@@ -72,16 +74,19 @@ Use an empty sql string if you ran no statement.
 <question>
 ```
 
-Mediate definition reads for every draft retest. Relay the worker's tool calls if the host
-cannot scope them. Pass its search terms unchanged to ordinary released metric discovery
+Scope every worker's metric reads to `definition_view: "compact"`. Relay the reads yourself
+when the host cannot enforce the view or when a draft retest needs a pinned revision.
+Pass its search terms unchanged to ordinary released metric discovery
 with `extension__metric__search_metrics`, using the [analytics-ask search](../../analytics-ask/SKILL.md#2-find-the-definitions). Return the candidates in their original order with
 their ids, names and descriptions. The worker chooses which definitions to read. Keep searches
 free of inline definitions so every definition read goes through the same selector. For
 a selected id, run `METRIC read <selected id>` privately and pass its arguments to
-`registry__get_artifact`. Return the id, name and definition to the worker. This substitutes
-the requested draft ordinal only when discovery selected that metric. Keep every other read
-on its released version. Save the actual response that supplied the definition the worker
-used. When it used several, take the one it cites as the basis of its measure.
+`registry__get_artifact` privately. The registry read has no `definition_view` parameter.
+Before the worker sees the response, omit `examples`, `provenance` and `extensions` from
+the definition, then return only the id, name and compact definition. This substitutes the
+requested draft ordinal only when discovery selected that metric. Keep every other read on
+its released version. Save the revision receipt with exactly the definition shown to the
+worker. When it used several, take the one it cites as the basis of its measure.
 
 Relay SQL only to the selected read-only executor and return its actual result. The worker
 sees its own results. It never sees the intended metric, selectors, run or case ids, sibling
@@ -94,7 +99,9 @@ worker, keep the run pending and say which capability is missing.
    is visible to answering workers. Wait until every worker in this run has returned its final
    answer and capture each one with `METRIC capture <case_id> --answer <final JSON>`. On
    resume, use the saved captures first. For a case still in `todo`, check its original
-   worker transcript or coordinator files before starting another worker. For `recover`,
+   worker transcript or coordinator files before starting another worker. If a worker read
+   worked examples, discard its answer and receipt and start a fresh worker with compact
+   reads. For `recover`,
    recapture the listed cases from their original files. A worker that could see trusted
    queries in history cannot replace a missing blind answer.
 2. When SQL ran, add `--result <executor receipt>` at capture. Pair the actual statement

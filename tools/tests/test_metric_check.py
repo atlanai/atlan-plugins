@@ -116,6 +116,63 @@ class MetricCheckTest(unittest.TestCase):
                                        "version_id": "ver_target", "definition": {"formula": "n"}})
         self.cli("grade", "q0", "--answer", answer, "--result", result, "--readback", wrong, ok=False)
 
+    def test_worked_examples_require_a_fresh_answer_with_a_compact_read(self):
+        compact = {"formula": "n"}
+        full = {**compact, "examples": [{"question": "How many?", "sql": "SELECT 0", "result": [[0]]}]}
+        answer = {"answer": "Zero.", "sql": "SELECT 0", "declined": False}
+        result = self.file("result.json", {"sql": "SELECT 0", "columns": ["n"], "rows": [[0]]})
+        receipt = {"kind": "metric", "id": "metric_other", "release_id": "rel_other",
+                   "version_id": "ver_other", "channel": "latest"}
+        for run_id, action, read in (("direct", "capture", {"definition": full}),
+                                     ("nested", "grade", {"metadata": {"definition": full}}),
+                                     ("both", "capture", {"definition": compact, "metadata": {"definition": full}})):
+            with self.subTest(run=run_id):
+                run = ("--run-id", run_id)
+                source = dict(start_response(1), run_id=run_id)
+                self.cli("start", data=source)
+                blocked = self.cli(*run, action, "q0", "--answer", self.file("a.json", answer), "--result", result,
+                                   "--readback", self.file("read.json", {**receipt, **read}), ok=False)
+                self.assertEqual(blocked["reason"], "The helper read the metric's worked examples, which hold this "
+                                 "check's answers; ask it again with the compact definition.")
+                self.assertEqual(self.cli(*run, "resume")["todo"], source["questions"])
+                self.cli(*run, "send", ok=False)
+                self.assertEqual(self.cli(*run, "prompt", "q0"), {"question": source["questions"][0]["question"]})
+                definition = compact if action == "capture" else {**compact, "examples": []}
+                self.cli(*run, "capture", "q0", "--answer", self.file("b.json", {**answer, "answer": "Count is 0."}),
+                         "--result", result, "--readback", self.file("compact.json", {**receipt, "definition": definition}),
+                         "--trace-id", "trace_fresh")
+                self.assertTrue(self.cli(*run, "grade", "q0")["passed"])
+                case = self.cli(*run, "send")["arguments"]["cases"][0]
+                self.assertEqual((case["answer"], case["definition_read"], case["trace_id"]),
+                                 ("Count is 0.", definition, "trace_fresh"))
+
+    def test_resume_reopens_unsent_answers_that_read_worked_examples(self):
+        import sqlite3
+        for stage in ("captured", "graded"):
+            with self.subTest(stage=stage):
+                run = ("--run-id", stage)
+                source = dict(start_response(1), run_id=stage)
+                self.cli("start", data=source)
+                self.cli(*run, "capture", "q0", "--answer", self.file("a.json", {"answer": "No.", "sql": "", "declined": True}))
+                if stage == "graded":
+                    self.cli(*run, "grade", "q0")
+                db = self.project / ".atlan-analytics/evals/metric-checks/coordinator.sqlite"
+                with sqlite3.connect(db) as connection:
+                    state = json.loads(connection.execute("SELECT data FROM runs WHERE id = ?", (stage,)).fetchone()[0])
+                    state[stage]["q0"]["case"]["definition_read"] = {"examples": [{"sql": "SELECT 0"}]}
+                    connection.execute("UPDATE runs SET data = ? WHERE id = ?", (json.dumps(state), stage))
+                self.assertEqual(self.cli(*run, "resume").get("todo"), source["questions"])
+                self.cli(*run, "grade", "q0", ok=False)
+                self.cli(*run, "send", ok=False)
+                self.cli(*run, "prompt", "q0")
+
+    def test_worker_prompt_requires_compact_metric_reads(self):
+        run = (SKILLS / "accuracy-check/references/run.md").read_text()
+        prompt = run.split("### Answer each question blind", 1)[1].split("```")[1]
+        self.assertIn('definition_view: "compact"', prompt)
+        for excluded in ("worked examples", "experiment", "check file"):
+            self.assertIn(excluded, prompt)
+
     def test_an_ordinary_read_cannot_use_a_withdrawn_release(self):
         self.cli("start", data=start_response(1))
         answer = self.file("answer.json", {"answer": "No data.", "sql": "", "declined": True})
