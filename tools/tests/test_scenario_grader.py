@@ -165,6 +165,14 @@ CASES = [
                    {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
                    {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'in_progress'}}]},
      'back to in_progress'),
+    # Desktop test, Trident save (2026-12-02): the model advanced its plan when the save was picked; the save then ran for minutes
+    ('task-list-follows-work', 'advanced-by-the-model', {'run': 'Desktop session, PR 270 at 86825134 (2026-12-02)',
+         'turn': 4,
+         'calls': [{'name': 'mcp__ccd_turn__update_plan', 'input': {'items': [
+                       {'content': 'Load the demo data', 'status': 'completed'},
+                       {'content': 'Choose where to store your context', 'status': 'in_progress'}]}},
+                   {'name': 'mcp__ccd_turn__update_plan', 'input': {'advance': True}}]},
+     'advanced the list itself'),
     # Fable review (2026-12-02), branch run sc-refactor2: 8 tasks, 1 completed
     ('task-list-follows-work', 'task-list-stalls', {'run': 'sc-refactor2 (branch, 2026-12-02)',
          'turn': 4,

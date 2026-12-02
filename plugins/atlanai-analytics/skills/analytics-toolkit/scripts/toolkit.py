@@ -507,6 +507,12 @@ def resolve(job, m):
     return m
 
 
+# The list moves only with the work: a Desktop session advanced its plan on its own when the person picked a save, and
+# the save then ran for minutes under a list that said it was done (2026-12-02).
+TRACKER_ONLY = ("Set each item's status exactly as the tracker has it, and only when it says so: never advance the list "
+                "or tick an item yourself.")
+
+
 def state(folder, job=None):
     job = job or load_job(folder)
     warnings = []
@@ -534,12 +540,12 @@ def state(folder, job=None):
     if tracker and not job.get('tasks_kept_recorded'):
         out['tasks'] = ('Put the tracker in your task list now, each item worded exactly as the tracker has it, with your task-list tool '
                         '(TaskCreate and TaskUpdate, loading them first if they are deferred, or the host\'s plan tool), '
-                        'then record once whether you keep one: job tasks --kept yes|no.')
+                        'then record once whether you keep one: job tasks --kept yes|no. ' + TRACKER_ONLY)
     elif not tracker:
         out['tasks'] = 'No task list yet: the toolkit hands one over once building starts. Keep none of your own.'
     elif tracker and job.get('tasks_kept') and job.get('tracker_shown') != done:
         changed = [t['id'] for t in tracker if (job.get('tracker_shown') or {}).get(t['id']) != t['status']]
-        out['tasks'] = f'Update your task list to the tracker: {", ".join(changed)} changed.'
+        out['tasks'] = f'Update your task list to the tracker: {", ".join(changed)} changed. ' + TRACKER_ONLY
     if job.get('tasks_kept'):
         job['tracker_shown'] = done
         save_job(folder, job)
