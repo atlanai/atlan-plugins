@@ -48,7 +48,7 @@ class BundledDemos(unittest.TestCase):
         for demo in demo_data.demos():
             facts = demo_data.manifest(demo)
             self.assertIn(facts['bi'], demo_data.files(demo), demo)
-            self.assertIn(f'source add --sample {demo}', (SKILL / 'references' / (demo + '.md')).read_text())
+            self.assertIn(f'source add --sample {demo}', (SKILL / 'references' / 'samples.md').read_text())
             self.assertEqual(Path(facts['database']).stem, facts['schema'], demo)
             self.assertFalse((SKILL / 'assets' / demo / facts['database']).exists(), demo)
 
@@ -374,14 +374,15 @@ class DataFormats(unittest.TestCase):
     """flow.json and each sample's demo.json follow the toolkit's schemas, and the schemas name
     exactly the conditions, moves, effects and sources the toolkit knows."""
     def schema(self, name):
-        return json.loads((SCHEMAS / f'{name}.schema.json').read_text())
+        """The toolkit's one schema file: a flow at its root, a sample at $defs/sample."""
+        return json.loads((SCHEMAS / 'toolkit.schema.json').read_text())
 
     def test_the_demo_flow_follows_the_flow_schema(self):
         schema = self.schema('flow')
         self.assertEqual(schema_errors(json.loads((SKILL / 'flow.json').read_text()), schema, schema), [])
 
     def test_each_sample_follows_the_sample_schema(self):
-        schema = self.schema('sample')
+        schema = {**self.schema('flow')['$defs']['sample'], '$defs': self.schema('flow')['$defs']}
         for manifest in sorted((SKILL / 'assets').glob('*/demo.json')):
             self.assertEqual(schema_errors(json.loads(manifest.read_text()), schema, schema), [], manifest.parent.name)
 

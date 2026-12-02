@@ -3,9 +3,9 @@
 
     python3 evals/atlan-analytics/scenarios/grade.py <scenario> <run-dir> [<run-dir> ...] [--baseline <run-dir> ...]
 
-Each run gets grades.json: one row per check, with the failures or design rules it guards (failures.yaml),
-pass or fail, and its evidence. A check with nothing to look at fails: a check must be able to fail, and
-silence is not a pass. With several runs, a gate must hold in every run and any other check in 80% of
+Each run gets grades.json: one row per check, pass or fail, with its evidence. A check with nothing to
+look at fails: silence is not a pass. Every gate has unit test cases where it fails, each a failure we
+have seen or a design rule (tools/tests/test_scenario_grader.py); a gate without one has not earned its place. With several runs, a gate must hold in every run and any other check in 80% of
 them, and time is judged on the median (the design's rule for a scenario). The explanation judge (one
 narrow question to a small model) is reported and never gates.
 
@@ -151,9 +151,11 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
 
 
 def welcome_block(spec: dict, plugins: Path) -> list[str]:
-    path, _, _ = spec['stops']['welcome']['block_from'].partition('#')
+    path, _, section = spec['stops']['welcome']['block_from'].partition('#')
     md = (plugins / 'atlanai-analytics' / 'skills' / path).read_text()
-    block = re.search(r'```\n(.*?)\n```', md.split('## The welcome', 1)[1], re.S).group(1)
+    if f'(`{section}`)' in md:   # the sample's section of a shared facts file
+        md = md.split(f'(`{section}`)', 1)[1].split('\n## ', 1)[0]
+    block = re.search(r'```\n(.*?)\n```', re.split(r'#+ The welcome', md, maxsplit=1)[1], re.S).group(1)
     return [line.strip() for line in block.splitlines() if line.strip()]
 
 
@@ -164,15 +166,14 @@ def json_of(path: Path):
         return None
 
 
-# ---------- the checks: each names what it guards ----------
+# ---------- the checks ----------
 
 class Sheet:
     def __init__(self):
         self.rows = []
 
-    def check(self, cid, dimension, guards, ok, evidence='', gate=True, limit=300):
-        self.rows.append({'id': cid, 'dimension': dimension, 'guards': guards, 'pass': bool(ok), 'gate': gate,
-                          'evidence': str(evidence)[:limit]})
+    def check(self, cid, dimension, ok, evidence='', gate=True, limit=300):
+        self.rows.append({'id': cid, 'dimension': dimension, 'pass': bool(ok), 'gate': gate, 'evidence': str(evidence)[:limit]})
 
 
 def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = None, judge: bool = True) -> Sheet:
@@ -206,8 +207,7 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
             after = [line for line in lines[at + 1:] if line.endswith('?')] if at is not None else []
             if after:
                 misses.append(f'turn {n} ({step["stop"]}): asks after its question: {after[0][:60]!r}')
-    sheet.check('stops-reached', 'workflow', ['design:workflow', 'stops-before-first-question', 'question-during-build'],
-                not misses, misses or f'{len(plan)} stops, each ending on its question', limit=2000)
+    sheet.check('stops-reached', 'workflow', not misses, misses or f'{len(plan)} stops, each ending on its question', limit=2000)
 
     # Setup. With no question tool, every option is its own plain line; the second session rebuilds nothing.
     if spec['setup'].get('host') == 'no-question-tool':
@@ -219,7 +219,7 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
                 if line is None or not line.startswith(label) or '**' in line or (
                         option.endswith(('.', ')')) and norm(option) not in norm(line)):
                     bad.append(f'turn {n}: {(line or "no line for " + label)[:70]}')
-        sheet.check('questions-as-plain-lines', 'setup', ['cards-as-bullets'], ts and not bad, bad[:3] or 'every option a plain line')
+        sheet.check('questions-as-plain-lines', 'setup', ts and not bad, bad[:3] or 'every option a plain line')
     resumed = next((i for i, s in enumerate(plan) if s.get('session') == 'new'), None)
     if resumed is not None:
         later = ts[resumed:]
@@ -227,22 +227,21 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
             r'source add|demo_data\.py"? open|\bopen (yard|box-office)\b| survey |engine-config|metrics configure|metrics step'
             r'|analytics_agent\.py', c['input'].get('command', ''))]
         folders = run_folders(run)
-        sheet.check('resume-rebuilds-nothing', 'setup', ['rebuild-on-resume'], later and not rebuilt and len(folders) == 1,
+        sheet.check('resume-rebuilds-nothing', 'setup', later and not rebuilt and len(folders) == 1,
                     rebuilt[:2] or f'{len(folders)} run folder(s), {len(later)} resumed turns')
 
     # Cost. First value within the picker's promise; totals and tokens are reported, and medians judged across runs.
     built = next((i for i, s in enumerate(plan) if s['stop'] == 'built'), None)
     budgets = spec.get('budgets', {})
     first_value = sum(t['seconds'] for t in ts[:built + 1]) if built is not None and built < len(ts) else None
-    sheet.check('first-value-in-promise', 'cost', ['design:cost'],
-                first_value is not None and first_value <= budgets.get('first_value_minutes', 1e9) * 60, f'{first_value}s')
+    sheet.check('first-value-in-promise', 'cost', first_value is not None and first_value <= budgets.get('first_value_minutes', 1e9) * 60, f'{first_value}s')
     tokens, seconds, cost = sum(t['tokens'] for t in ts), sum(t['seconds'] for t in ts), round(sum(t['cost'] for t in ts), 2)
     if baseline:
         base = statistics.median(sum(t['tokens'] for t in turns(b, spec)) for b in baseline)
-        sheet.check('tokens-vs-baseline', 'cost', ['design:cost'], tokens <= base * budgets.get('tokens_vs_baseline', 1.2),
+        sheet.check('tokens-vs-baseline', 'cost', tokens <= base * budgets.get('tokens_vs_baseline', 1.2),
                     f'{tokens:,} vs median {base:,.0f}', gate=False)
     wall = sum(t['wall'] for t in ts)
-    sheet.check('totals', 'cost', ['design:cost'], True, f'{seconds}s in turns ({wall}s wall), ${cost}, {tokens:,} tokens', gate=False)
+    sheet.check('totals', 'cost', True, f'{seconds}s in turns ({wall}s wall), ${cost}, {tokens:,} tokens', gate=False)
 
     # Failures. Each tool error is followed by a later success of the same tool; at most the budget.
     calls = [(c, r) for t in ts for c in t['calls'] for r in t['results'] if r.get('tool_use_id') == c.get('id')]
@@ -254,8 +253,7 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
             errors.append(text[:80])
             if not any(c2['name'] == c['name'] and not r2.get('is_error') for c2, r2 in calls[i + 1:]):
                 unrecovered.append(text[:80])
-    sheet.check('errors-recovered', 'failures', ['design:failures'],
-                finished and not unrecovered and len(errors) <= budgets.get('errors_handled_max', 2),
+    sheet.check('errors-recovered', 'failures', finished and not unrecovered and len(errors) <= budgets.get('errors_handled_max', 2),
                 f'{len(errors)} errors, {len(unrecovered)} unrecovered, finished={finished}: {errors[:1]}')
 
     # Outcome. Real definitions, every one checked and passed, kept where picked, an answer from a query that ran.
@@ -270,14 +268,13 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
         ran = {k: v for k, v in checks.items() if isinstance(v, dict)}
         failed = [k for k, v in ran.items() if v.get('status') not in ('passed', 'executed', 'example_executed') or v.get('errors')]
         unchecked = [m['name'] for m in real if not any(m['name'] in k for k in ran)]
-        sheet.check('metrics-built-and-checked', 'outcome', ['checks-fail', 'design:outcome'],
-                    len(real) >= int(str(want.get('metrics', '>= 1')).split()[-1]) and ran and not failed and not unchecked,
+        sheet.check('metrics-built-and-checked', 'outcome', len(real) >= int(str(want.get('metrics', '>= 1')).split()[-1]) and ran and not failed and not unchecked,
                     f'{len(real)} metrics, {len(ran)} checks, failed {failed[:2]}, unchecked {unchecked[:2]}')
         inter = json_of(folder / 'interaction.json') or {}
-        sheet.check('kept-where-picked', 'outcome', ['design:outcome'], inter.get('mode') == want.get('kept'), f'mode: {inter.get("mode")}')
+        sheet.check('kept-where-picked', 'outcome', inter.get('mode') == want.get('kept'), f'mode: {inter.get("mode")}')
     else:
-        sheet.check('metrics-built-and-checked', 'outcome', ['checks-fail', 'design:outcome'], False, 'no run folder')
-        sheet.check('kept-where-picked', 'outcome', ['design:outcome'], False, 'no run folder')
+        sheet.check('metrics-built-and-checked', 'outcome', False, 'no run folder')
+        sheet.check('kept-where-picked', 'outcome', False, 'no run folder')
     answer = first('answer')
     numbers = set()
     for part in (answer or {}).get('results', []):
@@ -285,7 +282,7 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
         if '· Answer' in text or '"rows"' in text:
             numbers |= {n.replace(',', '') for n in re.findall(r'\d[\d,]*\.?\d*', text)}
     said = {n.replace(',', '') for n in re.findall(r'\d[\d,]{2,}\.?\d*', answer['shown'])} if answer else set()
-    sheet.check('answer-from-a-query', 'outcome', ['wrong-answer', 'design:outcome'], said & numbers,
+    sheet.check('answer-from-a-query', 'outcome', said & numbers,
                 f'numbers shown {sorted(said)[:4]}, from a query result: {sorted(said & numbers)[:4]}' if answer else 'no answer turn')
 
     # Copy. Fixed wording reaches the person whole; the model's own words follow the Voice rules.
@@ -293,30 +290,29 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
     lines = welcome_block(spec, plugins)
     shown_lines = [x.strip() for x in welcome['shown'].splitlines()] if welcome else []
     missing = [line for line in lines if line not in shown_lines]
-    sheet.check('welcome-as-shipped', 'copy', ['welcome-reflowed'], welcome and not missing,
+    sheet.check('welcome-as-shipped', 'copy', welcome and not missing,
                 f'{len(lines) - len(missing)}/{len(lines)} lines as shipped; first off: {missing[:1]}')
     copy = spec.get('copy', {})
     wrong = [w for w in copy.get('not_firm', []) if w in shown_all]
-    sheet.check('firm-named-right', 'copy', ['old-firm-name'], copy.get('firm', '') in shown_all and not wrong, wrong or copy.get('firm'))
+    sheet.check('firm-named-right', 'copy', copy.get('firm', '') in shown_all and not wrong, wrong or copy.get('firm'))
     totals = '\n'.join(t['shown'] for t in (by_stop.get('welcome', []) + by_stop.get('sources', [])))
     for what, count in (copy.get('counts_agree') or {}).items():
         said_counts = set(re.findall(r'(?<!from )(?<!and )\b(\d[\d,]*) ' + what.replace('_', ' ') + r'(?! and)', totals))
-        sheet.check(f'{what.replace("_", "-")}-count-agrees', 'copy', ['counts-disagree'],
-                    said_counts and said_counts <= {str(count)}, sorted(said_counts))
+        sheet.check(f'{what.replace("_", "-")}-count-agrees', 'copy', said_counts and said_counts <= {str(count)}, sorted(said_counts))
     blocks = [b for t in ts for b in handed_over(t)]
     blocks_text = '\n'.join(b for _, b in blocks)
     odd = sorted(set(re.findall(r'\b\d{4,}(?:\.\d+)?%', blocks_text + '\n' + shown_all)))
-    sheet.check('numbers-read-sensibly', 'copy', ['impossible-percentage'], shown_all and not odd, odd[:3] or 'ok')
+    sheet.check('numbers-read-sensibly', 'copy', shown_all and not odd, odd[:3] or 'ok')
     chips = [line.strip() for line in (blocks_text + '\n' + shown_all).splitlines() if line.strip()[:1] in CHIPS]
     if copy.get('no_question_wording_for_sources') and any('past quer' in c or 'tile' in c for c in chips):
         bad = [c for c in chips if re.search(r'\bquestions?\b.*\b(asks?|found|those)\b', c)]
-        sheet.check('sources-not-called-questions', 'copy', ['sources-called-questions'], not bad, bad[:2] or 'ok')
+        sheet.check('sources-not-called-questions', 'copy', not bad, bad[:2] or 'ok')
     shipped = {norm(line) for _, b in blocks for line in b.splitlines()} | {norm(line) for line in lines}
     own = '\n'.join(line for line in shown_all.splitlines() if norm(line) not in shipped)
     leaked = sorted({w for w in copy.get('internal_words', []) if re.search(r'(?<![\w-])' + re.escape(w) + r'(?![\w-])', own)})
     voice = [m.group(0) for m in VOICE.finditer(own)]
     process = sorted({m.group(0) for m in PROCESS.finditer(own)})
-    sheet.check('own-words-follow-voice', 'copy', ['names-internals', 'process-talk'], own.strip() and not (leaked or voice or process),
+    sheet.check('own-words-follow-voice', 'copy', own.strip() and not (leaked or voice or process),
                 {'internal': leaked, 'voice': voice[:3], 'process': process[:4]} if (leaked or voice or process) else 'ok')
 
     # UI elements. Every chip, card and question a tool handed over reaches the person unchanged, a chip
@@ -331,8 +327,7 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
                 head = norm(block)[:30]
                 if not any(norm(x).startswith(head) for x in t['text'] if head in norm(x)):
                     late.append(head)
-    sheet.check('blocks-shown-unchanged', 'ui', ['chip-paraphrased', 'answer-without-card', 'narration-before-chip'],
-                blocks and not changed and not late,
+    sheet.check('blocks-shown-unchanged', 'ui', blocks and not changed and not late,
                 f'{len(blocks)} blocks; changed {changed[:2]}; words before {late[:2]}' if blocks else 'no blocks handed over')
     status, back, creates = {}, [], 0
     rank = {'pending': 0, 'in_progress': 1, 'completed': 2}
@@ -350,8 +345,7 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
                     status[key] = max(status.get(key, -1), rank[st])
     # By the end of the first session every step but the last two (save, ask) is done (the list stalled, Slack 2026-11-10).
     done = sum(1 for v in status.values() if v == 2)
-    sheet.check('task-list-follows-work', 'ui', ['no-task-list', 'tracker-moves-back', 'task-list-stalls'],
-                creates and not back and done >= max(1, len(status) - 2),
+    sheet.check('task-list-follows-work', 'ui', creates and not back and done >= max(1, len(status) - 2),
                 f'{creates} tasks, {done} completed, moved back: {back[:2]}')
 
     # Explanation: one narrow question to a small model, reported only.
@@ -361,7 +355,7 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
             verdict = subprocess.run(['claude', '-p', prompt, '--model', 'haiku'], capture_output=True, text=True, timeout=180).stdout.strip()
         except (OSError, subprocess.TimeoutExpired) as error:
             verdict = f'not run: {error}'
-        sheet.check('explanation-judge', 'outcome', ['design:explanation'], verdict.upper().startswith('PASS'), verdict[:200], gate=False)
+        sheet.check('explanation-judge', 'outcome', verdict.upper().startswith('PASS'), verdict[:200], gate=False)
     return sheet
 
 

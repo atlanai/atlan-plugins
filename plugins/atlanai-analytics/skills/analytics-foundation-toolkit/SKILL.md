@@ -15,5 +15,5 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
   `--free-text`.
 - `next` is the move to make: a `command` to run, a `question` to get, a `skill` to load, a
   `reference` to read and follow, `wait` for their reply, or `stop`. Its `say` adds what to do there.
-- When `state.tasks` is present, do it first. Never count the steps aloud.
+- Never count the task list's steps aloud.
 - A `refused` result names the reason and the way forward: follow it, never work around it.
