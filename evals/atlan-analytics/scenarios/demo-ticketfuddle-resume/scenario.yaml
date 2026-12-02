@@ -42,3 +42,4 @@ checks:
         task-list-as-shipped, task-list-follows-work]
   skip:
     questions-as-plain-lines: "the host has a question tool"
+    dashboard-from-metrics: "no dashboard step: demo-fixit-history-dashboard covers it"

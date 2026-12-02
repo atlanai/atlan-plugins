@@ -127,6 +127,14 @@ CASES = [
     # PR #240: Ticketfuddle never reached its first question
     ('stops-reached', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
      'turn 5 (demo.ask.ready): no reply'),
+    # design (analytics-ask/references/dashboard.md): a dashboard's numbers come from queries, never typed in by hand
+    ('dashboard-from-metrics', 'number-typed-in', {'scenario': 'demo-fixit-history-dashboard', 'reconstructed': True,
+         'turn': 7,
+         'handed_over': ['**3** · Answer'],
+         'files': {'job-profit-dashboard.html': '<html><body><h1>Job profit</h1><p>Jobs that lost money: 3</p>'
+                                                '<p>Total margin: 48,250</p></body></html>'},
+         'shown': ['[Open your dashboard](file:///job-profit-dashboard.html) in your browser.']},
+     "not in a query result: ['48250']"),
     # design: a card the run composes (ready, save) comes from its helper, never written by the model
     ('stops-reached', 'card-written-by-model', {'reconstructed': True, 'turn': 5, 'calls': [],
          'shown': ['Your ticket fees agent is ready. Ask it anything.']},
@@ -217,6 +225,9 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
     (run / 'sessions.json').write_text(json.dumps(sessions))
     for sid, rs in rows.items():
         (projects / f'{sid}.jsonl').write_text('\n'.join(json.dumps(r) for r in rs) + '\n')
+    for name, text in evidence.get('files', {}).items():   # files the step left in the working folder
+        (run / 'project').mkdir(parents=True, exist_ok=True)
+        (run / 'project' / name).write_text(text)
     folder = evidence.get('run_folder')
     if folder:
         ctx = run / 'project' / '.atlan-analytics' / 'run_test' / 'context'
@@ -239,7 +250,8 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
 
     def rows(self, name, evidence, check=None):
         """The scenario with the case's check switched on and the case's host, graded on a run built from its evidence."""
-        spec = copy.deepcopy(self.spec)
+        spec = copy.deepcopy(self.spec) if 'scenario' not in evidence else \
+            yaml.safe_load((SCENARIOS / evidence['scenario'] / 'scenario.yaml').read_text())
         spec['setup'].update(evidence.get('setup', {}))
         if check in spec['checks'].get('skip', {}):
             del spec['checks']['skip'][check]
@@ -275,7 +287,7 @@ class TheCatalogIsTheOneList(unittest.TestCase):
     def test_a_scenario_names_every_check_and_only_known_limits(self):
         from grader.catalog import plan
         spec = yaml.safe_load(SCENARIO.read_text())
-        self.assertEqual(plan(spec)['skip'], {'questions-as-plain-lines': 'the host has a question tool'})
+        self.assertEqual(plan(spec)['skip']['questions-as-plain-lines'], 'the host has a question tool')
         spec['checks']['limits'] = {'errors-recovered': {'errors_max': 3}}
         self.assertEqual(plan(spec)['run']['errors-recovered'], {'errors_max': 3})
         for change, refusal in ((lambda c: c['run'].remove('totals'), 'not named: totals'),
@@ -286,6 +298,22 @@ class TheCatalogIsTheOneList(unittest.TestCase):
             change(broken['checks'])
             with self.assertRaisesRegex(ValueError, refusal):
                 plan(broken)
+
+
+
+class OptionsFollowTheJob(unittest.TestCase):
+    """G2: a step expects the options its question shows at that point, after the flags earlier steps set."""
+
+    def test_after_a_dashboard_the_question_offers_a_rule_change_not_another_dashboard(self):
+        from grader.expect import expand
+        spec = yaml.safe_load(SCENARIO.read_text())
+        spec['steps'][7:7] = [{'select': 'demo.ask.after_answer.dashboard', 'expect': 'demo.ask.after_answer'}]
+        plan = expand(spec, ROOT / 'plugins')['turns']
+        labels = lambda n: [o.split(':')[0] for o in plan[n]['expected']['options']]  # noqa: E731
+        self.assertIn('Build a dashboard', labels(6))                      # the answer, before any dashboard
+        self.assertNotIn('Change a rule and see what happens', labels(6))
+        self.assertIn('Change a rule and see what happens', labels(7))     # after the dashboard step
+        self.assertNotIn('Build a dashboard', labels(7))
 
 
 class AcrossRuns(unittest.TestCase):

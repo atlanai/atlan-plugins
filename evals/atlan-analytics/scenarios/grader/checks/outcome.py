@@ -84,3 +84,34 @@ def judge(r):
     except (OSError, subprocess.TimeoutExpired) as error:
         verdict = f'not run: {error}'
     return Result(verdict.upper().startswith('PASS'), verdict[:200])
+
+
+def dashboard_at(r):
+    return r.find(lambda s: str(s.get('select', '')).endswith('.dashboard'))
+
+
+@check('dashboard-from-metrics', 'outcome', 'gate',
+       'A dashboard file is in the working folder, and every number on it is in a query result of its step',
+       'a step selects the dashboard option',
+       applies=lambda r: (dashboard_at(r) is not None, 'no step selects the dashboard'))
+def dashboard(r):
+    # analytics-ask/references/dashboard.md: one self-contained HTML file in the working folder, every number
+    # from a query that ran ("never type a number in by hand"), published nowhere.
+    n = dashboard_at(r)
+    t = r.turn_at(n)
+    pages = sorted((r.path / 'project').glob('*dashboard*.html'))
+    if t is None or not pages:
+        evidence = 'no dashboard step' if t is None else 'no *dashboard*.html in the working folder'
+        return Result(False, evidence, steps={n + 1: (False, evidence)})
+    html = pages[-1].read_text(errors='ignore')
+    text = re.sub(r'<script.*?</script>|<style.*?</style>|<[^>]+>', ' ', html, flags=re.S)
+    results = set()
+    for part in t['results']:
+        results |= numbers_in(result_text(part))
+    shown = {x for x in numbers_in(text, least=3) if not YEAR.match(x)}
+    loose = sorted(shown - results)
+    remote = re.findall(r'<script[^>]+src=["\']https?://', html)
+    evidence = (f'{pages[-1].name}: {len(shown)} numbers, not in a query result: {loose[:4]}'
+                + (f'; loads {len(remote)} remote script(s)' if remote else ''))
+    ok = bool(shown) and not loose and not remote
+    return Result(ok, evidence, steps={n + 1: (ok, evidence)})
