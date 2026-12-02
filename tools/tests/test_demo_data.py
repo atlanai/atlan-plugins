@@ -2,6 +2,7 @@
 the engine configuration a local setup run writes for itself."""
 import importlib.util
 import json
+import sys
 import re
 from pathlib import Path
 import shutil
@@ -358,6 +359,40 @@ class DemoFlow(unittest.TestCase):
             self.assertEqual(demo_data.due_chip('/run', '/run/engine'), '4 metrics · no duplicates to merge')
         with mock.patch.object(demo_data, 'project', return_value={'next': 'Nothing new to show yet: carry on.'}):
             self.assertEqual(demo_data.due_chip('/run', '/run/engine'), '')
+
+    def test_a_composed_card_takes_the_flow_ids_and_refuses_what_it_did_not_offer(self):
+        # Decision 1 (2026-12-02): the accuracy check's questions live in flow.json; a command composes their options.
+        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = demo_data.load_job(self.folder)
+        job['expect'] = 'demo.check.pick_fixes'
+        demo_data.save_job(self.folder, job)
+        composed = self.folder / 'ask.json'
+        composed.write_text(json.dumps({'text': 'Miss 3: the rule left out refunds.', 'options': [
+            {'label': 'Fix 1: Net revenue (Recommended)', 'description': 'I change Net revenue so refunds come off.'},
+            {'label': 'Fix 2: Gross margin', 'description': 'I change Gross margin so cancelled jobs are out.'},
+            {'label': 'Keep the score', 'description': 'Apply nothing.'}]}))
+        self.assertIn('needs_options', demo_data.get_question(self.folder, 'demo.check.pick_fixes'))
+        card = demo_data.get_question(self.folder, 'demo.check.pick_fixes', options=str(composed))
+        self.assertEqual([o['id'] for o in card['options']],
+                         ['demo.check.pick_fixes.1', 'demo.check.pick_fixes.2', 'demo.check.pick_fixes.keep'])
+        self.assertTrue(card['ask_native']['multiSelect'])
+        self.assertTrue(card['ask_native']['question'].startswith('Miss 3: the rule left out refunds.'))
+        with self.assertRaisesRegex(demo_data.FlowError, 'offered no option'):
+            demo_data.choose(self.folder, 'demo.check.pick_fixes.7')
+        picked = demo_data.choose(self.folder, 'demo.check.pick_fixes.1+2')
+        self.assertEqual(picked['next']['kind'], 'reference')
+        self.assertIn('accuracy.md#4', picked['next']['run'])
+
+    def test_the_fixes_card_is_composed_in_code(self):
+        sys.path.insert(0, str(TOOLKIT / 'scripts'))
+        import accuracy
+        ask = accuracy.fixes_ask([
+            {'kind': 'metric', 'metric': 'Net revenue', 'misses': [3], 'why': 'Refunds counted.', 'rule_now': 'all orders',
+             'rule_proposed': 'refunds come off'},
+            {'kind': 'redraft', 'misses': [5], 'why': 'Names a relative period.'}])
+        self.assertEqual([o['label'] for o in ask['options']],
+                         ['Fix 1: Net revenue (Recommended)', 'Reword question 5', 'Keep the score'])
+        self.assertEqual(ask['question'], 'Which fixes should I apply?')
 
     def test_the_task_list_is_worded_as_the_flow_has_it(self):
         flow = json.loads((SKILL / 'flow.json').read_text())

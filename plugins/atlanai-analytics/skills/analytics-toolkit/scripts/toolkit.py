@@ -4,7 +4,7 @@
     toolkit.py [--folder F] job start --flow <flow.json> [--samples <dir>]   # a skill's stages, questions, chips
     toolkit.py [--folder F] job state                       # stage, open, next question, due chips, tracker
     toolkit.py [--folder F] job tasks --kept yes|no         # whether this session keeps a task list
-    toolkit.py [--folder F] question get <id> [--free-text T]
+    toolkit.py [--folder F] question get <id> [--free-text T] [--options <file>|-]   # --options: a composed card's options
     toolkit.py [--folder F] question choose <option-id> [--evidence E]
     toolkit.py [--folder F] source samples                  # the sample sources on offer
     toolkit.py [--folder F] source add --sample <id>        # open, runtime, survey, load and bind, intent
@@ -238,7 +238,7 @@ def project(run_dir, *args, python=sys.executable):
 
 CONDITIONS = ('step', 'picked', 'job')
 EFFECTS = ('storage.keep_local', 'dashboard.built')
-OPTION_SOURCES = ('samples',)
+OPTION_SOURCES = ('samples', 'given')   # given: composed by a skill's own command, passed in with --options
 TEXT_SOURCES = ('sample.welcome',)
 # Where a move leads: a toolkit command, a question to ask, a skill to load by name, a reference to read
 # (a path the toolkit resolves, so no skill writes one), waiting for the person's reply, or the end of the job.
@@ -611,7 +611,7 @@ def fill(text, ctx):
     return re.sub(r'\{(\w+)\}', lambda m: str(ctx.get(m.group(1), m.group(0))), text)
 
 
-def card(qid, header, text, question, options, default=None, native=None, tail=None):
+def card(qid, header, text, question, options, default=None, native=None, tail=None, multiple=False):
     """The card: `ask_native` for a question tool, `print` for plain chat. Options' ids are the pick to record."""
     shown = options if native is None else native
     body = '\n\n'.join(x for x in (text, question) if x)
@@ -622,7 +622,8 @@ def card(qid, header, text, question, options, default=None, native=None, tail=N
     printed = '\n'.join([body] + [line(o) for o in options])
     out = {'id': qid,
            'ask_native': {'header': header, 'question': body + (f'\n\n{tail}' if tail and native is not None else ''),
-                          'options': [{'label': o['label'], 'description': o.get('description', '')} for o in shown]},
+                          'options': [{'label': o['label'], 'description': o.get('description', '')} for o in shown],
+                          **({'multiSelect': True} if multiple else {})},
            'print': printed.replace(' in Other', ''),
            'options': [{'id': o['id'], 'label': o['label']} for o in options]}
     if default:
@@ -648,7 +649,27 @@ def last_answer_card(job):
     return (drawn.get('text') or '').split('side view: ')[0].strip() or None
 
 
-def get_question(folder, qid, free_text=None):
+def given_options(qid, q, raw):
+    """A composed question's options, from the command that composed them: each {label, description}, given an id from
+    the flow's `match` (an option whose label starts with it) or its place. The flow fixes the ids and what each leads
+    to; the command, the wording it computed (one option per fix, the set's size)."""
+    try:
+        given = json.loads(sys.stdin.read() if raw == '-' else Path(raw).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise FlowError(f'{qid}: the options are not readable JSON: {error}') from None
+    text = given.get('text', '') if isinstance(given, dict) else ''
+    given = given.get('options') if isinstance(given, dict) else given
+    if not isinstance(given, list) or not given or not all(isinstance(o, dict) and o.get('label') for o in given):
+        raise FlowError(f'{qid}: --options is a list of {{label, description}}, as its composing command returns it.')
+    known = [o for o in options_of(q) if o.get('match')]
+    out = []
+    for i, o in enumerate(given, 1):
+        oid = next((k['id'] for k in known if o['label'].startswith(k['match'])), str(i))
+        out.append({'id': f'{qid}.{oid}', 'label': o['label'], 'description': o.get('description', '')})
+    return out, str(text or '')
+
+
+def get_question(folder, qid, free_text=None, options=None):
     job = load_job(folder)
     questions = job['_flow']['questions']
     q = questions.get(qid)
@@ -683,6 +704,19 @@ def get_question(folder, qid, free_text=None):
                  'label': o['label'], 'description': o.get('description', '')} for i, o in enumerate(made['options'])]
         text = fill('\n'.join(q['text']) if isinstance(q.get('text'), list) else q.get('text', ''), ctx).strip()
         result = card(qid, made.get('header', ''), text, made['question'], opts)
+        return reply(folder, job, result, wait_for(qid, q))
+    if q.get('options_from') == 'given':
+        if not options:
+            return reply(folder, job, {'id': qid, 'needs_options': q.get('composed_from', 'its composing command')},
+                         {'kind': 'question', 'run': qid, 'say': 'run its composing command, then question get again '
+                                                                 'with --options - and that command\'s options on stdin'})
+        opts, given_text = given_options(qid, q, options)
+        job.setdefault('given', {})[qid] = [o['id'].rpartition('.')[2] for o in opts]
+        save_job(folder, job)
+        # The composing command's own text (the fixes, one block per miss) comes first; the flow's text follows.
+        text = '\n\n'.join(x for x in (given_text, fill('\n'.join(q['text']) if isinstance(q.get('text'), list)
+                                                           else q.get('text', ''), ctx).strip()) if x)
+        result = card(qid, q.get('header', ''), text, q.get('question', ''), opts, multiple=bool(q.get('multiple')))
         return reply(folder, job, result, wait_for(qid, q))
     opts = []
     if q.get('options_from') == 'samples':
@@ -745,11 +779,24 @@ def choose(folder, option_id, evidence=None, typed=None):
     if q is None or qid.startswith('_'):
         raise FlowError(f'No question {qid}.')
     known = {o['id']: o for o in options_of(q)}
+    if q.get('options_from') == 'given':
+        # The ids the composed card offered; one not on it is refused. A fix's own option leads where the flow says
+        # for its kind (`fix`), and several picks of a multiple-choice card are recorded together.
+        offered = (job.get('given') or {}).get(qid, [])
+        picks = opt.split('+')
+        bad = [p for p in picks if p not in offered]
+        if bad:
+            raise FlowError(f'{qid} offered no option {bad[0]!r}. Options: {", ".join(offered)}.')
+        if len(picks) > 1 and not q.get('multiple'):
+            raise FlowError(f'{qid} takes one option.')
+        known.update({p: known.get(p) or {'id': p, 'leads_to': (known.get('fix') or {}).get('leads_to') or q.get('leads_to')}
+                      for p in picks})
+        known[opt] = known[picks[0]]   # several picks lead where the first does: apply the fixes picked, in order
     if q.get('options_from') == 'samples':
         known.update({d['id']: {'id': d['id'], 'leads_to': q.get('leads_to'), 'sets': 'sample'} for d in on_offer()})
     if known and opt not in known and not ('composed_by' in q and opt.isdigit()):
         raise FlowError(f'{qid} has no option {opt!r}. Options: {", ".join(sorted(known))}.')
-    picked = known.get(opt, {})
+    picked = known.get(opt) or known.get(opt.split('+')[0], {})
     job['picks'][qid] = opt
     job.pop('expect', None)
     if evidence:
@@ -975,6 +1022,7 @@ def parser():
     question = verbs('question', 'Questions as cards, and the picks')
     g = question.add_parser('get', help='The card for a question id, default first, with plain lines')
     g.add_argument('id'); g.add_argument('--free-text')
+    g.add_argument('--options', help="a composed card's options: a JSON file, or - for stdin")
     c = question.add_parser('choose', help='Record a pick; refuses an unknown option; returns where it leads')
     c.add_argument('option', help='<question id>.<option id>, or the question id with --typed')
     c.add_argument('--evidence'); c.add_argument('--typed', help='their own words, where the question takes them')
@@ -1023,7 +1071,7 @@ def main(argv=None):
             job = load_job(f)
             result = reply(f, job, {})
         elif cmd == ('job', 'tasks'): result = record_tasks(f, args.kept)
-        elif cmd == ('question', 'get'): result = get_question(f, args.id, args.free_text)
+        elif cmd == ('question', 'get'): result = get_question(f, args.id, args.free_text, args.options)
         elif cmd == ('question', 'choose'): result = choose(f, args.option, args.evidence, args.typed)
         elif cmd == ('source', 'samples'):
             job = load_job(f)

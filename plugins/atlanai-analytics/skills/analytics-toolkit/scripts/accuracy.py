@@ -100,7 +100,37 @@ def cmd_fixes(a) -> dict:
     first = fixes[0]
     named = first.get("metric") or (f"{first['metrics'][0]['metric']} and {len(first['metrics']) - 1} more"
                                     if first.get("kind") == "shared" else first["kind"])
-    return {"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json")}
+    return {"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json"),
+            "ask": fixes_ask(fixes, getattr(a, "workspace", None))}
+
+
+def fixes_ask(fixes: list, workspace=None) -> dict:
+    """The "Which fixes should I apply?" card, composed from the checked fixes: one option per fix, never one that
+    applies them all, Recommended on the first unless it carries a caution, and Keep the score. The demo passes it to
+    `question get demo.check.pick_fixes --options -`, so its wording is this code's, not the model's."""
+    lines, options = [], []
+    for n, f in enumerate(fixes, 1):
+        misses = ", ".join(str(m) for m in f.get("misses") or [])
+        if f["kind"] == "redraft":
+            label, says = f"Reword question {misses}", ("The question names a period that moves, or asks the opposite "
+                                                        "of its SQL. I leave your agent's metrics alone and mark the "
+                                                        "question to reword.")
+        elif f["kind"] == "shared":
+            names = [m["metric"] for m in f["metrics"]]
+            label = f"Fix {n}: {f.get('answers') or 'every answer of this kind'}"
+            says = f"I change {len(names)} metrics, {', '.join(names)}, so {f['rule_proposed']}."
+        else:
+            label, says = f"Fix {n}: {f.get('metric') or 'a new metric'}", \
+                f"I change {f.get('metric') or 'a new metric'} so {f.get('rule_proposed', '')}."
+        if workspace and f["kind"] != "redraft":
+            says += f" This releases the new version in {workspace}."
+        if n == 1 and not f.get("caution") and f["kind"] != "redraft":
+            label += " (Recommended)"
+        options.append({"label": label, "description": says})
+        lines.append(f"Miss {misses}: {f['why']}" + (f" Now: {f['rule_now']}. Proposed: {f['rule_proposed']}."
+                                                      if f.get("rule_now") else ""))
+    options.append({"label": "Keep the score", "description": "Apply nothing. Keep this score as the bar to beat."})
+    return {"question": "Which fixes should I apply?", "text": "\n".join(lines), "options": options}
 
 
 def _check_changes(n: int, changes: list) -> None:
@@ -261,6 +291,7 @@ def main(argv=None) -> int:
     c = s.add_parser("fixes", help="check the diagnosed fixes and write fixes.json, recommended first")
     c.add_argument("--evals", required=True)
     c.add_argument("--file", required=True, help="a JSON list of fixes")
+    c.add_argument("--workspace", help="the Atlan Trident workspace the metrics are saved to, if any")
     c.set_defaults(func=cmd_fixes)
     c = s.add_parser("version", help="the next version of a saved metric with its fix applied")
     c.add_argument("--evals", required=True)

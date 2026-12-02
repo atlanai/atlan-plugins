@@ -231,9 +231,10 @@
         },
         "options_from": {
           "enum": [
-            "samples"
+            "samples",
+            "given"
           ],
-          "description": "Offer each sample in the samples folder as an option, in its picker order."
+          "description": "Offer each sample in the samples folder as an option, in its picker order. `given`: composed by a skill's own command and passed in with `question get --options`; the flow's options name the ids (`match`) and where each leads."
         },
         "extra_options": {
           "type": "array",
@@ -330,6 +331,14 @@
         "typed": {
           "$ref": "#/$defs/move",
           "description": "Where their own words lead when they type instead of picking ({typed} is what they typed): question choose <question id> --typed."
+        },
+        "composed_from": {
+          "type": "string",
+          "description": "For options_from: given, the command that composes the options (so a reader knows where they come from)."
+        },
+        "multiple": {
+          "type": "boolean",
+          "description": "The person may pick several options; `question choose <q>.<a>+<b>` records them together."
         }
       }
     },
@@ -457,7 +466,9 @@
         },
         "welcome": {
           "type": "array",
-          "items": {"type": "string"},
+          "items": {
+            "type": "string"
+          },
           "minItems": 1,
           "description": "The welcome, one line each: the text of a question with text_from: sample.welcome, shown as written."
         },

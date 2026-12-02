@@ -99,8 +99,8 @@ def expand(spec: dict, plugins: Path) -> dict:
         qid = step['expect']
         q = questions[qid]
         plan.append({**step, 'say': words, 'stop': qid, 'flags': sorted(flags)})
-        if 'composed_by' in q:
-            stops[qid] = plan[-1]['expected'] = {'composed': q['composed_by'].get('kind') or True}
+        if 'composed_by' in q or q.get('options_from') == 'given':   # its options come from a command, not the flow
+            stops[qid] = plan[-1]['expected'] = {'composed': (q.get('composed_by') or {}).get('kind') or 'given'}
             continue
         options = []
         if q.get('options_from') == 'samples':
