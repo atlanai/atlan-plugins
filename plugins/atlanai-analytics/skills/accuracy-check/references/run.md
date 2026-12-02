@@ -322,10 +322,17 @@ rule under test out of memory and instruction files. Both arms receive those not
 3. Run `METRIC prepare --metric-id <metric> --proposal-id <file> --change-id <id>
    --harness <claude-code, codex or cursor> --helper-agent <actual helper>`, repeating
    `--change-id` for the selection. Add the data options above and `--model <model>` when
-   known. Send its exact `arguments` to `extension__metric__start_metric_check` through
-   `mcp__call_write_tool`. Pipe the response to `METRIC start --prepared <prepared>` on
-   stdin, or in Claude Code use `--coordinator-id <session>` to recover that exact call.
+   known. If `prepare` returns `unfinished_pairs`, say “I’ll close the unfinished runs
+   for this fix before continuing.” For each returned `run_id`, run
+   `METRIC --run-id <id> close`. Use that id for step 7 on `submit` and step 8 on
+   `compare` until `done`. Keep those reports private and repeat `prepare` after the last
+   pair. Send its exact `arguments` to
+   `extension__metric__start_metric_check` through `mcp__call_write_tool`.
+   Pipe the response to `METRIC start --prepared <prepared>` on stdin, or in Claude Code
+   use `--coordinator-id <session>` to recover that exact call.
    Pass the coordinator's trace id or synced session id as in [start or resume](#start-or-resume).
+   If `start` lists earlier pairs, announce and close them the same way, then resume the
+   pair it just saved by its `run_id`.
    For denied workspace run creation use that section's local check. If the workspace lacks
    its published result scorer, say “The proposal is untested. Ask a workspace builder to
    publish the metric result scorer.”
@@ -341,8 +348,11 @@ rule under test out of memory and instruction files. Both arms receive those not
    pair the actual SQL with the complete inline execution response as in [grade and submit](#grade-and-submit).
    A confirmed execution failure uses `{"sql":"...","error":"execution_error"}`. Keep
    the receipt private. When wording needs rows, use `wording <case_id> --result <receipt>`.
-   Send exactly its `message` to the SQL author or a fresh wording helper. No other follow-up
-   text goes to a helper. A decline requires no query. Capture the final JSON with
+   In Claude Code, start a fresh wording helper of type `atlanai:proposal-check-helper`
+   for each answer, in the foreground, with exactly that `message` as its first prompt.
+   Claude Code wraps messages sent back to the SQL author. In Codex or Cursor, send the exact
+   message to the SQL author if the host delivers it unchanged, or use a fresh wording helper.
+   No other follow-up text goes to a helper. A decline requires no query. Capture the final JSON with
    `capture <case_id> --answer <answer> --result <receipt>`, omitting the receipt for a
    decline without SQL. Pass the Claude coordinator id and each `--agent-id` in order,
    or each original Codex or Cursor helper JSONL with `--transcript`. Use the host's

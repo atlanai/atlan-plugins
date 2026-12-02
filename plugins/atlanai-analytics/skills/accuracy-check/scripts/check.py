@@ -1698,11 +1698,37 @@ def grading_digest():
     return "sha256:" + hashlib.sha256(pathlib.Path(__file__).read_bytes() + HARNESS.read_bytes()).hexdigest()
 
 
+def pair_stop_reason(run, fallback=None):
+    if "closure" in run:
+        return run["closure"]
+    captures = [cap for arm in run["arms"].values() for cap in arm["captured"].values()]
+    failures = [cap["refusal"] for cap in captures if cap.get("refusal")]
+    if failures:
+        return next((f["reply"] for f in failures if f["reason"] == "session_memory"), failures[0]["reply"])
+    if not fallback and any(cap.get("isolation_failed") for cap in captures):
+        return "The helper's isolation could not be verified."
+    return fallback
+
+
+def unfinished_pairs(db, proposal_id, before=None):
+    pairs = []
+    for ident, data in db.execute("SELECT id, data FROM runs WHERE done = 0 ORDER BY rowid"):
+        if ident == before:
+            break
+        run = json.loads(data)
+        if "arms" in run and run["arguments"]["proposal_id"] == proposal_id:
+            pairs.append({"run_id": ident, "reason": pair_stop_reason(run)})
+    return pairs
+
+
 def prepare_pair(db, a):
     from project import Project
     ids = a.change_id
     if not 1 <= len(ids) <= 25 or len(set(ids)) != len(ids) or not all(i.strip() for i in ids):
         raise ValueError("Select the distinct changes to test.")
+    pending = unfinished_pairs(db, a.proposal_id)
+    if pending:
+        return {"status": "close_unfinished", "unfinished_pairs": pending}
     digest = grading_digest()
     settings = {"helper_agent": a.helper_agent,
                 "plugin_version": json.loads((BUILD.parents[2] / "plugin.json").read_text())["version"]}
@@ -1997,13 +2023,7 @@ def dispatch_pair(db, run, a):
         return progress
     if a.action == "close":
         if "closure" not in run and progress["status"] not in ("compare", "done"):
-            failures = [cap["refusal"] for arm in run["arms"].values() for cap in arm["captured"].values()
-                        if cap.get("refusal")]
-            reason = a.reason or "Collection stopped before the test finished."
-            if failures:
-                refusal = next((f for f in failures if f["reason"] == "session_memory"), failures[0])
-                reason = refusal["reply"]
-            run["closure"] = reason
+            run["closure"] = pair_stop_reason(run, a.reason) or "Collection stopped before the test finished."
             for arm in run["arms"].values():
                 for case in run["questions"]:
                     arm["graded"].setdefault(case, {**pair_case(run, case), "error": "execution_error"})
@@ -2170,10 +2190,16 @@ def dispatch_metric(db, a):
             if "arms" in run and any(run["arms"][s][k] != saved["arms"][s][k] for s in run["arms"]
                                      for k in ("run_id", "definition_digest")):
                 raise ValueError("The response differs from the frozen pair.")
-            return progress_fn(saved)
-        db.execute("INSERT INTO grading.keys VALUES (?, ?)", (run["run_id"], json.dumps(key)))
-        db.execute("INSERT INTO runs VALUES (?, ?, 0)", (run["run_id"], json.dumps(run)))
-        return progress_fn(run)
+            run = saved
+        else:
+            db.execute("INSERT INTO grading.keys VALUES (?, ?)", (run["run_id"], json.dumps(key)))
+            db.execute("INSERT INTO runs VALUES (?, ?, 0)", (run["run_id"], json.dumps(run)))
+        out = progress_fn(run)
+        if "arms" in run and "report" not in run:
+            pending = unfinished_pairs(db, run["arguments"]["proposal_id"], before=run["run_id"])
+            if pending:
+                out["unfinished_pairs"] = pending
+        return out
     if a.run_id:
         rows = db.execute("SELECT id FROM runs WHERE id = ?", (a.run_id,)).fetchall()
     else:

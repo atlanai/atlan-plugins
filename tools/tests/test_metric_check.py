@@ -83,15 +83,15 @@ class MetricCheckTest(unittest.TestCase):
         return {**os.environ, "CLAUDE_CONFIG_DIR": str(self.project / "claude"),
                 "CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": "", "CODEX_THREAD_ID": ""}
 
-    def prepare(self, host="claude-code", *extra):
-        return self.cli("prepare", "--metric-id", "metric_target", "--proposal-id", "file_fix",
+    def prepare(self, host="claude-code", *extra, proposal="file_fix"):
+        return self.cli("prepare", "--metric-id", "metric_target", "--proposal-id", proposal,
                         "--change-id", "active", "--harness", host, "--helper-agent", "metric-check-helper",
                         *extra)
 
-    def pair_response(self):
+    def pair_response(self, suffix=""):
         questions = [{"case_id": name, "dataset_record_id": f"dataset_record_{name}", "question": question}
                      for name, question in (("example", "How many entries?"), ("effect", "How many today?"))]
-        return {arm: {"run_id": f"experiment_{arm}", "definition": {
+        return {arm: {"run_id": f"experiment_{arm}{suffix}", "definition": {
                     "formula": formula, "source": {"table": "entries", "rationale": "private"},
                     "examples": [{"question": "private"}], "provenance": "private",
                     "extensions": {"note": "private"}, "correction": "private"}}
@@ -119,6 +119,34 @@ class MetricCheckTest(unittest.TestCase):
         warehouse = self.prepare("cursor", "--warehouse", "example", "--as-of", "2026-01-01T00:00:00Z")["arguments"]
         self.assertEqual(warehouse["data_snapshot_ref"], "example@2026-01-01T00:00:00Z")
         self.assertNotIn("model", warehouse["runtime"]["effective_config"])
+
+    def test_prepare_lists_only_unfinished_pairs_for_the_proposal(self):
+        _, agents = self.claude_session()
+        prepared = self.prepare("codex", "--change-id", "another")
+        source = self.paired_start()
+        refusal = self.pair_capture(agents, "candidate", "example", 2, first="A different question.")
+        second = self.pair_response("_second")
+        self.cli("start", "--prepared", prepared["prepared"], data=second)
+        second_id = second["candidate"]["run_id"]
+        self.cli("--run-id", second_id, "close", "--reason", "The connection closed.")
+        other = self.prepare("codex", proposal="file_other")
+        self.cli("start", "--prepared", other["prepared"], data=self.pair_response("_other"))
+        self.cli("start", data=start_response(1))
+        pending = self.prepare("cursor")
+        self.assertEqual(pending, {"status": "close_unfinished", "unfinished_pairs": [
+            {"run_id": source["candidate"]["run_id"], "reason": refusal["reply"]},
+            {"run_id": second_id, "reason": "The connection closed."}]})
+        self.assertEqual(self.cli("--run-id", source["candidate"]["run_id"], "resume")["status"], "answer")
+
+    def test_start_saves_an_existing_workspace_pair_and_reports_earlier_pairs_on_replay(self):
+        prepared = self.prepare("codex")["prepared"]
+        first, second = self.pair_response(), self.pair_response("_second")
+        original = self.cli("start", "--prepared", prepared, data=first)
+        started = self.cli("start", "--prepared", prepared, data=second)
+        self.assertEqual(started.get("unfinished_pairs"), [{"run_id": original["run_id"], "reason": None}])
+        self.assertEqual(self.cli("--run-id", started["run_id"], "resume")["status"], "answer")
+        self.assertEqual(self.cli("start", "--prepared", prepared, data=second), started)
+        self.assertEqual(self.cli("start", "--prepared", prepared, data=first), original)
 
     def test_proposal_local_data_is_a_frozen_copy(self):
         import sqlite3
@@ -415,6 +443,7 @@ class MetricCheckTest(unittest.TestCase):
                           "proposal_id": "file_fix", "selected_change_ids": ["active"], "cases": [],
                           "fixed": 0, "newly_failing": 0})
         self.assertEqual(report["reason"], reason)
+        self.assertIn("prepared", self.prepare())
 
     def test_pinned_proposal_fails_with_a_regression(self):
         self.exercise_proposal_tools(2, 3, "example@2026-01-01T00:00:00Z")
@@ -496,7 +525,7 @@ class MetricCheckTest(unittest.TestCase):
         for host in ("codex", "cursor"):
             source = self.pair_response()
             source["candidate"]["run_id"] += host
-            prepared = self.prepare(host)
+            prepared = self.prepare(host, proposal=f"file_{host}")
             self.cli("start", "--prepared", prepared["prepared"], "--harness", host, data=source)
             prefix = ("--run-id", source["candidate"]["run_id"], "--arm", "base")
             prompt = self.cli(*prefix, "prompt", "example")["question"]
@@ -598,6 +627,12 @@ class MetricCheckTest(unittest.TestCase):
                               "--coordinator-id", "session-a", "--agent-id", side, "--agent-id", side + "wording",
                               "--result", receipt)["status"]
             self.assertEqual(status, "captured" if side == "base" else "collection_error")
+
+    def test_proposal_guide_routes_claude_wording_to_a_fresh_helper(self):
+        guide = (SKILLS / "accuracy-check/references/run.md").read_text()
+        paired = " ".join(guide.split("## Test a proposed fix")[1].split("## Where the SQL runs")[0].split())
+        self.assertRegex(paired, r"In Claude Code, [^.]*fresh wording helper")
+        self.assertRegex(paired, r"In Codex or Cursor, [^.]*SQL author")
 
     def test_correction_and_suggestion_enter_the_same_test(self):
         propose = (SKILLS / "metrics-generation/references/propose.md").read_text()
