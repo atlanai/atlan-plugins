@@ -859,7 +859,7 @@ def engine(job, *args):
     chip = ''
     if 'side view: ' in out:
         lines = out.split('side view: ')[0].splitlines()
-        start = next((i for i, line in enumerate(lines) if line.strip()[:1] in '▤◆=▦»⋈✓▮'), None)
+        start = next((i for i, line in enumerate(lines) if line.strip() and line.strip()[0] in '▤◆=▦»⋈✓▮'), None)
         chip = '\n'.join(lines[start:]).strip() if start is not None else ''
     data = {}
     for line in reversed(out.strip().splitlines()):
@@ -869,6 +869,26 @@ def engine(job, *args):
         except ValueError:
             continue
     return proc.returncode, chip, data, (proc.stderr or out).strip()[-600:]
+
+
+def due_chip(run_dir, edir):
+    """The chip the run has made due and not yet shown, drawn by the run's own renderer. The engine's step result
+    does not always carry it, and its instructions then say to run `visual next`, a command of the run's helper,
+    not of this toolkit: a Desktop session ran `toolkit.py visual next`, failed, and showed no chip."""
+    try:
+        drawn = project(str(run_dir), 'visual', 'next', '--engine-dir', str(edir))
+    except FlowError:
+        return ''
+    raw = drawn.get('text') or drawn.get('show_first') or ''
+    chip = raw.split('side view: ')[0].strip()
+    if chip and chip[0] in '▤◆=▦»⋈✓▮':
+        return chip
+    # A step the side page shows in full comes with one line for the chat, to be shown word for word.
+    try:
+        view = json.loads(raw.split('side view: ', 1)[1]) if 'side view: ' in raw else drawn
+    except ValueError:
+        return ''
+    return str(view.get('say') or '').strip()
 
 
 def step_metrics(folder, model):
@@ -888,12 +908,14 @@ def step_metrics(folder, model):
         save_job(folder, job)
     code, chip, data, tail = engine(job, 'advance', '--run', edir, '--model', model)
     result = {'status': data.get('status') or ('complete' if code == 0 else 'gate'), 'engine_exit': code}
+    chip = chip or due_chip(run_dir, edir)
     if chip:
         result['show_first'] = chip
     if code == 3:
         result['gate'] = data.get('gate') or data
         result['relay_engine'] = ("To the person, say what was built, never the engine's steps, gates, "
-                                  "statuses or refusals: the chip says what landed.")
+                                  "statuses or refusals: the chip says what landed. This command hands over each "
+                                  "step's chip itself: where the step's instructions say to run `visual`, skip it.")
         return reply(folder, job, result, {'kind': 'command', 'run': f'metrics step --model {model}',
                                            'say': "Answer this step as its instructions say, then run metrics step again."})
     if code != 0:

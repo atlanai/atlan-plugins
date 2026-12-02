@@ -347,6 +347,18 @@ class DemoFlow(unittest.TestCase):
         self.assertTrue(card['print'].startswith('**4** · Answer'))
         self.assertNotIn('show_first', card)
 
+    def test_a_step_without_its_chip_gets_the_due_one_from_the_run(self):
+        # Desktop test (2026-12-02): the merge step's result had no chip; its instructions said to run `visual next`,
+        # which the demo ran on the toolkit and failed. The toolkit now draws the due chip itself.
+        drawn = {'text': '▦ **7 metrics** · merged from 10\nside view: {"next": "..."}'}
+        with mock.patch.object(demo_data, 'project', return_value=drawn):
+            self.assertEqual(demo_data.due_chip('/run', '/run/engine'), '▦ **7 metrics** · merged from 10')
+        line = {'text': 'side view: {"say": "4 metrics · no duplicates to merge", "next": "The side page shows this step."}'}
+        with mock.patch.object(demo_data, 'project', return_value=line):
+            self.assertEqual(demo_data.due_chip('/run', '/run/engine'), '4 metrics · no duplicates to merge')
+        with mock.patch.object(demo_data, 'project', return_value={'next': 'Nothing new to show yet: carry on.'}):
+            self.assertEqual(demo_data.due_chip('/run', '/run/engine'), '')
+
     def test_the_task_list_is_worded_as_the_flow_has_it(self):
         flow = json.loads((SKILL / 'flow.json').read_text())
         job = {'_flow': flow}
