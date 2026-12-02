@@ -2,12 +2,11 @@
 
 **What the demo is for.** The person is here to understand what Atlan Analytics does by
 watching it happen on a small example. Success is not that setup finished. Success is
-that they can say what they built, why it matters, and that they felt it work. The blocks
-printed at each moment (the welcome, the collection review and
-celebration, the ready screen, the next-action choice) are the product; the commands between
-them are plumbing. A run that builds everything but skips a block has failed, however clean
-the build. Read every later instruction with this
-in mind: when a step could be done faster by saying less, say what the person needs.
+that they can say what they built, why it matters, and that they felt it work. The questions
+and the chips and cards the tools hand over (the welcome, the sources, each build step, the save
+question, the ready list, the answer) are the product; the commands between them are plumbing.
+A run that builds everything but skips a block has failed, however clean the build. When a step
+could be done faster by saying less, say what the person needs.
 
 How the person feels at each point decides what to say. They arrive unsure what this is,
 get anxious when something runs with no explanation, lose the thread when a result appears
@@ -15,17 +14,13 @@ with no reason to care, worry at sign-in about touching their company's data, an
 end want to know what they made and what to do with it. Each section below answers one of
 those. When in doubt, say what just happened, what it means, and what comes next.
 
-Every chat line is written for the person, as [the conventions](../../analytics-build/references/conventions.md#words-the-person-reads)
-say, and only when it adds something the screen does not show, as
-[when to talk](../../analytics-build/references/setup/progress.md#when-to-talk) says.
+Every line of yours is written for the person, in their words, and only when it adds something
+the screen does not show: never a command, a file, a step's name or a status.
 
 Assume the person knows nothing: not the firm, the data, what Atlan does, or why they will
 sign in. The demo is about one experience: watching existing sources become context. The
-context is made of metrics, each explained in plain words when it first appears. Before anything runs, they know what will happen, why,
-and what they will do. The moment files supply the full visible content and its delivery method. Use their
-reply text or native question payload exactly as directed; never replace a moment with
-a tool description or status line. This is the [presentation flow](../../analytics-build/references/setup/presentation.md) used
-throughout setup.
+context is made of metrics, each explained in plain words when it first appears. Before
+anything runs, they know what will happen, why, and what they will do.
 
 ## After an answer
 
@@ -33,14 +28,12 @@ With `show_widget`, the `answer` card is drawn above the "What would you like to
 question, so its text is one line naming what the answer used, such as "Behind this answer:
 Rework cost (metric), Rework cost by job (saved query).", not a sentence restating it. While the
 context is only on this machine, leave out the Atlan proof lines and any nudge to save; once it
-is saved, keep one proof line per metric and query, as
-[definition links](../../analytics-ask/references/definition-links.md) says.
+is saved, keep one proof line per metric and saved query: its name and its link in Atlan.
 
 ## Say what and why at every moment
 
-The person should never wonder what is happening or why. Before each moment below, the Doing
-and Why pair [when to talk](../../analytics-build/references/setup/progress.md#when-to-talk)
-describes, in this shape:
+The person should never wonder what is happening or why. Before each moment below, one Doing
+line and one Why line, in this shape:
 
 ```
 **Doing:** Reading Fixit's dashboard and 110 past queries.
@@ -76,7 +69,6 @@ the steps, a question or an example. Use the firm's name. A name
 from the data may appear in an answer only when the person's question asks who, and never
 a customer's personal details.
 
-**Words** are the conventions' [words the person reads](../../analytics-build/references/conventions.md#words-the-person-reads):
-metrics and saved queries, counted the same way every time ("Your agent answers from 7 metrics and
+**Words:** metrics and saved queries, counted the same way every time ("Your agent answers from 7 metrics and
 12 saved queries"), your agent for the whole and your context for what it answers from. Say "what
 this answer is based on".

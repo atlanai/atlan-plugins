@@ -226,7 +226,7 @@ def project(run_dir, *args, python=sys.executable):
     return run([BUILD / 'project.py', *pre, *args], python)
 
 
-# ---------- the flow: a skill's stages, questions and milestones, checked when loaded ----------
+# ---------- the flow: a skill's stages and questions, checked when loaded ----------
 
 CONDITIONS = ('step', 'picked', 'job')
 EFFECTS = ('storage.keep_local', 'dashboard.built')

@@ -296,8 +296,8 @@ workspace. No agent is registered: the runs save without one. Saving the check n
 context: a context kept on this machine stays there. `ACC saved --evals <evals-run> --agent <agent> --workspace <workspace>
 --org <organization slug> --released "<metric>:<version>"` (once per released version; `--withdrawn`
 for one the test again withdrew) prints the summary
-below. End with the demo's "What would you like to do next?" (`question get demo.ask.after_answer`, with what was saved and where as its `--free-text`),
-as that `text`, put as it is, and no banner (the result was just shown):
+below. End with the demo's "What would you like to do next?": `question get demo.ask.after_answer`
+with that summary's text as its `--free-text`, and no banner (the result was just shown):
 
 ```
 Saved to <workspace>:
