@@ -5,9 +5,9 @@ Read when running a set, showing its score and testing again. `CHECK` is
 `python3 "<build-dir>/scripts/analytics_eval.py" <command> --dir "<evals-run>"` and `PROJECT` is
 `python3 "<build-dir>/scripts/project.py" --run-dir "<run>"` (without `--run-dir` it refuses every
 query), with `<build-dir>` the `analytics-build` skill directory, `<run>` load's `run` and `<evals-run>`
-load's `evals`. `ACC` is `python3 "<demo-dir>/scripts/accuracy.py"`, with `<demo-dir>` the
-`analytics-demo` skill directory: `ACC result --evals <evals-run>` gives the banner and the
-result's numbers on any check. Every case needs its trusted result in `<evals-run>/eval/gold/`, which
+load's `evals`. `ACC` is `TOOLKIT accuracy`, the `analytics-toolkit` skill's command (load it once; it
+says what `TOOLKIT` is): `ACC result --evals <evals-run>` gives the banner and the result's numbers on any
+check. Every case needs its trusted result in `<evals-run>/eval/gold/`, which
 `CHECK load` writes on a local run and `CHECK gold` writes on a warehouse run.
 
 ## Contents

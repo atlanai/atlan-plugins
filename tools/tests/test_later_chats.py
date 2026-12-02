@@ -429,7 +429,7 @@ class WarehouseRuleChange(unittest.TestCase):
     passed: version 2 was saved unchecked and its card read "14.8 → 14.8", the old check's number on both sides."""
 
     def setUp(self):
-        sys.path.insert(0, str(SCRIPTS.parents[1] / 'analytics-demo' / 'scripts'))
+        sys.path.insert(0, str(SCRIPTS.parents[1] / 'analytics-toolkit' / 'scripts'))
         from project import Project
         import context_contracts as mine
         self.tmp = tempfile.TemporaryDirectory()

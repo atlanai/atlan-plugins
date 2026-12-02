@@ -28,8 +28,7 @@ new rule needs.
 
 Write `{"name": "<metric>", "changes": [...], "before": "<old rule, plain words>", "after": "<new
 rule, plain words>"}` to a file outside the run and run `EDIT <that file>`, with `EDIT` as
-`python3 "<demo-dir>/scripts/edit_metric.py" --run-dir "<run>"` and `<demo-dir>` this skill's
-directory. It changes the definition,
+`TOOLKIT metrics edit --run-dir "<run>"`. It changes the definition,
 re-runs the check and keeps the old version beside the run. The metric keeps its identity; this
 is a revision, not a new metric.
 

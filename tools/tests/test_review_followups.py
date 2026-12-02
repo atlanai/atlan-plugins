@@ -493,7 +493,7 @@ class CardsCarried(unittest.TestCase):
         card = authoring.CardExecution.card(self)
         self.run.write(self.run.context / 'metrics.json', [card])
         self.run.write(self.run.context / 'queries.json', [])
-        edit = SCRIPTS.parent.parent / 'analytics-demo' / 'scripts' / 'edit_metric.py'
+        edit = SCRIPTS.parent.parent / 'analytics-toolkit' / 'scripts' / 'edit_metric.py'
         result = self.call([str(edit), '--run-dir', str(self.run.root)], {
             'name': 'cost', 'before': 'Rework only', 'after': 'Everything but rework',
             'changes': [{'path': 'source.sql', 'value': "(SELECT cost FROM site.work WHERE kind <> 'rework')"},
@@ -508,7 +508,7 @@ class CardsCarried(unittest.TestCase):
         # Dry run F, 2026-11-25: the session named "definition.formula"; the edit nested a second definition inside the
         # first, its check refused it, and the session spent a minute on "schema errors" out loud.
         import test_metric_authoring as authoring
-        sys.path.insert(0, str(SCRIPTS.parent.parent / 'analytics-demo' / 'scripts'))
+        sys.path.insert(0, str(SCRIPTS.parent.parent / 'analytics-toolkit' / 'scripts'))
         import edit_metric
         self.run.write(self.run.context / 'metrics.json', [authoring.CardExecution.card(self)])
         self.run.write(self.run.context / 'queries.json', [])
