@@ -705,7 +705,10 @@ def get_question(folder, qid, free_text=None):
                   q.get('overflow_line'))
     answer = last_answer_card(job) if qid == job['_flow']['stages'].get('after_answer') else None
     if answer:
-        result['show_first'] = answer
+        # The card rides in the question itself: a question tool shows only ask_native, and runs on main and this
+        # branch showed the question without the card (scenario run ab10). Plain chat opens with it, as print does.
+        result['ask_native']['question'] = answer + '\n\n' + result['ask_native']['question']
+        result['print'] = answer + '\n\n' + result['print']
     return reply(folder, job, result, wait_for(qid, q))
 
 
