@@ -1,6 +1,0 @@
-{"type": "user", "sessionId": "bbe1fbfd-2fa2-4a98-b8b0-d874355c9542", "message": {"role": "user", "content": "Give me the Atlan Analytics demo. This host has no native question tool, so ask in plain chat and stop for my reply. Never open a browser or an app (no open, osascript or webbrowser); print links instead."}}
-{"type": "user", "sessionId": "bbe1fbfd-2fa2-4a98-b8b0-d874355c9542", "message": {"role": "user", "content": "Ticketfuddle."}}
-{"type": "user", "sessionId": "bbe1fbfd-2fa2-4a98-b8b0-d874355c9542", "message": {"role": "user", "content": "Start building."}}
-{"type": "user", "sessionId": "bbe1fbfd-2fa2-4a98-b8b0-d874355c9542", "message": {"role": "user", "content": "Dashboard only."}}
-{"type": "assistant", "sessionId": "bbe1fbfd-2fa2-4a98-b8b0-d874355c9542", "message": {"id": "msg_011ChcvwxZJjk8CZrMeB96un", "role": "assistant", "content": [{"type": "text", "text": "All 7 tile statements translated and match their widgets, so this gate needs no findings or rules."}]}}
-{"type": "assistant", "sessionId": "bbe1fbfd-2fa2-4a98-b8b0-d874355c9542", "message": {"id": "msg_011Chcw5nts6zxz1YkchPUtd", "role": "assistant", "content": [{"type": "text", "text": "Cards accepted. Next gate links related metrics."}]}}

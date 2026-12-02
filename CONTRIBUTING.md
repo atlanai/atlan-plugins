@@ -87,21 +87,20 @@ runs on (`skills/analytics-foundation-toolkit/`) are the worked example for thes
 
 Single-prompt cases live in `evals/<plugin>/cases/` and run with `claude plugin eval`. A journey
 across several turns or sessions is a scenario in `evals/atlan-analytics/scenarios/`, with its own
-runner, grader and stress test.
+runner and grader, and the failures it guards against in `failures.yaml`.
 
 | Principle | Example | Why |
 |---|---|---|
 | Start from the job. A scenario is an intent and the person's picks, run to an outcome. | `demo-ticketfuddle-resume`: a demo built from its dashboard, kept on this machine, resumed in a new session, then a typed question. | Grading the path the person takes catches what a single-step case can't, like a rebuild on resume. |
 | Use the cheapest check that decides. Code first; an AI judge only for what code can't decide, reported only until it agrees with people. | Every gate in `grade.py` is code; the explanation judge never gates. | A judge's verdict varies run to run; code doesn't. |
-| Each gate earns its place: it names the failure or design rule it guards. | Every check in `grade.py` lists `guards`, resolved in `failures.yaml`; `stress.py` fails on a gate that guards nothing. | Gates added for their own sake cost review time and hide the ones that matter. One check per failure, not one per option. |
-| A check must be able to fail. With nothing to look at, it fails. | A run with no answer turn fails `answer-from-a-query`; it doesn't pass by default. | A check that passes on an empty run proves nothing. |
-| Past failures are data, with their source. Prefer an excerpt of the real run over an imitation. | `failures.yaml` lists 19 failures from Slack, pull requests and earlier runs; 7 have a recorded fixture. | A mutation written by the same person as the check can match it by construction. |
+| Each gate earns its place: it names the failure or design rule it guards. | Every check in `grade.py` lists `guards`, resolved in `failures.yaml`; a unit test fails on a gate that guards nothing. | Gates added for their own sake cost review time and hide the ones that matter. One check per failure, not one per option. |
+| A check must be able to fail. With nothing to look at, it fails. | A run with no answer turn fails `answer-from-a-query`; `tools/tests/test_scenario_grader.py` builds each known failure from its evidence and asserts its check fails, for the expected reason. | A check that passes on an empty run proves nothing. |
+| Past failures are part of the eval, with their source and evidence. | `failures.yaml` lists 19 failures from Slack, pull requests and earlier runs: the lines the person saw, quoted from the run where we kept it, rebuilt from the report otherwise and marked so. | A failure that happened once comes back; the eval should know it by name. |
 | Grade what the person saw. | Every message in a turn, and every question put through a question tool, not only the last message. | The last message alone missed a chip printed earlier in the turn. |
 | Compare before and after the same way: one runner, one scenario, several runs per arm. Explain each difference to its cause. | Two runs per arm; the refactor's shorter build traced to an idle 181-second wait it no longer makes. | One run per arm is inside the noise, and a faster run can mean skipped work. |
 
-Fixtures are cut from real runs with `stress.py --record`, which keeps only the turns and rows the
-guarding check reads and replaces local paths. Read a fixture before you commit it: no tokens,
-private paths or customer data.
+Evidence is a few quoted lines, never a whole transcript: no tokens, private paths, customer data
+or the answers a sample is built to test.
 
 ## Pull requests
 
