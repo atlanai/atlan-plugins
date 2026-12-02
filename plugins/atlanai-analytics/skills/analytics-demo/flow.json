@@ -33,7 +33,7 @@
     "next": {
      "kind": "reference",
      "run": "skills/metrics-generation/references/metrics-engine.md",
-     "say": "Run the engine from this config as its sections 2-3 say: prepare, then advance the same run through all its gates. After each gate, milestone show. Then every check on the loaded data, as skills/analytics-build/references/setup/build-check.md says. The source choice authorizes the whole local build: ask nothing until the checks have run."
+     "say": "Run the engine from this config as its sections 2-3 say: prepare, then advance the same run through all its gates. Each engine result's show_first is a chip: open your next message with it exactly, its symbol and bold included, never reworded. Then every check on the loaded data, as skills/analytics-build/references/setup/build-check.md says. The source choice authorizes the whole local build: ask nothing until the checks have run."
     }
    },
    {
@@ -217,7 +217,12 @@
       "run": "demo.wrap.close"
      }
     }
-   ]
+   ],
+   "typed": {
+    "kind": "skill",
+    "run": "analytics-ask",
+    "say": "Answer \"{typed}\", its answer card first as it prints it; then answer record --question \"{typed}\"."
+   }
   },
   "demo.ask.after_answer": {
    "header": "Next",
@@ -310,7 +315,12 @@
    },
    "overflow": [
     "own_data"
-   ]
+   ],
+   "typed": {
+    "kind": "skill",
+    "run": "analytics-ask",
+    "say": "Answer \"{typed}\", its answer card first as it prints it; then answer record --question \"{typed}\"."
+   }
   },
   "demo.wrap.close": {
    "composed_by": {

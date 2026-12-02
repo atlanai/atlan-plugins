@@ -302,6 +302,10 @@
         "leads_to": {
           "$ref": "#/$defs/move",
           "description": "Where any pick leads when the option names nothing."
+        },
+        "typed": {
+          "$ref": "#/$defs/move",
+          "description": "Where their own words lead when they type instead of picking ({typed} is what they typed): question choose <question id> --typed."
         }
       }
     },

@@ -309,6 +309,17 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(started['next'], {'kind': 'command', 'run': 'source add --sample yard'})
         self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
 
+    def test_a_typed_reply_is_recorded_where_the_question_takes_one(self):
+        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        with self.assertRaisesRegex(demo_data.FlowError, 'takes no typed reply'):
+            demo_data.choose(self.folder, 'demo.setup.pick_demo', typed='the fast one')
+        job = demo_data.load_job(self.folder)
+        job['picks'].update({'demo.setup.pick_demo': 'yard'})
+        demo_data.save_job(self.folder, job)
+        typed = demo_data.choose(self.folder, 'demo.ask.ready', typed='Which job lost the most?')
+        self.assertEqual(typed['next']['kind'], 'skill')
+        self.assertIn('answer record --question "Which job lost the most?"', typed['next']['say'])
+
 
 SCHEMAS = TOOLKIT / 'schemas'
 
