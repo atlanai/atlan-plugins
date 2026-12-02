@@ -76,6 +76,16 @@ class CardExecution(unittest.TestCase):
             self.assertEqual(json.loads(out.stdout)['status'], 'blocked', argv[0])
             self.assertEqual(self.run.read(self.run.root / 'progress.json')['status'], 'complete', argv[0])
 
+    def test_execute_takes_its_request_on_stdin_so_no_request_file_is_needed(self):
+        # Scenario runs (2026-12-02): a request file in /tmp, a symlink on macOS, was refused at every answer step.
+        import json, subprocess
+        self.save(self.card())
+        out = subprocess.run([sys.executable, str(SCRIPTS / 'project.py'), '--run-dir', str(self.run.root), 'execute', '-'],
+                             input=json.dumps({'sql': 'SELECT nope FROM nowhere'}), capture_output=True, text=True)
+        result = json.loads(out.stdout)
+        self.assertNotIn('symlinks', json.dumps(result))
+        self.assertIn(result['status'], ('blocked', 'ok', 'failed'), result)
+
     def test_edit_metric_reaches_the_embedded_card_notes(self):
         card = self.card()
         card['definition']['extensions']['metrics_agent'] = {'card': {'gotchas': ['rework is not billable'], 'formula': 'x'}}

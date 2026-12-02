@@ -21,8 +21,9 @@ one pick away. A helper answering for an accuracy check ends with its JSON inste
 
 When the person selected Keep local and asks about that prepared local dataset, answer as
 local exploration. Read the selected run's saved definitions, source evidence and execution
-binding. Use its read-only `PROJECT execute` with a JSON request containing `sql`, separate
-`parameters` and `limit`, and `answer` on the query that answers, as the Ask skill's step 4 says. Preserve the local definition's formula and filters, run fresh SQL,
+binding. Use its read-only `PROJECT execute -` with a JSON request on stdin (a heredoc, no request
+file) containing `sql`, separate `parameters` and `limit`, and `answer` on the query that answers, as the
+Ask skill's step 4 says. Preserve the local definition's formula and filters, run fresh SQL,
 and apply [explanation checks](answer-checks.md). When the run has no local database and its
 checks ran on a warehouse, run the definition through the recorded warehouse query tool
 instead. Label the answer "Sample data on this machine" for a local database, or "Local definition,
