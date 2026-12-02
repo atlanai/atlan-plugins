@@ -302,6 +302,7 @@ def check_flow(flow):
                 for c in q['composed_by'].get('flags_when', {}).values():
                     cond(c, qid)
         move(q.get('leads_to'), qid)
+        move(q.get('typed'), f'{qid} typed')
         for o in options_of(q):
             if o.get('effect') and o['effect'] not in EFFECTS:
                 problems.append(f'{qid}.{o["id"]}: unknown effect {o["effect"]!r}')
@@ -617,7 +618,7 @@ def get_question(folder, qid, free_text=None):
                  'label': o['label'], 'description': o.get('description', '')} for i, o in enumerate(made['options'])]
         text = fill('\n'.join(q['text']) if isinstance(q.get('text'), list) else q.get('text', ''), ctx).strip()
         result = card(qid, made.get('header', ''), text, made['question'], opts)
-        return reply(folder, job, result, {'kind': 'wait', 'say': 'ask it; on their reply, question choose <option id>'})
+        return reply(folder, job, result, wait_for(qid, q))
     opts = []
     if q.get('options_from') == 'samples':
         opts += [{'id': f'{qid}.{d["id"]}', 'label': d['label'], 'description': d['description']} for d in on_offer()]
@@ -644,12 +645,30 @@ def get_question(folder, qid, free_text=None):
         native = [o for o in opts if o['id'].rpartition('.')[2] not in left_out][:limit]
     result = card(qid, q.get('header', ''), fill(text, ctx).strip(), q.get('question', ''), opts, default, native,
                   q.get('overflow_line'))
-    return reply(folder, job, result, {'kind': 'wait', 'say': 'ask it; on their reply, question choose <option id>'})
+    return reply(folder, job, result, wait_for(qid, q))
 
 
-def choose(folder, option_id, evidence=None):
+def wait_for(qid, q):
+    say = 'ask it; on their reply, question choose <option id>'
+    if q.get('typed'):
+        say += f'; when they type their own words instead, question choose {qid} --typed "<their words>"'
+    return {'kind': 'wait', 'say': say}
+
+
+def choose(folder, option_id, evidence=None, typed=None):
     job = load_job(folder)
     questions = job['_flow']['questions']
+    if typed is not None:  # their own words instead of an option, where the question takes them
+        q = questions.get(option_id)
+        if q is None or not q.get('typed'):
+            raise FlowError(f'{option_id} takes no typed reply; pick one of its options.')
+        job['picks'][option_id] = 'typed'
+        job.setdefault('typed', {})[option_id] = typed
+        job.pop('expect', None)
+        save_job(folder, job)
+        move = dict(q['typed'])
+        move['say'] = move.get('say', '').replace('{typed}', typed)
+        return reply(folder, job, {'recorded': option_id, 'typed': typed}, move)
     qid, _, opt = option_id.rpartition('.')
     q = questions.get(qid)
     if q is None or qid.startswith('_'):
@@ -799,7 +818,8 @@ def parser():
     g = question.add_parser('get', help='The card for a question id, default first, with plain lines')
     g.add_argument('id'); g.add_argument('--free-text')
     c = question.add_parser('choose', help='Record a pick; refuses an unknown option; returns where it leads')
-    c.add_argument('option'); c.add_argument('--evidence')
+    c.add_argument('option', help='<question id>.<option id>, or the question id with --typed')
+    c.add_argument('--evidence'); c.add_argument('--typed', help='their own words, where the question takes them')
     source = verbs('source', 'Sample sources')
     source.add_parser('samples', help='The sample sources on offer')
     a = source.add_parser('add', help='Open, runtime, survey, load and bind a sample, and record its intent')
@@ -834,7 +854,7 @@ def main(argv=None):
             result = reply(f, job, {})
         elif cmd == ('job', 'tasks'): result = record_tasks(f, args.kept)
         elif cmd == ('question', 'get'): result = get_question(f, args.id, args.free_text)
-        elif cmd == ('question', 'choose'): result = choose(f, args.option, args.evidence)
+        elif cmd == ('question', 'choose'): result = choose(f, args.option, args.evidence, args.typed)
         elif cmd == ('source', 'samples'):
             job = load_job(f)
             result = reply(f, job, {'samples': on_offer()})
