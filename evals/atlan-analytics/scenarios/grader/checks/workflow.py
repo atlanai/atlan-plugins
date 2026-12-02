@@ -19,6 +19,10 @@ def stops_reached(r):
         if t is None or not t['shown'].strip():
             steps[n] = (False, 'no reply')
             continue
+        if stop.get('end'):   # the reply ends the turn and waits for a typed reply: no question asked
+            asked = [c for c in t['calls'] if c['name'] == 'AskUserQuestion']
+            steps[n] = (not asked, 'asks a question where the turn should end' if asked else 'ends the turn')
+            continue
         if stop.get('composed'):   # a card a helper composes from the run: it must be handed over in this turn
             # Its result, or the command that composes it: the question by id, or the helper's kind (save, ready).
             ran = re.compile(rf"question (?:get|choose) {re.escape(step['stop'])}\b|question {stop['composed']}\b")

@@ -46,6 +46,7 @@ checks:
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
+    score-rises-after-fix: {skip: "no accuracy check: demo-accuracy-loop covers it"}
   numbers:
     answer-from-a-query: run
     dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard covers it"}

@@ -196,6 +196,23 @@ CASES = [
                    "Ticketfuddle's sales and fees in plain English, such as how much of what fans paid went on fees "
                    'and why, and it shows how it worked out each number.']},
      'welcome line off'),
+    # design (PR 270, the owner): the measure-and-fix loop must end higher than it began, read from the run's own scores
+    ('score-rises-after-fix', 'fix-changed-nothing', {'reconstructed': True, 'scenario': 'demo-accuracy-loop',
+         'turn': 9,
+         'evals': {'baseline': 0.6667, 'v1': 0.6667},
+         'shown': ['Accuracy: 67%.']},
+     '67% first, 67% at v1'),
+    ('score-rises-after-fix', 'never-tested-again', {'reconstructed': True, 'scenario': 'demo-accuracy-loop',
+         'turn': 9,
+         'evals': {'baseline': 0.6667},
+         'shown': ['Fee Take Rate now divides by what fans paid.']},
+     'never tested again'),
+    # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
+    ('stops-reached', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-accuracy-loop',
+         'turn': 7,
+         'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Want me to fix it?', 'options': []}]}}],
+         'shown': ['Accuracy: 67%.', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
+     'asks a question where the turn should end'),
     # design: a run within the scenario's own limits (Ticketfuddle: 15 minutes in turns)
     ('cost-within-limits', 'run-over-its-limits', {'reconstructed': True, 'turn': 4, 'seconds': 1300,
          'shown': ['Your ticket fees agent is built, in 22 min.']},
@@ -243,6 +260,10 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
     for name, text in evidence.get('files', {}).items():   # files the step left in the working folder
         (run / 'project').mkdir(parents=True, exist_ok=True)
         (run / 'project' / name).write_text(text)
+    for variant, rate in evidence.get('evals', {}).items():   # a check's scores, as the harness records them
+        summary = run / 'project' / '.atlan-analytics' / 'evals' / 'run_test' / 'hillclimb' / variant / 'summary.json'
+        summary.parent.mkdir(parents=True, exist_ok=True)
+        summary.write_text(json.dumps({'variant': variant, 'headline_validation': rate}))
     folder = evidence.get('run_folder')
     if folder:
         ctx = run / 'project' / '.atlan-analytics' / 'run_test' / 'context'
@@ -316,6 +337,30 @@ class TheCatalogIsTheOneList(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, refusal):
                 plan(broken)
 
+
+
+class TheRunnerAnswersTheCardAsked(unittest.TestCase):
+    """A composed card's labels are the command's (Test them, Fix 1: <metric>): the runner reads them off the card the
+    agent asked, and a scenario's seed is a folder beside it."""
+
+    def test_a_select_on_a_composed_card_sends_the_label_it_shows(self):
+        from grader.expect import live_labels, shipped
+        spec = yaml.safe_load((SCENARIOS / 'demo-accuracy-loop' / 'scenario.yaml').read_text())
+        ship = shipped(spec, ROOT / 'plugins')
+        run_set = [{'label': 'Test them (Recommended)'}, {'label': 'Edit questions'}, {'label': 'Skip for now'}]
+        self.assertEqual(live_labels(ship, 'demo.check.run_set.test', run_set), 'Test them (Recommended)')
+        fixes = [{'label': 'Fix 1: Fee Take Rate (Recommended)'}, {'label': 'Fix 2: Gross Sales'}, {'label': 'Keep the score'}]
+        self.assertEqual(live_labels(ship, 'demo.check.pick_fixes.fix', fixes), 'Fix 1: Fee Take Rate (Recommended)')
+        self.assertEqual(live_labels(ship, ['demo.check.pick_fixes.fix', 'demo.check.pick_fixes.fix'], fixes),
+                         'Fix 1: Fee Take Rate (Recommended), Fix 2: Gross Sales')
+        self.assertEqual(live_labels(ship, 'demo.check.pick_fixes.keep', fixes), 'Keep the score')
+        self.assertEqual(live_labels(ship, 'demo.setup.ready_to_build.start', []), 'Start building')
+
+    def test_every_seed_is_a_folder_beside_its_scenario(self):
+        for path in SCENARIOS.glob('*/scenario.yaml'):
+            seed = yaml.safe_load(path.read_text())['setup'].get('seed')
+            if seed:
+                self.assertTrue((path.parent / seed).is_dir(), path.parent.name)
 
 
 class OptionsFollowTheJob(unittest.TestCase):

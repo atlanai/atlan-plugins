@@ -28,8 +28,9 @@ ships, so nothing in a scenario can drift from it.
 | `setup.question_tool` | `true` (Claude Code, Desktop): questions go through the question tool and a `select` clicks an option. `false` (a plain chat): questions arrive as plain lines and the person types |
 | `setup.model` | The model the run uses |
 | `steps[].say` | The person's own words: a message, or typed into the waiting question |
-| `steps[].select` | An option, `<question id>.<option id>`; its label is the answer, as a click gives |
-| `steps[].expect` | The question id the reply must end on |
+| `setup.seed` | A folder beside the scenario copied into the working folder's `.atlan-analytics/` before step 1 (`evals/sets/<set>.jsonl`: a set the person has) |
+| `steps[].select` | An option, `<question id>.<option id>`; its label is the answer, as a click gives. On a card a command composes, the label is read off the card asked: the option starting with the flow's `match`, or, for an option with none (a fix), the first other one. A list picks several |
+| `steps[].expect` | The question id the reply must end on, or `end`: the reply ends the turn with no question (a score waiting for "fix" or "keep") |
 | `steps[].session: new` | This step starts a new session in the same folder |
 | `checks.<dimension>.<check>` | `run`, `{skip: <reason>}`, or the check's limits, which also run it |
 
@@ -132,6 +133,7 @@ kept equal to it by a test.
 | --- | --- | --- | --- |
 | `metrics-built-and-checked` | At least the dashboard's metrics, every check ran and passed | always |  |
 | `kept-where-picked` | Stored where the save selection said | a step selects a save option |  |
+| `score-rises-after-fix` | After the picked fix, the check's test again scores higher than its first run, read from the run's own eval results | a step picks a fix on the fixes card |  |
 
 **numbers**
 

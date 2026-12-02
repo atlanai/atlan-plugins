@@ -419,6 +419,7 @@
    "options": [
     {
      "id": "fix",
+     "label": "Fix",
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",

@@ -1,5 +1,7 @@
 """Outcome: real definitions, every one checked and passed, kept where the person chose."""
 from ..catalog import Result, check
+import re
+
 from ..runs import json_of, run_folders
 
 
@@ -29,3 +31,29 @@ def kept(r):
     f = folder(r)
     mode = (json_of(f / 'interaction.json') or {}).get('mode') if f else None
     return Result(mode == r.x['outcome']['kept'], f'mode: {mode}' if f else 'no run folder')
+
+
+def scores(r):
+    """Each check's scores, read from its eval folder in the working folder: the first run (`baseline`) and each test
+    again (`v1`, `v2`), as the harness's summary.json records them."""
+    out = []
+    for ev in sorted((r.path / 'project' / '.atlan-analytics' / 'evals').glob('*/hillclimb')):
+        found = {d.name: (json_of(d / 'summary.json') or {}).get('headline_validation') for d in ev.iterdir() if d.is_dir()}
+        later = sorted((v for v in found if re.fullmatch(r'v\d+', v) and found[v] is not None), key=lambda v: int(v[1:]))
+        if found.get('baseline') is not None:
+            out.append((ev.parent.name, found['baseline'], [(v, found[v]) for v in later]))
+    return out
+
+
+@check('score-rises-after-fix', 'outcome', "After the picked fix, the check's test again scores higher than its first run, "
+       "read from the run's own eval results", 'a step picks a fix on the fixes card',
+       applies=lambda r: (r.x['outcome']['fix_at'] is not None, 'no step picks a fix'))
+def score_rises(r):
+    found = scores(r)
+    if not found:
+        return Result(False, 'no scored check in the working folder')
+    name, first, later = found[-1]
+    if not later:
+        return Result(False, f'{name}: scored {first:.0%} and never tested again')
+    last = later[-1]
+    return Result(last[1] > first, f'{name}: {first:.0%} first, {last[1]:.0%} at {last[0]}')

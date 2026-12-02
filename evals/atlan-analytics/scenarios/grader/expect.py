@@ -3,13 +3,20 @@ wording and options from the skill's flow.json, the firm, welcome, counts and ti
 end state from the selections.
 
 A step is `say` (the person's own words) or `select` (an option, by its id in flow.json: the runner sends the
-option's label, as a question tool would), with `expect`, the question its reply must end on.
+option's label, as a question tool would; a list picks several on a multiple-choice card), with `expect`, the
+question its reply must end on, or `end`: the reply ends the turn with no question (a score that waits for a typed
+reply). On a card a command composes (`options_from: given`), the label is read from the card the agent asked: the
+option whose label starts with the flow option's `match`, or for the option with none (one per fix), the first
+other option; here, before the run, it is that `match` or the flow option's `label`, a prefix of the live one.
 """
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
+
+END = 'end'   # an `expect` that is no question: the reply ends the turn without asking one
+
 
 def fill(text, ctx):
     return re.sub(r'\{(\w+)\}', lambda m: str(ctx.get(m.group(1), m.group(0))), text)
@@ -26,8 +33,10 @@ def shipped(spec: dict, plugins: Path) -> dict:
             'ctx': {'firm': (sample.get('facts') or {}).get('firm'), 'dashboard_metrics': sample.get('dashboard_metrics')}}
 
 
-def option(ship: dict, select: str) -> dict:
-    """The option a `select` names: `<question id>.<option id>`, from the flow or, for a picker, the samples."""
+def option(ship: dict, select) -> dict:
+    """The option a `select` names: `<question id>.<option id>`, from the flow or, for a picker, the samples. A list
+    (several picks on one card) is its first."""
+    select = select[0] if isinstance(select, list) else select
     qid, _, oid = select.rpartition('.')
     q = ship['flow']['questions'].get(qid)
     if q is None:
@@ -95,10 +104,14 @@ def expand(spec: dict, plugins: Path) -> dict:
     stops, plan, flags = {}, [], set()
     for step, words in zip(spec['steps'], sent(spec, plugins)):
         if 'select' in step:
-            flags |= flags_set(ship, step['select'])
+            for each in step['select'] if isinstance(step['select'], list) else [step['select']]:
+                flags |= flags_set(ship, each)
         qid = step['expect']
-        q = questions[qid]
         plan.append({**step, 'say': words, 'stop': qid, 'flags': sorted(flags)})
+        if qid == END:
+            stops[qid] = plan[-1]['expected'] = {'end': True}
+            continue
+        q = questions[qid]
         if 'composed_by' in q or q.get('options_from') == 'given':   # its options come from a command, not the flow
             stops[qid] = plan[-1]['expected'] = {'composed': (q.get('composed_by') or {}).get('kind') or 'given'}
             continue
@@ -123,6 +136,9 @@ def expand(spec: dict, plugins: Path) -> dict:
         stops[qid] = plan[-1]['expected'] = {'question': q.get('question') or None, 'options': options, 'text': text,
                                              'overflow': left_out}
     picked = [option(ship, step['select']) for step in spec['steps'] if 'select' in step]
+    # A pick of a fix: an option with no `match` on a multiple-choice card a command composes (one option per fix).
+    fixes = [n for n, step in enumerate(spec['steps']) if 'select' in step and not option(ship, step['select']).get('match')
+             and questions[option(ship, step['select'])['question']].get('multiple')]
     keeps = [o for o in picked if o.get('effect') == 'storage.keep_local'] or [o for o in picked if o['id'] == 'atlan']
     count = re.search(r'(\d[\d,]*) past queries', ' '.join(welcome))
     return {
@@ -130,7 +146,26 @@ def expand(spec: dict, plugins: Path) -> dict:
         'first_value_at': first_value_at(flow), 'promise_minutes': promise_minutes(sample),
         'tasks': [v.get('match') or v['text'].split(':')[0] for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')],
         'outcome': {'kept': ('local' if keeps[0].get('effect') else 'atlan') if keeps else None,
-                    'metrics': sample.get('dashboard_metrics') or 1},
+                    'metrics': sample.get('dashboard_metrics') or 1, 'fix_at': fixes[0] if fixes else None},
         'copy': {'firm': ctx['firm'],
                  'counts_agree': {'past_queries': int(count.group(1).replace(',', ''))} if count else {}},
     }
+
+
+def live_labels(ship: dict, select, asked: list[dict]) -> str:
+    """What a select answers on the card the agent asked: each picked option's label as shown, joined as a question
+    tool joins several picks. An option of a composed card is read from the card itself (see the module's note)."""
+    picked = []
+    for each in select if isinstance(select, list) else [select]:
+        o = option(ship, each)
+        q = ship['flow']['questions'][o['question']]
+        label = o['label']
+        if q.get('options_from') == 'given' or 'composed_by' in q:
+            shown = [a.get('label', '') for a in asked]
+            others = [x['match'] for x in q.get('options') or [] if isinstance(x, dict) and x.get('match')]
+            if o.get('match'):
+                label = next((x for x in shown if x.startswith(o['match'])), label)
+            else:
+                label = next((x for x in shown if x not in picked and not any(x.startswith(m) for m in others)), label)
+        picked.append(label)
+    return ', '.join(picked)
