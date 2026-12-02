@@ -19,8 +19,8 @@ setup:
   sessions: 2                   # the second starts fresh in the same folder, after the save
   model: sonnet
 
+# Said to the agent as the host's own note (never in the person's words), with the host cell's.
 guard: >-
-  This host has no native question tool, so ask in plain chat and stop for my reply.
   Never open a browser or an app (no open, osascript or webbrowser); print links instead.
 
 # What the person says, in order, and the stop each reply must reach.

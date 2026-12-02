@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run an end-to-end scenario: its turns, headless, one `claude -p` per reply, then grade it.
 
-    python3 evals/atlan-analytics/scenarios/run.py <scenario> --plugins <dir> [--out <dir>] [--baseline <run>]
+    python3 evals/atlan-analytics/scenarios/run.py <scenario> --plugins <dir> [--runs N] [--out <dir>] [--baseline <run> ...]
 
 <dir> holds the `atlanai` and `atlanai-analytics` plugin folders (this repository's plugins/, or a
 checkout of another commit's). Each turn resumes the last session unless the scenario starts a new
@@ -23,7 +23,13 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-TOOLS = 'Bash Read Write Edit Glob Grep Skill Agent TodoWrite TaskCreate TaskUpdate'
+TOOLS = 'Bash Read Write Edit Glob Grep Skill Agent TodoWrite TaskCreate TaskUpdate AskUserQuestion'
+# The setup cell's host, said to the agent as the host would, never in the person's words.
+HOSTS = {
+    'no-question-tool': {'note': 'This host has no question tool: ask in plain chat, then stop for the reply.',
+                         'disallow': 'AskUserQuestion'},
+    'question-tool': {'note': 'Ask questions with the AskUserQuestion tool.'},
+}
 
 
 def run(scenario: str, plugins: Path, out: Path) -> Path:
@@ -36,14 +42,17 @@ def run(scenario: str, plugins: Path, out: Path) -> Path:
     env.update(ATLAN_PLUGIN_TELEMETRY='0', BROWSER='/usr/bin/true')
     claude = shutil.which('claude') or 'claude'
     session, sessions = None, []
+    host = HOSTS[spec['setup'].get('host', 'question-tool')]
     for n, turn in enumerate(spec['turns'], 1):
         if turn.get('session') == 'new':
             session = None
-        say = turn['say'] + (' ' + spec['guard'] if session is None and spec.get('guard') else '')
-        args = [claude, '-p', say, '--model', spec['setup'].get('model', 'sonnet'),
+        args = [claude, '-p', turn['say'], '--model', spec['setup'].get('model', 'sonnet'),
                 '--plugin-dir', str(plugins / 'atlanai'), '--plugin-dir', str(plugins / 'atlanai-analytics'),
                 '--permission-mode', 'acceptEdits', '--allowedTools', TOOLS, '--output-format', 'json',
+                '--append-system-prompt', host['note'] + ' ' + spec.get('guard', ''),
                 '--settings', json.dumps({'sandbox': {'enabled': False}})]
+        if host.get('disallow'):
+            args += ['--disallowedTools', host['disallow']]
         if session:
             args += ['--resume', session]
         start = time.time()
@@ -67,17 +76,21 @@ def main() -> int:
     parser.add_argument('scenario')
     parser.add_argument('--plugins', type=Path, required=True)
     parser.add_argument('--out', type=Path)
-    parser.add_argument('--baseline', type=Path, help='a run of the same scenario to compare cost with')
+    parser.add_argument('--baseline', type=Path, nargs='*', default=[], help='runs of the same scenario to compare cost with')
+    parser.add_argument('--runs', type=int, default=1, help='how many runs; the design asks for 5')
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    out = (args.out or HERE / 'results' / f'{args.scenario}-{stamp}').resolve()
-    if any(out.glob('turn*.json')):
-        sys.exit(f'{out} already holds a run; choose another --out.')
-    out.mkdir(parents=True, exist_ok=True)
-    run(args.scenario, args.plugins.resolve(), out)
-    grade = [sys.executable, str(HERE / 'grade.py'), args.scenario, str(out)]
+    base = (args.out or HERE / 'results' / f'{args.scenario}-{stamp}').resolve()
+    outs = [base] if args.runs == 1 else [base / f'run{i}' for i in range(1, args.runs + 1)]
+    for out in outs:
+        if any(out.glob('turn*.json')):
+            sys.exit(f'{out} already holds a run; choose another --out.')
+    for out in outs:
+        out.mkdir(parents=True, exist_ok=True)
+        run(args.scenario, args.plugins.resolve(), out)
+    grade = [sys.executable, str(HERE / 'grade.py'), args.scenario, *map(str, outs)]
     if args.baseline:
-        grade += ['--baseline', str(args.baseline)]
+        grade += ['--baseline', *map(str, args.baseline)]
     return subprocess.call(grade)
 
 
