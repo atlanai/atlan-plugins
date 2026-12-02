@@ -28,7 +28,9 @@ def errors_recovered(r):
     errors, unrecovered, steps = [], [], {}
     for i, (n, c, res) in enumerate(calls):
         text = result_text(res)
-        protocol = text.startswith('Exit code 3') or ('side view: ' in text and text.startswith('Exit code 1'))
+        # Not failures: a helper's protocol exits, and a question the person left unanswered (the session ended).
+        protocol = text.startswith('Exit code 3') or ('side view: ' in text and text.startswith('Exit code 1')) \
+            or c['name'] == 'AskUserQuestion'
         if res.get('is_error') and not protocol:
             errors.append(text[:80])
             recovered = any(command(c2) == command(c) and not r2.get('is_error') for _, c2, r2 in calls[i + 1:])
