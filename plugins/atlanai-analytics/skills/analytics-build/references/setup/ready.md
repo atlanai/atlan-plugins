@@ -85,6 +85,9 @@ on your own data. Treat the person's reply as the matching option. Ask the nativ
 and then with no answer text in that turn. The same rule ends the turn after the edit-metric
 block; a built dashboard ends as [the dashboard](../../../analytics-ask/references/dashboard.md) says.
 
+This table is own-data setup's. The demo asks its own "What would you like to do next?" through the
+Foundation Analytics Toolkit, whose card carries its options.
+
 | Option | Description |
 | --- | --- |
 | Ask more questions | Type another question, or pick one your agent answers. |

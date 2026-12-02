@@ -16,7 +16,7 @@
     toolkit.py source requests <id> --run-dir R --samples <dir>
 
 A skill keeps its own data (flow.json, sample folders) and passes their paths in; the toolkit
-knows no skill. Their formats: ../schemas/flow.schema.json and ../schemas/sample.schema.json. Every flow command's result ends with `state`. A call the flow does not allow is
+knows no skill. Their formats: ../schemas/toolkit.schema.json (a flow, and $defs/sample). Every flow command's result ends with `state`. A call the flow does not allow is
 refused with the reason, never guessed around. Standard library only; nothing is downloaded.
 
 A sample source is a folder with a demo.json (its dashboard file, database, schema, picker row,
@@ -407,8 +407,14 @@ def on_offer():
 
 
 def welcome(demo):
-    md = (samples_dir() / demo / manifest(demo)['welcome']).resolve().read_text()
-    part = md.split('## The welcome', 1)[1] if '## The welcome' in md else ''
+    """The fenced block under `The welcome` in the sample's facts: a file, or its section named `(`<sample>`)`."""
+    path, _, section = manifest(demo)['welcome'].partition('#')
+    md = (samples_dir() / demo / path).resolve().read_text()
+    if section:
+        heads = list(re.finditer(r'(?m)^## .*$', md))
+        at = next((i for i, h in enumerate(heads) if f'(`{section}`)' in h.group(0)), None)
+        md = md[heads[at].end():heads[at + 1].start() if at + 1 < len(heads) else len(md)] if at is not None else ''
+    part = re.split(r'(?m)^#+ The welcome\s*$', md, maxsplit=1)[1] if re.search(r'(?m)^#+ The welcome\s*$', md) else ''
     m = re.search(r'```\n(.*?)\n```', part, re.S)
     if not m:
         raise FlowError(f'No welcome block for {demo}.')

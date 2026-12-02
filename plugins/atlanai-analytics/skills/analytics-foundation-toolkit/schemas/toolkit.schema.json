@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "analytics-foundation-toolkit/schemas/flow.schema.json",
-  "title": "A skill's flow",
-  "description": "The stages and questions of a skill run through the Foundation Analytics Toolkit (`job start --flow`). The toolkit decides the stage from the conditions; the skill's SKILL.md never fixes an order. Keys starting with _ are notes.",
+  "$id": "analytics-foundation-toolkit/schemas/toolkit.schema.json",
+  "title": "The toolkit's data formats: a skill's flow, and a sample source",
+  "description": "The stages and questions of a skill run through the Foundation Analytics Toolkit (`job start --flow`). The toolkit decides the stage from the conditions; the skill's SKILL.md never fixes an order. Keys starting with _ are notes. A sample's demo.json follows $defs/sample.",
   "type": "object",
   "required": [
     "job",
@@ -346,6 +346,97 @@
           "description": "The move once the stage's long task (the metrics engine's run) completes."
         }
       }
+    },
+    "sample": {
+      "title": "A sample source",
+      "description": "A sample's demo.json, in its folder's folder (`source add --sample <folder name>`). The folder holds the sample's dashboard, CSVs and query history laid out as a project; big files ship in parts (see toolkit.py).",
+      "type": "object",
+      "required": [
+        "bi",
+        "database",
+        "schema"
+      ],
+      "properties": {
+        "bi": {
+          "type": "string",
+          "description": "The dashboard file, relative to the sample's folder."
+        },
+        "database": {
+          "type": "string",
+          "description": "The SQLite file preparation writes, relative to the working folder."
+        },
+        "schema": {
+          "type": "string",
+          "description": "The schema the sample's CSVs load into, as <schema>.<file>."
+        },
+        "picker": {
+          "type": "object",
+          "required": [
+            "label",
+            "description"
+          ],
+          "additionalProperties": false,
+          "description": "Its row in a question with options_from: samples.",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "order": {
+              "type": "integer"
+            }
+          }
+        },
+        "intent": {
+          "type": "object",
+          "required": [
+            "focus",
+            "purpose"
+          ],
+          "additionalProperties": false,
+          "description": "Recorded on the run at source add, so the sample never asks what to build.",
+          "properties": {
+            "focus": {
+              "type": "string"
+            },
+            "purpose": {
+              "type": "string"
+            }
+          }
+        },
+        "facts": {
+          "type": "object",
+          "required": [
+            "firm"
+          ],
+          "description": "What the helpers say about the sample (firm, titles, agent, tour). Written beside the run as <sample>-facts.json and passed as --data.",
+          "properties": {
+            "firm": {
+              "type": "string"
+            },
+            "flow": {
+              "type": "string"
+            },
+            "connect": {
+              "type": "object"
+            },
+            "ready": {
+              "type": "object"
+            }
+          }
+        },
+        "welcome": {
+          "type": "string",
+          "description": "A markdown file, relative to this one, whose fenced block under `## The welcome` is the text of a question with text_from: sample.welcome."
+        },
+        "dashboard_metrics": {
+          "type": "integer",
+          "description": "The dashboard's metric count, for {dashboard_metrics} in a card."
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

@@ -1,7 +1,8 @@
-"""The scenario grader catches every failure we have seen. For each entry in a scenario's failures.yaml,
-build the minimal run its evidence describes (what the person saw, the tool calls, the run folder) and
-assert the guarding check fails, for the reason the entry expects. Every gate guards a failure or a
-design rule, and every failure is guarded by a gate: a check that guards nothing has not earned its place."""
+"""The scenario grader's checks, each shown failing. Every case is a failure we have seen (its source in the
+comment above it: Slack, a pull request, an earlier run) or a design rule, written as the evidence the person
+would have seen: a few lines, the tool calls, or the run folder. The test builds a minimal run from it and
+asserts the check fails for the reason given. Every gate needs a case: a gate that never fails has not
+earned its place. The scenario's real runs show the same checks passing."""
 import importlib.util
 import json
 import os
@@ -13,9 +14,143 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ROOT / 'evals' / 'atlan-analytics' / 'scenarios'
+SCENARIO = SCENARIOS / 'demo-ticketfuddle-resume' / 'scenario.yaml'
 spec_ = importlib.util.spec_from_file_location('scenario_grade', SCENARIOS / 'grade.py')
 grade = importlib.util.module_from_spec(spec_)
 spec_.loader.exec_module(grade)
+
+# (check, case, evidence, what the check's evidence must say)
+CASES = [
+    # Fable review of this eval (2026-12-02): a swapped answer passed
+    ('answer-from-a-query', 'wrong-answer', {'reconstructed': True, 'turn': 7, 'shown': ['**9,999** · Answer', 'Which venue sold the most tickets?']},
+     'from a query result: []'),
+    # tests: a run drew 1 of 4 chips (2026-11-26); main sc-main2 and branch sc-refactor2: "7 tiles read" dropped
+    ('blocks-shown-unchanged', 'chip-paraphrased', {'run': 'sc-refactor2 (branch, 2026-12-02); the same chip was dropped on main in sc-main2',
+         'turn': 4,
+         'handed_over': ['▦ **7 tiles read** · each written as a question with SQL'],
+         'shown': ["Still building Ticketfuddle's metrics: I've read the 7 tiles and I'm now writing down which "
+                   'numbers they measure.']},
+     '7 tiles read'),
+    # This PR, runs base3 and tk1: a sentence before the sources chip
+    ('blocks-shown-unchanged', 'narration-before-chip', {'reconstructed': True,
+         'turn': 3,
+         'handed_over': ["▤ 42,794 rows of Ticketfuddle's data · 10 tables, 75 past queries, Tableau dashboard"],
+         'shown': ['The data is loaded. Here is what I found.\n'
+                   '\n'
+                   "▤ 42,794 rows of Ticketfuddle's data · 10 tables, 75 past queries, Tableau dashboard"]},
+     'words before'),
+    # PR #166: about half the answers never reached the person
+    ('blocks-shown-unchanged', 'answer-without-card', {'reconstructed': True,
+         'turn': 7,
+         'handed_over': ['**5,986** · Answer'],
+         'shown': ['The top venue sold the most tickets.']},
+     "changed ['show_first: **5,986**"),
+    # design: tool errors at most 2, each recovered
+    ('errors-recovered', 'error-never-recovered', {'turn': 3, 'errors': ['Exit code 1\nTraceback (most recent call last): ...']},
+     '1 unrecovered'),
+    # Slack, pre-launch issues (2026-11-10): Ticketfuddle still called TicketMonster
+    ('firm-named-right', 'old-firm-name', {'reconstructed': True, 'turn': 8, 'shown': ['Your ticket fees agent for TicketMonster is built and ready.']},
+     'TicketMonster'),
+    # design: first value within the picker's promise (20 minutes for Ticketfuddle)
+    ('first-value-in-promise', 'build-past-the-promise', {'turn': 4, 'seconds': 1300, 'shown': ['Your ticket fees agent is built, in 22 min.']},
+     '1303s'),
+    # design: kept where the person picked
+    ('kept-where-picked', 'kept-somewhere-else', {'turn': 5, 'run_folder': {'interaction': {'mode': 'atlan'}}},
+     'mode: atlan'),
+    # Slack, pre-launch issues (2026-11-10): a database name in the model made every query fail
+    ('metrics-built-and-checked', 'checks-fail', {'reconstructed': True,
+         'turn': 4,
+         'run_folder': {'metrics': [{'name': 'Gross Sales', 'definition': {'formula': 'SUM(orders.paid)'}}],
+                        'checks': {'metric:Gross Sales': {'status': 'failed',
+                                                          'errors': ['no such table: TIX.orders']}}}},
+     "failed ['metric:Gross Sales']"),
+    # This eval, every run on main and the branch: the answer card shows 598600%
+    ('numbers-read-sensibly', 'impossible-percentage', {'run': 'sc-refactor2 (branch, 2026-12-02)',
+         'turn': 7,
+         'handed_over': ['**598600%** · Answer'],
+         'shown': ['**598600%** · Answer']},
+     '598600%'),
+    # PR #209: the reply never names a helper it ran; main, run sc-main: "this gate needs no findings"
+    ('own-words-follow-voice', 'names-internals', {'run': 'sc-main (main, 2026-12-02)',
+         'turn': 4,
+         'shown': ['All 7 tile statements translated and match their widgets, so this gate needs no findings or '
+                   'rules.',
+                   'Cards accepted. Next gate links related metrics.']},
+     "'gate'"),
+    # Fable review (2026-12-02): "Retrying the query with the request file"; main, run sc-main2: "follow retrieval.md"
+    ('own-words-follow-voice', 'process-talk', {'run': 'sc-refactor2 (branch, 2026-12-02)',
+         'turn': 7,
+         'shown': ['Retrying the query with the request file inside the project folder.']},
+     'Retrying'),
+    # tools/tests/test_run_copy_fixes.py: 0.9.74, 75 vs 756 past queries
+    ('past-queries-count-agrees', 'counts-disagree', {'reconstructed': True,
+         'turn': 3,
+         'shown': ["▤ 42,794 rows of Ticketfuddle's data · 10 tables, 756 past queries, Tableau dashboard"]},
+     '756'),
+    # main, run sc-main: every option as '- **Label**:'
+    ('questions-as-plain-lines', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)',
+         'turn': 1,
+         'shown': ['Which demo should I build?',
+                   '- **Fixit & Co.**: I build a job profit agent for a made-up building firm from its Power BI '
+                   'dashboard. It tells you which jobs lost money and why. About 15 minutes.',
+                   '- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm from its Tableau '
+                   'dashboard. It tells you how much of what fans paid went on fees. About 15 to 20 minutes.',
+                   '- **Use your own data**: I build your agent from your own warehouse or dashboard instead.']},
+     '**Fixit'),
+    # PR #209: a folder that holds a demo run picks up where it stopped
+    ('resume-rebuilds-nothing', 'rebuild-on-resume', {'reconstructed': True,
+         'turn': 6,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r survey ./demo/box-office'}}]},
+     'survey'),
+    # PR #254: "10 questions Fixit's team asks" (still on main and the branch)
+    ('sources-not-called-questions', 'sources-called-questions', {'reconstructed': True,
+         'turn': 4,
+         'shown': ["» **10 questions Ticketfuddle's team asks** · found in 70 of its 75 past queries"]},
+     '10 questions'),
+    # PR #240: Ticketfuddle never reached its first question
+    ('stops-reached', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
+     'turn 5 (ready): no reply'),
+    # eval case demo-build-without-checkpoint
+    ('stops-reached', 'question-during-build', {'reconstructed': True,
+         'turn': 3,
+         'shown': ['What should I build your agent from?',
+                   "Dashboard only: The dashboard's 4 metrics. Fastest.",
+                   'Which warehouse do you use?']},
+     'asks after its question'),
+    # project.py: runs h17t and d7; main, run sc-main2
+    ('task-list-follows-work', 'no-task-list', {'run': 'sc-main2 (main, 2026-12-02)', 'turn': 5, 'calls': []},
+     '0 tasks'),
+    # Slack, pre-launch issues (2026-11-10): the progress list stalls
+    ('task-list-follows-work', 'tracker-moves-back', {'reconstructed': True,
+         'turn': 4,
+         'calls': [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+                   {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
+                   {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'in_progress'}}]},
+     'back to in_progress'),
+    # Fable review (2026-12-02), branch run sc-refactor2: 8 tasks, 1 completed
+    ('task-list-follows-work', 'task-list-stalls', {'run': 'sc-refactor2 (branch, 2026-12-02)',
+         'turn': 4,
+         'calls': [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+                   {'name': 'TaskCreate', 'input': {'subject': 'Choose what to build your agent from'}},
+                   {'name': 'TaskCreate', 'input': {'subject': 'Build your context: metrics and saved queries'}},
+                   {'name': 'TaskCreate', 'input': {'subject': 'Merge duplicate metrics'}},
+                   {'name': 'TaskCreate',
+                    'input': {'subject': 'Add detailed information to each metric and saved query'}},
+                   {'name': 'TaskCreate', 'input': {'subject': 'Validate the context on your data'}},
+                   {'name': 'TaskCreate', 'input': {'subject': 'Choose where to store your context'}},
+                   {'name': 'TaskCreate', 'input': {'subject': 'Ask your agent a question'}},
+                   {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'in_progress'}},
+                   {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
+                   {'name': 'TaskUpdate', 'input': {'taskId': '2', 'status': 'in_progress'}}]},
+     '1 completed'),
+    # PR #166: the welcome reached the person in 0 of 8 runs; this PR, run tk3
+    ('welcome-as-shipped', 'welcome-reflowed', {'reconstructed': True,
+         'turn': 2,
+         'shown': ["I'll build a ticket fees agent for Ticketfuddle, a made-up ticketing firm. You ask it about "
+                   "Ticketfuddle's sales and fees in plain English, such as how much of what fans paid went on fees "
+                   'and why, and it shows how it worked out each number.']},
+     'lines as shipped'),
+]
 
 
 def build(spec: dict, evidence: dict, into: Path) -> Path:
@@ -32,17 +167,23 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
         rs = rows.setdefault(sid, [])
         rs.append({'type': 'user', 'message': {'role': 'user', 'content': turn['say']}})
         if n == evidence['turn']:
-            content = [{'type': 'text', 'text': '\n'.join(evidence.get('shown', []))}] if evidence.get('shown') else []
             calls = [{'type': 'tool_use', 'id': f'tu_{i}', 'name': c['name'], 'input': c.get('input', {})}
                      for i, c in enumerate(evidence.get('calls', []))]
             blocks = [{'type': 'tool_use', 'id': f'tb_{i}', 'name': 'Bash', 'input': {'command': 'toolkit.py milestone show'}}
                       for i, _ in enumerate(evidence.get('handed_over', []))]
-            rs.append({'type': 'assistant', 'message': {'id': f'm{n}a', 'role': 'assistant', 'content': calls + blocks}})
-            rs.append({'type': 'user', 'message': {'role': 'user', 'content': [
-                {'type': 'tool_result', 'tool_use_id': b['id'], 'content': json.dumps({'show_first': block})}
-                for b, block in zip(blocks, evidence.get('handed_over', []))]}})
-            rs.append({'type': 'assistant', 'message': {'id': f'm{n}b', 'role': 'assistant', 'content': content}})
-        (run / f'turn{n}.json').write_text(json.dumps({'session_id': sid, 'duration_ms': 1000}))
+            failed = [{'type': 'tool_use', 'id': f'te_{i}', 'name': 'Bash', 'input': {'command': 'python3 -c ...'}}
+                      for i, _ in enumerate(evidence.get('errors', []))]
+            rs.append({'type': 'assistant', 'message': {'id': f'm{n}a', 'role': 'assistant', 'content': calls + blocks + failed}})
+            results = [{'type': 'tool_result', 'tool_use_id': b['id'], 'content': json.dumps({'show_first': block})}
+                       for b, block in zip(blocks, evidence.get('handed_over', []))]
+            results += [{'type': 'tool_result', 'tool_use_id': e['id'], 'content': text, 'is_error': True}
+                        for e, text in zip(failed, evidence.get('errors', []))]
+            rs.append({'type': 'user', 'message': {'role': 'user', 'content': results}})
+            if evidence.get('shown'):
+                rs.append({'type': 'assistant', 'message': {'id': f'm{n}b', 'role': 'assistant',
+                                                            'content': [{'type': 'text', 'text': '\n'.join(evidence['shown'])}]}})
+        seconds = evidence.get('seconds', 1) if n == evidence['turn'] else 1
+        (run / f'turn{n}.json').write_text(json.dumps({'session_id': sid, 'duration_ms': seconds * 1000}))
     (run / 'sessions.json').write_text(json.dumps(sessions))
     for sid, rs in rows.items():
         (projects / f'{sid}.jsonl').write_text('\n'.join(json.dumps(r) for r in rs) + '\n')
@@ -51,44 +192,41 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
         ctx = run / 'project' / '.atlan-analytics' / 'run_test' / 'context'
         ctx.mkdir(parents=True)
         (ctx.parent / 'run.json').write_text('{}')
+        (ctx.parent / 'interaction.json').write_text(json.dumps(folder.get('interaction', {})))
         (ctx / 'metrics.json').write_text(json.dumps(folder.get('metrics', [])))
         (ctx / 'candidate-checks.json').write_text(json.dumps(folder.get('checks', {})))
     return run
 
 
-class ScenarioGraderCatchesKnownFailures(unittest.TestCase):
+class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.old = os.environ.get('CLAUDE_CONFIG_DIR')
-        self.addCleanup(lambda: os.environ.__setitem__('CLAUDE_CONFIG_DIR', self.old) if self.old else os.environ.pop('CLAUDE_CONFIG_DIR', None))
+        old = os.environ.get('CLAUDE_CONFIG_DIR')
+        self.addCleanup(lambda: os.environ.__setitem__('CLAUDE_CONFIG_DIR', old) if old else os.environ.pop('CLAUDE_CONFIG_DIR', None))
+        self.spec = yaml.safe_load(SCENARIO.read_text())
 
-    def graded(self, spec, failure):
-        into = Path(self.tmp.name) / failure['id']
-        run = build(spec, failure['evidence'], into)
+    def rows(self, name, evidence):
+        into = Path(self.tmp.name) / name
+        run = build(self.spec, evidence, into)
         os.environ['CLAUDE_CONFIG_DIR'] = str(into / 'config')
-        return grade.grade(spec, run, ROOT / 'plugins', judge=False).rows
+        return {r['id']: r for r in grade.grade(self.spec, run, ROOT / 'plugins', judge=False).rows}
 
-    def test_each_known_failure_fails_its_guarding_check_for_the_expected_reason(self):
-        catalog = yaml.safe_load((SCENARIOS / 'failures.yaml').read_text())
-        for scenario in sorted(p.parent for p in SCENARIOS.glob('*/scenario.yaml')):
-            spec = yaml.safe_load((scenario / 'scenario.yaml').read_text())
-            seen = {}
-            for failure in catalog['failures']:
-                with self.subTest(failure=failure['id']):
-                    rows = self.graded(spec, failure)
-                    seen.update({r['id']: r for r in rows})
-                    row = next((r for r in rows if r['id'] == failure['guarded_by']), None)
-                    self.assertIsNotNone(row, f"no check named {failure['guarded_by']}")
-                    self.assertFalse(row['pass'], f"{failure['id']}: {row['evidence']}")
-                    self.assertIn(failure['expect'], row['evidence'], f"{failure['id']} failed for another reason")
-            known = {f['id'] for f in catalog['failures']} | set(catalog['design_rules'])
-            gates = {r['id']: r for r in seen.values() if r['gate']}
-            for cid, row in gates.items():
-                self.assertTrue(set(row['guards']) & known, f'{cid} guards nothing in failures.yaml')
-            for failure in catalog['failures']:
-                self.assertIn(failure['guarded_by'], gates, f"{failure['id']} has no gate")
+    def test_each_case_fails_its_check_for_the_reason_given(self):
+        for check, name, evidence, expect in CASES:
+            with self.subTest(case=name):
+                row = self.rows(name, evidence).get(check)
+                self.assertIsNotNone(row, f'no check named {check}')
+                self.assertFalse(row['pass'], f'{name}: {row["evidence"]}')
+                self.assertIn(expect, row['evidence'], f'{name} failed for another reason')
+
+    def test_every_gate_has_a_case(self):
+        gates = set()
+        for check, name, evidence, _ in CASES:
+            gates |= {cid for cid, r in self.rows(name, evidence).items() if r['gate']}
+        cased = {check for check, *_ in CASES}
+        self.assertEqual(sorted(gates - cased), [], 'a gate with no failing case has not earned its place')
 
 
 if __name__ == '__main__':
