@@ -126,6 +126,14 @@ CASES = [
                    "Dashboard only: The dashboard's 4 metrics. Fastest.",
                    'Which warehouse do you use?']},
      'asks after its question'),
+    # manual test in Claude Desktop (2026-12-02): a plan the model made from SKILL.md's steps, before the toolkit's list
+    ('task-list-as-shipped', 'own-task-list', {'run': 'Desktop session, PR 270 at 6092b54c (2026-12-02)',
+         'turn': 1,
+         'calls': [{'name': 'mcp__ccd_turn__update_plan',
+                    'input': {'items': [{'content': 'Load toolkit and tour rules', 'status': 'in_progress'},
+                                        {'content': 'Start or resume the demo job', 'status': 'pending'},
+                                        {'content': 'Follow each step until stop', 'status': 'pending'}]}}]},
+     'Load toolkit and tour rules'),
     # project.py: runs h17t and d7; main, run sc-main2
     ('task-list-follows-work', 'no-task-list', {'run': 'sc-main2 (main, 2026-12-02)', 'turn': 5, 'calls': []},
      '0 tasks'),

@@ -77,6 +77,35 @@
   "tasks_when": "picked:demo.setup.ready_to_build.start",
   "after_answer": "demo.ask.after_answer"
  },
+ "tasks": {
+  "_about": "The task list's items, in order: <skill>.task.<id> and its wording. The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest.",
+  "demo.task.sources": {
+   "text": "Load the demo data"
+  },
+  "demo.task.scope": {
+   "text": "Choose what to build your agent from"
+  },
+  "demo.task.draft": {
+   "text": "Build your context: metrics and saved queries",
+   "match": "Build your context"
+  },
+  "demo.task.merge": {
+   "text": "Merge duplicate metrics"
+  },
+  "demo.task.write": {
+   "text": "Add detailed information to each metric and saved query",
+   "match": "Add detailed information to"
+  },
+  "demo.task.test": {
+   "text": "Validate the context on your data"
+  },
+  "demo.task.save": {
+   "text": "Choose where to store your context"
+  },
+  "demo.task.ask": {
+   "text": "Ask your agent a question"
+  }
+ },
  "questions": {
   "_about": "Every question the demo asks, named <skill>.<stage>.<moment>. The toolkit's `question get` renders the card (text, question, options with the default first) or passes a helper's composed question through; `question choose` records the pick, refuses an option the question does not have, and returns where it leads as `next`.",
   "demo.setup.pick_demo": {

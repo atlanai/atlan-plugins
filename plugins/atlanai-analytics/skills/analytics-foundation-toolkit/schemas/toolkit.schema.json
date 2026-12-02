@@ -65,6 +65,34 @@
       },
       "additionalProperties": false,
       "description": "Keyed by <skill>.<stage>.<moment>."
+    },
+    "tasks": {
+      "type": "object",
+      "description": "The host task list's items, in order, keyed <skill>.task.<id> (the id the run's checklist gives the item). The wording is the skill's; the run adds a status and may add a detail after it. A shown item must start with `match`, else with the wording before its first colon.",
+      "properties": {
+        "_about": {
+          "type": "string"
+        }
+      },
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*\\.task\\.[a-z0-9_]+$": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "match": {
+              "type": "string",
+              "description": "The start every shown wording keeps, where the run rewrites the rest."
+            }
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "patternProperties": {

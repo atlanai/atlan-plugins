@@ -334,6 +334,16 @@ class DemoFlow(unittest.TestCase):
             job['answers'].append('A question with no card yet')
             self.assertIsNone(demo_data.last_answer_card(job), 'a card from an earlier answer is never shown again')
 
+    def test_the_task_list_is_worded_as_the_flow_has_it(self):
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        job = {'_flow': flow}
+        item = lambda i, c: demo_data.worded(job, {'id': i, 'content': c}, [])  # noqa: E731
+        self.assertEqual(item('sources', 'Load the demo data: 10 tables'), 'Load the demo data: 10 tables')
+        self.assertEqual(item('write', 'Add detailed information to 4 metrics'), 'Add detailed information to 4 metrics')
+        self.assertEqual(item('scope', 'Pick what to build from'), 'Choose what to build your agent from')
+        flow['tasks']['demo.task.oops'] = {'text': 'Merge', 'match': 'Split'}
+        self.assertIn('match must be the start of its text', ' '.join(demo_data.check_flow(flow)))
+
 SCHEMAS = TOOLKIT / 'schemas'
 
 
