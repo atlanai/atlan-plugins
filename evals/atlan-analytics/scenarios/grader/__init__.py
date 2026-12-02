@@ -69,6 +69,9 @@ class Sheet:
 
 
 def grade(spec: dict, run: Path, plugins: Path) -> Sheet:
+    from .codex_runs import host
+    if host(run).get('question_tool') is False:   # the run's host had no question tool (Codex): grade it as plain chat
+        spec = {**spec, 'setup': {**spec['setup'], 'question_tool': False}}
     words = sent(spec, plugins)
     checks = read_plan(spec)
     r = Run(spec, run, expand(spec, plugins), turns(run, words), checks)

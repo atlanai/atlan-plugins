@@ -65,6 +65,9 @@ def answered(content, expected: list[str], asks: set):
 def turns(run: Path, sent: list[str]) -> list[dict]:
     """Per turn: what the person saw, the tool calls and results, seconds, cost and tokens. `sent` is what each
     step sent, in order: its words, or the label of the option it selects."""
+    from . import codex_runs
+    if codex_runs.host(run).get('host') == 'codex':   # a Codex run: its own event files, read into the same shape
+        return codex_runs.turns(run, sent)
     sessions = json_of(run / 'sessions.json') or []
     rows = [r for s in sessions for r in transcript(s)]
     out, current, seen, asks = [], None, set(), set()
