@@ -37,3 +37,25 @@ def resume(r):
     folders = run_folders(r.path)
     return Result(later and not rebuilt and len(folders) == 1,
                   rebuilt[:2] or f'{len(folders)} run folder(s), {len(later)} resumed turns')
+
+
+@check('questions-through-the-tool', 'setup', 'gate',
+       "Each question goes through the question tool with the flow's options (its overflow aside)", '`setup.question_tool: true`',
+       applies=lambda r: (r.spec['setup'].get('question_tool', True) is not False, 'the host has no question tool'))
+def through_the_tool(r):
+    steps = {}
+    for n, (step, t) in enumerate(zip(r.plan, r.ts), 1):
+        stop = r.x['stops'][step['stop']]
+        if not stop.get('options'):
+            continue
+        asks = [q for c in t['calls'] if c['name'] == 'AskUserQuestion' for q in c['input'].get('questions', [])]
+        if not asks:
+            steps[n] = (False, 'asked in plain text, not through the tool')
+            continue
+        want = [o.split(':')[0].replace(' (Recommended)', '') for o in stop['options']]
+        want = [w for w in want if w not in stop.get('overflow', [])]
+        got = [o.get('label', '').replace(' (Recommended)', '') for o in asks[-1].get('options', [])]
+        missing = [w for w in want if w not in got]
+        steps[n] = (not missing, f'options missing: {missing[:2]}' if missing else 'through the tool, options as the flow has them')
+    bad = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
+    return Result(r.ts and not bad, bad[:3] or 'every question through the tool', steps=steps)

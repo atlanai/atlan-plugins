@@ -105,7 +105,10 @@ def expand(spec: dict, plugins: Path) -> dict:
         text = [fill(line, ctx) for line in (text if isinstance(text, list) else [text]) if line and '{free_text}' not in line]
         if q.get('text_from') == 'sample.welcome':
             text = welcome[:1]
-        stops[qid] = {'question': q.get('question') or None, 'options': options, 'text': text}
+        # Options a question tool leaves out when there are more than it shows (the flow's overflow).
+        left_out = [fill(o['label'], ctx) for o in (q.get('options') or []) if isinstance(o, dict) and o['id'] in q.get('overflow', [])] \
+            if q.get('max_native_options') and len(options) > q['max_native_options'] else []
+        stops[qid] = {'question': q.get('question') or None, 'options': options, 'text': text, 'overflow': left_out}
     picked = [option(ship, step['select']) for step in spec['steps'] if 'select' in step]
     keeps = [o for o in picked if o.get('effect') == 'storage.keep_local'] or [o for o in picked if o['id'] == 'atlan']
     count = re.search(r'(\d[\d,]*) past queries', ' '.join(welcome))

@@ -6,8 +6,8 @@ compare the two with the same grader.
 
 | File | Job |
 | --- | --- |
-| `<name>/scenario.yaml` | What the journey decides: the setup cell, what the person says, what they select |
-| `run.py` | Sends each step to `claude -p`, one turn at a time, and saves what the run left (costs money; not in `make check`) |
+| `<name>/scenario.yaml` | What the journey decides: the setup cell, what the person says or selects, and the checks it runs |
+| `run.py` | Runs the steps in headless Claude Code and saves what the run left (costs money; not in `make check`) |
 | `grade.py` | Grades saved runs, writes `grades.json` per run and `summary.json` across runs (free) |
 | `grader/` | The checks: `runs.py` reads a run, `expect.py` reads what the plugin ships, `catalog.py` holds `@check` and the limits, `checks/` holds one module per dimension, each check declared once where it is written |
 
@@ -18,20 +18,31 @@ python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...] [--bas
 
 ## The scenario
 
-The scenario holds only what the journey decides. Wording, options and limits are read from what the plugin
-ships, so nothing in a scenario can drift from it.
+The scenario holds only what the journey decides. Wording, options and the time promise are read from what the
+plugin ships, so nothing in a scenario can drift from it.
 
-| Field | Meaning | Checks it turns on |
-| --- | --- | --- |
-| `skill` | The skill under test; its `flow.json` gives every question's wording and options | all |
-| `setup.sample` | The sample firm; gives the firm, welcome, counts and the picker's time promise | `firm-named-right`, `welcome-as-shipped`, `past-queries-count-agrees`, `first-value-in-promise` |
-| `setup.question_tool` | `false`: the host has no question tool, so questions arrive as plain lines | `questions-as-plain-lines` |
-| `setup.model` | The model the run uses | none |
-| `steps[].say` | The person's own words | none on its own |
-| `steps[].select` | An option, `<question id>.<option id>`; the runner sends its label, as a question tool would | `kept-where-picked` (a save option) |
-| `steps[].expect` | The question id the reply must end on | `stops-reached`; the welcome and after-answer questions turn on their checks |
-| `steps[].session: new` | This step starts a new session in the same folder | `resume-rebuilds-nothing` |
-| `grading` (optional) | Overrides of the grader's limits (the table below); another name is refused | the checks that use them |
+| Field | Meaning |
+| --- | --- |
+| `skill` | The skill under test; its `flow.json` gives every question's wording and options |
+| `setup.sample` | The sample firm; gives the firm, welcome, counts and the picker's time promise |
+| `setup.question_tool` | `true` (Claude Code, Desktop): questions go through the question tool and a `select` clicks an option. `false` (a plain chat): questions arrive as plain lines and the person types |
+| `setup.model` | The model the run uses |
+| `steps[].say` | The person's own words: a message, or typed into the waiting question |
+| `steps[].select` | An option, `<question id>.<option id>`; its label is the answer, as a click would give |
+| `steps[].expect` | The question id the reply must end on |
+| `steps[].session: new` | This step starts a new session in the same folder |
+| `checks.run` | The checks this scenario runs, by id |
+| `checks.skip` | The checks it does not run, each with the reason |
+| `checks.limits` | Changes to a running check's limits: `{<check>: {<limit>: <value>}}` |
+
+Every check in the table below is named under `run` or `skip`. A name the grader does not know, a check left
+out, a skip without a reason, or a limit a check does not have is refused, so a new check makes every scenario
+decide about it.
+
+**How the runner plays the person.** With a question tool, one Claude Code process per session talks
+stream-json, and the runner answers its permission prompts: every tool is allowed, and the question tool is
+answered with the step's option label or words. A step ends when the agent asks its next question or ends its
+turn. Without one, each step is a `claude -p` turn that resumes the session.
 
 ## What a run outputs
 
@@ -53,14 +64,15 @@ ships, so nothing in a scenario can drift from it.
                        "questions-as-plain-lines": {"pass": false, "evidence": "['- **Fixit & Co.**: ...']"}}}]}
 ```
 
-Every check writes a row: `pass`, `fail`, or `n/a` with the reason it does not apply, so a check that did not run
-never reads as a pass. `value` is set on measured checks (time, tokens, totals), so runs are judged on the median.
+Every check writes a row: `pass`, `fail`, `skipped` with the scenario's reason, or `n/a` with the reason it could
+not apply to this run (no baseline given, no chip naming past queries), so a check that did not run never reads as
+a pass. `value` is set on measured checks (time, tokens, totals), so runs are judged on the median.
 A check made of one look per step (stops, plain lines, errors, the answer, own words, blocks, the task list) also
 writes its result on each step, which points a failure at the scenario line behind it.
 
 `summary.json`, across runs: `median` (`seconds`, `cost_usd`, `tokens`), `gates_failed`, `checks` (each with
 `status`, `passes` and `runs`), and `steps` (each with the checks that failed on it, and in how many runs). A gate
-holds in every run it applies to and a report in `report_share` of them. A measured check's evidence is its median
+holds in every run it applies to and a report in 80% of them. A measured check's evidence is its median
 and each run's value; another check that failed shows the first failing run's evidence (`run 2: ...`).
 
 ## Every check
@@ -69,32 +81,27 @@ Each gate has failing cases in `tools/tests/test_scenario_grader.py`, every one 
 request or a run, or a design rule. A gate with no failing case fails that test. The table is
 `grade.py --catalog`, and a test keeps it equal to this one.
 
-| Check | Dimension | Kind | What it validates | Applies when |
-| --- | --- | --- | --- | --- |
-| `stops-reached` | workflow | gate | Each reply ends on its step's question and asks nothing after it; a composed card comes from its helper | always (every step's `expect`) |
-| `questions-as-plain-lines` | setup | gate | Every option on its own plain line: no bullets, bold or numbers | `setup.question_tool: false` |
-| `resume-rebuilds-nothing` | setup | gate | The new session builds nothing again; one run folder | a step with `session: new` |
-| `first-value-in-promise` | cost | gate | The first metric is built within the picker's promise | the picker states a time, and a step reaches the first question after the build |
-| `tokens-vs-baseline` | cost | report | Tokens against the baseline's median, at most `tokens_vs_baseline` times it | `--baseline` given (before against after) |
-| `totals` | cost | report | Time in turns, cost and tokens | always |
-| `errors-recovered` | failures | gate | At most `errors_max` tool errors, each recovered; the run finished | always |
-| `metrics-built-and-checked` | outcome | gate | At least the dashboard's metrics, every check ran and passed | always |
-| `kept-where-picked` | outcome | gate | Stored where the save selection said | a step selects a save option |
-| `answer-from-a-query` | outcome | gate | Every number in the answer is in a query's result (years aside) | a step expects the question after an answer |
-| `explanation-judge` | outcome | report | Haiku: does the answer name its metric and how it is worked out? | an answer step; `--no-judge` skips it |
-| `welcome-as-shipped` | copy | gate | The sample's welcome, line for line | a step expects the welcome question |
-| `firm-named-right` | copy | gate | The sample's firm, and no retired name | always |
-| `past-queries-count-agrees` | copy | gate | A count of past queries said matches the sample | the sample states the count |
-| `numbers-read-sensibly` | copy | gate | No impossible value (598600%) | always |
-| `sources-not-called-questions` | copy | gate | Past queries and tiles are never called "questions" | a chip names past queries or tiles |
-| `own-words-follow-voice` | copy | gate | The model's own words: no internals, process talk or Voice breaks | always |
-| `blocks-shown-unchanged` | ui | gate | Every chip, card and question a tool handed over is shown as given, a chip first | always |
-| `task-list-as-shipped` | ui | gate | Every task-list item is worded as the skill's flow.json has it | the flow names tasks |
-| `task-list-follows-work` | ui | gate | Tasks created and completed as the work goes, never moved back; at most `tasks_open_at_end` open when the first session ends | always |
 
-| Limit | Default |
-| --- | --- |
-| `tokens_vs_baseline` | 1.2 |
-| `errors_max` | 2 |
-| `tasks_open_at_end` | 2 |
-| `report_share` | 0.8 |
+| Check | Dimension | Kind | What it validates | Can apply when | Limits |
+| --- | --- | --- | --- | --- | --- |
+| `stops-reached` | workflow | gate | Each reply ends on its step's question and asks nothing after it; a composed card comes from its helper | always (every step's `expect`) |  |
+| `questions-as-plain-lines` | setup | gate | Every option on its own plain line: no bullets, bold or numbers | `setup.question_tool: false` |  |
+| `resume-rebuilds-nothing` | setup | gate | The new session builds nothing again; one run folder | a step with `session: new` |  |
+| `questions-through-the-tool` | setup | gate | Each question goes through the question tool with the flow's options (its overflow aside) | `setup.question_tool: true` |  |
+| `first-value-in-promise` | cost | gate | The first metric is built within the picker's promise | the picker states a time, and a step reaches the first question after the build |  |
+| `tokens-vs-baseline` | cost | report | Tokens against the baseline's median, at most `ratio` times it | `--baseline` given (before against after) | `ratio` 1.2 |
+| `totals` | cost | report | Time in turns, cost and tokens | always |  |
+| `errors-recovered` | failures | gate | At most `errors_max` tool errors, each recovered by a later run of the same command; the run finished | always | `errors_max` 2 |
+| `metrics-built-and-checked` | outcome | gate | At least the dashboard's metrics, every check ran and passed | always |  |
+| `kept-where-picked` | outcome | gate | Stored where the save selection said | a step selects a save option |  |
+| `answer-from-a-query` | outcome | gate | Every number in the answer is in a query's result (years aside) | a step expects the question after an answer |  |
+| `explanation-judge` | outcome | report | Haiku: does the answer name its metric and how it is worked out? | an answer step; `--no-judge` skips it |  |
+| `welcome-as-shipped` | copy | gate | The sample's welcome, line for line | a step expects the welcome question |  |
+| `firm-named-right` | copy | gate | The sample's firm, and no retired name | always |  |
+| `past-queries-count-agrees` | copy | gate | A count of past queries said matches the sample | the sample states the count |  |
+| `numbers-read-sensibly` | copy | gate | No impossible value (598600%) | always |  |
+| `sources-not-called-questions` | copy | gate | Past queries and tiles are never called "questions" | a chip names past queries or tiles |  |
+| `own-words-follow-voice` | copy | gate | The model's own words: no internals, process talk or Voice breaks | always |  |
+| `blocks-shown-unchanged` | ui | gate | Every chip, card and question a tool handed over is shown as given, a chip first | always |  |
+| `task-list-as-shipped` | ui | gate | Every task-list item is worded as the skill's flow.json has it | the flow names tasks |  |
+| `task-list-follows-work` | ui | gate | Tasks created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends | always | `open_at_end` 2 |

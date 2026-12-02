@@ -16,12 +16,13 @@ def first_value(r):
     return Result(first is not None and first <= promise, f'{first}s (promise {promise}s)', value=first)
 
 
-@check('tokens-vs-baseline', 'cost', 'report', "Tokens against the baseline's median, at most `tokens_vs_baseline` times it",
-       '`--baseline` given (before against after)', applies=lambda r: (bool(r.baseline), 'no baseline given'))
+@check('tokens-vs-baseline', 'cost', 'report', "Tokens against the baseline's median, at most `ratio` times it",
+       '`--baseline` given (before against after)', applies=lambda r: (bool(r.baseline), 'no baseline given'),
+       limits={'ratio': 1.2})
 def tokens(r):
     used = sum(t['tokens'] for t in r.ts)
     base = statistics.median(sum(t['tokens'] for t in b) for b in r.baseline)
-    return Result(used <= base * r.limits['tokens_vs_baseline'], f'{used:,} vs median {base:,.0f}', value=used)
+    return Result(used <= base * r.limit('tokens-vs-baseline', 'ratio'), f'{used:,} vs median {base:,.0f}', value=used)
 
 
 @check('totals', 'cost', 'report', 'Time in turns, cost and tokens')

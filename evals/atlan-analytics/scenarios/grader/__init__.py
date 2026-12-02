@@ -5,7 +5,7 @@
     catalog.py   @check, the limits, and the table the README shows
     checks/      one module per dimension: workflow, setup, cost, failures, outcome, wording (copy), ui
 
-Every check writes a row: pass, fail, or n/a with the reason it does not apply. A check made of one look per step
+Every check writes a row: pass, fail, skipped (with the scenario's reason), or n/a with the reason it does not apply. A check made of one look per step
 also writes its result on each step, so a failure points at the scenario line behind it. Every gate has unit test
 cases where it fails (tools/tests/test_scenario_grader.py).
 """
@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import checks  # noqa: F401  registers every check, in dimension order
-from .catalog import CHECKS, limits as read_limits
+from .catalog import CHECKS, REPORT_SHARE, plan as read_plan
 from .expect import expand, sent
 from .runs import turns
 
@@ -28,13 +28,16 @@ class Run:
     path: Path
     x: dict
     ts: list
-    limits: dict
+    plan_: dict
     baseline: list = field(default_factory=list)
     judge: bool = True
 
     @property
     def plan(self):
         return self.x['turns']
+
+    def limit(self, cid, name):
+        return self.plan_['run'][cid][name]
 
     def turn_at(self, i):
         return self.ts[i] if i is not None and i < len(self.ts) else None
@@ -69,11 +72,15 @@ class Sheet:
 
 def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = None, judge: bool = True) -> Sheet:
     words = sent(spec, plugins)
-    r = Run(spec, run, expand(spec, plugins), turns(run, words), read_limits(spec),
+    checks = read_plan(spec)
+    r = Run(spec, run, expand(spec, plugins), turns(run, words), checks,
             [turns(b, words) for b in baseline or []], judge)
     sheet = Sheet(r.plan)
     for c in CHECKS.values():
         row = {'id': c.id, 'dimension': c.dimension, 'gate': c.kind == 'gate'}
+        if c.id in checks['skip']:
+            sheet.rows.append({**row, 'status': 'skipped', 'pass': True, 'evidence': checks['skip'][c.id]})
+            continue
         applies, reason = c.applies(r)
         if not applies:
             sheet.rows.append({**row, 'status': 'n/a', 'pass': True, 'evidence': reason})
@@ -93,15 +100,16 @@ def fmt(v) -> str:
     return f'{v:,.0f}' if abs(v) >= 100 else f'{v:g}'
 
 
-def aggregate(sheets: list[Sheet], share: float = 0.8) -> list[dict]:
+def aggregate(sheets: list[Sheet], share: float = REPORT_SHARE) -> list[dict]:
     """Across runs: a gate holds in every run it applies to, a report in `share` of them. A measured check is
     shown on its median and each run's value; another that failed shows the first failing run's evidence."""
     rows = {}
     for n, sheet in enumerate(sheets, 1):
         for row in sheet.rows:
             agg = rows.setdefault(row['id'], {**row, 'passes': 0, 'runs': 0, 'values': [], 'failing': None, 'na': None})
-            if row['status'] == 'n/a':
+            if row['status'] in ('n/a', 'skipped'):
                 agg['na'] = agg['na'] or row['evidence']
+                agg['quiet'] = row['status']
                 continue
             agg['passes'] += row['pass']
             agg['runs'] += 1
@@ -112,8 +120,9 @@ def aggregate(sheets: list[Sheet], share: float = 0.8) -> list[dict]:
     for agg in rows.values():
         values, failing, na = agg.pop('values'), agg.pop('failing'), agg.pop('na')
         agg.pop('value', None)
+        quiet = agg.pop('quiet', 'n/a')
         if not agg['runs']:
-            agg.update(status='n/a', evidence=na)
+            agg.update(status=quiet, evidence=na)
             continue
         agg['pass'] = agg['passes'] == agg['runs'] if agg['gate'] else agg['passes'] >= share * agg['runs']
         agg['status'] = 'pass' if agg['pass'] else 'fail'

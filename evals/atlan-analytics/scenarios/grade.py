@@ -21,7 +21,6 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from grader import aggregate, aggregate_steps, grade  # noqa: E402
-from grader.catalog import limits  # noqa: E402
 from grader.expect import sent  # noqa: E402
 from grader.runs import turns  # noqa: E402
 
@@ -44,7 +43,7 @@ def main() -> int:
         sheet = grade(spec, run, args.plugins, args.baseline, not args.no_judge)
         (run / 'grades.json').write_text(json.dumps(sheet.as_json(), indent=1, ensure_ascii=False))
         sheets.append(sheet)
-    rows = aggregate(sheets, limits(spec)['report_share'])
+    rows = aggregate(sheets)
     steps = aggregate_steps(sheets)
     for r in rows:
         mark = 'n/a' if r['status'] == 'n/a' else 'PASS' if r['pass'] else ('FAIL' if r['gate'] else 'note')
