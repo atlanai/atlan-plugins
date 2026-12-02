@@ -135,15 +135,15 @@ CASES = [
                                                 '<p>Total margin: 48,250</p></body></html>'},
          'shown': ['[Open your dashboard](file:///job-profit-dashboard.html) in your browser.']},
      "not in a query result: ['48250']"),
-    # Desktop test, PR 270 at 86825134 (2026-12-02): the merge step ended with no chip; the model ran `toolkit.py visual
-    # next`, which does not exist, and the person saw a failed command and no chip. Same in branch runs ab9 to ab12.
-    ('step-chips-handed-over', 'step-ended-with-nothing', {'run': 'Desktop session (2026-12-02); branch runs ab9-ab12',
+    # Desktop test, PR 270 at 86825134 (2026-12-02): the model ran `toolkit.py visual next`, a command the toolkit does
+    # not have; it failed in front of the person. Branch runs ab9 to ab12 did the same behind a pipe (exit 0).
+    ('plugin-commands-no-failures', 'command-the-toolkit-lacks', {'run': 'Desktop session (2026-12-02); branch runs ab9-ab12',
          'turn': 4,
-         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics step --model claude-sonnet-5-5'},
-                    'result': json.dumps({'status': 'gate', 'engine_exit': 3, 'relay': 'Before anything else: Update your '
-                                          'task list to the tracker: draft, merge changed.'})}],
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py visual next 2>&1 | head -60'},
+                    'result': 'usage: toolkit.py [-h] [--folder FOLDER] {job,question,source,metrics,milestone,answer} ...\n'
+                              "toolkit.py: error: argument noun: invalid choice: 'visual'"}],
          'shown': ["Fixit's past queries and dashboard came down to 7 metrics."]},
-     'a build step ended with nothing to show'),
+     "invalid choice: 'visual'"),
     # design: a card the run composes (ready, save) comes from its helper, never written by the model
     ('stops-reached', 'card-written-by-model', {'reconstructed': True, 'turn': 5, 'calls': [],
          'shown': ['Your ticket fees agent is ready. Ask it anything.']},

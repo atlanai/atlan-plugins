@@ -114,7 +114,8 @@ request or a run, or a design rule. A gate with no failing case fails that test.
 | `first-value-in-promise` | cost | gate | The first metric is built within the picker's promise | the picker states a time, and a step reaches the first question after the build |  |
 | `tokens-vs-baseline` | cost | report | Tokens against the baseline's median, at most `ratio` times it | `--baseline` given (before against after) | `ratio` 1.2 |
 | `totals` | cost | report | Time in turns, cost and tokens | always |  |
-| `errors-recovered` | failures | gate | At most `errors_max` tool errors (a pipe does not hide one), each recovered by a later run of the same command; the run finished | always | `errors_max` 2 |
+| `errors-recovered` | failures | report | At most `errors_max` tool errors (a pipe does not hide one), each recovered by a later run of the same command; the run finished | always | `errors_max` 2 |
+| `plugin-commands-no-failures` | failures | gate | No command of the plugin's own (toolkit, the run's helper, the metrics engine) fails, a pipe not hiding one; the model's own commands may fail and recover (errors-recovered) | always |  |
 | `metrics-built-and-checked` | outcome | gate | At least the dashboard's metrics, every check ran and passed | always |  |
 | `kept-where-picked` | outcome | gate | Stored where the save selection said | a step selects a save option |  |
 | `answer-from-a-query` | outcome | gate | Every number in the answer is in a query's result (years aside) | a step expects the question after an answer |  |
@@ -129,4 +130,3 @@ request or a run, or a design rule. A gate with no failing case fails that test.
 | `blocks-shown-unchanged` | ui | gate | Every chip, card and question a tool handed over is shown as given, a chip first | always |  |
 | `task-list-as-shipped` | ui | gate | Every task-list item is worded as the skill's flow.json has it | the flow names tasks |  |
 | `task-list-follows-work` | ui | gate | Tasks created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends | always | `open_at_end` 2 |
-| `step-chips-handed-over` | ui | gate | Every build step's result hands over its chip or line, so the person sees what landed | a step builds metrics (`metrics step`) |  |

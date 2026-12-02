@@ -36,7 +36,7 @@ checks:
         errors-recovered, metrics-built-and-checked, kept-where-picked, answer-from-a-query, dashboard-from-metrics,
         explanation-judge, welcome-as-shipped, firm-named-right, past-queries-count-agrees, numbers-read-sensibly,
         sources-not-called-questions, own-words-follow-voice, blocks-shown-unchanged, task-list-as-shipped,
-        task-list-follows-work, step-chips-handed-over]
+        task-list-follows-work, plugin-commands-no-failures]
   skip:
     questions-as-plain-lines: "the host has a question tool"
     resume-rebuilds-nothing: "one session: demo-ticketfuddle-resume covers coming back"
