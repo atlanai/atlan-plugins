@@ -33,13 +33,27 @@ steps:
   - select: demo.ask.after_answer.done
     expect: demo.wrap.close
 
-# Every check in the catalog, to run or to skip with the reason; limits change a running check's defaults.
+# Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
 checks:
-  run: [stops-reached, questions-through-the-tool, resume-rebuilds-nothing, first-value-in-promise,
-        tokens-vs-baseline, totals, errors-recovered, metrics-built-and-checked, kept-where-picked,
-        answer-from-a-query, explanation-judge, welcome-as-shipped, firm-named-right, past-queries-count-agrees,
-        numbers-read-sensibly, sources-not-called-questions, own-words-follow-voice, blocks-shown-unchanged,
-        task-list-as-shipped, task-list-follows-work, plugin-commands-no-failures]
-  skip:
-    questions-as-plain-lines: "the host has a question tool"
-    dashboard-from-metrics: "no dashboard step: demo-fixit-history-dashboard covers it"
+  workflow:
+    stops-reached: run
+    resume-rebuilds-nothing: run
+  delivery:
+    questions-as-host-shows: run
+    blocks-shown-unchanged: run
+    task-list-as-shipped: run
+    task-list-follows-work: run
+  outcome:
+    metrics-built-and-checked: run
+    kept-where-picked: run
+  numbers:
+    answer-from-a-query: run
+    dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard covers it"}
+    numbers-read-sensibly: run
+  wording:
+    own-words-follow-voice: run
+  cost:
+    first-value-in-promise: run
+    cost-within-limits: {minutes: 15, cost_usd: 4, tokens: 15000000}   # measured 6 to 9 min, $2.3 to $2.7, 8M to 10M
+  failures:
+    plugin-commands-no-failures: run

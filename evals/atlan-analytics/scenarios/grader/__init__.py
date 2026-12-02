@@ -12,11 +12,11 @@ cases where it fails (tools/tests/test_scenario_grader.py).
 from __future__ import annotations
 
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import checks  # noqa: F401  registers every check, in dimension order
-from .catalog import CHECKS, REPORT_SHARE, plan as read_plan
+from .catalog import CHECKS, plan as read_plan
 from .expect import expand, sent
 from .runs import turns
 
@@ -29,8 +29,6 @@ class Run:
     x: dict
     ts: list
     plan_: dict
-    baseline: list = field(default_factory=list)
-    judge: bool = True
 
     @property
     def plan(self):
@@ -70,11 +68,10 @@ class Sheet:
         return {'checks': self.rows, 'steps': self.steps}
 
 
-def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = None, judge: bool = True) -> Sheet:
+def grade(spec: dict, run: Path, plugins: Path) -> Sheet:
     words = sent(spec, plugins)
     checks = read_plan(spec)
-    r = Run(spec, run, expand(spec, plugins), turns(run, words), checks,
-            [turns(b, words) for b in baseline or []], judge)
+    r = Run(spec, run, expand(spec, plugins), turns(run, words), checks)
     sheet = Sheet(r.plan)
     for c in CHECKS.values():
         row = {'id': c.id, 'dimension': c.dimension, 'gate': c.kind == 'gate'}
@@ -100,9 +97,9 @@ def fmt(v) -> str:
     return f'{v:,.0f}' if abs(v) >= 100 else f'{v:g}'
 
 
-def aggregate(sheets: list[Sheet], share: float = REPORT_SHARE) -> list[dict]:
-    """Across runs: a gate holds in every run it applies to, a report in `share` of them. A measured check is
-    shown on its median and each run's value; another that failed shows the first failing run's evidence."""
+def aggregate(sheets: list[Sheet]) -> list[dict]:
+    """Across runs: a check holds in every run it applies to. A measured check is shown on its median and each run's
+    value; another that failed shows the first failing run's evidence."""
     rows = {}
     for n, sheet in enumerate(sheets, 1):
         for row in sheet.rows:
@@ -124,7 +121,7 @@ def aggregate(sheets: list[Sheet], share: float = REPORT_SHARE) -> list[dict]:
         if not agg['runs']:
             agg.update(status=quiet, evidence=na)
             continue
-        agg['pass'] = agg['passes'] == agg['runs'] if agg['gate'] else agg['passes'] >= share * agg['runs']
+        agg['pass'] = agg['passes'] == agg['runs']
         agg['status'] = 'pass' if agg['pass'] else 'fail'
         if values and all(isinstance(v, dict) for v in values):
             agg['evidence'] = 'median ' + ', '.join(f'{k} {fmt(statistics.median(v[k] for v in values))}' for k in values[0]) + \
