@@ -24,6 +24,8 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 TOOLS = 'Bash Read Write Edit Glob Grep Skill Agent TodoWrite TaskCreate TaskUpdate AskUserQuestion'
+# Every run: a headless run has no one to close a browser window.
+NO_BROWSER = 'Never open a browser or an app (no open, osascript or webbrowser); print links instead.'
 # The setup cell's host, said to the agent as the host would, never in the person's words.
 HOSTS = {
     'no-question-tool': {'note': 'This host has no question tool: ask in plain chat, then stop for the reply.',
@@ -43,13 +45,13 @@ def run(scenario: str, plugins: Path, out: Path) -> Path:
     claude = shutil.which('claude') or 'claude'
     session, sessions = None, []
     host = HOSTS[spec['setup'].get('host', 'question-tool')]
-    for n, turn in enumerate(spec['turns'], 1):
+    for n, turn in enumerate(spec['steps'], 1):
         if turn.get('session') == 'new':
             session = None
         args = [claude, '-p', turn['say'], '--model', spec['setup'].get('model', 'sonnet'),
                 '--plugin-dir', str(plugins / 'atlanai'), '--plugin-dir', str(plugins / 'atlanai-analytics'),
                 '--permission-mode', 'acceptEdits', '--allowedTools', TOOLS, '--output-format', 'json',
-                '--append-system-prompt', host['note'] + ' ' + spec.get('guard', ''),
+                '--append-system-prompt', host['note'] + ' ' + NO_BROWSER,
                 '--settings', json.dumps({'sandbox': {'enabled': False}})]
         if host.get('disallow'):
             args += ['--disallowedTools', host['disallow']]

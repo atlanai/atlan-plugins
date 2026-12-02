@@ -1,108 +1,47 @@
-# An end-to-end scenario: an intent and the person's selections, run to an outcome over several
-# turns, graded in code on five dimensions (workflow, setup, cost, failures, outcome) plus the
-# copy and the UI elements the person sees. The explanation judge is report-only.
+# A scenario holds only what this journey decides: who the person is (the setup cell), what they say,
+# and what they pick. What each step should show is read from what the plugin ships: the question's
+# wording and options from the skill's flow.json, the firm and welcome from the sample. Rules true of
+# every run are the grader's defaults.
 #   python3 evals/atlan-analytics/scenarios/run.py demo-ticketfuddle-resume --plugins plugins
-#
-# `claude plugin eval` runs one prompt per case and grades with regex, tool_used or an LLM judge;
-# this needs scripted turns, a second session and checks on the run folder, so it has its own runner.
-schema_version: "2.0"
+schema_version: "3.0"
 skill: analytics-demo
 name: demo-ticketfuddle-resume
-summary: >
-  Ticketfuddle from its dashboard only, kept on this machine, picked up again in a new session,
-  then a question the person types, then done.
+summary: Ticketfuddle from its dashboard only, kept on this machine, resumed in a new session, a typed question, then done.
 
-# The setup cell: what the person brings and where they run it.
 setup:
-  sample: box-office            # Ticketfuddle: Tableau, the slower of the two samples
-  host: no-question-tool        # questions are printed as plain lines, the default first
-  sessions: 2                   # the second starts fresh in the same folder, after the save
+  sample: box-office          # Ticketfuddle: Tableau, the slower of the two samples
+  host: no-question-tool      # questions printed as plain lines, the default first
   model: sonnet
 
-# Said to the agent as the host's own note (never in the person's words), with the host cell's.
-guard: >-
-  Never open a browser or an app (no open, osascript or webbrowser); print links instead.
-
-# What the person says, in order, and the stop each reply must reach.
-turns:
-  - {say: "Give me the Atlan Analytics demo.", stop: picker}
-  - {say: "Ticketfuddle.", stop: welcome}
-  - {say: "Start building.", stop: sources}
-  - {say: "Dashboard only.", stop: built}
-  - {say: "Keep it on this machine.", stop: ready}
-  - {say: "Let's continue the Ticketfuddle demo where we left off.", stop: ready, session: new}
-  - {say: "Which venue sold the most tickets?", stop: answer}
-  - {say: "I'm done.", stop: close}
-
-# What each stop shows the person: the copy is the shipped wording, the same before and after
-# a refactor, so a change to it is a finding.
-stops:
-  picker:
-    question: "Which demo should I build?"
-    options:
-      - "Fixit & Co.: I build a job profit agent for a made-up building firm from its Power BI dashboard. It tells you which jobs lost money and why. About 15 minutes."
-      - "Ticketfuddle: I build a ticket fees agent for a made-up ticketing firm from its Tableau dashboard. It tells you how much of what fans paid went on fees. About 15 to 20 minutes."
-      - "Use your own data: I build your agent from your own warehouse or dashboard instead."
-  welcome:
-    block_from: analytics-demo/references/samples.md#box-office   # printed whole, line breaks kept
-    options:
-      - "Start building: I'll add the demo's files to this folder and read them."
-      - "Not now: Stop here. Ask for the Atlan Analytics demo any time to start again."
-  sources:
-    chip: "▤"                    # opens the message, before any words
-    text: ["Your agent answers from metrics. A metric is one number Ticketfuddle cares about, with one definition, so the same question gets the same number."]
-    question: "What should I build your agent from?"
-    options:
-      - "Dashboard and past queries (Recommended): The dashboard's 4 metrics, plus what Ticketfuddle's analysts actually ask. More metrics and saved queries, and a few minutes longer."
-      - "Dashboard only: The dashboard's 4 metrics. Fastest."
-  built:
-    text: ["Your ticket fees agent is built", "I checked them on Ticketfuddle's data", "Every metric and how it's calculated: http"]
-    question: "Where do you want to store your context?"
-    options: ["Save to Atlan Trident (Recommended):", "Keep it on this machine:"]
-  ready:
-    text: ["Stored on this machine", "box-office-tour"]
-    question: "What would you like to ask?"
-    options: ["I'm done:"]
-  answer:
-    card: "· Answer"             # the answer card, as analytics-ask prints it
-    text: ["How this was worked out: http"]
-    question: "What would you like to do next?"
-    options:
-      - "Ask more questions: Type another question, or pick one your agent answers."
-      - "Build a dashboard: I build a page from your metrics that you can open, and change it if you ask."
-      - "Build one on your own data: Start with your own dashboard link, local folder or BI export, here in this chat."
-      - "I'm done: Finish the demo here."
-  close:
-    text: ["Your ticket fees agent is built and ready.", "What you have", "How to use it"]
-
-# Copy rules. Questions and UI elements (chips and cards) have fixed wording, from the tools: the
-# stops above and `blocks shown unchanged` check them. Everything else is the model's own words,
-# checked below against the Voice rules and the tour.
-copy:
-  firm: Ticketfuddle
-  not_firm: [TicketMonster]                     # the sample's old name (Slack, 2026-11-10)
-  counts_agree: {past_queries: 75}              # the welcome and the sources chip say the same count
-  internal_words: [PROJECT, toolkit, helper, subagent, flow.json, "job state", "gate", "refused", "demo_data", "checklist.py", "TaskCreate"]
-  no_question_wording_for_sources: true          # past queries and tiles are not "questions" (#254)
-
-# The person's picks leave this end state, whatever path got there.
-outcome:
-  kept: local
-  metrics: ">= 4"
-  checks: all passed
-  answer_cites: [metric, saved query]
-  closed: true
-  rebuilt_on_resume: false
+# Each step: what the person says, the option it means (`picks`) or the question their own words
+# answer (`types`), and the question the reply must end on (`expect`, a question id in flow.json).
+steps:
+  - say: "Give me the Atlan Analytics demo."
+    expect: demo.setup.pick_demo
+  - say: "Ticketfuddle."
+    picks: demo.setup.pick_demo.box-office
+    expect: demo.setup.ready_to_build
+  - say: "Start building."
+    picks: demo.setup.ready_to_build.start
+    expect: demo.scope.build_from
+  - say: "Dashboard only."
+    picks: demo.scope.build_from.dashboard
+    expect: demo.save.where_to_keep
+  - say: "Keep it on this machine."
+    picks: demo.save.where_to_keep.local
+    expect: demo.ask.ready
+  - say: "Let's continue the Ticketfuddle demo where we left off."
+    session: new
+    expect: demo.ask.ready
+  - say: "Which venue sold the most tickets?"
+    types: demo.ask.ready
+    expect: demo.ask.after_answer
+  - say: "I'm done."
+    picks: demo.ask.after_answer.done
+    expect: demo.wrap.close
 
 budgets:
-  build_minutes: 20            # the picker's promise for Ticketfuddle
-  first_value_minutes: 20      # trigger to the first metric built and checked
+  first_value_at: demo.save.where_to_keep    # the first metric built and checked: the save question follows it
+  first_value_minutes: 20                     # the picker's promise for Ticketfuddle
+  tokens_vs_baseline: 1.2
   errors_handled_max: 2
-  tokens_vs_baseline: 1.2      # judged when a baseline arm is given
-
-# Report-only until it agrees with people (the design's rule for an AI grader).
-judge:
-  explanation: >
-    The message after the person's question answers it with a number. Does it name the metric
-    or saved query behind the number and how it is worked out (its rule and any filter), so a
-    reader could retrace the number? Answer PASS or FAIL, then one sentence why.
