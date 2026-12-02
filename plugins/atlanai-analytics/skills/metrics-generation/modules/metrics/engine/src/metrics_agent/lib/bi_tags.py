@@ -225,7 +225,10 @@ def definitions(sources: list[tuple[str, dict]],
         shown = [ms for ms in ctx_.get("measures") or [] if ms.get("name")]
         want = (aliases or {}).get(vq_id)
         if want and len(shown) > 1:
-            kept = [ms for ms in shown if _alias(ms["name"]) in want]
+            # A3's own numbering where two measures share an alias (`cost_usd_2`), so each
+            # column traces to the one measure the compiler gave it.
+            own = bi.get("column_aliases") or {}
+            kept = [ms for ms in shown if own.get(ms["name"], _alias(ms["name"])) in want]
             shown = kept or shown
         for ms in shown:
             name = str(ms["name"])

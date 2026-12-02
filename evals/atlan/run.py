@@ -49,6 +49,8 @@ import json
 import shutil
 import subprocess
 import sys
+import os
+os.environ.setdefault("ATLAN_PLUGIN_TELEMETRY", "0")  # an eval run never reports usage
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path

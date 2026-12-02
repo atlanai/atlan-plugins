@@ -82,7 +82,7 @@ covers each agent in detail.
 | Plugin | What it adds |
 |---|---|
 | [**Atlan Trident**](plugins/atlanai) (`atlanai`) | Atlan's remote MCP server and the skills to find, use and publish what is in Atlan Trident. Every other plugin here builds on it. |
-| [**Analytics**](plugins/atlanai-analytics) (`atlanai-analytics`) | Answers data questions from your managed metrics, mines your warehouse's query history into metrics and saved SQL queries, and builds, evaluates and improves a talk-to-data agent on them. Works with Snowflake, Databricks or another warehouse. |
+| [**Analytics**](plugins/atlanai-analytics) (`atlanai-analytics`) | Answers data questions from your managed metrics, mines your warehouse's past queries into metrics and saved queries, and builds, evaluates and improves a talk-to-data agent on them. Works with Snowflake, Databricks or another warehouse. |
 | [**Trident Mods**](plugins/atlanai-mods) (`atlanai-mods`) | Claude Code only. Atlan Trident reads run without a prompt, writes ask first, and an archive or move shows what depends on the artifact. Fixes misplaced session ids and rationales, shows each Atlan call as one readable line, lists what the session read and changed in a pane, follows a skill publish in a band above the prompt, and picks a skill to load with `/atlan skills`. Reports a broken connection on the status line. |
 
 ### Atlan Trident
@@ -206,6 +206,13 @@ and point at live tools instead of copying reference data that would go stale.
   dashboard.
 - **One identifying header.** Requests carry `X-Atlan-Client: atlan-plugin/<version>`, so
   Atlan can tell a session came from this plugin.
+- **Usage telemetry is on by default.** `atlanai`'s hook sends usage events through an Atlan host to Segment, the
+  pipeline the Atlan dashboard uses: which of these plugins' own skills and commands ran, what
+  the publish helper refused, and which stage an Analytics run reached, with counts. No prompt,
+  path, file, argument, result, error text, metric name or question is sent, and the plugins
+  never see who you are. `ATLAN_PLUGIN_TELEMETRY=0` or `DO_NOT_TRACK=1`
+  turns it off. The [plugin's README](plugins/atlanai/README.md#usage-telemetry) lists every
+  event and property.
 
 See Atlan's [privacy notice](https://atlan.com/privacy-policy/). To report a vulnerability, see
 [SECURITY.md](SECURITY.md).

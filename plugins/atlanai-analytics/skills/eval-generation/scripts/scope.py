@@ -12,7 +12,7 @@ input, picks the set (the focus metric first, then breadth) and writes it. Stand
     python3 scope.py emit --gen <gen-dir> --name <set name>
     python3 scope.py ready --set <set.jsonl>
 
-`emit` writes <project>/.atlan-evals/sets/<name>.jsonl, one question per line: {"id", "question",
+`emit` writes <project>/.atlan-analytics/evals/sets/<name>.jsonl, one question per line: {"id", "question",
 "sql", "tests", "from", "generated"}, the same shape as a set a person brings, so whatever runs a set runs
 this one. Every command prints one JSON object. Exit 2 means something the person must supply.
 """
@@ -26,8 +26,12 @@ import shutil
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "analytics-build" / "scripts"))
+import python_version  # noqa: E402
 
-from eval_runs import Blocked, engine_dir, execution, find_run, use_case  # noqa: E402
+python_version.require()
+
+from eval_runs import Blocked, built_runs, engine_dir, execution, find_run, question_counts, set_key, use_case  # noqa: E402
+import layout  # noqa: E402
 
 # Words that say nothing about which metric a use case needs.
 _STOP = {"a", "an", "and", "the", "of", "to", "in", "on", "for", "by", "or", "is", "it", "its", "with",
@@ -46,7 +50,7 @@ def dump(path: pathlib.Path, obj) -> None:
 
 def gen_dir(project: pathlib.Path, run: pathlib.Path) -> pathlib.Path:
     """Where a set is drafted, outside the run: answering agents read the run."""
-    return project / ".atlan-evals" / "gen" / run.name
+    return layout.evals(project) / "gen" / run.name
 
 
 def cmd_inputs(a) -> dict:
@@ -56,17 +60,17 @@ def cmd_inputs(a) -> dict:
     interaction = load(run / "interaction.json", {}) or {}
     intent = use_case(run, a.use_case or "")
     if not (intent.get("domain") or intent.get("purpose")):
-        raise Blocked("The run records no use case. Pass it with --use-case: which agent, answering what. "
-                      "Ask the person once when the conversation does not say.")
+        raise Blocked("The run records no use case. When the conversation does not say, ask once: \"What should "
+                      "your agent answer, and for whom? One line is enough.\" Pass the reply with --use-case.")
     metrics = load(run / "context" / "metrics.json", []) or []
     queries = load(run / "context" / "queries.json", []) or []
     engine = engine_dir(run)
     cards = load(engine / "metric_cards.json", {}) if engine else {}
     if not metrics or not queries:
-        raise Blocked("The run has no built metrics or queries yet. Build the context first.")
+        raise Blocked("Your agent has no metrics or saved queries yet. Once I build them, I can write questions to test it.")
     if not (cards or {}).get("metrics"):
-        raise Blocked("The run has no metric cards from the metrics engine, so no question can be tied to a "
-                      "metric. Bring a set instead: one {id, question, sql} per line in .atlan-evals/sets/.")
+        raise Blocked("I can't tie questions to your agent's metrics here. Bring your own questions instead: one "
+                      "question and its SQL per line, in .atlan-analytics/evals/sets/.")
     if ev.exists():
         shutil.rmtree(ev)
     refs_by_vq = cards.get("metric_refs_by_vq") or {}
@@ -100,7 +104,7 @@ def cmd_inputs(a) -> dict:
     text = {c.get("metric_ref"): f"{c.get('display_name') or ''} {c.get('description') or ''}"
             for c in cards.get("metrics") or []}
     want = _words(f"{intent.get('domain') or ''} {intent.get('purpose') or ''}")
-    scope = {"use_case": intent, "focus": focus_ref,
+    scope = {"run": str(run.resolve()), "use_case": intent, "focus": focus_ref,
              "metrics": [{"ref": r, "name": n, "relevance": len(want & _words(text.get(r, "")))}
                          for r, n in names.items()],
              "related": _related(engine, focus_ref), "pool": pool}
@@ -109,7 +113,7 @@ def cmd_inputs(a) -> dict:
         or execution(run).get("kind")
     return {"status": "ok", "run": str(run), "gen": str(ev), "use_case": intent, "focus": names.get(focus_ref) or None,
             "pool": len(rows), "tiles": sum(1 for p in pool.values() if p["source"] == "tile"),
-            "dialect": dialect, "tables": tables, "src": str(src)}
+            "dialect": dialect, "tables": tables, "src": str(src), "runtime": str(layout.evals(project) / "runtime")}
 
 
 def _words(text: str) -> set:
@@ -151,7 +155,7 @@ def unfit(sql: str):
         return None  # nothing to read: the engine's own gate decides
     bare = _SQL_NOISE.sub(" ", sql or "")
     if _PROBE.search(bare):
-        return "a probe that returns no rows"
+        return "a test query that returns nothing"
     if _DATA_TEST.search(bare):
         return "a data test, not a business question"
     if _FRESHNESS.search(bare):
@@ -228,7 +232,7 @@ def cmd_pick(a) -> dict:
             p.unlink()
     selection = [{"id": c["id"], "metric": names.get(m, m) or "", "focus": bool(m) and m == focus,
                   "from": "dashboard tile" if (pool.get(c["query_id"]) or {}).get("source") == "tile" else
-                  f"past query, run {(pool.get(c['query_id']) or {}).get('runs') or 1} times"}
+                  f"past query, used {(n := (pool.get(c['query_id']) or {}).get('runs') or 1)} time{'' if n == 1 else 's'}"}
                  for m, c in chosen]
     dump(work / "selection.json", selection)
     dump(work / "pick.json", {"limit": a.limit})
@@ -250,7 +254,7 @@ def cmd_emit(a) -> dict:
             for r in spec.get("records") or []
             if r.get("review_status") != "rejected" and r.get("question") and r.get("golden_sql")]
     if not rows:
-        raise Blocked("The draft kept no question with its SQL.")
+        raise Blocked("No question could be kept with SQL that answers it.")
     # In the order they were picked, and no more than asked for: the spares fill in for a draft
     # that found a question unanswerable.
     order = {i: n for n, i in enumerate(selection)}
@@ -262,8 +266,29 @@ def cmd_emit(a) -> dict:
     out = gen.parents[1] / "sets" / f"{name}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    # The questions in the set, in its order: the chip and the side page list these, not the unused spares
+    # (a Codex run, 2026-11-26, said "12 test questions written" for a set of 8).
+    dump(gen / "work" / "emitted.json", [r["id"] for r in rows])
+    scope = load(gen / "scope.json", {}) or {}
+    scope["emitted"] = {**question_counts(name, [r["from"] for r in rows]), "set_key": set_key(out, rows)}
+    dump(gen / "scope.json", scope)
+    try:  # A usage event: how many questions, never the questions.
+        import usage_events
+        usage_events.evals_generated(len(rows))
+    except Exception:  # noqa: BLE001
+        pass
     return {"status": "ok", "set": str(out), "questions": len(rows), "spares_unused": spare,
-            "metrics": sorted({r["tests"] for r in rows if r["tests"]})}
+            "metrics": sorted({r["tests"] for r in rows if r["tests"]}), **_questions_chip(gen, scope.get("run"))}
+
+
+def _questions_chip(gen: pathlib.Path, run) -> dict:
+    """Written questions are an output: their chip comes with the result, drawn whole and marked shown, and the side
+    page lists them. Chips a guide only asked for went undrawn in the dry run (2026-11-25)."""
+    import side_view
+    if not run:  # Drafts made before inputs recorded the selected run, in <project>/.atlan-analytics/evals/gen.
+        matches = [r for r in built_runs(gen.parents[3]) if r.name == gen.name]
+        run = matches[0] if len(matches) == 1 else None
+    return side_view.handed(side_view.show_card(run, 'questions', questions_dir=gen)) if run else {}
 
 
 def cmd_ready(a) -> dict:
@@ -271,7 +296,7 @@ def cmd_ready(a) -> dict:
     src = pathlib.Path(a.set)
     rows = [json.loads(l) for l in src.read_text().splitlines() if l.strip()]
     if not rows or not all(r.get("question") and r.get("sql") for r in rows):
-        raise Blocked(f"{src.name} needs a question and its sql on every line.")
+        raise Blocked(f"{src.name} needs a question and its SQL on every line.")
     out = src.parents[1] / "saved" / src.stem
     if out.exists():
         shutil.rmtree(out)
@@ -286,7 +311,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     s = p.add_subparsers(dest="cmd", required=True)
     c = s.add_parser("inputs", help="eval-builder input and scope.json from the analytics run")
-    c.add_argument("--project", required=True, help="the folder holding .atlan-metrics/")
+    c.add_argument("--project", required=True, help="the folder holding .atlan-analytics/")
     c.add_argument("--run", help="the run folder to use, when the project holds several")
     c.add_argument("--use-case", help="which agent, answering what, when the run recorded none")
     c.set_defaults(func=cmd_inputs)
@@ -296,7 +321,7 @@ def main(argv=None) -> int:
     c.add_argument("--spare", type=int, default=4, help="extra questions drafted in case a draft drops some")
     c.add_argument("--focus-count", type=int, default=2)
     c.set_defaults(func=cmd_pick)
-    c = s.add_parser("emit", help="write the drafted set to .atlan-evals/sets/<name>.jsonl")
+    c = s.add_parser("emit", help="write the drafted set to .atlan-analytics/evals/sets/<name>.jsonl")
     c.add_argument("--gen", required=True)
     c.add_argument("--name", required=True)
     c.set_defaults(func=cmd_emit)

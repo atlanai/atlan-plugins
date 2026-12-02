@@ -1,0 +1,776 @@
+[
+  {
+    "name": "dax_a_column_name_that_is_not_an_identifier_is_quoted",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dax_a_column_name_that_i",
+      "warehouse_tables": [
+        "retail.fct_orders"
+      ],
+      "group_by": [],
+      "group_by_tables": [],
+      "measures": [
+        {
+          "name": "Customers",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "COUNTROWS(VALUES(Orders[Customer Sk]))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_orders",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_calendar",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT NULLIF(COUNT(DISTINCT t.\"Customer Sk\") + MAX(CASE WHEN t.\"Customer Sk\" IS NULL THEN 1 ELSE 0 END), 0) AS customers\nFROM   retail.fct_orders t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.countrows",
+      "dax.distinctcount"
+    ],
+    "columns": {
+      "retail.fct_orders": [
+        "Customer Sk",
+        "amount",
+        "channel",
+        "date_sk",
+        "flag",
+        "lfl",
+        "order_id",
+        "other"
+      ],
+      "retail.dim_calendar": [
+        "calendar_date",
+        "date_sk",
+        "prior_year_date",
+        "retail_year"
+      ]
+    },
+    "table_of": {
+      "orders": "retail.fct_orders",
+      "calendar": "retail.dim_calendar"
+    },
+    "types": [
+      [
+        "calendar",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "calendar",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "calendar",
+        "prior_year_date",
+        "dateTime"
+      ],
+      [
+        "orders",
+        "date_sk",
+        "int64"
+      ]
+    ]
+  },
+  {
+    "name": "dax_a_block_comment_holding_a_block_comment_is_one_comment",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dax_a_block_comment_hold",
+      "warehouse_tables": [
+        "retail.fct_orders"
+      ],
+      "group_by": [],
+      "group_by_tables": [],
+      "measures": [
+        {
+          "name": "Sales",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUM(Orders[amount]) /* old /* older */ VAR x = 1 */ + 1"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_orders",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_calendar",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT COALESCE(SUM(t.amount), 0) + 1 AS sales\nFROM   retail.fct_orders t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.sum",
+      "engine.dax_blank_arithmetic"
+    ],
+    "columns": {
+      "retail.fct_orders": [
+        "Customer Sk",
+        "amount",
+        "channel",
+        "date_sk",
+        "flag",
+        "lfl",
+        "order_id",
+        "other"
+      ],
+      "retail.dim_calendar": [
+        "calendar_date",
+        "date_sk",
+        "prior_year_date",
+        "retail_year"
+      ]
+    },
+    "table_of": {
+      "orders": "retail.fct_orders",
+      "calendar": "retail.dim_calendar"
+    },
+    "types": [
+      [
+        "calendar",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "calendar",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "calendar",
+        "prior_year_date",
+        "dateTime"
+      ],
+      [
+        "orders",
+        "date_sk",
+        "int64"
+      ]
+    ]
+  },
+  {
+    "name": "dax_an_or_filter_beside_another_filter_keeps_its_parentheses",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dax_an_or_filter_beside_",
+      "warehouse_tables": [
+        "retail.fct_orders"
+      ],
+      "group_by": [],
+      "group_by_tables": [],
+      "measures": [
+        {
+          "name": "M",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Orders[amount]), Orders[channel] = \"b\", Orders[flag] = \"Y\" || Orders[other] = \"Y\")"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_orders",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_calendar",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.channel)) = 'B' AND (COALESCE(UPPER(RTRIM(t.flag)) = 'Y', FALSE) OR COALESCE(UPPER(RTRIM(t.other)) = 'Y', FALSE)) THEN t.amount END)) AS m\nFROM   retail.fct_orders t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.fct_orders": [
+        "Customer Sk",
+        "amount",
+        "channel",
+        "date_sk",
+        "flag",
+        "lfl",
+        "order_id",
+        "other"
+      ],
+      "retail.dim_calendar": [
+        "calendar_date",
+        "date_sk",
+        "prior_year_date",
+        "retail_year"
+      ]
+    },
+    "table_of": {
+      "orders": "retail.fct_orders",
+      "calendar": "retail.dim_calendar"
+    },
+    "types": [
+      [
+        "calendar",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "calendar",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "calendar",
+        "prior_year_date",
+        "dateTime"
+      ],
+      [
+        "orders",
+        "date_sk",
+        "int64"
+      ]
+    ]
+  },
+  {
+    "name": "dax_a_prior_year_sum_over_each_date_is_the_date_table_lookup",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dax_a_prior_year_sum_ove",
+      "warehouse_tables": [
+        "retail.fct_orders"
+      ],
+      "group_by": [],
+      "group_by_tables": [],
+      "measures": [
+        {
+          "name": "Sales LY",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "VAR Dates = SUMMARIZE('Calendar', 'Calendar'[calendar_date])\nRETURN SUMX(Dates,\n  VAR CurrentDate = 'Calendar'[calendar_date]\n  VAR LastYearDate = CALCULATE(MAX('Calendar'[prior_year_date]),\n                               FILTER(ALL('Calendar'), 'Calendar'[calendar_date] = CurrentDate))\n  RETURN CALCULATE(SUM(Orders[amount]), Orders[channel] = \"a\",\n                   FILTER(ALL('Calendar'), 'Calendar'[calendar_date] = LastYearDate)))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_orders",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_calendar",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT (MAX(u.s1)) AS sales_ly\nFROM (\nSELECT SUM(CASE WHEN UPPER(RTRIM(t.channel)) = 'A' THEN t.amount END) AS s1\nFROM   (\n  SELECT s.date_sk AS dt\n  FROM   (\n    SELECT d.prior_year_date AS dt\n    FROM   retail.dim_calendar d\n  ) c\n  JOIN retail.dim_calendar s ON s.calendar_date = c.dt\n) c\nJOIN retail.fct_orders t ON t.date_sk = c.dt\n) u",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_date_set_lookup",
+      "engine.dax_text_key",
+      "engine.dax_time_intelligence",
+      "engine.dax_time_lookup",
+      "engine.dax_time_lookup_each_date"
+    ],
+    "columns": {
+      "retail.fct_orders": [
+        "Customer Sk",
+        "amount",
+        "channel",
+        "date_sk",
+        "flag",
+        "lfl",
+        "order_id",
+        "other"
+      ],
+      "retail.dim_calendar": [
+        "calendar_date",
+        "date_sk",
+        "prior_year_date",
+        "retail_year"
+      ]
+    },
+    "table_of": {
+      "orders": "retail.fct_orders",
+      "calendar": "retail.dim_calendar"
+    },
+    "types": [
+      [
+        "calendar",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "calendar",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "calendar",
+        "prior_year_date",
+        "dateTime"
+      ],
+      [
+        "orders",
+        "date_sk",
+        "int64"
+      ]
+    ]
+  },
+  {
+    "name": "dax_counting_the_keys_two_calculatetables_share",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dax_counting_the_keys_tw",
+      "warehouse_tables": [
+        "retail.fct_orders"
+      ],
+      "group_by": [],
+      "group_by_tables": [],
+      "measures": [
+        {
+          "name": "Both",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "VAR a = CALCULATETABLE(VALUES(Orders[order_id]), Orders[flag] = \"Y\", Orders[other] = \"Y\") VAR b = CALCULATETABLE(VALUES(Orders[order_id]), Orders[flag] = \"N\") VAR both = INTERSECT(a, b) RETURN COUNTROWS(both)"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_orders",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_calendar",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT NULLIF(COALESCE((NULLIF(COUNT(DISTINCT CASE WHEN UPPER(RTRIM(t.flag)) = 'Y' AND UPPER(RTRIM(t.other)) = 'Y' THEN t.order_id END) + MAX(CASE WHEN (UPPER(RTRIM(t.flag)) = 'Y' AND UPPER(RTRIM(t.other)) = 'Y') AND t.order_id IS NULL THEN 1 ELSE 0 END), 0)), 0) + COALESCE((NULLIF(COUNT(DISTINCT CASE WHEN UPPER(RTRIM(t.flag)) = 'N' THEN t.order_id END) + MAX(CASE WHEN (UPPER(RTRIM(t.flag)) = 'N') AND t.order_id IS NULL THEN 1 ELSE 0 END), 0)), 0) - COALESCE((NULLIF(COUNT(DISTINCT CASE WHEN COALESCE(((UPPER(RTRIM(t.flag)) = 'Y') AND (UPPER(RTRIM(t.other)) = 'Y')), FALSE) OR COALESCE(((UPPER(RTRIM(t.flag)) = 'N')), FALSE) THEN t.order_id END) + MAX(CASE WHEN (COALESCE(((UPPER(RTRIM(t.flag)) = 'Y') AND (UPPER(RTRIM(t.other)) = 'Y')), FALSE) OR COALESCE(((UPPER(RTRIM(t.flag)) = 'N')), FALSE)) AND t.order_id IS NULL THEN 1 ELSE 0 END), 0)), 0), 0) AS both\nFROM   retail.fct_orders t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.countrows",
+      "dax.distinctcount",
+      "engine.dax_count_blank",
+      "engine.dax_intersect_count",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.fct_orders": [
+        "Customer Sk",
+        "amount",
+        "channel",
+        "date_sk",
+        "flag",
+        "lfl",
+        "order_id",
+        "other"
+      ],
+      "retail.dim_calendar": [
+        "calendar_date",
+        "date_sk",
+        "prior_year_date",
+        "retail_year"
+      ]
+    },
+    "table_of": {
+      "orders": "retail.fct_orders",
+      "calendar": "retail.dim_calendar"
+    },
+    "types": [
+      [
+        "calendar",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "calendar",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "calendar",
+        "prior_year_date",
+        "dateTime"
+      ],
+      [
+        "orders",
+        "date_sk",
+        "int64"
+      ]
+    ]
+  },
+  {
+    "name": "dax_treatas_of_the_prior_year_dates_is_the_lookup",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dax_treatas_of_the_prior",
+      "warehouse_tables": [
+        "retail.fct_orders"
+      ],
+      "group_by": [],
+      "group_by_tables": [],
+      "measures": [
+        {
+          "name": "Sales LY",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Orders[amount]), TREATAS(SUMMARIZE('Calendar', 'Calendar'[prior_year_date]), 'Calendar'[calendar_date]))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_orders",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_calendar",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT (MAX(u.s1)) AS sales_ly\nFROM (\nSELECT SUM(t.amount) AS s1\nFROM   (\n  SELECT DISTINCT s.date_sk AS dt\n  FROM   (\n    SELECT DISTINCT d.prior_year_date AS dt\n    FROM   retail.dim_calendar d\n  ) c\n  JOIN retail.dim_calendar s ON s.calendar_date = c.dt\n) c\nJOIN retail.fct_orders t ON t.date_sk = c.dt\n) u",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_date_set_lookup",
+      "engine.dax_time_intelligence",
+      "engine.dax_time_lookup_treatas"
+    ],
+    "columns": {
+      "retail.fct_orders": [
+        "Customer Sk",
+        "amount",
+        "channel",
+        "date_sk",
+        "flag",
+        "lfl",
+        "order_id",
+        "other"
+      ],
+      "retail.dim_calendar": [
+        "calendar_date",
+        "date_sk",
+        "prior_year_date",
+        "retail_year"
+      ]
+    },
+    "table_of": {
+      "orders": "retail.fct_orders",
+      "calendar": "retail.dim_calendar"
+    },
+    "types": [
+      [
+        "calendar",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "calendar",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "calendar",
+        "prior_year_date",
+        "dateTime"
+      ],
+      [
+        "orders",
+        "date_sk",
+        "int64"
+      ]
+    ]
+  },
+  {
+    "name": "dax_a_filter_bounded_by_the_visuals_dates_is_a_scalar_bound",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dax_a_filter_bounded_by_",
+      "warehouse_tables": [
+        "retail.fct_moves"
+      ],
+      "group_by": [],
+      "group_by_tables": [],
+      "measures": [
+        {
+          "name": "Moved To Gold",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(DISTINCTCOUNT(Moves[member_id]), KEEPFILTERS(Moves[tier] = \"GOLD\"), KEEPFILTERS(Moves[change_date] >= MIN('Date'[calendar_date])), KEEPFILTERS(Moves[change_date] <= MAX('Date'[calendar_date])))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "site_key",
+          "to_table": "retail.dim_site",
+          "to_column": "site_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "ship_sk",
+          "to_table": "retail.dim_ship_date",
+          "to_column": "ship_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_budget",
+          "from_column": "site_key",
+          "to_table": "retail.dim_site",
+          "to_column": "site_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_budget",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_moves",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT (NULLIF(COUNT(DISTINCT CASE WHEN UPPER(RTRIM(t.tier)) = 'GOLD' AND (t.change_date >= (SELECT MIN(cs.calendar_date) FROM retail.dim_date cs) OR (t.change_date IS NULL AND CAST('1899-12-30' AS DATE) >= (SELECT MIN(cs.calendar_date) FROM retail.dim_date cs))) AND (t.change_date <= (SELECT MAX(cs.calendar_date) FROM retail.dim_date cs) OR (t.change_date IS NULL AND CAST('1899-12-30' AS DATE) <= (SELECT MAX(cs.calendar_date) FROM retail.dim_date cs))) THEN t.member_id END) + MAX(CASE WHEN (UPPER(RTRIM(t.tier)) = 'GOLD' AND (t.change_date >= (SELECT MIN(cs.calendar_date) FROM retail.dim_date cs) OR (t.change_date IS NULL AND CAST('1899-12-30' AS DATE) >= (SELECT MIN(cs.calendar_date) FROM retail.dim_date cs))) AND (t.change_date <= (SELECT MAX(cs.calendar_date) FROM retail.dim_date cs) OR (t.change_date IS NULL AND CAST('1899-12-30' AS DATE) <= (SELECT MAX(cs.calendar_date) FROM retail.dim_date cs)))) AND t.member_id IS NULL THEN 1 ELSE 0 END), 0)) AS moved_to_gold\nFROM   retail.fct_moves t\nLEFT JOIN retail.dim_date j1 ON j1.date_sk = t.date_sk",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.distinctcount",
+      "engine.dax_context_bound",
+      "engine.dax_count_blank",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.dim_site": [
+        "profile",
+        "region",
+        "site_key"
+      ],
+      "retail.dim_date": [
+        "calendar_date",
+        "date_sk",
+        "retail_year"
+      ],
+      "retail.fct_moves": [
+        "change_date",
+        "date_sk",
+        "member_id",
+        "tier"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "budget": "retail.fct_budget",
+      "site": "retail.dim_site",
+      "date": "retail.dim_date",
+      "ship date": "retail.dim_ship_date",
+      "moves": "retail.fct_moves"
+    },
+    "types": [
+      [
+        "date",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "moves",
+        "change_date",
+        "dateTime"
+      ],
+      [
+        "ship date",
+        "ship_date",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_a_share_of_total_with_nothing_to_remove_is_refused",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dax_a_share_of_total_wit",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "group_by_tables": [],
+      "measures": [
+        {
+          "name": "Sales",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUM(Sales[amount])"
+        },
+        {
+          "name": "Share",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUM(Sales[amount]) / CALCULATE(SUM(Sales[amount]), ALLSELECTED('Site'[profile]))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "site_key",
+          "to_table": "retail.dim_site",
+          "to_column": "site_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "ship_sk",
+          "to_table": "retail.dim_ship_date",
+          "to_column": "ship_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_budget",
+          "from_column": "site_key",
+          "to_table": "retail.dim_site",
+          "to_column": "site_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_budget",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_moves",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT SUM(t.amount) AS sales\nFROM   retail.fct_sales t\nLEFT JOIN retail.dim_site j1 ON j1.site_key = t.site_key",
+    "expect_coverage": "partial",
+    "rules_used": [
+      "dax.sum"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "date_sk",
+        "order_id",
+        "ship_sk",
+        "site_key"
+      ],
+      "retail.dim_site": [
+        "profile",
+        "region",
+        "site_key"
+      ],
+      "retail.dim_date": [
+        "calendar_date",
+        "date_sk",
+        "retail_year"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "budget": "retail.fct_budget",
+      "site": "retail.dim_site",
+      "date": "retail.dim_date",
+      "ship date": "retail.dim_ship_date",
+      "moves": "retail.fct_moves"
+    },
+    "types": [
+      [
+        "date",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "moves",
+        "change_date",
+        "dateTime"
+      ],
+      [
+        "ship date",
+        "ship_date",
+        "dateTime"
+      ]
+    ]
+  }
+]

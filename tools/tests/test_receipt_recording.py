@@ -8,6 +8,8 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+import os
+os.environ.setdefault("ATLAN_PLUGIN_TELEMETRY", "0")  # this repository's tests never report usage
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]

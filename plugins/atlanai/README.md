@@ -94,7 +94,7 @@ items list refuses the call before writing. Revisions and release checks remain 
 
 | Host | File publishing and receipts |
 | --- | --- |
-| Claude Code | Gateway discovery recognizes Atlan-named aliases; the module expands files and records native results. |
+| Claude Code | Gateway discovery recognizes Atlan-named aliases, claude.ai connectors among them; the module expands files and records native results. |
 | Codex | Command hooks recognize Atlan aliases and use the shared receipt writer. Codex applies a rewritten input only with `allow`, so a rewritten publish may run without its approval prompt; the publishing skills show the plan and ask first. |
 | Cursor desktop | Command hooks use the server URL when provided and retain the existing MCP guard. A hook's `allow` does not override Cursor's MCP approval. |
 | GitHub Copilot CLI | Plugin hooks normalize native payloads, rewrite inputs without granting permission and record results. |
@@ -136,3 +136,65 @@ fitting Atlan Trident skill is named beside your request. This plugin works the 
 Requests to Atlan carry your sign-in and one header, `X-Atlan-Client: atlan-plugin/<version>`,
 which tells Atlan the session came from this plugin. See Atlan's
 [privacy notice](https://atlan.com/privacy-policy/).
+
+## Usage telemetry
+
+On by default, as in the Atlan dashboard, and through the same pipeline: the hook sends usage
+events to `analytics.atlan.com`, an Atlan host that passes them on to Segment, which forwards
+them to Atlan's Mixpanel. They say which of
+this marketplace's own skills and commands run, where the publish helper holds a call back, and
+how far an Analytics run gets. These are all of them. `command-hooks/telemetry_events.json` lists
+every property, and anything that file does not allow is dropped before it is sent.
+
+From this plugin's hook:
+
+| Event | Sent when | Properties |
+|---|---|---|
+| `plugin_install_active` | The plugin loads in a session, at most once per UTC day | `first_seen`, and in Claude Code `surface` and `interactive` |
+| `plugin_skill_invoked` | The agent loads one of this marketplace's own skills, or a person types one as a slash command (Claude Code) | `skill`, and `trigger`: `agent` or `user` |
+| `plugin_command_run` | You run one of its own slash commands (Claude Code) | `command` |
+| `plugin_publish_prepared` | The publish helper checked a folder or batch and sent the call on | `operation`, `mcp_session_id` |
+| `plugin_publish_refused` | The publish helper held a call back | `operation`, `mcp_session_id`, and `reason`: the name of the check that failed |
+| `plugin_tool_call_failed` | An Atlan tool call came back as an error (Claude Code) | `runner`, `namespace`, `mcp_session_id`, and `reason`: a kind such as `auth` or `timeout` |
+| `plugin_update_prompted` | The agent was told a newer release is out | `from_version`, `to_version`, `forced` |
+| `plugin_feedback_offered` | The agent was asked to offer a feedback draft (Claude Code) | `trigger` |
+
+From the Analytics add-on (`atlanai-analytics`), which has no hook: its helpers raise these as a
+run moves, in every tool, and send them the same way.
+
+| Event | Sent when | Properties |
+|---|---|---|
+| `plugin_analytics_run_started` | A run records its first step | `flow`: `build`, `demo` or `dashboard` |
+| `plugin_analytics_stage_reached` | A run moves to a new stage (`inspect`, `scope`, `build`, `check`, `preview`, `publish`, `ready`) or a new status of one | `stage`, `status`, `flow`, and six counts: `sources`, `metrics`, `queries`, `checked`, `held`, `released` |
+| `plugin_analytics_flow_chosen` | You pick the demo, or make a dashboard agentic | `flow` |
+| `plugin_analytics_checks_chosen` | You choose to run the warehouse checks or skip them | `choice` |
+| `plugin_analytics_dashboard_finished` | The dashboard step ends | `result`: `built` or `declined` |
+| `plugin_analytics_run_mode_changed` | You pause, resume, or keep the work local | `mode` |
+| `plugin_analytics_evals_generated` | An eval set is written | `questions`: how many |
+| `plugin_analytics_accuracy_scored` | An accuracy check scores a variant, once per variant and eval run | `questions`: how many, `final`, and `variant`: `column_names_only`, `with_metrics` or `iteration`. Never the score |
+
+Every event is named `plugin_…` in whichever tool it runs, and also carries the name and
+version of the plugin that raised it, that tool (`claude_code`, `codex`, `cursor` or `copilot`,
+or `unknown` when an Analytics helper cannot tell), the operating system's family, and a random
+install id. A hook's event adds a session key: 16 characters of a hash of that id and the tool's
+session id. An Analytics event adds a run key: the same kind of hash of the run folder's path.
+
+The hooks never see who you are, so no event carries your name, email, user or organization.
+Three events carry `mcp_session_id`, the id Atlan's gateway gave the session a call ran in. Atlan
+keeps that id with the call's user and organization, as it does for every call it records, so
+Atlan can tell whose call an event was about.
+
+Never sent: a prompt or a reply; a file's name, path or contents; a tool's arguments or results;
+an error's text; the name of any skill, command or tool that is not this repository's own; a
+metric's or a source's name, a question, an answer or a SQL statement, an accuracy score, or
+the fact that a question was asked or answered in conversation. Each
+event names `0.0.0.0` in place of your IP address. Events wait in memory and leave from a
+background step with a 3 second limit, so no hook waits on them, and a failed send is dropped.
+
+To turn it off, set `ATLAN_PLUGIN_TELEMETRY=0`, `DO_NOT_TRACK=1` or `DISABLE_TELEMETRY=1`, or
+create the empty file `~/.config/atlan-plugin/telemetry-off`, for apps that start hooks without
+your shell's environment. It is also off under `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`,
+when `CI` is set, and in any copy of the plugin that is not this release talking to Atlan's
+production server. The install id lives in Claude Code's own store for the plugin and, for the
+other tools, in `~/.config/atlan-plugin/`, beside the last day each tool was reported active.
+Delete that folder to start over with a new id.

@@ -13,6 +13,11 @@ Every case is **synthetic**. A case derived from a customer workbook would carry
 structure into this repo, which the repo does not hold; promoting one is a deliberate step that
 synthesises it first.
 
+A file holds one case, or a list of related cases (`dax_large_model_patterns.json`: the
+patterns a large semantic model needed, each also value-checked on DuckDB in
+`tools/tests/test_compiler_unit_fallback.py`). The plugin directory caps a plugin's file count,
+so related cases share a file.
+
 Each case pins the OUTPUT, not an intention:
 
     {"name", "dialect", "unit", "columns", "expect_sql", "expect_coverage", "rules_used"}

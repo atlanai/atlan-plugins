@@ -24,6 +24,22 @@ def pick(value, fields):
     return {key: copy.deepcopy(value[key]) for key in fields if key in value}
 
 
+def card_evidence(card, source):
+    """The engine card, kept as evidence, without what the definition already carries word for
+    word. A card's source SQL and its examples' SQL are its largest fields; stored twice, a
+    card over a large compiled statement passed the publish limit at half its real size. An
+    example keeps only the fields the definition leaves out, in the same order."""
+    kept = copy.deepcopy(card)
+    if kept.get('sql') and source.get('sql') == kept['sql']:
+        del kept['sql']
+        kept['sql_at'] = 'definition.source.sql'
+    if kept.get('examples'):
+        kept['examples'] = [{k: v for k, v in e.items() if k not in EXAMPLE} if isinstance(e, dict) else e
+                            for e in kept['examples']]
+        kept['examples_at'] = 'definition.examples'
+    return kept
+
+
 def metric_body(card, layer, commit):
     source = {'entity': card['entity'], 'alias': card['alias'] or 'm',
               **({'sql': card['sql']} if card.get('sql') else {'table': card['entity']}),
@@ -52,7 +68,7 @@ def metric_body(card, layer, commit):
                      'derived_from': card.get('derived_from') or [],
                      # Includes conversion quality, parameter descriptions, dimensional roles,
                      # trust tier and original evidence without claiming fresh verification.
-                     'card': copy.deepcopy(card)}}}
+                     'card': card_evidence(card, source)}}}
     return {'name': card['name'], 'display_name': card.get('display_name') or card['name'],
             'description': card['description'],
             'search_text': ' '.join(card.get('synonyms') or []),
@@ -150,15 +166,15 @@ def export_context(run, context, receipt, parity=None):
     queries = artifacts.read(run, 'verified_queries.json')
     relationships = artifacts.read(run, 'metric_relationships.json')
     if cards.get('partial'):
-        raise ValueError('Complete the metric cards before publication.')
+        raise ValueError('Some metrics aren\'t defined yet, so nothing can be saved.')
     if cards.get('spec_version') != '1.0-draft.1':
         raise ValueError('Unsupported core card contract; update the adapter explicitly.')
     from metrics_agent.lib import card_sql
     for card in cards['metrics']:
         problems = card_sql.aggregation_problems(card_sql.canonical_statement(card), card.get('dialect'))
         if problems:
-            raise ValueError('A metric card failed aggregation checks; repair it through the authored card gate: '
-                             + '; '.join(problems))
+            raise ValueError('A metric\'s formula can\'t be worked out as written: %s. I\'ll rewrite it and test it again.'
+                             % '; '.join(problems))
     ri = artifacts.read(run, 'run_inputs.json')
     metrics, saved, links = project(cards, queries, relationships, ri['scope'], receipt['commit'], receipt.get('producer'))
     report = None
@@ -265,7 +281,7 @@ def export_context(run, context, receipt, parity=None):
                 failures.append({'kind': kind, 'name': body['name'], 'errors': errors})
     if failures:
         write(run / 'export-refusals.json', failures)
-        raise ValueError('Context export refused; repair the named fields in export-refusals.json through the original gates.')
+        raise ValueError('Some metrics or saved queries failed Atlan\'s format check before saving. I\'ll fix the named fields and rebuild them.')
     hold_document = publication_holds.validate({'format': 2, 'checks': publication_holds.CHECKS, 'outputs': receipt['outputs'],
                                                'metrics': held, 'queries': held_queries})
     context = ordinary(context)
