@@ -138,9 +138,9 @@ merge, whole-card review and relationships have exactly one implementation in th
 Do not call a standalone dashboard translator or author Trident bodies by hand.
 
 Run `PROJECT check` for provisional local schema checks before a workspace is selected.
-Run `CONTEXT check` against the actual workspace schemas and existing definitions before publishing. For local execution checks, save an
-ordinary JSON request with `sql`, separate `parameters` and optional `limit` (1 to 1000), then
-run `PROJECT execute "<request.json>"`. Use schema-qualified base tables and native `$name`
+Run `CONTEXT check` against the actual workspace schemas and existing definitions before publishing. For local execution checks, send a
+JSON request with `sql`, separate `parameters` and optional `limit` (1 to 1000) on stdin:
+`PROJECT execute -` with a heredoc, so no request file is written. Use schema-qualified base tables and native `$name`
 bindings; convert Trident `{{name}}` placeholders outside SQL literals to native bindings,
 never interpolate values. Check the exact SQL/formula and mandatory filters being published.
 Record execution evidence against that definition revision. Failed items are held; untested
