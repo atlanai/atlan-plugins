@@ -45,6 +45,15 @@ class BundledDemos(unittest.TestCase):
         run.bind(asked['database'], schema=asked['schema'])
         return placed, run_dir, run, asked
 
+    def test_own_data_accuracy_never_enters_the_demo(self):
+        # PR 270 review: own-data has no toolkit job for demo.check.run_set.
+        text = (SKILL.parent / 'analytics-build/references/setup/accuracy.md').read_text()
+        self.assertIn('`accuracy-check`', text)
+        self.assertNotIn('analytics-demo/', text)
+        self.assertNotIn('demo.check.', text)
+        skill = (SKILL.parent / 'accuracy-check/SKILL.md').read_text()
+        self.assertNotIn('analytics-demo/', skill)
+
     def test_every_demo_has_facts_and_a_manifest(self):
         self.assertEqual(demo_data.demos(), ['box-office', 'yard'])
         for demo in demo_data.demos():
