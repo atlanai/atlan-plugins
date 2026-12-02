@@ -1,0 +1,148 @@
+"""Reading what a run left: its turns from the session transcripts, the blocks tools handed over, the task list.
+
+What the person saw in a turn is every message the agent wrote in it and every question it put to them through a
+question tool, read from the session transcripts under $CLAUDE_CONFIG_DIR or ~/.claude.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+CHIPS = '▤◆=▦»⋈✓▮'
+SPACE = re.compile(r'\s+')
+
+
+def norm(text: str) -> str:
+    return SPACE.sub(' ', text or '').strip()
+
+
+def json_of(path: Path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def transcript(session: str) -> list[dict]:
+    base = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / 'projects'
+    found = sorted(base.glob(f'*/{session}.jsonl'))
+    if not found:
+        return []
+    with found[0].open() as f:
+        return [json.loads(line) for line in f]
+
+
+def result_text(part: dict) -> str:
+    body = part.get('content')
+    return body if isinstance(body, str) else ''.join(x.get('text', '') for x in body or [] if isinstance(x, dict))
+
+
+def asked(call: dict) -> str:
+    """A question put through the host's question tool, as the person sees it."""
+    lines = []
+    for q in call['input'].get('questions', []):
+        lines.append(q.get('question', ''))
+        lines += [f"{o.get('label', '')}: {o.get('description', '')}" for o in q.get('options', [])]
+    return '\n'.join(lines)
+
+
+def turns(run: Path, sent: list[str]) -> list[dict]:
+    """Per turn: what the person saw, the tool calls and results, seconds, cost and tokens. `sent` is what each
+    step sent, in order: its words, or the label of the option it selects."""
+    sessions = json_of(run / 'sessions.json') or []
+    rows = [r for s in sessions for r in transcript(s)]
+    out, current, seen = [], None, set()
+    for row in rows:
+        content = (row.get('message') or {}).get('content')
+        if row.get('isSidechain'):
+            continue
+        if isinstance(content, str) and any(content.startswith(s) for s in sent):
+            current = {'say': content, 'text': [], 'calls': [], 'results': []}
+            out.append(current)
+            continue
+        if current is None or not isinstance(content, list):
+            continue
+        for part in content:
+            # A transcript can hold the same message twice; count each part once.
+            key = (row['message'].get('id'), part.get('id') or part.get('tool_use_id') or part.get('text', '')[:200])
+            if key in seen:
+                continue
+            seen.add(key)
+            if part.get('type') == 'text' and row['message'].get('role') == 'assistant':
+                current['text'].append(part['text'])
+            elif part.get('type') == 'tool_use':
+                current['calls'].append(part)
+                if part['name'] == 'AskUserQuestion':
+                    current['text'].append(asked(part))
+            elif part.get('type') == 'tool_result':
+                current['results'].append(part)
+    cost_before = {}
+    for n, t in enumerate(out, 1):
+        meta = json_of(run / f'turn{n}.json') or {}
+        seconds = run / f'turn{n}.seconds'
+        t['wall'] = int(seconds.read_text()) if seconds.exists() else 0
+        # The turn's own time, as Claude Code reports it: a stall in the host before the turn starts is not the
+        # plugin's (a resumed turn waited 902 s before its first row, then ran in 43 s).
+        t['seconds'] = round(meta['duration_ms'] / 1000) if meta.get('duration_ms') else t['wall']
+        sid = meta.get('session_id')
+        total = meta.get('total_cost_usd') or 0
+        t['cost'] = round(total - cost_before.get(sid, 0), 4)   # cumulative within a resumed session
+        cost_before[sid] = total
+        u = meta.get('usage') or {}
+        t['tokens'] = sum(u.get(k) or 0 for k in ('input_tokens', 'cache_read_input_tokens',
+                                                   'cache_creation_input_tokens', 'output_tokens'))
+        t['session'] = sid
+        t['shown'] = '\n\n'.join(t['text'])
+    return out
+
+
+def run_folders(run: Path) -> list[Path]:
+    return sorted(p.parent for p in (run / 'project' / '.atlan-analytics').glob('run_*/run.json'))
+
+
+def handed_over(t: dict) -> list[tuple[str, str]]:
+    """The blocks tools handed over in a turn: chips and cards (show_first), printed questions (print), and
+    cards a helper composed (a question with options, or a closing message)."""
+    blocks = []
+    for part in t['results']:
+        text = result_text(part).strip()
+        if 'side view: ' in text and not text.lstrip().startswith('{'):
+            # A renderer that prints its chip as text: the paragraph just before its side-view line.
+            last = text.split('side view: ')[0].strip().split('\n\n')[-1].strip()
+            if last[:1] in CHIPS:
+                blocks.append(('show_first', last))
+            continue
+        for line in text.splitlines()[-1:]:
+            try:
+                res = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(res, dict):
+                shown = (res.get('show_first') or '').split('side view: ')[0].strip()
+                if shown:
+                    blocks.append(('show_first', shown))
+                if isinstance(res.get('print'), str):
+                    blocks.append(('print', res['print']))
+                # A card a helper composed from the run (save, ready), or its closing message, called directly.
+                if isinstance(res.get('question'), str) and isinstance(res.get('options'), list):
+                    blocks.append(('card', res['question']))
+                if set(res) == {'text'} and isinstance(res['text'], str):
+                    blocks.append(('card', res['text']))
+    return blocks
+
+
+def task_items(t: dict) -> list[str]:
+    """What the turn put in a task list, whichever tool the host offers: TaskCreate, TodoWrite, or a plan tool
+    (Claude Desktop's update_plan)."""
+    items = []
+    for c in t['calls']:
+        i = c.get('input') or {}
+        if c['name'] == 'TaskCreate':
+            items.append(i.get('subject', ''))
+        elif c['name'] == 'TodoWrite':
+            items += [x.get('content', '') for x in i.get('todos', [])]
+        elif c['name'].endswith('update_plan'):
+            items += [x.get('content', '') for x in i.get('items', [])]
+    return [x for x in items if x]
