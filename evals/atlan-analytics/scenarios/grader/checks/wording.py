@@ -66,7 +66,7 @@ def sensible(r):
 
 def chips(r):
     text = '\n'.join(b for _, b in blocks(r)) + '\n' + r.shown_all
-    return [line.strip() for line in text.splitlines() if line.strip()[:1] in CHIPS]
+    return [line.strip() for line in text.splitlines() if line.strip() and line.strip()[0] in CHIPS]
 
 
 @check('sources-not-called-questions', 'copy', 'gate', 'Past queries and tiles are never called "questions"',

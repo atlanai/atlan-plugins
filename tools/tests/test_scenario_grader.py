@@ -135,6 +135,15 @@ CASES = [
                                                 '<p>Total margin: 48,250</p></body></html>'},
          'shown': ['[Open your dashboard](file:///job-profit-dashboard.html) in your browser.']},
      "not in a query result: ['48250']"),
+    # Desktop test, PR 270 at 86825134 (2026-12-02): the merge step ended with no chip; the model ran `toolkit.py visual
+    # next`, which does not exist, and the person saw a failed command and no chip. Same in branch runs ab9 to ab12.
+    ('step-chips-handed-over', 'step-ended-with-nothing', {'run': 'Desktop session (2026-12-02); branch runs ab9-ab12',
+         'turn': 4,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics step --model claude-sonnet-5-5'},
+                    'result': json.dumps({'status': 'gate', 'engine_exit': 3, 'relay': 'Before anything else: Update your '
+                                          'task list to the tracker: draft, merge changed.'})}],
+         'shown': ["Fixit's past queries and dashboard came down to 7 metrics."]},
+     'a build step ended with nothing to show'),
     # design: a card the run composes (ready, save) comes from its helper, never written by the model
     ('stops-reached', 'card-written-by-model', {'reconstructed': True, 'turn': 5, 'calls': [],
          'shown': ['Your ticket fees agent is ready. Ask it anything.']},
@@ -216,6 +225,8 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
                        for b, block in zip(blocks, evidence.get('handed_over', []))]
             results += [{'type': 'tool_result', 'tool_use_id': e['id'], 'content': text, 'is_error': True}
                         for e, text in zip(failed, evidence.get('errors', []))]
+            results += [{'type': 'tool_result', 'tool_use_id': f'tu_{i}', 'content': c['result']}
+                        for i, c in enumerate(evidence.get('calls', [])) if 'result' in c]
             rs.append({'type': 'user', 'message': {'role': 'user', 'content': results}})
             if evidence.get('shown'):
                 rs.append({'type': 'assistant', 'message': {'id': f'm{n}b', 'role': 'assistant',

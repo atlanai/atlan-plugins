@@ -39,7 +39,7 @@ checks:
         tokens-vs-baseline, totals, errors-recovered, metrics-built-and-checked, kept-where-picked,
         answer-from-a-query, explanation-judge, welcome-as-shipped, firm-named-right, past-queries-count-agrees,
         numbers-read-sensibly, sources-not-called-questions, own-words-follow-voice, blocks-shown-unchanged,
-        task-list-as-shipped, task-list-follows-work]
+        task-list-as-shipped, task-list-follows-work, step-chips-handed-over]
   skip:
     questions-as-plain-lines: "the host has a question tool"
     dashboard-from-metrics: "no dashboard step: demo-fixit-history-dashboard covers it"

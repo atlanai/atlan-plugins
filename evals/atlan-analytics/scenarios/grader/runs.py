@@ -129,7 +129,7 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
         if 'side view: ' in text and not text.lstrip().startswith('{'):
             # A renderer that prints its chip as text: the paragraph just before its side-view line.
             last = text.split('side view: ')[0].strip().split('\n\n')[-1].strip()
-            if last[:1] in CHIPS:
+            if last and last[0] in CHIPS:
                 blocks.append(('show_first', last))
             continue
         for line in text.splitlines()[-1:]:

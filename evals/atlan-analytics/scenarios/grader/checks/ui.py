@@ -1,7 +1,9 @@
 """UI elements: every chip, card and question a tool handed over reaches the person unchanged, a chip opening
 its message; the task list is worded as the skill's flow.json has it, and follows the work."""
+import json
+
 from ..catalog import Result, check
-from ..runs import handed_over, norm, task_items
+from ..runs import handed_over, norm, result_text, task_items
 
 RANK = {'pending': 0, 'in_progress': 1, 'completed': 2}
 
@@ -68,3 +70,26 @@ def task_progress(r):
     done = sum(1 for v in status.values() if v == 2)
     return Result(creates and not back and done >= max(1, len(status) - r.limit('task-list-follows-work', 'open_at_end')),
                   f'{creates} tasks, {done} completed, moved back: {back[:2]}')
+
+
+@check('step-chips-handed-over', 'ui', 'gate', "Every build step's result hands over its chip or line, so the person sees what landed",
+       'a step builds metrics (`metrics step`)',
+       applies=lambda r: (any('metrics step' in c['input'].get('command', '') for t in r.ts for c in t['calls']),
+                          'no step builds metrics through the toolkit'))
+def step_chips(r):
+    steps, missing = {}, []
+    for n, t in enumerate(r.ts, 1):
+        for c in t['calls']:
+            if 'metrics step' not in c['input'].get('command', ''):
+                continue
+            res = next((x for x in t['results'] if x.get('tool_use_id') == c.get('id')), None)
+            try:
+                out = json.loads(result_text(res).strip().splitlines()[-1]) if res else {}
+            except (ValueError, IndexError):
+                continue
+            # A step ended when its task-list item changed: then something landed, and its chip or line is due.
+            ended = isinstance(out, dict) and 'changed' in str(out.get('relay', '')) and 'task list' in str(out.get('relay', ''))
+            if ended and not out.get('show_first'):
+                missing.append(f"turn {n}: a build step ended with nothing to show")
+                steps[n] = (False, missing[-1])
+    return Result(not missing, missing[:3] or 'every step handed over what landed', steps=steps)
