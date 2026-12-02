@@ -110,7 +110,7 @@ CASES = [
     # PR #240: Ticketfuddle never reached its first question
     ('stops-reached', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
      'turn 5 (ready): no reply'),
-    # eval case demo-build-without-checkpoint
+    # eval case demo-build-without-checkpoint (no question during the build), which this scenario replaces
     ('stops-reached', 'question-during-build', {'reconstructed': True,
          'turn': 3,
          'shown': ['What should I build your agent from?',
