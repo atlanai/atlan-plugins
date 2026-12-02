@@ -23,7 +23,13 @@ from grader.expect import sent  # noqa: E402
 CASES = [
     # Fable review of this eval (2026-12-02): a swapped answer passed
     ('answer-from-a-query', 'wrong-answer', {'reconstructed': True, 'turn': 7, 'shown': ['**9,999** · Answer', 'Which venue sold the most tickets?']},
-     'from a query result: []'),
+     "not in a query result: ['9999']"),
+    # main, run ab2 run 1 (2026-12-02): a figure "without them" worked out by the model, not by a query (numbers neutral)
+    ('answer-from-a-query', 'number-worked-out-by-the-model', {'run': 'ab2 run 1 (main, 2026-12-02)',
+         'turn': 7,
+         'handed_over': ['**4,512** · Answer'],
+         'shown': ['**4,512** · Answer', "Venue A's 4,512 includes 120 extras. Without them it is 4392."]},
+     "not in a query result: ['120', '4392']"),
     # tests: a run drew 1 of 4 chips (2026-11-26); main sc-main2 and branch sc-refactor2: "7 tiles read" dropped
     ('blocks-shown-unchanged', 'chip-paraphrased', {'run': 'sc-refactor2 (branch, 2026-12-02); the same chip was dropped on main in sc-main2',
          'turn': 4,
@@ -44,7 +50,7 @@ CASES = [
          'turn': 7,
          'handed_over': ['**5,986** · Answer'],
          'shown': ['The top venue sold the most tickets.']},
-     "changed ['show_first: **5,986**"),
+     'show_first: **5,986**'),
     # design: tool errors at most 2, each recovered
     ('errors-recovered', 'error-never-recovered', {'turn': 3, 'errors': ['Exit code 1\nTraceback (most recent call last): ...']},
      '1 unrecovered'),
@@ -259,6 +265,36 @@ class TheCatalogIsTheOneList(unittest.TestCase):
         self.assertEqual(limits({'grading': {'errors_max': 3}})['errors_max'], 3)
         with self.assertRaisesRegex(ValueError, 'no limit named budget'):
             limits({'grading': {'budget': 1}})
+
+
+class AcrossRuns(unittest.TestCase):
+    """aggregate(): gates in every run, a measured check on its median, a failure with its run's evidence."""
+
+    def sheets(self, *rows):
+        out = []
+        for row in rows:
+            sheet = grade.Sheet([])
+            sheet.rows = [row]
+            out.append(sheet)
+        return out
+
+    def test_a_measured_check_shows_its_median_and_each_run(self):
+        row = lambda v: {'id': 'first-value-in-promise', 'dimension': 'cost', 'gate': True, 'status': 'pass', 'pass': True,  # noqa: E731
+                         'evidence': f'{v}s', 'value': v}
+        agg = grade.aggregate(self.sheets(row(807), row(485), row(218)))[0]
+        self.assertEqual(agg['evidence'], 'median 485 over 3 runs (807, 485, 218)')
+
+    def test_a_gate_failing_in_one_run_fails_with_that_runs_evidence(self):
+        ok = {'id': 'stops-reached', 'dimension': 'workflow', 'gate': True, 'status': 'pass', 'pass': True, 'evidence': 'ok'}
+        bad = {**ok, 'status': 'fail', 'pass': False, 'evidence': 'turn 7: no reply'}
+        agg = grade.aggregate(self.sheets(ok, bad))[0]
+        self.assertEqual((agg['status'], agg['passes'], agg['runs'], agg['evidence']), ('fail', 1, 2, 'run 2: turn 7: no reply'))
+
+    def test_a_check_that_never_applied_stays_n_a(self):
+        na = {'id': 'kept-where-picked', 'dimension': 'outcome', 'gate': True, 'status': 'n/a', 'pass': True,
+              'evidence': 'no step selects where to keep it'}
+        agg = grade.aggregate(self.sheets(na, na))[0]
+        self.assertEqual((agg['status'], agg['evidence']), ('n/a', 'no step selects where to keep it'))
 
 if __name__ == '__main__':
     unittest.main()

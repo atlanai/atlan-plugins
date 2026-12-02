@@ -20,7 +20,8 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from grader import aggregate, grade  # noqa: E402
+from grader import aggregate, aggregate_steps, grade  # noqa: E402
+from grader.catalog import limits  # noqa: E402
 from grader.expect import sent  # noqa: E402
 from grader.runs import turns  # noqa: E402
 
@@ -41,25 +42,31 @@ def main() -> int:
     sheets = []
     for run in args.runs:
         sheet = grade(spec, run, args.plugins, args.baseline, not args.no_judge)
-        (run / 'grades.json').write_text(json.dumps(sheet.rows, indent=1, ensure_ascii=False))
+        (run / 'grades.json').write_text(json.dumps(sheet.as_json(), indent=1, ensure_ascii=False))
         sheets.append(sheet)
-    rows = aggregate(sheets)
+    rows = aggregate(sheets, limits(spec)['report_share'])
+    steps = aggregate_steps(sheets)
     for r in rows:
-        mark = 'PASS' if r['pass'] else ('FAIL' if r['gate'] else 'note')
-        print(f"{mark:4}  {r['dimension']:9} {r['id']:30} {r['passes']}/{r['runs']:<3} {r['evidence'][:110]}")
+        mark = 'n/a' if r['status'] == 'n/a' else 'PASS' if r['pass'] else ('FAIL' if r['gate'] else 'note')
+        print(f"{mark:4}  {r['dimension']:9} {r['id']:30} {str(r['passes']) + '/' + str(r['runs']):5} {r['evidence'][:110]}")
     words = sent(spec, args.plugins)
     per_run = [turns(run, words) for run in args.runs]
     median = {'seconds': statistics.median(sum(t['seconds'] for t in ts) for ts in per_run),
               'cost_usd': statistics.median(round(sum(t['cost'] for t in ts), 2) for ts in per_run),
               'tokens': statistics.median(sum(t['tokens'] for t in ts) for ts in per_run)}
-    failed = [r for r in rows if r['gate'] and not r['pass']]
+    for st in steps:
+        if st['failed']:
+            print(f"step {st['step']} ({st['expect']}): " + '; '.join(f"{cid} in {f['runs']} run(s): {f['evidence'][:80]}" for cid, f in st['failed'].items()))
+    failed = [r for r in rows if r['gate'] and r['status'] == 'fail']
     summary = {'scenario': args.scenario, 'runs': [str(r) for r in args.runs], 'median': median,
                'gates_failed': [r['id'] for r in failed],
-               'checks': [{k: r.get(k) for k in ('id', 'dimension', 'gate', 'pass', 'passes', 'runs', 'evidence')} for r in rows]}
+               'checks': [{k: r.get(k) for k in ('id', 'dimension', 'gate', 'status', 'passes', 'runs', 'evidence')} for r in rows],
+               'steps': steps}
     (Path(os.path.commonpath([str(r.resolve()) for r in args.runs])) / 'summary.json').write_text(
         json.dumps(summary, indent=1, ensure_ascii=False))
     print(f"\nmedian {median['seconds']}s, ${median['cost_usd']}, {median['tokens']:,} tokens over {len(per_run)} run(s)")
-    print(f'{len(rows) - len(failed)}/{len(rows)} pass; {len(failed)} gate(s) failed')
+    applied = [r for r in rows if r['status'] != 'n/a']
+    print(f'{sum(r["pass"] for r in applied)}/{len(applied)} pass ({len(rows) - len(applied)} n/a); {len(failed)} gate(s) failed')
     return 1 if failed else 0
 
 

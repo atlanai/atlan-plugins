@@ -11,16 +11,10 @@ import json
 import re
 from pathlib import Path
 
-# What every scenario is graded on, whatever it selects.
-DEFAULTS = {
-    'internal_words': ['PROJECT', 'toolkit', 'helper', 'subagent', 'flow.json', 'job state', 'gate', 'refused',
-                       'demo_data', 'checklist.py', 'TaskCreate'],
-    # Names a sample once had (Slack, pre-launch issues, 2026-11-10: Ticketfuddle still called TicketMonster).
-    'retired_names': ['TicketMonster'],
-    'judge': ("The message after the person's question answers it with a number. Does it name the metric or saved "
-              "query behind the number and how it is worked out (its rule and any filter), so a reader could retrace "
-              "the number? Answer PASS or FAIL, then one sentence why."),
-}
+# The one question the explanation judge asks of an answer.
+JUDGE = ("The message after the person's question answers it with a number. Does it name the metric or saved query "
+         "behind the number and how it is worked out (its rule and any filter), so a reader could retrace the number? "
+         "Answer PASS or FAIL, then one sentence why.")
 
 
 def fill(text, ctx):
@@ -121,8 +115,7 @@ def expand(spec: dict, plugins: Path) -> dict:
         'tasks': [v.get('match') or v['text'].split(':')[0] for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')],
         'outcome': {'kept': ('local' if keeps[0].get('effect') else 'atlan') if keeps else None,
                     'metrics': sample.get('dashboard_metrics') or 1},
-        'copy': {'firm': ctx['firm'], 'not_firm': DEFAULTS['retired_names'],
-                 'counts_agree': {'past_queries': int(count.group(1).replace(',', ''))} if count else {},
-                 'internal_words': DEFAULTS['internal_words']},
-        'judge': DEFAULTS['judge'],
+        'copy': {'firm': ctx['firm'],
+                 'counts_agree': {'past_queries': int(count.group(1).replace(',', ''))} if count else {}},
+        'judge': JUDGE,
     }
