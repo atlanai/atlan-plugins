@@ -344,6 +344,10 @@
         "next": {
           "$ref": "#/$defs/move",
           "description": "The move once no question is left to ask."
+        },
+        "after": {
+          "$ref": "#/$defs/move",
+          "description": "The move once the stage's long task (the metrics engine's run) completes."
         }
       }
     }

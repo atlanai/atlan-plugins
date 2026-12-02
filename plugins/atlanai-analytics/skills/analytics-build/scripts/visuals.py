@@ -109,6 +109,13 @@ def answer_from(given, result, facts=None, sql=None):
         if value is not None and label is not None:
             kept = [r for r in rows if len(r) > max(value, label) and num(r[value])]
             data['rows'] = [[str(r[label]), r[value]] for r in kept[:12]]
+            # The rows read in their own column's unit, not the metric's, unless the column is the metric: tickets by
+            # venue from Sell-through are a count, and read as "598600%" in the rate's unit (demo eval, 2026-12-02).
+            column = columns[value] if value < len(columns) else ''
+            if 'unit' not in data and not (names and key(column) == key(names[0])):
+                own = (facts.unit_for(column.replace('_', ' ')) or (facts.currency if MONEY.search(column.lower()) else None)) if facts else None
+                unit = own or ('count' if all(float(r[value]).is_integer() for r in kept) else unit)
+                data['unit'] = unit
             if data['rows'] and 'headline' not in data:
                 # The demo run of 2026-11-26 led net fee revenue by fee type with "$1,677 · delivery", its first row.
                 whole = not result.get('truncated') and not LIMITED.search(sql or '')

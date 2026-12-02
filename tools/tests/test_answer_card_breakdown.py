@@ -56,6 +56,15 @@ class BreakdownAnswerCard(unittest.TestCase):
         self.assertIn('$302,118', text.splitlines()[0])
         self.assertNotIn('▶', text)
 
+    def test_a_count_by_venue_from_a_rate_reads_as_a_count(self):
+        # The demo eval of 2026-12-02: tickets by venue, answered from Fee Take Rate's table, read "598600%".
+        result = {'columns': ['venue', 'tickets'], 'rows': [['Riverside', 5986], ['Gasworks', 2086]], 'truncated': False}
+        data = self.answer(result, metric='Fee Take Rate')
+        self.assertEqual(data['unit'], 'count')
+        text = visuals.render('answer', {**data, 'page': ''}, plain=True)
+        self.assertNotIn('%', text)
+        self.assertIn('5,986', text)
+
     def test_a_breakdown_of_a_rate_never_adds_its_rows(self):
         result = {'columns': ['fee_type', 'fee_take_rate'], 'rows': [['primary', 0.27], ['resale', 0.12]]}
         self.assertNotIn('0.39', self.answer(result, 'Fee Take Rate')['headline'])

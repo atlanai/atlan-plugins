@@ -31,9 +31,14 @@
      "step:test"
     ],
     "next": {
+     "kind": "command",
+     "run": "metrics step --model <your model id>",
+     "say": "Build the metrics one engine gate at a time: each metrics step returns the gate to answer, as its instructions say, or the export when the run completes. The source choice authorizes the whole local build: ask nothing until the checks have run."
+    },
+    "after": {
      "kind": "reference",
-     "run": "skills/metrics-generation/references/metrics-engine.md",
-     "say": "Run the engine from this config as its sections 2-3 say: prepare, then advance the same run through all its gates. Each engine result's show_first is a chip: open your next message with it exactly, its symbol and bold included, never reworded. Then every check on the loaded data, as skills/analytics-build/references/setup/build-check.md says. The source choice authorizes the whole local build: ask nothing until the checks have run."
+     "run": "skills/analytics-build/references/setup/build-check.md",
+     "say": "Run every check on the loaded data as it says; the save question follows once they have all run."
     }
    },
    {
@@ -66,7 +71,8 @@
   ],
   "requires": {
    "source add": "picked:demo.setup.ready_to_build.start",
-   "metrics configure": "picked:demo.scope.build_from"
+   "metrics configure": "picked:demo.scope.build_from",
+   "metrics step": "picked:demo.scope.build_from"
   },
   "tasks_when": "picked:demo.setup.ready_to_build.start",
   "after_answer": "demo.ask.after_answer"
