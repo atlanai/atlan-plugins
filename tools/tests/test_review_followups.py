@@ -674,7 +674,7 @@ class WholeResults(unittest.TestCase):
         skills = SCRIPTS.parent.parent
         # Metrics generation run directly answered its own engine gates and drew 1 of 4 handed-over chips: its skill
         # was the only one without the rule (2026-11-26).
-        for name in ('analytics-build/SKILL.md', 'analytics-foundation-toolkit/SKILL.md', 'metrics-generation/SKILL.md'):
+        for name in ('analytics-build/SKILL.md', 'analytics-toolkit/SKILL.md', 'metrics-generation/SKILL.md'):
             text = ' '.join((skills / name).read_text().split())
             self.assertIn('Run each helper command on its own and read all it returns: a script or filter of yours drops its chip.',
                           text, name)

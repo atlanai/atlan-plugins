@@ -1371,7 +1371,7 @@
   {
    "id": "analytics-toolkit-demo",
    "plugin": "atlanai-analytics",
-   "skill": "analytics-foundation-toolkit",
+   "skill": "analytics-toolkit",
    "title": "Run the demo's state, questions, sources and chips through the toolkit",
    "route": "The demo loads the toolkit once and runs its commands; Atlan is reached only when the person saves there",
    "calls": null,

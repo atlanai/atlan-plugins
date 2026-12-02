@@ -1,8 +1,8 @@
-# Analytics skill design
+# Analytics plugin design
 
-How the Atlan Analytics plugin's skills are designed and evaluated. The analytics demo
+How the Atlan Analytics plugin is designed: today, its skills and their evals. The analytics demo
 (`plugins/atlanai-analytics/skills/analytics-demo/`) and the toolkit it runs on
-(`skills/analytics-foundation-toolkit/`) are the worked example; the eval is in
+(`skills/analytics-toolkit/`) are the worked example; the eval is in
 `evals/atlan-analytics/scenarios/` (see its README).
 
 ## Designing a skill
@@ -15,7 +15,7 @@ How the Atlan Analytics plugin's skills are designed and evaluated. The analytic
 | Say a rule when it applies. Results carry `next` (the move to make) and `relay` (how to show a block). | With the print rule only in `SKILL.md`, 0 of 6 cards reached the person unchanged in a test run; with `relay` on each result, 5 of 6. | A rule read once at the start doesn't hold across a long session. |
 | Questions and UI elements (chips, cards, the task list) have fixed wording, from tools. Everything else is the model's own words. | The picker, the welcome, each chip and each task-list item come from the toolkit and `flow.json`; the Doing/Why lines in `tour.md` are examples, not copy. | People see the same choices the tool accepts; the rest can adapt to the moment. |
 | Enforce in the tools: refuse with the reason and the way forward. | `source add` before "Start building" returns `refused` naming the pick it needs; an option the question doesn't offer is refused. | Add-ons run no hooks, and a refusal is a gate the model can't talk past. |
-| Skills depend on each other by name and command, never by file path. Shared code lives in one skill. | The demo names `analytics-foundation-toolkit` and its commands; only the toolkit's own `SKILL.md` names its script. | A path into another skill's folder breaks when either moves, and when a skill is copied on its own. |
+| Skills depend on each other by name and command, never by file path. Shared code lives in one skill. | The demo names `analytics-toolkit` and its commands; only the toolkit's own `SKILL.md` names its script. | A path into another skill's folder breaks when either moves, and when a skill is copied on its own. |
 | Fail loudly. | An unknown condition in `flow.json` is named when the flow loads; a state read that fails comes back as a warning. | A silent default hides the bug until a person hits it. |
 
 ## Writing an eval

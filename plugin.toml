@@ -175,7 +175,7 @@ samples = [
   ["Fixit & Co., a builder's yard", "Which jobs lost money, and why. Built from a Power BI dashboard in about 15 minutes.", "https://atlanai.github.io/analytics-agent-accelerator/yard-tour/"],
   ["Ticketfuddle, a ticketing firm", "How much of what fans paid went on fees. Built from a Tableau dashboard in about 15 to 20 minutes.", "https://atlanai.github.io/analytics-agent-accelerator/box-office-tour/"],
 ]
-skills = ["analytics-demo", "analytics-build", "source-survey", "metrics-generation", "analytics-ask", "eval-generation", "accuracy-check", "analytics-foundation-toolkit"]
+skills = ["analytics-demo", "analytics-build", "source-survey", "metrics-generation", "analytics-ask", "eval-generation", "accuracy-check", "analytics-toolkit"]
 privacy = """
 This plugin has no hooks and ships no executable binaries.
 
@@ -325,10 +325,10 @@ display_name = "Analytics Demo"
 short_description = "Build your agent on made-up data, step by step"
 prompt = "Use $analytics-demo to show me how this works on a sample use case."
 
-[skills.analytics-foundation-toolkit]
-display_name = "Foundation Analytics Toolkit"
+[skills.analytics-toolkit]
+display_name = "Analytics Toolkit"
 short_description = "The commands the Atlan Analytics skills run"
-prompt = "Use $analytics-foundation-toolkit to show where this job stands."
+prompt = "Use $analytics-toolkit to show where this job stands."
 
 [skills.analytics-build]
 display_name = "Atlan Analytics"
