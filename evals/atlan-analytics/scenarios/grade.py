@@ -102,7 +102,10 @@ def turns(run: Path, spec: dict) -> list[dict]:
         except (OSError, ValueError):
             meta = {}
         seconds = run / f'turn{n}.seconds'
-        t['seconds'] = int(seconds.read_text()) if seconds.exists() else 0
+        t['wall'] = int(seconds.read_text()) if seconds.exists() else 0
+        # The turn's own time, as Claude Code reports it: a stall in the host before the turn starts is not the
+        # plugin's (a resumed turn waited 902 s before its first row, then ran in 43 s).
+        t['seconds'] = round(meta['duration_ms'] / 1000) if meta.get('duration_ms') else t['wall']
         sid = meta.get('session_id')
         total = meta.get('total_cost_usd') or 0
         t['cost'] = round(total - cost_before.get(sid, 0), 4)   # cumulative within a resumed session
@@ -235,7 +238,8 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
         base = statistics.median(sum(t['tokens'] for t in turns(b, spec)) for b in baseline)
         sheet.check('tokens-vs-baseline', 'cost', ['design:cost'], tokens <= base * budgets.get('tokens_vs_baseline', 1.2),
                     f'{tokens:,} vs median {base:,.0f}', gate=False)
-    sheet.check('totals', 'cost', ['design:cost'], True, f'{seconds}s, ${cost}, {tokens:,} tokens', gate=False)
+    wall = sum(t['wall'] for t in ts)
+    sheet.check('totals', 'cost', ['design:cost'], True, f'{seconds}s in turns ({wall}s wall), ${cost}, {tokens:,} tokens', gate=False)
 
     # Failures. Each tool error is followed by a later success of the same tool; at most the budget.
     calls = [(c, r) for t in ts for c in t['calls'] for r in t['results'] if r.get('tool_use_id') == c.get('id')]
