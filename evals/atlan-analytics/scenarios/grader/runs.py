@@ -10,7 +10,10 @@ import os
 import re
 from pathlib import Path
 
-CHIPS = '▤◆=▦»⋈✓▮'
+# The marks a chip opens with, read from the renderer that draws them (analytics-build's visuals.MARKS), so the
+# grader cannot miss a new one: a hard-coded copy lacked three.
+VISUALS = Path(__file__).resolve().parents[4] / 'plugins' / 'atlanai-analytics' / 'skills' / 'analytics-build' / 'scripts' / 'visuals.py'
+CHIPS = ''.join(sorted(set(re.findall(r"'\w+': '(.)'", re.search(r'MARKS = \{(.*?)\}', VISUALS.read_text(), re.S).group(1)))))
 SPACE = re.compile(r'\s+')
 
 
