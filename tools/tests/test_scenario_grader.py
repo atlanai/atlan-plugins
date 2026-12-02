@@ -86,7 +86,7 @@ CASES = [
          'turn': 7,
          'shown': ['Retrying the query with the request file inside the project folder.']},
      'Retrying'),
-    # Desktop test (2026-12-02): "Next I'm asking what to build your agent from." before the question itself (tour.md)
+    # Desktop test (2026-12-02): "Next I'm asking what to build your agent from." before the question itself (analytics-demo SKILL.md)
     ('own-words-follow-voice', 'announces-the-next-question', {'run': 'Desktop session, PR 270 at 86825134 (2026-12-02)',
          'turn': 3,
          'shown': ["Next I'm asking what to build your agent from."]},
