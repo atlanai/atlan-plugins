@@ -397,7 +397,7 @@
   "demo.check.pick_fixes": {
    "header": "Fixes",
    "options_from": "given",
-   "composed_from": "TOOLKIT accuracy fixes (its ask)",
+   "composed_from": "accuracy-check's ACC fixes (its ask)",
    "multiple": true,
    "options": [
     {

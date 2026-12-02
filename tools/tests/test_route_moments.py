@@ -314,7 +314,7 @@ class AccuracyMoment(unittest.TestCase):
                 self.assertEqual(side_view.seen(check.run), ['agent', 'accuracy'])
                 self.assertIn('show_first', out['visual'])
                 write(check.ev / 'eval' / 'split.json', {'test_ids': ['a', 'b', 'c']})
-                demo = subprocess.run([sys.executable, str(SCRIPTS.parents[1] / 'analytics-toolkit/scripts/accuracy.py'),
+                demo = subprocess.run([sys.executable, str(SCRIPTS.parents[1] / 'accuracy-check/scripts/accuracy.py'),
                                        'result', '--evals', str(check.ev), '--widget'], capture_output=True, text=True)
                 self.assertEqual(demo.returncode, 0, demo.stdout + demo.stderr)
                 got = json.loads(demo.stdout)

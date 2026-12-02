@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCOPE = ROOT / "plugins/atlanai-analytics/skills/eval-generation/scripts/scope.py"
 CHECK = ROOT / "plugins/atlanai-analytics/skills/accuracy-check/scripts/check.py"
-ACC = ROOT / "plugins/atlanai-analytics/skills/analytics-toolkit/scripts/accuracy.py"
+ACC = ROOT / "plugins/atlanai-analytics/skills/accuracy-check/scripts/accuracy.py"
 sys.path.insert(0, str(ACC.parent))
 sys.path.insert(0, str(CHECK.parent))
 import check  # noqa: E402
