@@ -48,7 +48,10 @@ def norm(text: str) -> str:
 def transcript(session: str) -> list[dict]:
     base = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / 'projects'
     found = sorted(base.glob(f'*/{session}.jsonl'))
-    return [json.loads(line) for line in found[0].open()] if found else []
+    if not found:
+        return []
+    with found[0].open() as f:
+        return [json.loads(line) for line in f]
 
 
 def result_text(part: dict) -> str:
@@ -167,9 +170,9 @@ class Sheet:
     def __init__(self):
         self.rows = []
 
-    def check(self, cid, dimension, guards, ok, evidence='', gate=True):
+    def check(self, cid, dimension, guards, ok, evidence='', gate=True, limit=300):
         self.rows.append({'id': cid, 'dimension': dimension, 'guards': guards, 'pass': bool(ok), 'gate': gate,
-                          'evidence': str(evidence)[:300]})
+                          'evidence': str(evidence)[:limit]})
 
 
 def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = None, judge: bool = True) -> Sheet:
@@ -204,7 +207,7 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
             if after:
                 misses.append(f'turn {n} ({step["stop"]}): asks after its question: {after[0][:60]!r}')
     sheet.check('stops-reached', 'workflow', ['design:workflow', 'stops-before-first-question', 'question-during-build'],
-                not misses, misses[:3] or f'{len(plan)} stops, each ending on its question')
+                not misses, misses or f'{len(plan)} stops, each ending on its question', limit=2000)
 
     # Setup. With no question tool, every option is its own plain line; the second session rebuilds nothing.
     if spec['setup'].get('host') == 'no-question-tool':

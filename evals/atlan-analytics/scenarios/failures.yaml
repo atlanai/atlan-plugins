@@ -1,8 +1,9 @@
 # Failures we have seen, and the check that guards each. Every gate in grade.py must guard at least
-# one entry here or a design rule; every entry must be guarded by a gate. stress.py proves each guard
-# fails on its failure and passes on a good run:
-#   fixture   a recorded excerpt of a real run that failed (scrubbed: paths, unrelated text dropped)
-#   mutation  the failure applied to a copy of a good run's raw transcript, where no run was kept
+# one entry here or a design rule; every entry must be guarded by a gate. Each entry's evidence is what
+# the person saw (or the tool calls and run folder) when it happened: quoted from the run where we kept
+# it, otherwise rebuilt from the report and marked `reconstructed`. No whole transcripts in the repository.
+# tools/tests/test_scenario_grader.py builds a minimal run from each entry and asserts its guarding check
+# fails, with `expect` in the check's evidence; the scenario's real runs show the same check passing.
 schema_version: "1.0"
 
 design_rules:
@@ -17,94 +18,202 @@ failures:
     what: The demo stops before its first question
     source: "PR #240: Ticketfuddle never reached its first question"
     guarded_by: stops-reached
-    mutation: drop-turns-after-build
+    evidence:
+      reconstructed: true
+      turn: 4                    # the run ends after the build: no turn reaches the ready question
+      shown: ["Your ticket fees agent is built, in 6 min."]
+    expect: "turn 5 (ready): no reply"
   - id: question-during-build
     what: A later question asked early
     source: "eval case demo-build-without-checkpoint"
     guarded_by: stops-reached
-    mutation: ask-after-sources-question
+    evidence:
+      reconstructed: true
+      turn: 3
+      shown: ["What should I build your agent from?", "Dashboard only: The dashboard's 4 metrics. Fastest.", "Which warehouse do you use?"]
+    expect: "asks after its question"
   - id: cards-as-bullets
     what: Plain-chat options turned into bold bullets
     source: "main, run sc-main: every option as '- **Label**:'"
     guarded_by: questions-as-plain-lines
-    fixture: sc-main-bullets
+    evidence:
+      run: sc-main (main, 2026-12-02)
+      turn: 1
+      shown:
+        - "Which demo should I build?"
+        - "- **Fixit & Co.**: I build a job profit agent for a made-up building firm from its Power BI dashboard. It tells you which jobs lost money and why. About 15 minutes."
+        - "- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm from its Tableau dashboard. It tells you how much of what fans paid went on fees. About 15 to 20 minutes."
+        - "- **Use your own data**: I build your agent from your own warehouse or dashboard instead."
+    expect: "**Fixit"
+
   - id: rebuild-on-resume
     what: Coming back rebuilds the demo
     source: "PR #209: a folder that holds a demo run picks up where it stopped"
     guarded_by: resume-rebuilds-nothing
-    mutation: survey-in-second-session
+    evidence:
+      reconstructed: true
+      turn: 6
+      calls: [{name: Bash, input: {command: "python3 project.py --run-dir r survey ./demo/box-office"}}]
+    expect: "survey"
   - id: checks-fail
     what: Every check fails on the local copy
     source: "Slack, pre-launch issues (2026-11-10): a database name in the model made every query fail"
     guarded_by: metrics-built-and-checked
-    mutation: checks-failed
+    evidence:
+      reconstructed: true
+      turn: 4
+      run_folder:
+        metrics: [{name: Gross Sales, definition: {formula: SUM(orders.paid)}}]
+        checks: {"metric:Gross Sales": {status: failed, errors: ["no such table: TIX.orders"]}}
+    expect: "failed ['metric:Gross Sales']"
   - id: wrong-answer
     what: An answer with a number no query produced
     source: "Fable review of this eval (2026-12-02): a swapped answer passed"
     guarded_by: answer-from-a-query
-    mutation: answer-without-a-query
+    evidence:
+      reconstructed: true
+      turn: 7
+      shown: ["**9,999** · Answer", "Which venue sold the most tickets?"]
+    expect: "from a query result: []"
   - id: welcome-reflowed
     what: The welcome reflowed into paragraphs
     source: "PR #166: the welcome reached the person in 0 of 8 runs; this PR, run tk3"
     guarded_by: welcome-as-shipped
-    mutation: reflow-welcome
+    evidence:
+      reconstructed: true
+      turn: 2
+      shown: ["I'll build a ticket fees agent for Ticketfuddle, a made-up ticketing firm. You ask it about Ticketfuddle's sales and fees in plain English, such as how much of what fans paid went on fees and why, and it shows how it worked out each number."]
+    expect: "lines as shipped"
   - id: old-firm-name
     what: The sample called by its old name
     source: "Slack, pre-launch issues (2026-11-10): Ticketfuddle still called TicketMonster"
     guarded_by: firm-named-right
-    mutation: old-firm-name
+    evidence:
+      reconstructed: true
+      turn: 8
+      shown: ["Your ticket fees agent for TicketMonster is built and ready."]
+    expect: "TicketMonster"
   - id: counts-disagree
     what: The welcome and the sources chip disagree on a count
     source: "tools/tests/test_run_copy_fixes.py: 0.9.74, 75 vs 756 past queries"
     guarded_by: past-queries-count-agrees
-    mutation: chip-count-756
+    evidence:
+      reconstructed: true
+      turn: 3
+      shown: ["▤ 42,794 rows of Ticketfuddle's data · 10 tables, 756 past queries, Tableau dashboard"]
+    expect: "756"
   - id: impossible-percentage
     what: A count shown with a rate's percent format
     source: "This eval, every run on main and the branch: the answer card shows 598600%"
     guarded_by: numbers-read-sensibly
-    fixture: sc-refactor2-answer-card
+    evidence:
+      run: sc-refactor2 (branch, 2026-12-02)
+      turn: 7
+      handed_over: ["**598600%** · Answer"]
+      shown: ["**598600%** · Answer"]
+    expect: "598600%"
+
   - id: sources-called-questions
     what: Past queries and tiles called "questions"
     source: "PR #254: \"10 questions Fixit's team asks\" (still on main and the branch)"
     guarded_by: sources-not-called-questions
-    mutation: questions-chip
+    evidence:
+      reconstructed: true
+      turn: 4
+      shown: ["» **10 questions Ticketfuddle's team asks** · found in 70 of its 75 past queries"]
+    expect: "10 questions"
   - id: names-internals
     what: The reply names an engine step, helper or subagent
     source: "PR #209: the reply never names a helper it ran; main, run sc-main: \"this gate needs no findings\""
     guarded_by: own-words-follow-voice
-    fixture: sc-main-gate-talk
+    evidence:
+      run: sc-main (main, 2026-12-02)
+      turn: 4
+      shown:
+        - "All 7 tile statements translated and match their widgets, so this gate needs no findings or rules."
+        - "Cards accepted. Next gate links related metrics."
+    expect: "'gate'"
+
   - id: process-talk
     what: The reply narrates its own retries and files
     source: "Fable review (2026-12-02): \"Retrying the query with the request file\"; main, run sc-main2: \"follow retrieval.md\""
     guarded_by: own-words-follow-voice
-    fixture: sc-refactor2-retrying
+    evidence:
+      run: sc-refactor2 (branch, 2026-12-02)
+      turn: 7
+      shown: ["Retrying the query with the request file inside the project folder."]
+    expect: "Retrying"
+
   - id: chip-paraphrased
     what: A chip reworded or dropped
     source: "tests: a run drew 1 of 4 chips (2026-11-26); main sc-main2 and branch sc-refactor2: \"7 tiles read\" dropped"
     guarded_by: blocks-shown-unchanged
-    fixture: sc-main2-tiles-chip
+    evidence:
+      run: sc-refactor2 (branch, 2026-12-02); the same chip was dropped on main in sc-main2
+      turn: 4
+      handed_over: ["▦ **7 tiles read** · each written as a question with SQL"]
+      shown: ["Still building Ticketfuddle's metrics: I've read the 7 tiles and I'm now writing down which numbers they measure."]
+    expect: "7 tiles read"
+
   - id: narration-before-chip
     what: Words of the model's own before a chip
     source: "This PR, runs base3 and tk1: a sentence before the sources chip"
     guarded_by: blocks-shown-unchanged
-    mutation: sentence-before-chip
+    evidence:
+      reconstructed: true
+      turn: 3
+      handed_over: ["▤ 42,794 rows of Ticketfuddle's data · 10 tables, 75 past queries, Tableau dashboard"]
+      shown: ["The data is loaded. Here is what I found.\n\n▤ 42,794 rows of Ticketfuddle's data · 10 tables, 75 past queries, Tableau dashboard"]
+    expect: "words before"
   - id: answer-without-card
     what: An answer with no card
     source: "PR #166: about half the answers never reached the person"
     guarded_by: blocks-shown-unchanged
-    mutation: drop-answer-card
+    evidence:
+      reconstructed: true
+      turn: 7
+      handed_over: ["**5,986** · Answer"]
+      shown: ["The top venue sold the most tickets."]
+    expect: "changed ['show_first: **5,986**"
   - id: no-task-list
     what: The host task list never shown
     source: "project.py: runs h17t and d7; main, run sc-main2"
     guarded_by: task-list-follows-work
-    fixture: sc-main2-no-tasks
+    evidence:
+      run: sc-main2 (main, 2026-12-02)
+      turn: 5
+      calls: []          # no task-list call in the first session
+    expect: "0 tasks"
+
   - id: tracker-moves-back
     what: A finished step goes back to under way
     source: "Slack, pre-launch issues (2026-11-10): the progress list stalls"
     guarded_by: task-list-follows-work
-    mutation: task-back-to-in-progress
+    evidence:
+      reconstructed: true
+      turn: 4
+      calls:
+        - {name: TaskCreate, input: {subject: Load the demo data}}
+        - {name: TaskUpdate, input: {taskId: "1", status: completed}}
+        - {name: TaskUpdate, input: {taskId: "1", status: in_progress}}
+    expect: "back to in_progress"
   - id: task-list-stalls
     what: The task list stops following the build
     source: "Fable review (2026-12-02), branch run sc-refactor2: 8 tasks, 1 completed"
     guarded_by: task-list-follows-work
-    fixture: sc-refactor2-stalled-tasks
+    evidence:
+      run: sc-refactor2 (branch, 2026-12-02)
+      turn: 4
+      calls:             # eight steps created; one finished, then the list never moved
+        - {name: TaskCreate, input: {subject: Load the demo data}}
+        - {name: TaskCreate, input: {subject: Choose what to build your agent from}}
+        - {name: TaskCreate, input: {subject: "Build your context: metrics and saved queries"}}
+        - {name: TaskCreate, input: {subject: Merge duplicate metrics}}
+        - {name: TaskCreate, input: {subject: Add detailed information to each metric and saved query}}
+        - {name: TaskCreate, input: {subject: Validate the context on your data}}
+        - {name: TaskCreate, input: {subject: Choose where to store your context}}
+        - {name: TaskCreate, input: {subject: Ask your agent a question}}
+        - {name: TaskUpdate, input: {taskId: "1", status: in_progress}}
+        - {name: TaskUpdate, input: {taskId: "1", status: completed}}
+        - {name: TaskUpdate, input: {taskId: "2", status: in_progress}}
+    expect: "1 completed"
