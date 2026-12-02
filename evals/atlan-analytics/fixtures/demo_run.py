@@ -6,7 +6,7 @@
 A case's scaffold calls this, so a demo case can pick up a demo the way a person would after a
 break: the run is there, and the model reads it with the skill's own helpers instead of being
 handed its counts in the prompt. The demo opens, its requests are written, its data is loaded
-and bound by the plugin's own scripts (`demo_data.py open` and `requests`, `project.py survey`,
+and bound by the plugin's own scripts (the toolkit's `source open` and `requests`, `project.py survey`,
 `prepare` and `bind`), exactly as step 1 of the demo does. The built collection, 4 metrics and
 4 saved queries, each run on the loaded data, is written as the build and its checks leave it.
 The collection review and celebration have been shown; no question has been asked and no
@@ -19,7 +19,8 @@ from pathlib import Path
 
 PLUGIN = Path(sys.argv[1]).resolve()
 SCRIPTS = PLUGIN / "skills" / "analytics-build" / "scripts"
-DEMO = PLUGIN / "skills" / "analytics-demo" / "scripts" / "demo_data.py"
+DEMO = PLUGIN / "skills" / "analytics-foundation-toolkit" / "scripts" / "toolkit.py"
+SAMPLES = PLUGIN / "skills" / "analytics-demo" / "assets"
 sys.path.insert(0, str(SCRIPTS))
 from context_state import digest  # noqa: E402
 
@@ -41,9 +42,9 @@ def write(path: Path, body) -> None:
     path.write_text(body if isinstance(body, str) else json.dumps(body, indent=2), encoding="utf-8")
 
 
-folder = Path(run(DEMO, "open", "yard", CWD)["working_folder"])
+folder = Path(run(DEMO, "source", "open", "yard", CWD, "--samples", SAMPLES)["working_folder"])
 project("survey", folder)
-requests = run(DEMO, "requests", "yard", "--run-dir", RUN)
+requests = run(DEMO, "source", "requests", "yard", "--run-dir", RUN, "--samples", SAMPLES)
 if requests.get("prepare"):
     project("prepare", requests["prepare"])
 project("bind", requests["database"], "--schema", requests["schema"])

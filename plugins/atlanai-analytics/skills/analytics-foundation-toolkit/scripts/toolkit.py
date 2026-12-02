@@ -9,6 +9,7 @@
     toolkit.py [--folder F] source samples                  # the sample sources on offer
     toolkit.py [--folder F] source add --sample <id>        # open, runtime, survey, load and bind, intent
     toolkit.py [--folder F] metrics configure --sources dashboard|dashboard+history
+    toolkit.py [--folder F] metrics step --model <id>       # prepare, then one engine gate per call; export at the end
     toolkit.py [--folder F] milestone show [kind]           # the due chip or card
     toolkit.py [--folder F] answer record --question T
     toolkit.py source open <id> <folder> --samples <dir>    # low level: lay out a sample's working folder
@@ -235,7 +236,7 @@ TEXT_SOURCES = ('sample.welcome',)
 # (a path the toolkit resolves, so no skill writes one), waiting for the person's reply, or the end of the job.
 NEXT_KINDS = ('command', 'question', 'skill', 'reference', 'wait', 'stop')
 COMMANDS = ('job start', 'job state', 'job tasks', 'question get', 'question choose', 'source samples', 'source add',
-            'metrics configure', 'milestone show', 'answer record')
+            'metrics configure', 'metrics step', 'milestone show', 'answer record')
 
 
 def load_flow(path):
@@ -284,6 +285,7 @@ def check_flow(flow):
             if qid not in questions:
                 problems.append(f'{where}: no question {qid}')
         move(stage.get('next'), where)
+        move(stage.get('after'), f'{where} after')
     for command, c in flow['stages'].get('requires', {}).items():
         cond(c, f'requires {command}')
     if flow['stages'].get('tasks_when'):
@@ -532,7 +534,8 @@ def reply(folder, job, result, move=None):
     st = state(folder, job)
     result['state'] = st
     result['next'] = resolve(job, move) if move else next_move(job, st)
-    relay = [RELAY_CHIP] if result.get('show_first') else []
+    relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
+    relay += [RELAY_CHIP] if result.get('show_first') else []
     if result.get('print') and 'ask_native' in result:
         relay.append(RELAY_CARD)
     elif result.get('print'):
@@ -772,11 +775,74 @@ def configure_metrics(folder, sources):
     req.write_text(json.dumps({'sources': 'all' if history else 'dashboard', 'bi': job.get('bi')}))
     cfg = project(run_dir, 'engine-config', req)
     job['engine_run'] = cfg.get('engine_run')
+    job['engine_config'] = cfg.get('config')
+    job.pop('engine_prepared', None)
     save_job(folder, job)
     stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == 'build') if any(
         s['id'] == 'build' for s in job['_flow']['stages']['stages']) else {}
     return reply(folder, job, {'status': 'ok', 'config': cfg.get('config'), 'engine_run': cfg.get('engine_run'),
                                'runtime': job.get('runtime')}, stage.get('next'))
+
+
+def engine_dir(job):
+    path = Path(job.get('engine_run') or 'engine')
+    return path if path.is_absolute() else Path(job['run_dir']) / path
+
+
+def engine(job, *args):
+    """One metrics-engine call: its exit code, its chip, and its last JSON line (exit 3 is a gate, not an error)."""
+    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}
+    proc = subprocess.run([sys.executable, str(ENGINE), 'metrics', '--runtime', job['runtime'], *[str(a) for a in args]],
+                          capture_output=True, text=True, env=env)
+    out = proc.stdout
+    chip = ''
+    if 'side view: ' in out:
+        lines = out.split('side view: ')[0].splitlines()
+        start = next((i for i, line in enumerate(lines) if line.strip()[:1] in '▤◆=▦»⋈✓▮'), None)
+        chip = '\n'.join(lines[start:]).strip() if start is not None else ''
+    data = {}
+    for line in reversed(out.strip().splitlines()):
+        try:
+            data = json.loads(line)
+            break
+        except ValueError:
+            continue
+    return proc.returncode, chip, data, (proc.stderr or out).strip()[-600:]
+
+
+def step_metrics(folder, model):
+    """Prepare the engine run on first use, then advance it one gate: the gate to answer, or the export when done."""
+    folder = Path(folder).resolve()
+    job = load_job(folder)
+    guard(job, 'metrics step')
+    if not job.get('engine_config'):
+        raise FlowError('Configure the metrics first: metrics configure --sources <their pick>.')
+    run_dir = Path(job['run_dir'])
+    edir = engine_dir(job)
+    if not job.get('engine_prepared'):
+        code, chip, data, tail = engine(job, 'prepare', '--run', edir, '--config', job['engine_config'], '--approval-mode', 'auto')
+        if code not in (0, 3):
+            raise FlowError(f'The engine could not prepare the run: {tail}')
+        job['engine_prepared'] = True
+        save_job(folder, job)
+    code, chip, data, tail = engine(job, 'advance', '--run', edir, '--model', model)
+    result = {'status': data.get('status') or ('complete' if code == 0 else 'gate'), 'engine_exit': code}
+    if chip:
+        result['show_first'] = chip
+    if code == 3:
+        result['gate'] = data.get('gate') or data
+        return reply(folder, job, result, {'kind': 'command', 'run': f'metrics step --model {model}',
+                                           'say': "Answer this gate as its instructions say, then run metrics step again."})
+    if code != 0:
+        raise FlowError(f'The engine stopped: {tail}')
+    export = run_dir / 'engine-export'
+    code, _, _, tail = engine(job, 'export', '--run', edir, '--context', export)
+    if code != 0:
+        raise FlowError(f'The engine could not export: {tail}')
+    project(str(run_dir), 'use-engine', edir)
+    result['exported'] = str(export)
+    stage = next((s for s in job['_flow']['stages']['stages'] if s['id'] == 'build'), {})
+    return reply(folder, job, result, stage.get('after') or None)
 
 
 def show_milestone(folder, kind=None):
@@ -831,6 +897,8 @@ def parser():
     metrics = verbs('metrics', 'Metrics')
     m = metrics.add_parser('configure', help="Scope, history and the engine's configuration")
     m.add_argument('--sources', required=True, choices=('dashboard', 'dashboard+history'))
+    st = metrics.add_parser('step', help='Prepare the engine run, then advance it one gate; export when it completes')
+    st.add_argument('--model', required=True, help='your own model id, as the engine records it')
     milestone = verbs('milestone', 'What the person sees when work lands')
     v = milestone.add_parser('show', help='Draw the due chip or card')
     v.add_argument('kind', nargs='?')
@@ -862,6 +930,7 @@ def main(argv=None):
         elif cmd == ('source', 'open'): result = open_demo(args.sample, args.target)
         elif cmd == ('source', 'requests'): result = requests(args.sample, args.run_dir)
         elif cmd == ('metrics', 'configure'): result = configure_metrics(f, args.sources)
+        elif cmd == ('metrics', 'step'): result = step_metrics(f, args.model)
         elif cmd == ('milestone', 'show'): result = show_milestone(f, args.kind)
         else: result = record_answer(f, args.question)
         print(json.dumps(result, ensure_ascii=False))
