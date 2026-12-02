@@ -48,18 +48,35 @@ def asked(call: dict) -> str:
     return '\n'.join(lines)
 
 
+def answered(content, expected: list[str], asks: set):
+    """The answer a question tool returned, when it is the next step's reply: that step's words, else None.
+    Any result returned to a question-tool call is the person's answer, whatever the host words around it."""
+    if not isinstance(content, list) or not expected:
+        return None
+    for part in content:
+        if part.get('type') == 'tool_result' and part.get('tool_use_id') in asks and f'="{expected[0]}' in result_text(part):
+            return expected[0]
+    return None
+
+
 def turns(run: Path, sent: list[str]) -> list[dict]:
     """Per turn: what the person saw, the tool calls and results, seconds, cost and tokens. `sent` is what each
     step sent, in order: its words, or the label of the option it selects."""
     sessions = json_of(run / 'sessions.json') or []
     rows = [r for s in sessions for r in transcript(s)]
-    out, current, seen = [], None, set()
+    out, current, seen, asks = [], None, set(), set()
     for row in rows:
         content = (row.get('message') or {}).get('content')
         if row.get('isSidechain'):
             continue
         if isinstance(content, str) and any(content.startswith(s) for s in sent):
             current = {'say': content, 'text': [], 'calls': [], 'results': []}
+            out.append(current)
+            continue
+        # With a question tool the person's reply is the tool's answer, not a new message: it starts the next turn.
+        answer = answered(content, sent[len(out):len(out) + 1], asks)
+        if answer is not None:
+            current = {'say': answer, 'text': [], 'calls': [], 'results': []}
             out.append(current)
             continue
         if current is None or not isinstance(content, list):
@@ -75,6 +92,7 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
             elif part.get('type') == 'tool_use':
                 current['calls'].append(part)
                 if part['name'] == 'AskUserQuestion':
+                    asks.add(part.get('id'))
                     current['text'].append(asked(part))
             elif part.get('type') == 'tool_result':
                 current['results'].append(part)
@@ -123,7 +141,11 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
                 shown = (res.get('show_first') or '').split('side view: ')[0].strip()
                 if shown:
                     blocks.append(('show_first', shown))
-                if isinstance(res.get('print'), str):
+                native = res.get('ask_native')
+                if isinstance(native, dict) and any(c['name'] == 'AskUserQuestion' for c in t['calls']):
+                    # Through the question tool the person sees ask_native, not print.
+                    blocks.append(('question', asked({'input': {'questions': [native]}})))
+                elif isinstance(res.get('print'), str):
                     blocks.append(('print', res['print']))
                 # A card a helper composed from the run (save, ready), or its closing message, called directly.
                 if isinstance(res.get('question'), str) and isinstance(res.get('options'), list):

@@ -3,6 +3,7 @@ comment above it: Slack, a pull request, an earlier run) or a design rule, writt
 would have seen: a few lines, the tool calls, or the run folder. The test builds a minimal run from it and
 asserts the check fails for the reason given. Every gate needs a case: a gate that never fails has not
 earned its place. The scenario's real runs show the same checks passing."""
+import copy
 import sys
 import json
 import os
@@ -99,7 +100,7 @@ CASES = [
          'shown': ["▤ 42,794 rows of Ticketfuddle's data · 10 tables, 756 past queries, Tableau dashboard"]},
      '756'),
     # main, run sc-main: every option as '- **Label**:'
-    ('questions-as-plain-lines', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)',
+    ('questions-as-plain-lines', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
          'turn': 1,
          'shown': ['Which demo should I build?',
                    '- **Fixit & Co.**: I build a job profit agent for a made-up building firm from its Power BI '
@@ -113,6 +114,11 @@ CASES = [
          'turn': 6,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r survey ./demo/box-office'}}]},
      'survey'),
+    # design: with a question tool, a question printed as text cannot be clicked (main, sc-main: the picker as bullets)
+    ('questions-through-the-tool', 'printed-not-asked', {'reconstructed': True,
+         'turn': 1,
+         'shown': ['Which demo should I build?', '- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm.']},
+     'asked in plain text, not through the tool'),
     # PR #254: "10 questions Fixit's team asks" (still on main and the branch)
     ('sources-not-called-questions', 'sources-called-questions', {'reconstructed': True,
          'turn': 4,
@@ -231,16 +237,22 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         self.addCleanup(lambda: os.environ.__setitem__('CLAUDE_CONFIG_DIR', old) if old else os.environ.pop('CLAUDE_CONFIG_DIR', None))
         self.spec = yaml.safe_load(SCENARIO.read_text())
 
-    def rows(self, name, evidence):
+    def rows(self, name, evidence, check=None):
+        """The scenario with the case's check switched on and the case's host, graded on a run built from its evidence."""
+        spec = copy.deepcopy(self.spec)
+        spec['setup'].update(evidence.get('setup', {}))
+        if check in spec['checks'].get('skip', {}):
+            del spec['checks']['skip'][check]
+            spec['checks']['run'].append(check)
         into = Path(self.tmp.name) / name
-        run = build(self.spec, evidence, into)
+        run = build(spec, evidence, into)
         os.environ['CLAUDE_CONFIG_DIR'] = str(into / 'config')
-        return {r['id']: r for r in grade.grade(self.spec, run, ROOT / 'plugins', judge=False).rows}
+        return {r['id']: r for r in grade.grade(spec, run, ROOT / 'plugins', judge=False).rows}
 
     def test_each_case_fails_its_check_for_the_reason_given(self):
         for check, name, evidence, expect in CASES:
             with self.subTest(case=name):
-                row = self.rows(name, evidence).get(check)
+                row = self.rows(name, evidence, check).get(check)
                 self.assertIsNotNone(row, f'no check named {check}')
                 self.assertFalse(row['pass'], f'{name}: {row["evidence"]}')
                 self.assertIn(expect, row['evidence'], f'{name} failed for another reason')
@@ -248,7 +260,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
     def test_every_gate_has_a_case(self):
         gates = set()
         for check, name, evidence, _ in CASES:
-            gates |= {cid for cid, r in self.rows(name, evidence).items() if r['gate']}
+            gates |= {cid for cid, r in self.rows(name, evidence, check).items() if r['gate']}
         cased = {check for check, *_ in CASES}
         self.assertEqual(sorted(gates - cased), [], 'a gate with no failing case has not earned its place')
 
@@ -260,11 +272,20 @@ class TheCatalogIsTheOneList(unittest.TestCase):
         from grader.catalog import markdown
         self.assertIn(markdown(), (SCENARIOS / 'README.md').read_text(), 'README.md: paste grade.py --catalog')
 
-    def test_a_scenario_may_override_only_a_known_limit(self):
-        from grader.catalog import limits
-        self.assertEqual(limits({'grading': {'errors_max': 3}})['errors_max'], 3)
-        with self.assertRaisesRegex(ValueError, 'no limit named budget'):
-            limits({'grading': {'budget': 1}})
+    def test_a_scenario_names_every_check_and_only_known_limits(self):
+        from grader.catalog import plan
+        spec = yaml.safe_load(SCENARIO.read_text())
+        self.assertEqual(plan(spec)['skip'], {'questions-as-plain-lines': 'the host has a question tool'})
+        spec['checks']['limits'] = {'errors-recovered': {'errors_max': 3}}
+        self.assertEqual(plan(spec)['run']['errors-recovered'], {'errors_max': 3})
+        for change, refusal in ((lambda c: c['run'].remove('totals'), 'not named: totals'),
+                                (lambda c: c['run'].append('budgets'), 'no check named budgets'),
+                                (lambda c: c['skip'].update({'totals': ''}), 'skip totals: give the reason'),
+                                (lambda c: c['limits'].update({'totals': {'max': 1}}), 'totals has no limit max')):
+            broken = copy.deepcopy(spec)
+            change(broken['checks'])
+            with self.assertRaisesRegex(ValueError, refusal):
+                plan(broken)
 
 
 class AcrossRuns(unittest.TestCase):

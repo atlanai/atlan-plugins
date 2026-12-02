@@ -1,15 +1,15 @@
-# A scenario holds only what this journey decides: who the person is (the setup cell), what they say, and
-# what they select. What each step should show is read from what the plugin ships, and every limit is the
-# grader's (see ../README.md).
+# A scenario holds only what this journey decides: who the person is (the setup cell), what they say or
+# select, and which checks it runs. What each step should show is read from what the plugin ships
+# (see ../README.md).
 #   python3 evals/atlan-analytics/scenarios/run.py demo-ticketfuddle-resume --plugins plugins
-schema_version: "4.0"
+schema_version: "5.0"
 skill: analytics-demo
 name: demo-ticketfuddle-resume
 summary: Ticketfuddle from its dashboard only, kept on this machine, resumed in a new session, a typed question, then done.
 
 setup:
   sample: box-office          # Ticketfuddle: Tableau, the slower of the two samples
-  question_tool: false        # no question tool (a headless or plain chat): questions arrive as plain lines
+  question_tool: true         # Claude Code and Desktop: a question goes through the question tool, a select clicks an option
   model: sonnet
 
 # Each step: `say` (the person's own words) or `select` (an option, <question id>.<option id> in flow.json),
@@ -32,3 +32,13 @@ steps:
     expect: demo.ask.after_answer
   - select: demo.ask.after_answer.done
     expect: demo.wrap.close
+
+# Every check in the catalog, to run or to skip with the reason; limits change a running check's defaults.
+checks:
+  run: [stops-reached, questions-through-the-tool, resume-rebuilds-nothing, first-value-in-promise,
+        tokens-vs-baseline, totals, errors-recovered, metrics-built-and-checked, kept-where-picked,
+        answer-from-a-query, explanation-judge, welcome-as-shipped, firm-named-right, past-queries-count-agrees,
+        numbers-read-sensibly, sources-not-called-questions, own-words-follow-voice, blocks-shown-unchanged,
+        task-list-as-shipped, task-list-follows-work]
+  skip:
+    questions-as-plain-lines: "the host has a question tool"

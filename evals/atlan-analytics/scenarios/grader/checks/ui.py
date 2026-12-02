@@ -41,21 +41,30 @@ def task_wording(r):
 
 
 @check('task-list-follows-work', 'ui', 'gate',
-       'Tasks created and completed as the work goes, never moved back; at most `tasks_open_at_end` open when the first session ends')
+       'Tasks created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends',
+       limits={'open_at_end': 2})
 def task_progress(r):
-    status, back, creates = {}, [], 0
+    # Each item by its id (TaskCreate, TaskUpdate) or its wording (TodoWrite, a host's plan tool, which send the list whole).
+    status, back = {}, []
     for t in r.ts[:r.resumed or len(r.ts)]:
         for c in t['calls']:
+            i = c.get('input') or {}
             if c['name'] == 'TaskCreate':
-                creates += 1
-                status[str(creates)] = 0
-            updates = [(str(c['input'].get('taskId')), c['input'].get('status'))] if c['name'] == 'TaskUpdate' else [
-                (todo.get('content'), todo.get('status')) for todo in c['input'].get('todos', [])] if c['name'] == 'TodoWrite' else []
+                updates = [(str(len(status) + 1), 'pending')]
+            elif c['name'] == 'TaskUpdate':
+                updates = [(str(i.get('taskId')), i.get('status'))]
+            elif c['name'] == 'TodoWrite':
+                updates = [(x.get('content'), x.get('status')) for x in i.get('todos', [])]
+            elif c['name'].endswith('update_plan'):
+                updates = [(x.get('content'), x.get('status')) for x in i.get('items', [])]
+            else:
+                continue
             for key, st in updates:
                 if st in RANK:
                     if RANK[st] < status.get(key, -1):
                         back.append(f'{key} back to {st}')
                     status[key] = max(status.get(key, -1), RANK[st])
+    creates = len(status)
     done = sum(1 for v in status.values() if v == 2)
-    return Result(creates and not back and done >= max(1, len(status) - r.limits['tasks_open_at_end']),
+    return Result(creates and not back and done >= max(1, len(status) - r.limit('task-list-follows-work', 'open_at_end')),
                   f'{creates} tasks, {done} completed, moved back: {back[:2]}')
