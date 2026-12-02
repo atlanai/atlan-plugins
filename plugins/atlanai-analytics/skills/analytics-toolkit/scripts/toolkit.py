@@ -422,18 +422,11 @@ def on_offer():
 
 
 def welcome(demo):
-    """The fenced block under `The welcome` in the sample's facts: a file, or its section named `(`<sample>`)`."""
-    path, _, section = manifest(demo)['welcome'].partition('#')
-    md = (samples_dir() / demo / path).resolve().read_text()
-    if section:
-        heads = list(re.finditer(r'(?m)^## .*$', md))
-        at = next((i for i, h in enumerate(heads) if f'(`{section}`)' in h.group(0)), None)
-        md = md[heads[at].end():heads[at + 1].start() if at + 1 < len(heads) else len(md)] if at is not None else ''
-    part = re.split(r'(?m)^#+ The welcome\s*$', md, maxsplit=1)[1] if re.search(r'(?m)^#+ The welcome\s*$', md) else ''
-    m = re.search(r'```\n(.*?)\n```', part, re.S)
-    if not m:
-        raise FlowError(f'No welcome block for {demo}.')
-    return m.group(1)
+    """The sample's welcome: the lines its demo.json ships, the text of its ready question."""
+    lines = manifest(demo).get('welcome')
+    if not isinstance(lines, list) or not lines:
+        raise FlowError(f'No welcome for {demo}: its demo.json needs "welcome" as a list of lines.')
+    return '\n'.join(lines)
 
 
 # ---------- state, and the move to make next ----------

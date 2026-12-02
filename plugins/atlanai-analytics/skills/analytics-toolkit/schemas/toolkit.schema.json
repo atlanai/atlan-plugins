@@ -456,8 +456,10 @@
           }
         },
         "welcome": {
-          "type": "string",
-          "description": "A markdown file, relative to this one, whose fenced block under `## The welcome` is the text of a question with text_from: sample.welcome."
+          "type": "array",
+          "items": {"type": "string"},
+          "minItems": 1,
+          "description": "The welcome, one line each: the text of a question with text_from: sample.welcome, shown as written."
         },
         "dashboard_metrics": {
           "type": "integer",
