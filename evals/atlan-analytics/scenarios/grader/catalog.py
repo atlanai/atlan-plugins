@@ -1,16 +1,18 @@
 """Every check, declared once where it is written, and how a scenario names the checks it runs.
 
-A check is a function decorated with @check: its id, dimension, whether it gates, what it validates, when it can
-apply (in words, and as `applies(run)`), and its limits with their defaults. A scenario names every check in its
-`checks:` block, to run or to skip with a reason, and may change a check's limits:
+A check is a function decorated with @check: its id, dimension, what it validates, when it can apply (in words,
+and as `applies(run)`), and its limits. Every check is a gate. A scenario names every check under its dimension:
+`run`, `skip: <reason>`, or its limits (which also run it). A limit with no default must be set by the scenario.
 
     checks:
-      run: [stops-reached, errors-recovered, ...]
-      skip: {questions-as-plain-lines: "the host has a question tool"}
-      limits: {errors-recovered: {errors_max: 3}}
+      workflow:
+        stops-reached: run
+        resume-rebuilds-nothing: {skip: "one session"}
+      cost:
+        cost-within-limits: {minutes: 15, cost_usd: 4, tokens: 12000000}
 
-A check the scenario does not name, or a name the grader does not know, is refused, so a new check makes every
-scenario decide about it. The README's table is markdown(), kept equal to it by a test:
+A check the scenario does not name, a name the grader does not know, a check under another dimension, a skip
+without a reason, or a limit a check does not have is refused, so a new check makes every scenario decide about it. The README's table is markdown(), kept equal to it by a test:
 
     python3 evals/atlan-analytics/scenarios/grade.py --catalog
 """
@@ -19,9 +21,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-DIMENSIONS = ('workflow', 'setup', 'cost', 'failures', 'outcome', 'copy', 'ui')
-# Across runs a gate holds in every run it applies to; a report in this share of them.
-REPORT_SHARE = 0.8
+DIMENSIONS = ('workflow', 'delivery', 'outcome', 'numbers', 'wording', 'cost', 'failures')
+REQUIRED = object()   # a limit the scenario must set: a hard number per journey
 
 
 @dataclass
@@ -36,7 +37,7 @@ class Result:
 class Check:
     id: str
     dimension: str
-    kind: str                      # 'gate' or 'report'
+    kind: str                      # 'gate': every check holds in every run it applies to
     validates: str
     when: str                      # when it can apply, in words
     applies: Callable              # run -> (bool, reason when it does not)
@@ -51,8 +52,8 @@ def always(run):
     return True, ''
 
 
-def check(cid, dimension, kind, validates, when='always', applies=always, limits=None):
-    assert dimension in DIMENSIONS and kind in ('gate', 'report'), cid
+def check(cid, dimension, validates, when='always', applies=always, limits=None, kind='gate'):
+    assert dimension in DIMENSIONS and kind == 'gate', cid
 
     def register(fn):
         assert cid not in CHECKS, f'{cid} declared twice'
@@ -62,38 +63,54 @@ def check(cid, dimension, kind, validates, when='always', applies=always, limits
 
 
 def plan(spec: dict) -> dict:
-    """The scenario's checks: {id: limits} to run and {id: reason} to skip. Refuses a check it does not name, a
-    name the grader does not know, and a limit a check does not have."""
+    """The scenario's checks: {id: limits} to run and {id: reason} to skip, read from `checks:` by dimension."""
     from . import checks  # noqa: F401  registers every check
     block = spec.get('checks') or {}
-    run, skip, limits = list(block.get('run') or []), dict(block.get('skip') or {}), dict(block.get('limits') or {})
-    problems = []
-    named = run + list(skip)
-    unknown = sorted(set(named) - set(CHECKS))
-    if unknown:
-        problems.append(f'no check named {", ".join(unknown)}')
-    missing = [cid for cid in CHECKS if cid not in named]
-    if missing:
-        problems.append(f'not named: {", ".join(missing)} (put each under run, or under skip with a reason)')
-    both = sorted(set(run) & set(skip))
-    if both:
-        problems.append(f'both run and skipped: {", ".join(both)}')
-    problems += [f'skip {cid}: give the reason' for cid, why in skip.items() if not str(why or '').strip()]
-    for cid, values in limits.items():
-        if cid not in run:
-            problems.append(f'limits for {cid}, which does not run')
-        elif cid in CHECKS:
-            extra = sorted(set(values) - set(CHECKS[cid].limits))
+    run, skip, problems, seen = {}, {}, [], set()
+    for dim, entries in block.items():
+        if dim not in DIMENSIONS:
+            problems.append(f'no dimension {dim} (dimensions: {", ".join(DIMENSIONS)})')
+            continue
+        for cid, value in (entries or {}).items():
+            if cid not in CHECKS:
+                problems.append(f'no check named {cid}')
+                continue
+            if CHECKS[cid].dimension != dim:
+                problems.append(f'{cid} is a {CHECKS[cid].dimension} check, not {dim}')
+            if cid in seen:
+                problems.append(f'{cid} named twice')
+            seen.add(cid)
+            if isinstance(value, dict) and 'skip' in value:
+                if not str(value['skip'] or '').strip():
+                    problems.append(f'skip {cid}: give the reason')
+                skip[cid] = value['skip']
+                continue
+            given = value if isinstance(value, dict) else {}
+            if value != 'run' and not isinstance(value, dict):
+                problems.append(f'{cid}: run, {{skip: <reason>}} or its limits, not {value!r}')
+            extra = sorted(set(given) - set(CHECKS[cid].limits))
             if extra:
                 problems.append(f'{cid} has no limit {", ".join(extra)} (limits: {", ".join(CHECKS[cid].limits) or "none"})')
+            limits = {**CHECKS[cid].limits, **given}
+            unset = [k for k, v in limits.items() if v is REQUIRED]
+            if unset:
+                problems.append(f'{cid} needs its limits set: {", ".join(unset)}')
+            run[cid] = limits
+    missing = [cid for cid in CHECKS if cid not in seen]
+    if missing:
+        problems.append(f'not named: {", ".join(missing)} (each under its dimension: run, a skip with its reason, or its limits)')
     if problems:
         raise ValueError('checks: ' + '; '.join(problems))
-    return {'run': {cid: {**CHECKS[cid].limits, **limits.get(cid, {})} for cid in run if cid in CHECKS}, 'skip': skip}
+    return {'run': run, 'skip': skip}
 
 
 def markdown() -> str:
+    """The checks by dimension, as the README shows them."""
     from . import checks  # noqa: F401  registers every check
-    rows = ['| Check | Dimension | Kind | What it validates | Can apply when | Limits |', '| --- | --- | --- | --- | --- | --- |']
-    rows += [f'| `{c.id}` | {c.dimension} | {c.kind} | {c.validates} | {c.when} | '
-             f'{", ".join(f"`{k}` {v}" for k, v in c.limits.items()) or ""} |' for c in CHECKS.values()]
-    return '\n'.join(rows)
+    rows = []
+    for dim in DIMENSIONS:
+        rows += ['', f'**{dim}**', '', '| Check | What it validates | Can apply when | Limits |', '| --- | --- | --- | --- |']
+        for c in (c for c in CHECKS.values() if c.dimension == dim):
+            lim = ', '.join(f'`{k}` ' + ('set by the scenario' if v is REQUIRED else str(v)) for k, v in c.limits.items())
+            rows.append(f'| `{c.id}` | {c.validates} | {c.when} | {lim} |')
+    return '\n'.join(rows).strip()

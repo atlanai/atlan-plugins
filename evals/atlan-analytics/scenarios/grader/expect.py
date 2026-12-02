@@ -11,12 +11,6 @@ import json
 import re
 from pathlib import Path
 
-# The one question the explanation judge asks of an answer.
-JUDGE = ("The message after the person's question answers it with a number. Does it name the metric or saved query "
-         "behind the number and how it is worked out (its rule and any filter), so a reader could retrace the number? "
-         "Answer PASS or FAIL, then one sentence why.")
-
-
 def fill(text, ctx):
     return re.sub(r'\{(\w+)\}', lambda m: str(ctx.get(m.group(1), m.group(0))), text)
 
@@ -148,5 +142,4 @@ def expand(spec: dict, plugins: Path) -> dict:
                     'metrics': sample.get('dashboard_metrics') or 1},
         'copy': {'firm': ctx['firm'],
                  'counts_agree': {'past_queries': int(count.group(1).replace(',', ''))} if count else {}},
-        'judge': JUDGE,
     }

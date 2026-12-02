@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Grade scenario runs in code, then aggregate them. The checks live in grader/ (see README.md).
 
-    python3 evals/atlan-analytics/scenarios/grade.py <scenario> <run-dir> [<run-dir> ...] [--baseline <run-dir> ...]
+    python3 evals/atlan-analytics/scenarios/grade.py <scenario> <run-dir> [<run-dir> ...]
     python3 evals/atlan-analytics/scenarios/grade.py --catalog      # every check, as README.md lists them
 
-Each run gets grades.json, one row per check; the runs together get summary.json, where a gate must hold in
-every run, a report in 80% of them, and a measured check is shown on its median.
+Each run gets grades.json, one row per check; the runs together get summary.json, where every check must hold in
+every run it applies to, and a measured check is shown on its median.
 """
 from __future__ import annotations
 
@@ -33,20 +33,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('scenario')
     parser.add_argument('runs', type=Path, nargs='+')
-    parser.add_argument('--baseline', type=Path, nargs='*', default=[])
     parser.add_argument('--plugins', type=Path, default=HERE.parents[2] / 'plugins', help='where the shipped copy is read from')
-    parser.add_argument('--no-judge', action='store_true')
     args = parser.parse_args()
     spec = yaml.safe_load((HERE / args.scenario / 'scenario.yaml').read_text())
     sheets = []
     for run in args.runs:
-        sheet = grade(spec, run, args.plugins, args.baseline, not args.no_judge)
+        sheet = grade(spec, run, args.plugins)
         (run / 'grades.json').write_text(json.dumps(sheet.as_json(), indent=1, ensure_ascii=False))
         sheets.append(sheet)
     rows = aggregate(sheets)
     steps = aggregate_steps(sheets)
     for r in rows:
-        mark = {'n/a': 'n/a', 'skipped': 'skip'}.get(r['status']) or ('PASS' if r['pass'] else 'FAIL' if r['gate'] else 'note')
+        mark = {'n/a': 'n/a', 'skipped': 'skip'}.get(r['status']) or ('PASS' if r['pass'] else 'FAIL')
         print(f"{mark:4}  {r['dimension']:9} {r['id']:30} {str(r['passes']) + '/' + str(r['runs']):5} {r['evidence'][:110]}")
     words = sent(spec, args.plugins)
     per_run = [turns(run, words) for run in args.runs]

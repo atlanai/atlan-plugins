@@ -1,2 +1,2 @@
 """One module per dimension; importing them registers their checks, in this order."""
-from . import workflow, setup, cost, failures, outcome, wording, ui  # noqa: F401
+from . import workflow, delivery, outcome, numbers, wording, cost, failures  # noqa: F401

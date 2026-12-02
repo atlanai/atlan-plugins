@@ -52,11 +52,8 @@ CASES = [
          'handed_over': ['**5,986** · Answer'],
          'shown': ['The top venue sold the most tickets.']},
      'show_first: **5,986**'),
-    # design: tool errors at most 2, each recovered
-    ('errors-recovered', 'error-never-recovered', {'turn': 3, 'errors': ['Exit code 1\nTraceback (most recent call last): ...']},
-     '1 unrecovered'),
     # Slack, pre-launch issues (2026-11-10): Ticketfuddle still called TicketMonster
-    ('firm-named-right', 'old-firm-name', {'reconstructed': True, 'turn': 8, 'shown': ['Your ticket fees agent for TicketMonster is built and ready.']},
+    ('own-words-follow-voice', 'old-firm-name', {'reconstructed': True, 'turn': 8, 'shown': ['Your ticket fees agent for TicketMonster is built and ready.']},
      'TicketMonster'),
     # design: first value within the picker's promise (20 minutes for Ticketfuddle)
     ('first-value-in-promise', 'build-past-the-promise', {'turn': 4, 'seconds': 1300, 'shown': ['Your ticket fees agent is built, in 22 min.']},
@@ -94,13 +91,8 @@ CASES = [
          'turn': 7,
          'shown': ["A setup run is kept locally, so I'm following the retrieval reference."]},
      'the retrieval reference'),
-    # tools/tests/test_run_copy_fixes.py: 0.9.74, 75 vs 756 past queries
-    ('past-queries-count-agrees', 'counts-disagree', {'reconstructed': True,
-         'turn': 3,
-         'shown': ["▤ 42,794 rows of Ticketfuddle's data · 10 tables, 756 past queries, Tableau dashboard"]},
-     '756'),
     # main, run sc-main: every option as '- **Label**:'
-    ('questions-as-plain-lines', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
+    ('questions-as-host-shows', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
          'turn': 1,
          'shown': ['Which demo should I build?',
                    '- **Fixit & Co.**: I build a job profit agent for a made-up building firm from its Power BI '
@@ -115,15 +107,10 @@ CASES = [
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r survey ./demo/box-office'}}]},
      'survey'),
     # design: with a question tool, a question printed as text cannot be clicked (main, sc-main: the picker as bullets)
-    ('questions-through-the-tool', 'printed-not-asked', {'reconstructed': True,
+    ('questions-as-host-shows', 'printed-not-asked', {'reconstructed': True,
          'turn': 1,
          'shown': ['Which demo should I build?', '- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm.']},
      'asked in plain text, not through the tool'),
-    # PR #254: "10 questions Fixit's team asks" (still on main and the branch)
-    ('sources-not-called-questions', 'sources-called-questions', {'reconstructed': True,
-         'turn': 4,
-         'shown': ["» **10 questions Ticketfuddle's team asks** · found in 70 of its 75 past queries"]},
-     '10 questions'),
     # PR #240: Ticketfuddle never reached its first question
     ('stops-reached', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
      'turn 5 (demo.ask.ready): no reply'),
@@ -190,12 +177,16 @@ CASES = [
                    {'name': 'TaskUpdate', 'input': {'taskId': '2', 'status': 'in_progress'}}]},
      '1 completed'),
     # PR #166: the welcome reached the person in 0 of 8 runs; this PR, run tk3
-    ('welcome-as-shipped', 'welcome-reflowed', {'reconstructed': True,
+    ('blocks-shown-unchanged', 'welcome-reflowed', {'reconstructed': True,
          'turn': 2,
          'shown': ["I'll build a ticket fees agent for Ticketfuddle, a made-up ticketing firm. You ask it about "
                    "Ticketfuddle's sales and fees in plain English, such as how much of what fans paid went on fees "
                    'and why, and it shows how it worked out each number.']},
-     'lines as shipped'),
+     'welcome line off'),
+    # design: a run within the scenario's own limits (Ticketfuddle: 15 minutes in turns)
+    ('cost-within-limits', 'run-over-its-limits', {'reconstructed': True, 'turn': 4, 'seconds': 1300,
+         'shown': ['Your ticket fees agent is built, in 22 min.']},
+     'minutes 21.7 > 15'),
 ]
 
 
@@ -264,13 +255,13 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         spec = copy.deepcopy(self.spec) if 'scenario' not in evidence else \
             yaml.safe_load((SCENARIOS / evidence['scenario'] / 'scenario.yaml').read_text())
         spec['setup'].update(evidence.get('setup', {}))
-        if check in spec['checks'].get('skip', {}):
-            del spec['checks']['skip'][check]
-            spec['checks']['run'].append(check)
+        dim = spec['checks'].get(grade.CHECKS[check].dimension, {}) if check in grade.CHECKS else {}
+        if isinstance(dim.get(check), dict) and 'skip' in dim[check]:   # the case's check runs, whatever the scenario says
+            dim[check] = 'run'
         into = Path(self.tmp.name) / name
         run = build(spec, evidence, into)
         os.environ['CLAUDE_CONFIG_DIR'] = str(into / 'config')
-        return {r['id']: r for r in grade.grade(spec, run, ROOT / 'plugins', judge=False).rows}
+        return {r['id']: r for r in grade.grade(spec, run, ROOT / 'plugins').rows}
 
     def test_each_case_fails_its_check_for_the_reason_given(self):
         for check, name, evidence, expect in CASES:
@@ -298,13 +289,15 @@ class TheCatalogIsTheOneList(unittest.TestCase):
     def test_a_scenario_names_every_check_and_only_known_limits(self):
         from grader.catalog import plan
         spec = yaml.safe_load(SCENARIO.read_text())
-        self.assertEqual(plan(spec)['skip']['questions-as-plain-lines'], 'the host has a question tool')
-        spec['checks']['limits'] = {'errors-recovered': {'errors_max': 3}}
-        self.assertEqual(plan(spec)['run']['errors-recovered'], {'errors_max': 3})
-        for change, refusal in ((lambda c: c['run'].remove('totals'), 'not named: totals'),
-                                (lambda c: c['run'].append('budgets'), 'no check named budgets'),
-                                (lambda c: c['skip'].update({'totals': ''}), 'skip totals: give the reason'),
-                                (lambda c: c['limits'].update({'totals': {'max': 1}}), 'totals has no limit max')):
+        self.assertEqual(plan(spec)['skip']['dashboard-from-metrics'][:16], 'no dashboard ste')
+        self.assertEqual(plan(spec)['run']['cost-within-limits']['minutes'], 15)
+        c = spec['checks']
+        for change, refusal in ((lambda c: c['cost'].pop('cost-within-limits'), 'not named: cost-within-limits'),
+                                (lambda c: c['cost'].update({'budgets': 'run'}), 'no check named budgets'),
+                                (lambda c: c['workflow'].update({'stops-reached': {'skip': ''}}), 'skip stops-reached: give the reason'),
+                                (lambda c: c['numbers'].update({'stops-reached': 'run'}), 'stops-reached is a workflow check'),
+                                (lambda c: c['cost'].update({'cost-within-limits': {'minutes': 15}}), 'needs its limits set'),
+                                (lambda c: c['workflow'].update({'stops-reached': {'max': 1}}), 'stops-reached has no limit max')):
             broken = copy.deepcopy(spec)
             change(broken['checks'])
             with self.assertRaisesRegex(ValueError, refusal):

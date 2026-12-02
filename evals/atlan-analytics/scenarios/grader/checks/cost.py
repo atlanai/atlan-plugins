@@ -1,11 +1,8 @@
-"""Cost: the first metric within the picker's promise; tokens against a baseline; totals. Each carries its value,
-so runs are judged and shown on the median."""
-import statistics
-
-from ..catalog import Result, check
+"""Cost: the first metric within the picker's promise, and the run within the scenario's limits."""
+from ..catalog import REQUIRED, Result, check
 
 
-@check('first-value-in-promise', 'cost', 'gate', "The first metric is built within the picker's promise",
+@check('first-value-in-promise', 'cost', "The first metric is built within the picker's promise",
        'the picker states a time, and a step reaches the first question after the build',
        applies=lambda r: (bool(r.x['promise_minutes']) and r.find(lambda s: s['stop'] == r.x['first_value_at']) is not None,
                           'no time promise, or no step reaches the first question after the build'))
@@ -16,17 +13,12 @@ def first_value(r):
     return Result(first is not None and first <= promise, f'{first}s (promise {promise}s)', value=first)
 
 
-@check('tokens-vs-baseline', 'cost', 'report', "Tokens against the baseline's median, at most `ratio` times it",
-       '`--baseline` given (before against after)', applies=lambda r: (bool(r.baseline), 'no baseline given'),
-       limits={'ratio': 1.2})
-def tokens(r):
-    used = sum(t['tokens'] for t in r.ts)
-    base = statistics.median(sum(t['tokens'] for t in b) for b in r.baseline)
-    return Result(used <= base * r.limit('tokens-vs-baseline', 'ratio'), f'{used:,} vs median {base:,.0f}', value=used)
-
-
-@check('totals', 'cost', 'report', 'Time in turns, cost and tokens')
-def totals(r):
-    seconds, cost, used = sum(t['seconds'] for t in r.ts), round(sum(t['cost'] for t in r.ts), 2), sum(t['tokens'] for t in r.ts)
-    return Result(True, f'{seconds}s in turns ({sum(t["wall"] for t in r.ts)}s wall), ${cost}, {used:,} tokens',
-                  value={'seconds': seconds, 'cost_usd': cost, 'tokens': used})
+@check('cost-within-limits', 'cost', 'The run takes at most `minutes` in turns, costs at most `cost_usd` and uses at most `tokens`',
+       limits={'minutes': REQUIRED, 'cost_usd': REQUIRED, 'tokens': REQUIRED})
+def within(r):
+    lim = r.plan_['run']['cost-within-limits']
+    minutes = round(sum(t['seconds'] for t in r.ts) / 60, 1)
+    cost, used = round(sum(t['cost'] for t in r.ts), 2), sum(t['tokens'] for t in r.ts)
+    over = [f'{what} {got:,} > {cap:,}' for what, got, cap in
+            (('minutes', minutes, lim['minutes']), ('cost_usd', cost, lim['cost_usd']), ('tokens', used, lim['tokens'])) if got > cap]
+    return Result(not over, over or f'{minutes} min, ${cost}, {used:,} tokens', value={'minutes': minutes, 'cost_usd': cost, 'tokens': used})

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run an end-to-end scenario: its steps in headless Claude Code, then grade it.
 
-    python3 evals/atlan-analytics/scenarios/run.py <scenario> --plugins <dir> [--runs N] [--out <dir>] [--baseline <run> ...]
+    python3 evals/atlan-analytics/scenarios/run.py <scenario> --plugins <dir> [--runs N] [--out <dir>]
 
 <dir> holds the `atlanai` and `atlanai-analytics` plugin folders (this repository's plugins/, or a
 checkout of another commit's). With `question_tool: true` (Claude Code and Desktop) one Claude Code
@@ -218,7 +218,6 @@ def main() -> int:
     parser.add_argument('scenario')
     parser.add_argument('--plugins', type=Path, required=True)
     parser.add_argument('--out', type=Path)
-    parser.add_argument('--baseline', type=Path, nargs='*', default=[], help='runs of the same scenario to compare cost with')
     parser.add_argument('--runs', type=int, default=1, help='how many runs; the design asks for 5')
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
@@ -231,8 +230,6 @@ def main() -> int:
         out.mkdir(parents=True, exist_ok=True)
         run(args.scenario, args.plugins.resolve(), out)
     grade = [sys.executable, str(HERE / 'grade.py'), args.scenario, *map(str, outs)]
-    if args.baseline:
-        grade += ['--baseline', *map(str, args.baseline)]
     return subprocess.call(grade)
 
 

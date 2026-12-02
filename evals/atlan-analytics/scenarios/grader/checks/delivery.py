@@ -1,0 +1,120 @@
+"""Delivery: questions reach the person as the host shows them; every chip, card and question a tool handed over
+is shown as given; the task list is worded as the skill's flow.json has it and follows the work."""
+from ..catalog import Result, check
+from ..runs import handed_over, norm, task_items
+
+RANK = {'pending': 0, 'in_progress': 1, 'completed': 2}
+
+
+@check('questions-as-host-shows', 'delivery',
+       "Each question is shown as the host shows one: through the question tool with the flow's options (its overflow "
+       "aside), or with no tool, each option on its own plain line (no bullets, bold or numbers)",
+       'a step expects a question with options (`setup.question_tool` picks the form)')
+def questions(r):
+    return through_the_tool(r) if r.spec['setup'].get('question_tool', True) is not False else plain_lines(r)
+
+
+def plain_lines(r):
+    steps = {}
+    for n, (step, t) in enumerate(zip(r.plan, r.ts), 1):
+        bad = []
+        for option in step['expected'].get('options', []):
+            label = option.split(':')[0].replace(' (Recommended)', '')
+            line = next((x.strip() for x in t['shown'].splitlines() if label in x), None)
+            if line is None or not line.startswith(label) or '**' in line or (
+                    option.endswith(('.', ')')) and norm(option) not in norm(line)):
+                bad.append((line or 'no line for ' + label)[:70])
+        if step['expected'].get('options'):
+            steps[n] = (not bad, bad[:2] or 'every option a plain line')
+    bad = [f'turn {n}: {e[0]}' for n, (ok, e) in steps.items() if not ok]
+    return Result(r.ts and not bad, bad[:3] or 'every option a plain line', steps=steps)
+
+
+def through_the_tool(r):
+    steps = {}
+    for n, (step, t) in enumerate(zip(r.plan, r.ts), 1):
+        stop = step['expected']
+        if not stop.get('options'):
+            continue
+        asks = [q for c in t['calls'] if c['name'] == 'AskUserQuestion' for q in c['input'].get('questions', [])]
+        if not asks:
+            steps[n] = (False, 'asked in plain text, not through the tool')
+            continue
+        want = [o.split(':')[0].replace(' (Recommended)', '') for o in stop['options']]
+        want = [w for w in want if w not in stop.get('overflow', [])]
+        got = [o.get('label', '').replace(' (Recommended)', '') for o in asks[-1].get('options', [])]
+        missing = [w for w in want if w not in got]
+        steps[n] = (not missing, f'options missing: {missing[:2]}' if missing else 'through the tool, options as the flow has them')
+    bad = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
+    return Result(r.ts and not bad, bad[:3] or 'every question through the tool', steps=steps)
+
+
+@check('blocks-shown-unchanged', 'delivery', 'Every chip, card and question a tool handed over is shown as given, a chip first; the welcome line for line')
+def blocks_unchanged(r):
+    steps, total = {}, 0
+    for n, t in enumerate(r.ts, 1):
+        text, changed, late = norm(t['shown']), [], []
+        for kind, block in handed_over(t):
+            total += 1
+            if norm(block) not in text:
+                changed.append(f'{kind}: {norm(block)[:50]}')
+            elif kind == 'show_first':
+                head = norm(block)[:30]
+                if not any(norm(x).startswith(head) for x in t['text'] if head in norm(x)):
+                    late.append(f'words before: {head}')
+        if changed or late:
+            steps[n] = (False, (changed + late)[:2])
+    # The welcome, line for line: a reflowed welcome reads the same once spaces are joined (PR #166).
+    at = r.find(lambda st: r.x['flow']['questions'][st['stop']].get('text_from') == 'sample.welcome')
+    t = r.turn_at(at)
+    if t is not None:
+        shown = {line.strip() for line in t['shown'].splitlines()}
+        off = [line for line in r.x['welcome'] if line not in shown]
+        if off:
+            steps[at + 1] = (False, (steps.get(at + 1, (False, []))[1] + [f'welcome line off: {off[0][:50]}'])[:3])
+    bad = [e for _, (ok, es) in steps.items() for e in es]
+    return Result(total and not bad, f'{total} blocks; {bad[:2] or "all unchanged"}' if total or bad else 'no blocks handed over',
+                  steps=steps)
+
+
+@check('task-list-as-shipped', 'delivery', "Every task-list item is worded as the skill's flow.json has it",
+       'the flow names tasks', applies=lambda r: (bool(r.x['tasks']), 'the flow names no tasks'))
+def task_wording(r):
+    steps = {}
+    for n, t in enumerate(r.ts, 1):
+        stray = [item for item in task_items(t) if not any(item.startswith(s) for s in r.x['tasks'])]
+        if stray:
+            steps[n] = (False, stray[:3])
+    shown = sum(len(task_items(t)) for t in r.ts)
+    stray = [f'turn {n}: {items[0]!r}' for n, (ok, items) in steps.items()]
+    return Result(shown and not stray, stray[:3] or (f'{shown} items, each worded as flow.json has it' if shown else 'no task list shown'),
+                  steps=steps)
+
+
+@check('task-list-follows-work', 'delivery', 'Tasks created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends',
+       limits={'open_at_end': 2})
+def task_progress(r):
+    # Each item by its id (TaskCreate, TaskUpdate) or its wording (TodoWrite, a host's plan tool, which send the list whole).
+    status, back = {}, []
+    for t in r.ts[:r.resumed or len(r.ts)]:
+        for c in t['calls']:
+            i = c.get('input') or {}
+            if c['name'] == 'TaskCreate':
+                updates = [(str(len(status) + 1), 'pending')]
+            elif c['name'] == 'TaskUpdate':
+                updates = [(str(i.get('taskId')), i.get('status'))]
+            elif c['name'] == 'TodoWrite':
+                updates = [(x.get('content'), x.get('status')) for x in i.get('todos', [])]
+            elif c['name'].endswith('update_plan'):
+                updates = [(x.get('content'), x.get('status')) for x in i.get('items', [])]
+            else:
+                continue
+            for key, st in updates:
+                if st in RANK:
+                    if RANK[st] < status.get(key, -1):
+                        back.append(f'{key} back to {st}')
+                    status[key] = max(status.get(key, -1), RANK[st])
+    creates = len(status)
+    done = sum(1 for v in status.values() if v == 2)
+    return Result(creates and not back and done >= max(1, len(status) - r.limit('task-list-follows-work', 'open_at_end')),
+                  f'{creates} tasks, {done} completed, moved back: {back[:2]}')

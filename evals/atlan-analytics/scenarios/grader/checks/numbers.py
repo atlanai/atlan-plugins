@@ -1,0 +1,91 @@
+"""Numbers: every number the person sees comes from a query that ran, and reads as a value can."""
+import re
+
+from ..catalog import Result, check
+from ..runs import handed_over, result_text
+
+# A year read as a number would match any dated query result.
+YEAR = re.compile(r'^(19|20)\d\d$')
+NUMBER = re.compile(r'\d[\d,]*(?:\.\d+)?')
+# A percentage no rate can be (598600%): four digits or more before the sign.
+IMPOSSIBLE = re.compile(r'\b\d{4,}(?:\.\d+)?%')
+
+
+def numbers_in(text, least=1):
+    """Numbers as values: 4,512 and 4512.00 read as 4512; a full stop after a number is not a decimal point."""
+    out = set()
+    for raw in NUMBER.findall(text):
+        n = raw.replace(',', '')
+        n = n.rstrip('0').rstrip('.') if '.' in n else n
+        if len(n.replace('.', '')) >= least:
+            out.add(n)
+    return out
+
+
+def answer_at(r):
+    return r.find(lambda s: s['stop'] == r.x['flow']['stages'].get('after_answer'))
+
+
+def folder(r):
+    folders = run_folders(r.path)
+    return folders[0] if folders else None
+
+
+def dashboard_at(r):
+    return r.find(lambda s: str(s.get('select', '')).endswith('.dashboard'))
+
+
+def blocks(r):
+    return [b for t in r.ts for b in handed_over(t)]
+
+
+@check('answer-from-a-query', 'numbers', "Every number in the answer is in a query's result (years aside)",
+       'a step expects the question after an answer',
+       applies=lambda r: (answer_at(r) is not None, 'no step expects the question after an answer'))
+def answer(r):
+    n = answer_at(r)
+    t = r.turn_at(n)
+    if t is None:
+        return Result(False, 'no answer turn', steps={n + 1: (False, 'no answer turn')})
+    numbers = set()
+    for part in t['results']:
+        text = result_text(part)
+        if '· Answer' in text or '\\u00b7 Answer' in text or '"rows"' in text:   # a card, as printed or as JSON
+            numbers |= numbers_in(text)
+    said = {x for x in numbers_in(t['shown'], least=3) if not YEAR.match(x)}
+    ok = bool(said) and said & numbers == said
+    evidence = f'numbers shown {sorted(said)[:4]}, not in a query result: {sorted(said - numbers)[:4]}'
+    return Result(ok, evidence, steps={n + 1: (ok, evidence)})
+
+
+@check('dashboard-from-metrics', 'numbers', 'A dashboard file is in the working folder, and every number on it is in a query result of its step',
+       'a step selects the dashboard option',
+       applies=lambda r: (dashboard_at(r) is not None, 'no step selects the dashboard'))
+def dashboard(r):
+    # analytics-ask/references/dashboard.md: one self-contained HTML file in the working folder, every number
+    # from a query that ran ("never type a number in by hand"), published nowhere.
+    n = dashboard_at(r)
+    t = r.turn_at(n)
+    pages = sorted((r.path / 'project').glob('*dashboard*.html'))
+    if t is None or not pages:
+        evidence = 'no dashboard step' if t is None else 'no *dashboard*.html in the working folder'
+        return Result(False, evidence, steps={n + 1: (False, evidence)})
+    html = pages[-1].read_text(errors='ignore')
+    text = re.sub(r'<script.*?</script>|<style.*?</style>|<[^>]+>', ' ', html, flags=re.S)
+    results = set()
+    for part in t['results']:
+        results |= numbers_in(result_text(part))
+    shown = {x for x in numbers_in(text, least=3) if not YEAR.match(x)}
+    loose = sorted(shown - results)
+    remote = re.findall(r'<script[^>]+src=["\']https?://', html)
+    evidence = (f'{pages[-1].name}: {len(shown)} numbers, not in a query result: {loose[:4]}'
+                + (f'; loads {len(remote)} remote script(s)' if remote else ''))
+    ok = bool(shown) and not loose and not remote
+    return Result(ok, evidence, steps={n + 1: (ok, evidence)})
+
+
+@check('numbers-read-sensibly', 'numbers', 'No impossible value (598600%)')
+def sensible(r):
+    text = '\n'.join(b for _, b in blocks(r)) + '\n' + r.shown_all
+    odd = sorted(set(IMPOSSIBLE.findall(text)))
+    return Result(r.shown_all and not odd, odd[:3] or 'ok')
