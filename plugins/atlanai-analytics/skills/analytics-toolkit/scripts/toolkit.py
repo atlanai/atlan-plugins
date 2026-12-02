@@ -46,6 +46,12 @@ SKILLS = Path(__file__).resolve().parents[2]
 BUILD = SKILLS / 'analytics-build' / 'scripts'
 ENGINE = SKILLS / 'metrics-generation' / 'scripts' / 'analytics_agent.py'
 sys.path.insert(0, str(BUILD))
+
+
+def chip_marks():
+    """The marks a chip opens with, from the run's renderer that draws them (visuals.MARKS), never a copy."""
+    import visuals  # noqa: E402
+    return ''.join(sorted(set(visuals.MARKS.values())))
 from project import Project, ProjectError  # noqa: E402
 import layout  # noqa: E402
 
@@ -859,7 +865,7 @@ def engine(job, *args):
     chip = ''
     if 'side view: ' in out:
         lines = out.split('side view: ')[0].splitlines()
-        start = next((i for i, line in enumerate(lines) if line.strip() and line.strip()[0] in '▤◆=▦»⋈✓▮'), None)
+        start = next((i for i, line in enumerate(lines) if line.strip() and line.strip()[0] in chip_marks()), None)
         chip = '\n'.join(lines[start:]).strip() if start is not None else ''
     data = {}
     for line in reversed(out.strip().splitlines()):
@@ -881,7 +887,7 @@ def due_chip(run_dir, edir):
         return ''
     raw = drawn.get('text') or drawn.get('show_first') or ''
     chip = raw.split('side view: ')[0].strip()
-    if chip and chip[0] in '▤◆=▦»⋈✓▮':
+    if chip and chip[0] in chip_marks():
         return chip
     # A step the side page shows in full comes with one line for the chat, to be shown word for word.
     try:
