@@ -47,7 +47,8 @@ describes, in this shape:
 **Why:** They show how Fixit already measures a job, so your agent measures it the same way.
 ```
 
-Fill in actual counts and names from the chosen demo. Use these, in order; the first of a
+These lines are the model's own words, not fixed copy: write the pair in your words, in the
+firm's terms, like the examples below, with counts and names from the tools. In order; the first of a
 step goes under its tracker. Skip a moment that does not happen in this run. A moment that
 opens with a native question (Workspace question) puts its two lines at the top of that
 question's text instead of printing them before it, as plain `Doing:` and `Why:` with no `**`:
@@ -55,7 +56,7 @@ question text is shown as written, so Markdown markers show as stars. The Ready 
 the Sources question have no pair: the ready block says it, and the Sources question keeps to
 what the person can't already see.
 
-| Moment | Doing | Why |
+| Moment | Doing (example) | Why (example) |
 | --- | --- | --- |
 | Open the demo | Setting up `<firm>`'s demo in this folder. | Its dashboard, past queries and data are files. I read them here, on your machine. |
 | Read sources | Reading the dashboard's tiles and the past queries. | They show how `<firm>` already measures its work, so your agent measures it the same way. |
