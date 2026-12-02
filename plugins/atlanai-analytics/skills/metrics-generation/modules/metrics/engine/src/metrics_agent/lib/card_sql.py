@@ -16,6 +16,18 @@ import re
 # One rule, read by X1 (a proposal's mandatory filters) and X3 (a card's).
 DATE_LITERAL = re.compile(r"(?i)(?:\bDATE\s*)?'\d{4}-\d{2}-\d{2}(?:[ T][0-9:.]+)?'")
 
+# Dialects that quote an identifier with backticks. In Spark SQL (Databricks), BigQuery and
+# MySQL a double-quoted word is a string literal, so `AS "x"` is a syntax error there.
+BACKTICK_DIALECTS = frozenset({"databricks", "spark", "spark2", "hive", "bigquery", "mysql"})
+
+
+def quote_identifier(name: str, dialect: str | None) -> str:
+    """One identifier quoted the way `dialect` reads it: backticks where a double quote makes a
+    string, double quotes (ANSI) everywhere else, with the quote character inside it doubled."""
+    if str(dialect or "").strip().lower() in BACKTICK_DIALECTS:
+        return "`" + name.replace("`", "``") + "`"
+    return '"' + name.replace('"', '""') + '"'
+
 
 def statement_sha(sql: str) -> str:
     """Which statement a review read. A3b stamps it on each finding and C4 compares it with the
@@ -68,17 +80,21 @@ def canonical_statement(card: dict) -> str:
 
     Deliberately not the compiler. This is the human-facing surface and it needs a sentence
     of SQL, not a compilation — and the agent does not depend on the compiler to publish.
+
+    The warehouse checks run this statement as it is, so its aliases are quoted in the card's
+    own `dialect`: double quotes break it on Databricks, where they make a string.
     """
+    dialect = card.get("dialect")
     formula = str(card.get("formula") or "").strip()
     alias = str(((card.get("output") or {}).get("alias")) or card.get("name") or "").strip()
     frm = str(card.get("sql") or (card.get("source") or {}).get("sql") or "").strip() \
         or str(card.get("entity") or (card.get("source") or {}).get("table") or (card.get("source") or {}).get("entity") or "").strip()
     if frm.startswith('(') and frm.endswith(')') and (card.get('source') or {}).get('alias'):
-        name = str(card['source']['alias']).replace('"', '""')
-        frm += f' AS "{name}"'
+        frm += " AS " + quote_identifier(str(card['source']['alias']), dialect)
     if not formula or not frm:
         return ""
-    out = [f'SELECT {formula}' + (f' AS "{alias}"' if alias else ""), f"FROM   {frm}"]
+    out = [f"SELECT {formula}" + (" AS " + quote_identifier(alias, dialect) if alias else ""),
+           f"FROM   {frm}"]
     mand = [str(f).strip() for f in (card.get("mandatory_filters") or []) if str(f).strip()]
     if mand:
         out.append("WHERE  " + "\n  AND  ".join(mand))
