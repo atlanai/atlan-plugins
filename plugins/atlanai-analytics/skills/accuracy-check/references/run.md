@@ -1,17 +1,20 @@
 # Run and score a set
 
-Read when running a set, showing its score and testing again. `CHECK` is
+For a metric named by id or name, or to resume its Trident check, use [check a metric](#check-a-metric).
+Read this procedure when running a project eval set, showing its score and testing again. `CHECK` is
 `python3 "<check-dir>/scripts/check.py"`, with `<check-dir>` this skill's directory. `EVAL` is
 `python3 "<build-dir>/scripts/analytics_eval.py" <command> --dir "<evals-run>"` and `PROJECT` is
 `python3 "<build-dir>/scripts/project.py" --run-dir "<run>"` (without `--run-dir` it refuses every
 query), with `<build-dir>` the `analytics-build` skill directory, `<run>` load's `run` and `<evals-run>`
 load's `evals`. `ACC` is `python3 "<demo-dir>/scripts/accuracy.py"`, with `<demo-dir>` the
 `analytics-demo` skill directory: `ACC result --evals <evals-run>` gives the banner and the
-result's numbers on any check. Every case needs its trusted result in `<evals-run>/eval/gold/`, which
+result's numbers on a project eval set. Each case in that set needs its trusted result in `<evals-run>/eval/gold/`, which
 `CHECK load` writes on a local run and `CHECK gold` writes on a warehouse run.
 
 ## Contents
 
+- Check a metric
+- Test a proposed fix
 - Where the SQL runs
 - Trusted answers on a warehouse run
 - Why the score can be trusted
@@ -21,6 +24,375 @@ result's numbers on any check. Every case needs its trusted result in `<evals-ru
 - Test again
 - Ask for more
 - Save to Atlan Trident
+
+## Check a metric
+
+A Trident metric check needs the Atlan connection, a fresh worker per question and a
+read-only executor on the data. A project folder holds its checkpoint.
+
+`METRIC` below is `CHECK metric --project <project>`.
+After start, add `--run-id <returned run_id>` before each subcommand. Only the coordinator
+runs this helper. Its answer key and checkpoints live in the private
+`.atlan-analytics/evals/metric-checks/` directory. Keep all captured responses there too,
+under coordinator-chosen filenames. Workers have no access to that directory, the project
+filesystem, other sessions or the coordinator's conversation.
+
+### Start or resume
+
+Resolve an unqualified resume locally first. For a published metric, if Atlan needs
+sign-in or the metric check tools are missing, send the host's
+[sign-in reply](#blocked-replies) and stop.
+
+1. For “resume this check”, run `METRIC resume` in the same project. It looks for unfinished
+   metric checks and project accuracy checks. With `project`, continue the returned eval folder
+   at [trusted answers](#trusted-answers-on-a-warehouse-run) or [run it](#run-it), as its
+   `next` says. When several are pending, ask which one. Reopen a completed metric check only
+   when the person identifies it, using `METRIC --run-id <id> resume`. If a start response
+   arrived before the checkpoint was saved, recover that response from the original call.
+2. For a fresh check, take the given metric id or the one already selected. For a name, search
+   with `extension__metric__search_metrics` using the name as `query`,
+   `include_definition: true` and `definition_view: "compact"`. Use its exact name and
+   workspace match. If several match, ask which workspace. With no match, ask for the metric id.
+3. Open an Atlan session following the [shared conventions](../../analytics-build/references/conventions.md).
+   Call `extension__metric__start_metric_check` through `mcp__call_write_tool` with
+   `{"metric_id": "<id>"}`. Include `revision` for a requested draft retest and `repeat_of`
+   for the earlier run being repeated. A resume keeps the original run.
+   If start returns 403 because the caller cannot create runs in this workspace, say one line:
+
+   This check runs on your machine instead.
+
+   Read the selected metric's full pinned revision privately with `registry__get_artifact`.
+   Pipe its body into `METRIC local-start --metric-id <id> --harness <host>`. Continue below
+   with its questions and compact pinned prompts. In Claude Code, recover the registry
+   read with `local-start --coordinator-id <session> --metric-id <id>`; add `--revision`
+   for an ordinal read, or use a `channel: latest` release read. On completion report the local score and ask
+   “Propose a fix?” On yes follow [the correction flow](../../metrics-generation/references/propose.md).
+   This local check also works without a built agent, using the bound executor or connected warehouse.
+4. Pipe the start result directly into `METRIC start --harness <claude-code, codex or cursor>` on stdin. It accepts the response body
+   or inline MCP result and creates its own private checkpoint. Never use `mkdir`, save the
+   start response by hand, or paste its contents into a shell command. In Claude Code, if
+   the shell has no direct result stream, use `METRIC start --coordinator-id <Claude session id> --metric-id <metric id>`.
+   This selects the latest completed start for that metric and the requested revision.
+   `CHECK transcript --session-id <Claude session id>` returns the coordinator's transcript path.
+   Add `--agent-id <helper id>` for that helper's transcript. Use the host's reported ids.
+   For a draft retest, also pass `--revision <requested ordinal>`. Verify the returned metric. For either start, pass the coordinator's
+   `--trace-id` when the host gives one, or its synced Claude Code or Codex `--session-id`.
+   The checkpoint attaches this trace to each result.
+5. Run `METRIC executor`. It reads the project's execution binding even when no agent has been
+   built. A local binding uses the same read-only executor as `PROJECT execute`. A warehouse
+   binding names the query tool. For several bindings, pass the selected project run with
+   `--run`. With no binding, use the connected warehouse's verified read-only query tool
+   if available. If the executor is missing, keep the saved check pending.
+
+### Answer each question blind
+
+**Claude Code.** Use the Agent tool with subagent type `atlanai:metric-check-helper`.
+The helper ships with the core `atlanai` plugin that Analytics depends on.
+Start one fresh instance per question in the foreground, without forking the conversation.
+Wait for its result before continuing. Its entire initial
+message is the exact `question` string from `METRIC prompt <case_id>`. Keep its agent id.
+
+For an unreleased revision, first call `registry__get_artifact` privately with the metric's
+`artifact_id` and requested `version_ordinal`. Use the same Claude session for this read and
+`METRIC prompt` (pass `--coordinator-id <Claude session id>` if needed). The command verifies
+the read, keeps only the compact definition and builds the question with it. Send that message
+unchanged, without the original registry response. The helper uses the supplied definition.
+
+For a released check in search mode the helper calls `extension__metric__search_metrics` through
+`mcp__call_read_tool` with `include_definition: true` and `definition_view: "compact"`.
+Keep the key, run and case ids, paths and other answers out of every helper message.
+
+For a local binding, take the helper's proposed SQL and the definition it read. Pipe
+`{"sql": "<helper SQL>"}` into `METRIC execute <case_id> --run <bound run>`. This uses
+the same read-only executor as `PROJECT execute` and returns a receipt pairing the SQL with
+its columns and rows. For an Atlan MCP warehouse read, the helper executes its SQL through
+the same read runner with the verified query tool as `name`. If the tool name was not bound
+at startup, give the SQL author that name on its foreground continuation. Keep the execution receipt.
+If rows are needed to word the answer, start a fresh instance of the same agent with only
+the question, its SQL and its result columns and rows. Capture the final wording with the
+SQL author's read receipt, metric ids and trace. A decline needs no execution receipt
+when the helper ran no SQL.
+
+Claude Code launchers that already verified a project-specific read-only MCP query tool
+can bind it directly at session startup. Supply the output of `CHECK claude-helper --run
+<bound run> --query-tool <verified fully qualified tool> --core-plugin <installed atlanai folder>`
+as one `--agents` argument.
+The definition names the project's warehouse read for the runner, or adds the exact
+direct tool for a host that lists it separately.
+
+**Codex.** In Codex or Cursor, start a fresh worker with no inherited messages, filesystem or general-purpose
+tools. Give it the question from `METRIC prompt <case_id>` and these fixed instructions only:
+
+```
+Answer the data question below. Search for metrics as you ordinarily would. Ask for the
+definition of any candidate you select. Request definition_view: "compact" on every metric
+read. Never read worked examples, an experiment or any check file.
+Run your final SQL with the read-only executor.
+If you decline, say why. End with JSON containing answer, sql, declined and, for a decline,
+decline_reason. List the metric ids you read in used_context_ids, primary metric first.
+Use an empty sql string if you ran no statement.
+
+<question>
+```
+
+Scope every worker's metric reads to `definition_view: "compact"`. For an ordinary check,
+pass its search terms unchanged to `extension__metric__search_metrics` with
+`include_definition: true` and the compact view, as in [analytics-ask](../../analytics-ask/SKILL.md#2-find-the-definitions).
+Keep the original candidate order. Save the selected item itself as the read receipt when
+it contains the definition the worker used, its revision and its current release. If the
+selected hit has no definition, fetch it by exact name and workspace with the same compact view.
+If its release receipt is missing, use the private registry read below and verify the id,
+revision and compact definition against the item the worker saw.
+
+Relay the reads yourself when the host lacks compact metric search or a draft retest needs a
+pinned revision. For a draft retest, show only candidate ids, names and descriptions until
+the worker selects one. Resolve its id with `METRIC read <selected id>` and pass the selector
+privately to `registry__get_artifact`. This reads the pin only for the intended metric and
+the released revision for any other selection. The registry has no `definition_view` parameter.
+Omit `examples`, `provenance` and `extensions` before showing the worker the id, name and
+compact definition. Save the revision receipt with exactly the definition the worker saw.
+When it used several definitions, take the one it cites as the basis of its measure.
+
+Relay SQL only to the selected read-only executor and return its actual result. The worker
+sees its own results. It never sees the intended metric, selectors, run or case ids, sibling
+questions, trusted SQL, expected rows or scoring instructions.
+
+### Blocked replies
+
+Keep any saved run pending. For any `BLOCKED` result send only its `reply` line verbatim and stop.
+For a missing prerequisite before a command runs, send the matching line verbatim. Each gives
+one next step in under 80 words. Omit diagnostics, tool names, paths and offers to edit the plugin.
+
+If an isolated helper cannot start, has no usable tools or its transcript is unavailable:
+
+Your check is saved. Resume it in a fresh session with access to the metric.
+
+If the executor is missing:
+
+Your check is saved. Connect a read-only executor for this data to resume it.
+
+If sign-in or the check tools are missing in Claude Code:
+
+Sign in to Atlan in Claude Code to check this metric.
+
+If sign-in or the check tools are missing in Cursor:
+
+Sign in to Atlan in Cursor to check this metric.
+
+If sign-in or the check tools are missing in Codex:
+
+Sign in to Atlan in Codex to check this metric.
+
+### Grade and submit
+
+1. **Capture every worker before running any trusted SQL.** The warehouse's query history
+   is visible to answering workers. Wait until every worker in this run has returned its final
+   answer and capture each one with `METRIC capture <case_id> --answer <final JSON>`.
+   For Claude, include `--coordinator-id <Claude session id> --agent-id <SQL author's id>`.
+   Repeat `--agent-id` for the helper that worded the answer after a relay. Capture pairs each
+   tool result with its call and checks injected context, including attachments. Reads or context leave the case pending if they
+   expose worked examples, trusted SQL, expected rows, this check's experiment or a check file.
+   The helper's SQL and warehouse results go to the grader, where matching rows can pass.
+   Discard an exposed answer and use a fresh
+   foreground helper. For a Codex or Cursor worker, pass its `--harness`. On
+   resume, use the saved captures first. For a case still in `todo`, check its original
+   worker transcript or coordinator files before starting another worker. If a worker read
+   worked examples, discard its answer and receipt and start a fresh worker with compact
+   reads. For `recover`,
+   recapture the listed cases from their original files. A worker that could see trusted
+   queries in history cannot replace a missing blind answer.
+2. When SQL ran, add `--result <executor receipt>` at capture. Pair the actual statement
+   from the executor request with its complete inline response from the same call,
+   `{"sql": "<executed statement>", "result": <warehouse response>}`. A confirmed SQL
+   failure uses `{"sql": "<executed statement>", "error": "<executor error>"}`. A timeout
+   or partial page still needs the full execution. A transcript can supply the receipt with
+   `python3 "<build-dir>/scripts/analytics_eval.py" agent-result --inline-only --dir
+   <coordinator folder> --transcript <worker transcript> --answer-file <answer> --out <result>`.
+   On `replay`, capture the original statement and a complete read-only execution. A mismatch
+   with the worker's claimed statement needs the correct execution receipt.
+   For a Claude helper, capture takes the read receipt from the SQL author's own transcript,
+   or verifies its pinned opening message against the saved read. For Codex and scripted workers,
+   add `--readback <metric read response>` for the definition shown to the worker. For older checkpoints without a trace, add
+   `--trace-id <coordinator trace>` when available.
+3. Once `METRIC resume` returns `grade`, all answers are captured. For each case, run
+   `METRIC gold <case_id>`. Execute any returned trusted SQL unchanged on the same
+   read-only connection and save its complete result. Run `METRIC grade <case_id>`, adding
+   `--gold-result <result>` when SQL was returned. An empty object from `gold` means the
+   key supplies the expected rows or decline. A failed trusted query leaves the case pending.
+4. On `submit`, get the arguments from `METRIC send` and pass them unchanged to
+   `extension__metric__submit_metric_check` through `mcp__call_write_tool`. Each case
+   carries the grader's boolean verdict from the complete results. Each side can hold 100
+   named rows and 8,192 compact JSON bytes, within 24 KiB for the case. The helper keeps
+   the pinned reference intact and samples the observed rows when needed. For a reference
+   query it looks for a fitting window that reproduces the verdict, then falls back to
+   the largest fitting prefix. The local batch lists sampled cases in `partial_evidence`.
+   Answers and decline reasons over
+   4,096 UTF-8 bytes end with `[shortened]`. An oversized question (4,096 bytes), SQL
+   statement (8,192 bytes), definition (8,192 compact JSON bytes) or id (256 bytes)
+   keeps the case pending. The private diagnostics log names the field.
+   Feed each response body to `METRIC ack <batch>` on stdin. A retryable response with
+   unfinished cases in the batch leaves it pending. On `retry`, give the passed, failed,
+   undecided and remaining counts. Run `METRIC send` and submit its same arguments again.
+   Trident keeps each finished case, including disagreements. On `awaiting_receipt`,
+   acknowledge the saved response if available or resend the batch if the response was lost.
+   Allow five resends per batch, including lost responses. At the limit, report the saved
+   progress and stop. When the person resumes after the limit, use `METRIC send --resume-retries`.
+   Continue until `done`.
+5. On `done`, give the [metric check report](#metric-check-report).
+
+### Metric check report
+
+Keep the whole reply under 80 words and within seven lines outside a table. Start with
+the score. For each miss give a short business label, expected and observed values with
+units, and the cause in plain language. For a decline, describe the expected and actual
+response. Group shared causes once and use a compact table when needed. Omit passing questions.
+
+When the receipt includes `inconclusive`, add “We could not decide {count} because the local
+check and Atlan disagreed.” If `misses` omits names and the receipt counts failures,
+read the saved results with `registry__list_artifacts` through `mcp__call_read_tool`.
+Use kind `experiment_result`, name `<run_id>-<case_id>` and `full: true`. Match
+`metadata.experiment_id` and `case_id`. Only a zero in `metadata.scores.result_match`
+identifies a miss. Its reference is either the saved rows or the rows from the trusted query.
+
+Use `misses` and the submitted case evidence for the values. When `by_cause` lists several
+causes, use the saved result for the individual question to identify its cause. If the
+cause is unknown, say so. Keep raw grading reasons, SQL, service names and diagnostics private.
+
+| Include | Person-facing wording |
+| --- | --- |
+| Score | `{metric}, revision {revision}. {passed} passed, {failed} failed.` |
+| Each miss | `For {label}, expected {expected}, got {actual} because {cause}.` |
+| Unreleased fix | `Unreleased revision {revision} already has this fix.` |
+| Released fix | `Released revision {revision} already has this fix.` |
+
+If `fix_on_head` is present, use its `revision` and `is_released` for the fix sentence,
+even when a suggestion was also returned. For an unreleased fix, use “Review and release
+revision N”. For a released fix, use “Review the metric”. Never ask to add the change again.
+
+If a diagnostic returns a suggestion and no `fix_on_head`, end with “Test this fix?”
+On yes run the [paired proposal test](#test-a-proposed-fix) on the returned proposal and its
+current changes. Keep the producing experiment as the reason for the test. When the person
+already asked to test the suggestion, continue directly. A local result ends with “Propose a fix?”
+
+For a review, end with one [verified review link](../../analytics-ask/references/definition-links.md).
+Use the metric and its workspace, reading the metric for the workspace if needed. Only
+use `--suggestion <id>` when reviewing a suggestion. For a passing draft, use the release
+review line. If the link cannot be built, use only the sign-in line with the intended
+action, such as “review and release revision 4”.
+
+| Last line | Person-facing wording |
+| --- | --- |
+| Unreleased fix to review | `[Review and release revision {revision}]({url}).` |
+| Suggestion | `[Review the suggestion]({url}).` |
+| Metric | `[Review the metric]({url}).` |
+| Link unavailable | `Sign in to the Atlan command line with the account used for this check to {action}.` |
+
+When comparing checks, compare the same question, measure, group and unit. Use the earlier
+and later **observed** amounts. Choose the wording from their order and format the absolute
+difference in the original unit. Omit the amount comparison when the observations cannot be paired.
+
+| Comparison | Person-facing wording |
+| --- | --- |
+| Later < earlier | `This revision removes {amount} from {measure}.` |
+| Later > earlier | `This revision adds {amount} to {measure}.` |
+| Later = earlier | `{measure} is unchanged.` |
+
+## Test a proposed fix
+
+Use the current proposal for “test this fix”, or the named proposal for “test proposal <id>”.
+`METRIC` and the host's blocked replies are in [check a metric](#check-a-metric).
+The coordinator makes the calls and runs the commands. Keep progress silent unless the
+person needs a count. Give each question to a fresh isolated helper for each arm.
+The proposal holds the correction. Until the test finishes, keep the correction and the
+rule under test out of memory and instruction files. Both arms receive those notes.
+
+1. Read the proposal file with `registry__get_artifact` as the caller. Take its metric id
+   and exact selected change ids. Without a narrower selection, use every change on the ready
+   proposal. Preserve its check evidence and producing experiment as the reason. Each test
+   starts a fresh base. If the proposal or head changed, read it again and test the reviewed
+   selection. A conflict on an edited field needs the owner's choice.
+2. Choose the same read-only data source for all statements. For a local binding use
+   `METRIC executor` and pass its run to `METRIC prepare` with `--run <run>`. The command
+   freezes the local copy and hashes it. For a warehouse, verify a read at a specific
+   timestamp on the intended source, then bind **every** helper and trusted query to that
+   historical snapshot using the warehouse's supported session or query options. Pass
+   `--warehouse <source> --as-of <timestamp with zone>` only when that read is verified.
+   A wall clock reading cannot establish a snapshot. Without a pin, omit those options
+   and continue. Keep the source's sample or production designation for the report.
+3. Run `METRIC prepare --metric-id <metric> --proposal-id <file> --change-id <id>
+   --harness <claude-code, codex or cursor> --helper-agent <actual helper>`, repeating
+   `--change-id` for the selection. Add the data options above and `--model <model>` when
+   known. If `prepare` returns `unfinished_pairs`, say “I’ll close the unfinished runs
+   for this fix before continuing.” For each returned `run_id`, run
+   `METRIC --run-id <id> close`. Use that id for step 7 on `submit` and step 8 on
+   `compare` until `done`. Keep those reports private and repeat `prepare` after the last
+   pair. Send its exact `arguments` to
+   `extension__metric__start_metric_check` through `mcp__call_write_tool`.
+   Pipe the response to `METRIC start --prepared <prepared>` on stdin, or in Claude Code
+   use `--coordinator-id <session>` to recover that exact call.
+   Pass the coordinator's trace id or synced session id as in [start or resume](#start-or-resume).
+   If `start` lists earlier pairs, announce and close them the same way, then resume the
+   pair it just saved by its `run_id`.
+   For denied workspace run creation use that section's local check. If the workspace lacks
+   its published result scorer, say “The proposal is untested. Ask a workspace builder to
+   publish the metric result scorer.”
+4. Use the candidate's run id for the whole checkpoint. Add `--run-id <id> --arm <base or
+   candidate>` before the action. For every pending arm and case, send exactly the `question`
+   from `prompt <case_id>` as the helper's first message. In Claude Code use the foreground
+   `atlanai:proposal-check-helper`. In Codex or Cursor use a fresh tool-free subagent, with
+   no inherited conversation or filesystem. Set the static helper instructions in its agent
+   configuration: use the pinned definition and return JSON with answer, sql and declined.
+   On every host the coordinator executes SQL. Helpers have no file, search, experiment,
+   query history or warehouse access. Only relay read-only queries on the bound source tables.
+5. Locally pipe the author's SQL as `{"sql":"..."}` to `execute <case_id>`. On the warehouse,
+   pair the actual SQL with the complete inline execution response as in [grade and submit](#grade-and-submit).
+   A confirmed execution failure uses `{"sql":"...","error":"execution_error"}`. Keep
+   the receipt private. When wording needs rows, use `wording <case_id> --result <receipt>`.
+   In Claude Code, start a fresh wording helper of type `atlanai:proposal-check-helper`
+   for each answer, in the foreground, with exactly that `message` as its first prompt.
+   Claude Code wraps messages sent back to the SQL author. In Codex or Cursor, send the exact
+   message to the SQL author if the host delivers it unchanged, or use a fresh wording helper.
+   No other follow-up text goes to a helper. A decline requires no query. Capture the final JSON with
+   `capture <case_id> --answer <answer> --result <receipt>`, omitting the receipt for a
+   decline without SQL. Pass the Claude coordinator id and each `--agent-id` in order,
+   or each original Codex or Cursor helper JSONL with `--transcript`. Use the host's
+   transcript, never a reconstruction. On a collection error, keep the returned reason.
+   If the pair cannot finish, run `METRIC --run-id <id> close` and continue at step 7.
+   If the checkpoint has no reason, add `--reason "<why collection stopped>"`.
+   This records unfinished cases without scores. Submit and acknowledge both arms before
+   reporting the verdict. If a saved note reached either arm, remove the note, then start
+   the test in a new turn or session. The proposal already holds the correction.
+6. Continue both arms until `resume` returns `grade`. Only then request `gold <case_id>`.
+   Run returned trusted SQL privately at the same warehouse snapshot and pass the inline
+   result to `grade <case_id> --gold-result <result>`. A failed trusted query gets an error
+   receipt. Local trusted SQL runs on the frozen copy. Grade every case on both arms.
+7. Pass each arm's `send` arguments unchanged to `extension__metric__submit_metric_check`
+   through `mcp__call_write_tool`, and pipe each response to `ack <batch>`. Resume a lost
+   receipt by resending the same batch. The service attributes keyed 0/1 scores to the locked
+   scorer. Effect observations carry no expectation. An execution error or abstention carries
+   no score. A recorded disagreement also completes the question without a score. Each
+   arm's receipt counts all recorded results. Neither arm files another suggestion.
+8. On `compare`, pass `comparison` as the arguments to `extension__metric__get_metric_proposal_test`
+   through `mcp__call_read_tool`. Pipe the returned body into `METRIC --run-id <id> comparison`.
+   On `read_results`, read each listed result privately with `registry__get_artifact` through
+   `mcp__call_read_tool`. Pipe the same comparison into the command again with one
+   `--result <file>` per saved response. Give the number of undecided questions and their
+   recorded reasons in plain words. Count fixed (0 to 1), newly failing (1 to 0), and still
+   failing (0 to 0). Name the affected questions briefly. For the person's question, compare
+   the two observed outputs with their units. Say when either observation is missing.
+   Label sample data as a sample. Only production-source checks count toward release.
+
+Keep the report under 80 words, with one next step. For example:
+
+“This fix passed. One question is fixed, none are newly failing, and none are still failing.
+For your question, the count moves from 3 to 2. Review the tested changes in Metric Studio.”
+
+For a failed test, name the regression or absence of fixes and ask to revise the proposal.
+For incomplete coverage, say which observation is missing or why a question could not
+be scored. Without a snapshot say “The data
+could not be pinned, so this cannot count as a pass.” Include observed changes and ask to
+test on a pinned copy. For a passing test, use the verified proposal review link from
+[the metric check report](#metric-check-report).
 
 ## Where the SQL runs
 
@@ -152,7 +524,7 @@ trusted results come from the warehouse, and no model copies a value:
 
 ## Before and after
 
-Run on every check: whether a person asked here directly, the build offered it or the demo
+Run on every project eval set: whether a person asked here directly, the build offered it or the demo
 started it, and whatever the size of the set. Never skip it because nobody asked for it. The
 same questions
 again, each to a fresh agent with only the source tables' schema and no additional context, as the variant
@@ -309,7 +681,9 @@ full report, never in the chat.
 
 ## Test again
 
-Called again on an eval folder that already has a score, after the context changed: run the test
+For a Trident draft retest, use [check a metric](#check-a-metric).
+
+Called again on a project eval folder that already has a score, after the context changed: run the test
 on the same eval folder as the next variant (`v1`, then `v2`) on the same questions, with no new questions and no
 question first. When the caller names a metric version, add one line to
 each answering agent's prompt: "If you use <metric>, read it at version <N>; read every other

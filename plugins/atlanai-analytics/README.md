@@ -46,6 +46,8 @@ Two fictional companies, with made-up data, ship with the plugin. Each sample bu
 - Together they are **your context**. **Your agent** answers from it, and finds the right
   metric or saved query for each question. It runs in the coding agent you use, such as Claude
   Code or Codex.
+- In Claude Code, Analytics uses the core Atlan plugin's metric-check helper. It answers one
+  question at a time with compact metric definitions. The coordinator runs local SQL.
 - A **workspace** is where your team keeps that context when you save it, so others can ask
   from it too.
 
@@ -59,7 +61,7 @@ Two fictional companies, with made-up data, ship with the plugin. Each sample bu
 | `metrics-generation` | Turn dashboards and past queries into metrics your agent answers from | *"Build metrics from our warehouse's past queries."* |
 | `analytics-ask` | Answer data questions from your metrics and saved queries | *"What was revenue last quarter, by region?"* |
 | `eval-generation` | Write test questions, with known answers, from what your team asks | *"Write test questions for our agent from what our team already asks."* |
-| `accuracy-check` | Test your agent on questions with known answers | *"Test our agent on the test questions in this project."* |
+| `accuracy-check` | Check a metric in Trident or test your agent on questions with known answers | *"Test our agent on the test questions in this project."* |
 
 ## Install
 

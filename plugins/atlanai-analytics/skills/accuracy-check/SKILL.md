@@ -1,14 +1,37 @@
 ---
 name: accuracy-check
-description: "Atlan Analytics: test your agent on an eval set, a list of questions with known answers, score it and explain each wrong answer. Use when asked to test or score accuracy, or to show a question of a check. Not for writing evals (eval-generation)."
+description: "Atlan Analytics: score answers and explain misses. Use when asked to check this metric or revision, test this fix, test a proposal, resume a check, score an eval set or show a question. Not for writing evals (eval-generation)."
 ---
 
-# Run and score an eval set
+# Check a metric or score an eval set
 
-A capability. It works on any built run: a local SQLite or DuckDB one, or a warehouse build
+For “test this fix” or “test proposal <id>”, including selected changes, run the
+[paired proposal test](references/run.md#test-a-proposed-fix) in Claude Code, Codex or Cursor.
+Its report gives the verdict, fixed, newly failing and still failing counts, the change
+for the person's question, and one next step in under 80 words. If any questions could not
+be decided, give their count and the reason.
+
+For “check this metric”, “check unreleased revision N” or “resume this check” on a Trident run, follow [check a metric](references/run.md#check-a-metric).
+Trident supplies the cases and receives their graded evidence. This works in a project with no built run.
+In Claude Code, start a fresh `atlanai:metric-check-helper` with the exact message from `METRIC prompt`.
+Relay local SQL through the project's read-only executor and capture every answer before running trusted SQL.
+In Codex and Cursor, use the blind worker handoff. On any `BLOCKED` result show only its `reply`
+line verbatim and stop. If sign-in, check tools, an isolated helper
+or an executor is missing, send only the matching [blocked reply](references/run.md#blocked-replies)
+verbatim. Give one next step in under 80 words, without internal tool names, file paths or
+an offer to edit the plugin. Keep any saved run resumable.
+Keep routine progress silent. When an update is needed, give only the number of questions checked or remaining.
+Keep internal terms (`key`, `gold`, `helper`, `coordinator`) and tool names out of every progress update and reply.
+Use the [metric check report](references/run.md#metric-check-report) for the final reply. Keep it under 80 words.
+Give counts passed and failed. Say how many could not be decided and why. Give each confirmed
+miss with its expected value, actual value and cause, then one review or sign-in step.
+An unqualified resume finds unfinished metric or project checks. Reopen a completed metric check only when named.
+For a project eval set, continue its [unfinished questions](references/run.md#run-it).
+
+For an eval set, use any built run: a local SQLite or DuckDB one, or a warehouse build
 (Snowflake, Databricks or another) whose SQL runs through this host's warehouse query tool. It
 takes an eval set, asks each question to a fresh agent that sees only the context, compares each answer's result with the trusted result (by script, with a judge where the script refuses an answer that ran), and says why each
-miss failed. Every check also asks the same questions with column names only, so the result
+miss failed. The eval set also asks the same questions with column names only, so the result
 shows what the context changed. It generates no questions and changes nothing: a metric, a saved query and the set
 stay as they are. A person can call it directly, and another skill can call it as a step; it
 behaves the same either way.
@@ -70,14 +93,14 @@ and never a file path or a step's, gate's or helper's own name.
    then show the result as [show the score](references/run.md#show-the-score) describes, and
    [ask for more](references/run.md#ask-for-more).
 
-## A new check is a new check
+## Start a fresh eval set run
 
 - A request to check accuracy starts a new eval folder, every time. `CHECK start` lists earlier
   `checks`; read them only when the person asks to compare, never to decide what to run.
 - Ask only what these steps ask: which set, and whether to run a generated one. Never ask which
   model, how many runs per question, where to run or whether to publish: this skill fixes them.
-- When `CHECK start` is blocked because the folder holds no built context, say its reason in one
-  line and stop. This skill scores a context built with Atlan Analytics; it does not score an
+- When `CHECK start` is blocked because the folder holds no built context, send only its `reply` line and stop.
+  This skill scores a context built with Atlan Analytics; it does not score an
   Atlan Trident agent's own eval set, and it never falls back to another harness or to memory of an
   earlier run.
 

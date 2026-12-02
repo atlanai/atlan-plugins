@@ -27,6 +27,15 @@ class DefinitionLinkTest(unittest.TestCase):
                 self.assertEqual(parse_qs(inner.query), {"workspace": ["workspace_example"]})
                 self.assertNotIn("?open=", link)
 
+    def test_suggestion_opens_in_metric_studio_in_the_verified_workspace(self):
+        link = module.definition_link("https://app.atlan.com", "example-org", "metric",
+                                      "metric_example", "workspace_example", suggestion="file_example")
+        outer = parse_qs(urlsplit(link).query)
+        self.assertEqual(outer["ws"], ["workspace_example"])
+        inner = urlsplit(outer["path"][0])
+        self.assertEqual(parse_qs(inner.query), {"workspace": ["workspace_example"], "suggestion": ["file_example"]})
+        self.assertEqual(inner.path, "/")
+
     def test_verified_environment_is_preserved(self):
         link = module.definition_link("https://dashboard.example.com/", "example-org", "metric",
                                       "metric_example", "workspace_other")

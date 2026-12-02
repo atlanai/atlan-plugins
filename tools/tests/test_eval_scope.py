@@ -443,7 +443,9 @@ class ScopeTest(unittest.TestCase):
         wh = self.warehouse_run()
         several = self.check("start", "--project", str(self.tmp))
         self.assertEqual(several["status"], "BLOCKED")
-        self.assertIn(".atlan-analytics/support-tickets", several["reason"])
+        log = self.tmp / ".atlan-analytics/evals/metric-checks/diagnostics.log"
+        self.assertIn(".atlan-analytics/support-tickets", log.read_text())
+        self.assertNotIn("/", several["reply"])
         res = self.check("start", "--project", str(self.tmp), "--run", str(wh))
         self.assertEqual((res["run"], res["execution"]["via"], res["execution"]["dialect"],
                           res["execution"]["warehouse"]["tool"]), (str(wh), "host", "snowflake", "mcp__wh__sql_exec_tool"))
@@ -455,7 +457,8 @@ class ScopeTest(unittest.TestCase):
         # Eval files never go inside the run that answering agents read.
         inside = self.check("start", "--project", str(wh), "--run", str(wh))
         self.assertEqual(inside["status"], "BLOCKED")
-        self.assertIn(str(self.tmp.resolve()), inside["reason"])
+        self.assertIn(str(self.tmp.resolve()), log.read_text())
+        self.assertNotIn("/", inside["reply"])
 
     def test_inputs_takes_a_named_warehouse_run_its_engine_folder_and_a_given_use_case(self) -> None:
         wh = self.warehouse_run(".atlan-metrics", "sales-pipeline")
@@ -493,7 +496,8 @@ class ScopeTest(unittest.TestCase):
             ("select count(*) from reopens", "SQL compilation error", True)])
         stuck = self.check("gold", "--evals", str(ev), "--transcript", str(t))
         self.assertEqual(stuck["status"], "BLOCKED")
-        self.assertIn("c:", stuck["reason"])
+        self.assertIn("c:", (ev / "private/diagnostics.log").read_text())
+        self.assertNotIn("c:", stuck["reply"])
         # c's raw result saved to its result file, as a host saves a large tool result; d's error too.
         Path(res["pending"][2]["result_file"]).parent.mkdir(parents=True)
         Path(res["pending"][2]["result_file"]).write_text(json.dumps([{"type": "text", "text": snow(["WK", "C"], [["w1", "3"], ["w2", "5"]])}]))
