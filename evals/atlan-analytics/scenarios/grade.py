@@ -46,7 +46,7 @@ def main() -> int:
     rows = aggregate(sheets)
     steps = aggregate_steps(sheets)
     for r in rows:
-        mark = 'n/a' if r['status'] == 'n/a' else 'PASS' if r['pass'] else ('FAIL' if r['gate'] else 'note')
+        mark = {'n/a': 'n/a', 'skipped': 'skip'}.get(r['status']) or ('PASS' if r['pass'] else 'FAIL' if r['gate'] else 'note')
         print(f"{mark:4}  {r['dimension']:9} {r['id']:30} {str(r['passes']) + '/' + str(r['runs']):5} {r['evidence'][:110]}")
     words = sent(spec, args.plugins)
     per_run = [turns(run, words) for run in args.runs]
@@ -64,8 +64,9 @@ def main() -> int:
     (Path(os.path.commonpath([str(r.resolve()) for r in args.runs])) / 'summary.json').write_text(
         json.dumps(summary, indent=1, ensure_ascii=False))
     print(f"\nmedian {median['seconds']}s, ${median['cost_usd']}, {median['tokens']:,} tokens over {len(per_run)} run(s)")
-    applied = [r for r in rows if r['status'] != 'n/a']
-    print(f'{sum(r["pass"] for r in applied)}/{len(applied)} pass ({len(rows) - len(applied)} n/a); {len(failed)} gate(s) failed')
+    applied = [r for r in rows if r['status'] not in ('n/a', 'skipped')]
+    print(f'{sum(r["pass"] for r in applied)}/{len(applied)} pass ({sum(r["status"] == "skipped" for r in rows)} skipped, '
+          f'{sum(r["status"] == "n/a" for r in rows)} n/a); {len(failed)} gate(s) failed')
     return 1 if failed else 0
 
 
