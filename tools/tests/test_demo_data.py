@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 import test_local_project as fixtures
@@ -320,6 +321,18 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(typed['next']['kind'], 'skill')
         self.assertIn('answer record --question "Which job lost the most?"', typed['next']['say'])
 
+
+    def test_the_question_after_an_answer_carries_that_answer_card(self):
+        # Scenario runs ab6 and ab7 (2026-12-02): with the answer and the next question in one message, the card was dropped.
+        run = self.folder / 'run'
+        run.mkdir()
+        (run / 'answer.json').write_text(json.dumps({'question': 'Which job lost the most?'}))
+        job = {'run_dir': str(run), 'answers': ['Which job lost the most?']}
+        drawn = {'text': '**4** · Answer\n  Which job lost the most?\nside view: {}'}
+        with mock.patch.object(demo_data, 'project', return_value=drawn):
+            self.assertEqual(demo_data.last_answer_card(job), '**4** · Answer\n  Which job lost the most?')
+            job['answers'].append('A question with no card yet')
+            self.assertIsNone(demo_data.last_answer_card(job), 'a card from an earlier answer is never shown again')
 
 SCHEMAS = TOOLKIT / 'schemas'
 

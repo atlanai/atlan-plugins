@@ -204,7 +204,7 @@
    "leads_to": {
     "kind": "skill",
     "run": "analytics-ask",
-    "say": "Answer the question they picked or typed, its answer card first as it prints it; then answer record --question \"<it>\"."
+    "say": "Answer the question they picked or typed, then answer record --question \"<it>\". The next question carries the answer card, so write nothing before it."
    },
    "options": [
     {
@@ -227,7 +227,7 @@
    "typed": {
     "kind": "skill",
     "run": "analytics-ask",
-    "say": "Answer \"{typed}\", its answer card first as it prints it; then answer record --question \"{typed}\"."
+    "say": "Answer \"{typed}\", then answer record --question \"{typed}\". The next question carries the answer card, so write nothing before it."
    }
   },
   "demo.ask.after_answer": {
@@ -242,7 +242,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "analytics-ask",
-      "say": "Answer it, its answer card first; then answer record --question \"<it>\"."
+      "say": "Answer it, then answer record --question \"<it>\". The next question carries the answer card, so write nothing before it."
      }
     },
     {
@@ -325,7 +325,7 @@
    "typed": {
     "kind": "skill",
     "run": "analytics-ask",
-    "say": "Answer \"{typed}\", its answer card first as it prints it; then answer record --question \"{typed}\"."
+    "say": "Answer \"{typed}\", then answer record --question \"{typed}\". The next question carries the answer card, so write nothing before it."
    }
   },
   "demo.wrap.close": {
