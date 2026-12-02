@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-"""Run an end-to-end scenario: its steps in headless Claude Code, then grade it.
+"""Run an end-to-end scenario in a harness, Claude Code or Codex, then grade it.
 
-    python3 evals/atlan-analytics/scenarios/run.py <scenario> --plugins <dir> [--runs N] [--out <dir>]
+    python3 evals/atlan-analytics/scenarios/run.py <scenario> --plugins <dir> [--host claude|codex] [--model M] [--runs N] [--out <dir>]
+
+The harness is a run-time choice, not the scenario's: the same steps run in Claude Code (the default) or in Codex,
+and the same checks grade both. Codex has no question tool, so a Codex run is graded as plain chat; it reports tokens,
+not cost. Each Codex run gets its own Codex home (its config, the plugins under test from <dir>'s parent marketplace,
+the sign-in linked in), so the person's own Codex setup is untouched; each step is `codex exec --json` or
+`codex exec resume`, its events saved as turn<N>.events.jsonl.
 
 <dir> holds the `atlanai` and `atlanai-analytics` plugin folders (this repository's plugins/, or a
 checkout of another commit's). With `question_tool: true` (Claude Code and Desktop) one Claude Code
@@ -154,7 +160,8 @@ def settle(live, last_turn):
         pass
 
 
-def run(scenario: str, plugins: Path, out: Path) -> Path:
+def prepare(scenario: str, out: Path) -> tuple[dict, Path]:
+    """The scenario, and a fresh working folder with any files the person brought (`setup.seed`) already in it."""
     spec = yaml.safe_load((HERE / scenario / 'scenario.yaml').read_text())
     project = out / 'project'
     shutil.rmtree(project, ignore_errors=True)
@@ -162,6 +169,11 @@ def run(scenario: str, plugins: Path, out: Path) -> Path:
     seed = spec['setup'].get('seed')
     if seed:   # files the person brought (an eval set), copied into the working folder's .atlan-analytics/ first
         shutil.copytree(HERE / scenario / seed, project / '.atlan-analytics', dirs_exist_ok=True)
+    return spec, project
+
+
+def run_claude(scenario: str, plugins: Path, out: Path, model: str | None = None) -> Path:
+    spec, project = prepare(scenario, out)
     ship = shipped(spec, HERE.parents[2] / 'plugins')
     env = {k: v for k, v in os.environ.items()
            if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION')}
@@ -170,7 +182,7 @@ def run(scenario: str, plugins: Path, out: Path) -> Path:
     session, sessions, live = None, [], None
     question_tool = spec['setup'].get('question_tool', True)
     host = HOSTS[question_tool]
-    base = [claude, '--model', spec['setup'].get('model', 'sonnet'),
+    base = [claude, '--model', model or spec['setup'].get('model', 'sonnet'),
             '--plugin-dir', str(plugins / 'atlanai'), '--plugin-dir', str(plugins / 'atlanai-analytics'),
             '--allowedTools', TOOLS, '--append-system-prompt', ' '.join(x for x in (host['note'], NO_BROWSER) if x),
             '--settings', json.dumps({'sandbox': {'enabled': False}})]
@@ -220,22 +232,91 @@ def run(scenario: str, plugins: Path, out: Path) -> Path:
     return out
 
 
+# ---------- the Codex harness ----------
+
+CODEX_MODEL = 'gpt-6.1-sol'
+CODEX_NOTE = ('Never open a browser or an app (no open, osascript or webbrowser); print links instead. '
+        'This host has no question tool: ask in plain chat, then stop for the reply.')
+
+
+def codex_home(out: Path, plugins: Path, model: str) -> dict:
+    """A Codex home for this run alone: its config, the plugins under test, and the person's sign-in linked in."""
+    home, project = out / 'codex-home', out / 'project'
+    home.mkdir(parents=True, exist_ok=True)
+    auth = Path(os.environ.get('CODEX_AUTH') or Path.home() / '.codex' / 'auth.json')
+    if not (home / 'auth.json').exists():
+        (home / 'auth.json').symlink_to(auth)
+    (home / 'config.toml').write_text(
+        f'model = "{model}"\nmodel_reasoning_effort = "medium"\n'
+        f'[marketplaces.under-test]\nsource_type = "local"\nsource = "{plugins.parent}"\n'
+        f'[projects."{project}"]\ntrust_level = "trusted"\n')
+    env = {**os.environ, 'CODEX_HOME': str(home), 'ATLAN_PLUGIN_TELEMETRY': '0', 'BROWSER': '/usr/bin/true'}
+    market = json.loads((plugins.parent / '.agents' / 'plugins' / 'marketplace.json').read_text())['name']
+    for plugin in ('atlanai', 'atlanai-analytics'):
+        subprocess.run(['codex', 'plugin', 'add', f'{plugin}@{market}'], env=env, capture_output=True, text=True, check=True)
+    return env
+
+
+def run_codex(scenario: str, plugins: Path, out: Path, model: str | None = None) -> Path:
+    spec, project = prepare(scenario, out)
+    model = model or CODEX_MODEL
+    env = codex_home(out, plugins, model)
+    (out / 'host.json').write_text(json.dumps({'host': 'codex', 'model': model, 'question_tool': False}))
+    thread, sessions = None, []
+    for n, (step, words) in enumerate(zip(spec['steps'], sent(spec, HERE.parents[2] / 'plugins')), 1):
+        if step.get('session') == 'new':
+            thread = None
+        prompt = words if thread else f'{CODEX_NOTE}\n\n{words}'
+        args = (['codex', 'exec', 'resume', thread] if thread else ['codex', 'exec', '-C', str(project)]) + \
+            ['--json', '--skip-git-repo-check', '-c', 'sandbox_mode="danger-full-access"', '-c', 'approval_policy="never"', prompt]
+        start = time.time()
+        with open(out / f'turn{n}.events.jsonl', 'w') as events, open(out / f'turn{n}.err', 'w') as err:
+            try:
+                subprocess.run(args, cwd=project, env=env, stdout=events, stderr=err, stdin=subprocess.DEVNULL,
+                               timeout=STEP_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                (out / 'FAILED').write_text(f'step {n} ran past {STEP_TIMEOUT}s')
+        seconds = round(time.time() - start)
+        rows = [json.loads(line) for line in (out / f'turn{n}.events.jsonl').read_text().splitlines() if line.strip()]
+        thread = next((r['thread_id'] for r in rows if r.get('type') == 'thread.started'), thread)
+        usage = next((r['usage'] for r in reversed(rows) if r.get('type') == 'turn.completed'), {})
+        (out / f'turn{n}.json').write_text(json.dumps({
+            'session_id': thread, 'duration_ms': seconds * 1000, 'total_cost_usd': 0,
+            'usage': {'input_tokens': (usage.get('input_tokens') or 0) - (usage.get('cached_input_tokens') or 0),
+                      'cache_read_input_tokens': usage.get('cached_input_tokens') or 0,
+                      'output_tokens': usage.get('output_tokens') or 0}}))
+        (out / f'turn{n}.seconds').write_text(str(seconds))
+        if thread and thread not in sessions:
+            sessions.append(thread)
+        if not thread or (out / 'FAILED').exists():
+            (out / 'FAILED').write_text((out / 'FAILED').read_text() if (out / 'FAILED').exists() else f'step {n} started no thread')
+            break
+    (out / 'sessions.json').write_text(json.dumps(sessions))
+    (out / 'DONE').write_text('done')
+    return out
+
+
+HARNESSES = {'claude': run_claude, 'codex': run_codex}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('scenario')
     parser.add_argument('--plugins', type=Path, required=True)
     parser.add_argument('--out', type=Path)
     parser.add_argument('--runs', type=int, default=1, help='how many runs; the design asks for 5')
+    parser.add_argument('--host', choices=sorted(HARNESSES), default='claude', help='the harness the steps run in')
+    parser.add_argument('--model', help=f"the model (default: the scenario's for Claude Code, {CODEX_MODEL} for Codex)")
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    base = (args.out or HERE / 'results' / f'{args.scenario}-{stamp}').resolve()
+    base = (args.out or HERE / 'results' / f'{args.scenario}-{args.host}-{stamp}').resolve()
     outs = [base] if args.runs == 1 else [base / f'run{i}' for i in range(1, args.runs + 1)]
     for out in outs:
         if any(out.glob('turn*.json')):
             sys.exit(f'{out} already holds a run; choose another --out.')
     for out in outs:
         out.mkdir(parents=True, exist_ok=True)
-        run(args.scenario, args.plugins.resolve(), out)
+        HARNESSES[args.host](args.scenario, args.plugins.resolve(), out, args.model)
     grade = [sys.executable, str(HERE / 'grade.py'), args.scenario, *map(str, outs)]
     return subprocess.call(grade)
 

@@ -7,13 +7,12 @@ both with the same grader, and compare them check by check.
 | File | Job |
 | --- | --- |
 | `<name>/scenario.yaml` | What the journey decides: the setup cell, what the person says or selects, and its checks |
-| `run.py` | Runs the steps in headless Claude Code and saves what the run left (costs money; not in `make check`) |
-| `run_codex.py` | Runs the same steps with Codex as the host (`--model`, default `gpt-6.1-sol`), in its own Codex home; questions arrive as plain lines, so it is graded as `question_tool: false`. Codex reports tokens, not cost |
+| `run.py` | Runs the steps in a harness, `--host claude` (headless Claude Code, the default) or `--host codex` (Codex, `--model` default `gpt-6.1-sol`, graded as plain chat; it reports tokens, not cost), and saves what the run left (costs usage; not in `make check`) |
 | `grade.py` | Grades saved runs: `grades.json` per run, `summary.json` across runs (free) |
 | `grader/` | `runs.py` reads a run, `expect.py` reads what the plugin ships, `catalog.py` holds `@check`, `checks/` one module per dimension |
 
 ```
-python3 evals/atlan-analytics/scenarios/run.py <name> --plugins <plugins dir> --runs 2 --out <dir>
+python3 evals/atlan-analytics/scenarios/run.py <name> --plugins <plugins dir> [--host claude|codex] --runs 2 --out <dir>
 python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 ```
 
