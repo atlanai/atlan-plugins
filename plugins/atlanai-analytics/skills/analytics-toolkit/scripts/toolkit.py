@@ -14,6 +14,8 @@
     toolkit.py [--folder F] answer record --question T
     toolkit.py source open <id> <folder> --samples <dir>    # low level: lay out a sample's working folder
     toolkit.py source requests <id> --run-dir R --samples <dir>
+    toolkit.py metrics edit --run-dir R <request.json>       # change one metric or saved query, by definition field
+    toolkit.py accuracy fixes|version|result|saved ...      # an accuracy check's fixes, versions, score and save
 
 A skill keeps its own data (flow.json, sample folders) and passes their paths in; the toolkit
 knows no skill. Their formats: ../schemas/toolkit.schema.json (a flow, and $defs/sample). Every flow command's result ends with `state`. A call the flow does not allow is
@@ -999,8 +1001,18 @@ def parser():
     return p
 
 
+# Shared domain commands, each in its own module beside this one: the metric edit (edit_metric.py) and the
+# accuracy check's fixes, versions, score and save (accuracy.py). Every skill reaches them through the toolkit.
+PASSTHROUGH = {('metrics', 'edit'): ('edit_metric', 2), ('accuracy',): ('accuracy', 1)}
+
+
 def main(argv=None):
     global SAMPLES
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for head, (module, skip) in PASSTHROUGH.items():
+        if tuple(argv[:len(head)]) == head:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            return __import__(module).main(argv[skip:])
     args = parser().parse_args(argv)
     f = args.folder
     try:

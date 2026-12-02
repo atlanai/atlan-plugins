@@ -24,8 +24,8 @@ Paths:
   --runtime <runtime>`.
 - `<build-dir>` is the `analytics-build` skill's directory beside it. It holds the shared
   helpers: `PROJECT` is `<build-dir>/scripts/project.py` and `CONTEXT` is
-  `<build-dir>/scripts/context_contracts.py`. `EDIT` is
-  `python3 "<build-dir>/../analytics-demo/scripts/edit_metric.py" --run-dir "<run>"`.
+  `<build-dir>/scripts/context_contracts.py`. `EDIT` is `TOOLKIT metrics edit --run-dir "<run>"`, the
+  `analytics-toolkit` skill's command (load it once; it says what `TOOLKIT` is).
 
 This skill needs the complete Analytics plugin, including its sibling `analytics-build`
 skill. A standalone download that misses either cannot initialize the engine; refresh the

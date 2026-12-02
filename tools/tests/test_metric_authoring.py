@@ -7,7 +7,7 @@ SCRIPTS = Path(__file__).resolve().parents[2] / 'plugins/atlanai-analytics/skill
 sys.path.insert(0, str(SCRIPTS))
 import context_contracts as mine
 import test_local_project as fixtures
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'plugins/atlanai-analytics/skills/analytics-demo/scripts'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'plugins/atlanai-analytics/skills/analytics-toolkit/scripts'))
 import edit_metric as demo_edit
 
 

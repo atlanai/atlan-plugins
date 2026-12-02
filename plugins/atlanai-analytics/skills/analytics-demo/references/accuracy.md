@@ -7,9 +7,7 @@ the check and owns acting on its result. It calls [eval-generation](../../eval-g
 to generate or save a set and [accuracy-check](../../accuracy-check/SKILL.md) to find the run, load
 a set, run it, score it and test again. `<agent>` and `<firm>` come from the demo's facts file;
 `CHECK`, `EVAL` and `PROJECT` are as accuracy-check's [run and score a set](../../accuracy-check/references/run.md)
-names them, `ACC` is `python3 "<demo-dir>/scripts/accuracy.py"` and `EDIT` is
-`python3 "<demo-dir>/scripts/edit_metric.py" --run-dir "<run>"`, with `<demo-dir>` this skill's
-directory.
+names them, `ACC` is `TOOLKIT accuracy` and `EDIT` is `TOOLKIT metrics edit --run-dir "<run>"`.
 
 An own-data build runs steps 1 to 4 through `analytics-build`'s
 [check accuracy](../../analytics-build/references/setup/accuracy.md), which offers the check before

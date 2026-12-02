@@ -314,7 +314,7 @@ class AccuracyMoment(unittest.TestCase):
                 self.assertEqual(side_view.seen(check.run), ['agent', 'accuracy'])
                 self.assertIn('show_first', out['visual'])
                 write(check.ev / 'eval' / 'split.json', {'test_ids': ['a', 'b', 'c']})
-                demo = subprocess.run([sys.executable, str(SCRIPTS.parents[1] / 'analytics-demo/scripts/accuracy.py'),
+                demo = subprocess.run([sys.executable, str(SCRIPTS.parents[1] / 'analytics-toolkit/scripts/accuracy.py'),
                                        'result', '--evals', str(check.ev), '--widget'], capture_output=True, text=True)
                 self.assertEqual(demo.returncode, 0, demo.stdout + demo.stderr)
                 got = json.loads(demo.stdout)
@@ -328,8 +328,8 @@ class SavedQueryRoutes(unittest.TestCase):
         from test_local_project import SQLiteFlow
         SQLiteFlow.setUp(self)
         self.addCleanup(stop_pages, self.root)
-        sys.path.insert(0, str(SCRIPTS.parents[1] / 'analytics-demo/scripts'))
-        self.addCleanup(sys.path.remove, str(SCRIPTS.parents[1] / 'analytics-demo/scripts'))
+        sys.path.insert(0, str(SCRIPTS.parents[1] / 'analytics-toolkit/scripts'))
+        self.addCleanup(sys.path.remove, str(SCRIPTS.parents[1] / 'analytics-toolkit/scripts'))
         self.query = {'name': 'work-total', 'display_name': 'Work total', 'description': 'Total cost.',
                       'definition': {'spec_version': '1.0-draft.1', 'question': 'What did the work cost?',
                                      'sql': 'SELECT SUM(cost) FROM site.work', 'dialect': 'sqlite',
