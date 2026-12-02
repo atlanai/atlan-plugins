@@ -156,6 +156,20 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
     return blocks
 
 
+def task_items(t: dict) -> list[str]:
+    """What the turn put in a task list, whichever tool the host offers: TaskCreate, TodoWrite, or a plan tool
+    (Claude Desktop's update_plan)."""
+    items = []
+    for c in t['calls']:
+        i = c.get('input') or {}
+        if c['name'] == 'TaskCreate':
+            items.append(i.get('subject', ''))
+        elif c['name'] == 'TodoWrite':
+            items += [x.get('content', '') for x in i.get('todos', [])]
+        elif c['name'].endswith('update_plan'):
+            items += [x.get('content', '') for x in i.get('items', [])]
+    return [x for x in items if x]
+
 # What every scenario is graded on, whatever it picks.
 DEFAULTS = {
     'internal_words': ['PROJECT', 'toolkit', 'helper', 'subagent', 'flow.json', 'job state', 'gate', 'refused',
@@ -410,6 +424,12 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
                     late.append(head)
     sheet.check('blocks-shown-unchanged', 'ui', blocks and not changed and not late,
                 f'{len(blocks)} blocks; changed {changed[:2]}; words before {late[:2]}' if blocks else 'no blocks handed over')
+    # The task list is a UI element too: every item a task-list tool shows is one the skill's flow.json words.
+    starts = [v.get('match') or v['text'].split(':')[0] for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')]
+    shown_tasks = [(n, item) for n, t in enumerate(ts, 1) for item in task_items(t)]
+    stray = [f'turn {n}: {item!r}' for n, item in shown_tasks if not any(item.startswith(x) for x in starts)]
+    sheet.check('task-list-as-shipped', 'ui', starts and shown_tasks and not stray,
+                stray[:3] or f'{len(shown_tasks)} items, each worded as flow.json has it' if starts else 'the flow names no tasks')
     status, back, creates = {}, [], 0
     rank = {'pending': 0, 'in_progress': 1, 'completed': 2}
     for t in ts[:resumed or len(ts)]:

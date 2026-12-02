@@ -290,6 +290,13 @@ def check_flow(flow):
         cond(c, f'requires {command}')
     if flow['stages'].get('tasks_when'):
         cond(flow['stages']['tasks_when'], 'tasks_when')
+    for tid, t in (flow.get('tasks') or {}).items():
+        if tid.startswith('_'):
+            continue
+        if not re.fullmatch(r'[a-z][a-z0-9-]*\.task\.[a-z0-9_]+', tid) or not isinstance(t, dict) or not t.get('text'):
+            problems.append(f'{tid}: a task is <skill>.task.<id> with its "text"')
+        elif t.get('match') and not t['text'].startswith(t['match']):
+            problems.append(f'{tid}: match must be the start of its text')
     if flow['stages'].get('after_answer') and flow['stages']['after_answer'] not in questions:
         problems.append(f'after_answer: no question {flow["stages"]["after_answer"]}')
     for qid, q in questions.items():
@@ -436,7 +443,27 @@ def steps(job, warnings):
         return {}, {}
     items = listed.get('checklist') or listed.get('steps') or []
     items = [i for i in items if isinstance(i, dict)]
-    return {i.get('id'): i.get('status') for i in items}, {i.get('id'): i.get('content') for i in items}
+    return {i.get('id'): i.get('status') for i in items}, {i.get('id'): worded(job, i, warnings) for i in items}
+
+
+def task_wording(flow):
+    """The flow's task list: id → (its wording, the start every shown wording keeps)."""
+    tasks = {k: v for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')}
+    return {k.rpartition('.')[2]: (v['text'], v.get('match') or v['text'].split(':')[0]) for k, v in tasks.items()}
+
+
+def worded(job, item, warnings):
+    """An item in the skill's own words: the run's wording when it keeps the skill's start (it adds a count or a
+    time), else the skill's wording. Desktop showed a list the model made up (2026-12-02); the words are the skill's."""
+    wording = task_wording(job['_flow'])
+    content = item.get('content') or ''
+    if not wording:
+        return content
+    if item.get('id') not in wording:
+        warnings.append(f'The run lists a task the flow does not name: {item.get("id")}')
+        return content
+    text, keep = wording[item['id']]
+    return content if content.startswith(keep) else text
 
 
 def holds(cond, job, done):
@@ -504,8 +531,11 @@ def state(folder, job=None):
     if shown_when and not holds(shown_when, job, done):
         tracker = []
     if tracker and not job.get('tasks_kept_recorded'):
-        out['tasks'] = ('Put the tracker in your task list now, with TaskCreate and TaskUpdate (loading them first if '
-                        'they are deferred), then record once whether you keep one: job tasks --kept yes|no.')
+        out['tasks'] = ('Put the tracker in your task list now, each item worded exactly as the tracker has it, with your task-list tool '
+                        '(TaskCreate and TaskUpdate, loading them first if they are deferred, or the host\'s plan tool), '
+                        'then record once whether you keep one: job tasks --kept yes|no.')
+    elif not tracker:
+        out['tasks'] = 'No task list yet: the toolkit hands one over once building starts. Keep none of your own.'
     elif tracker and job.get('tasks_kept') and job.get('tracker_shown') != done:
         changed = [t['id'] for t in tracker if (job.get('tracker_shown') or {}).get(t['id']) != t['status']]
         out['tasks'] = f'Update your task list to the tracker: {", ".join(changed)} changed.'
