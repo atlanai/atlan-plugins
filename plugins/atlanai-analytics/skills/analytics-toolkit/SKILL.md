@@ -1,9 +1,10 @@
 ---
-name: analytics-foundation-toolkit
-description: "Atlan Analytics: the Foundation Analytics Toolkit, the shared commands for a job's state, questions, sources, metrics and chips. Use when an Atlan Analytics skill says to run one. Not for a request on its own (analytics-demo)."
+name: analytics-toolkit
+description: "Atlan Analytics: the Analytics Toolkit, the shared commands for a job's state, questions, sources, metrics and chips. Use when an Atlan Analytics skill says to run one. Not for a request on its own (analytics-demo)."
+user-invocable: false
 ---
 
-# Foundation Analytics Toolkit
+# Analytics Toolkit
 
 `TOOLKIT` means `python3 "<skill-dir>/scripts/toolkit.py"`, where `<skill-dir>` is this skill's
 directory. Commands are `<noun> <verb>` on the job in the working folder (`--folder`, default the

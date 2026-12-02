@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "analytics-foundation-toolkit/schemas/toolkit.schema.json",
+  "$id": "analytics-toolkit/schemas/toolkit.schema.json",
   "title": "The toolkit's data formats: a skill's flow, and a sample source",
-  "description": "The stages and questions of a skill run through the Foundation Analytics Toolkit (`job start --flow`). The toolkit decides the stage from the conditions; the skill's SKILL.md never fixes an order. Keys starting with _ are notes. A sample's demo.json follows $defs/sample.",
+  "description": "The stages and questions of a skill run through the Analytics Toolkit (`job start --flow`). The toolkit decides the stage from the conditions; the skill's SKILL.md never fixes an order. Keys starting with _ are notes. A sample's demo.json follows $defs/sample.",
   "type": "object",
   "required": [
     "job",
