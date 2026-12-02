@@ -839,14 +839,15 @@ def _outcome(kind, s):
         whose = their(s.get('firm'))
         tail = ('found in %d of %s %s' % (kept, whose, count(total, 'past query', 'past queries')) if kept and total and kept < total
                 else 'from %s %s' % (whose, count(kept or total, 'past query', 'past queries')) if kept or total else '')
-        what = ('Many past queries ask the same thing in different SQL. These are the distinct questions, most asked first.'
+        what = ('Many past queries ask the same thing in different SQL. These are the distinct things asked, most asked first.'
                 + (' Each gets plain words once its query is described.' if s.get('short') else '')
                 + ((' The other 1 was set aside before grouping.' if total - kept == 1 else
                     ' The other %d were set aside before grouping.' % (total - kept)) if kept and total and kept < total else ''))
         # The count is the rows listed, so it agrees with "N more" below them: two shapes that read the same are one
         # row (the review's run said 39 questions over a list that ended "25 more" after 8).
         asks = len(s['rows']) if s.get('rows') else s['questions']
-        o = {'mark': 'group', 'bold': count(asks, 'question') + ' %s team asks' % whose, 'tail': tail, 'what': what,
+        # Past queries are SQL a team ran, never questions it asked (PR #254): the chip counts the things they ask about.
+        o = {'mark': 'group', 'bold': count(asks, 'thing') + ' %s team asks about' % whose, 'tail': tail, 'what': what,
              'rows': s.get('rows')}
     elif kind == 'tiles' and s.get('tiles'):
         named = s.get('report') or s.get('bi_page')
