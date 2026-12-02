@@ -1,0 +1,110 @@
+# Failures we have seen, and the check that guards each. Every gate in grade.py must guard at least
+# one entry here or a design rule; every entry must be guarded by a gate. stress.py proves each guard
+# fails on its failure and passes on a good run:
+#   fixture   a recorded excerpt of a real run that failed (scrubbed: paths, unrelated text dropped)
+#   mutation  the failure applied to a copy of a good run's raw transcript, where no run was kept
+schema_version: "1.0"
+
+design_rules:
+  design:workflow: The stops a run reaches, in order; only the reference's questions.
+  design:cost: Time to first value within the picker's promise; tokens within baseline + 20%; medians of runs.
+  design:failures: Tool errors at most 2, each recovered.
+  design:outcome: Metrics built and checked, kept where picked, an answer that cites a metric and re-runs to it.
+  design:explanation: The answer names its metric, rule and filter (judge, report only).
+
+failures:
+  - id: stops-before-first-question
+    what: The demo stops before its first question
+    source: "PR #240: Ticketfuddle never reached its first question"
+    guarded_by: stops-reached
+    mutation: drop-turns-after-build
+  - id: question-during-build
+    what: A later question asked early
+    source: "eval case demo-build-without-checkpoint"
+    guarded_by: stops-reached
+    mutation: ask-after-sources-question
+  - id: cards-as-bullets
+    what: Plain-chat options turned into bold bullets
+    source: "main, run sc-main: every option as '- **Label**:'"
+    guarded_by: questions-as-plain-lines
+    fixture: sc-main-bullets
+  - id: rebuild-on-resume
+    what: Coming back rebuilds the demo
+    source: "PR #209: a folder that holds a demo run picks up where it stopped"
+    guarded_by: resume-rebuilds-nothing
+    mutation: survey-in-second-session
+  - id: checks-fail
+    what: Every check fails on the local copy
+    source: "Slack, pre-launch issues (2026-11-10): a database name in the model made every query fail"
+    guarded_by: metrics-built-and-checked
+    mutation: checks-failed
+  - id: wrong-answer
+    what: An answer with a number no query produced
+    source: "Fable review of this eval (2026-12-02): a swapped answer passed"
+    guarded_by: answer-from-a-query
+    mutation: answer-without-a-query
+  - id: welcome-reflowed
+    what: The welcome reflowed into paragraphs
+    source: "PR #166: the welcome reached the person in 0 of 8 runs; this PR, run tk3"
+    guarded_by: welcome-as-shipped
+    mutation: reflow-welcome
+  - id: old-firm-name
+    what: The sample called by its old name
+    source: "Slack, pre-launch issues (2026-11-10): Ticketfuddle still called TicketMonster"
+    guarded_by: firm-named-right
+    mutation: old-firm-name
+  - id: counts-disagree
+    what: The welcome and the sources chip disagree on a count
+    source: "tools/tests/test_run_copy_fixes.py: 0.9.74, 75 vs 756 past queries"
+    guarded_by: past-queries-count-agrees
+    mutation: chip-count-756
+  - id: impossible-percentage
+    what: A count shown with a rate's percent format
+    source: "This eval, every run on main and the branch: the answer card shows 598600%"
+    guarded_by: numbers-read-sensibly
+    fixture: sc-refactor2-answer-card
+  - id: sources-called-questions
+    what: Past queries and tiles called "questions"
+    source: "PR #254: \"10 questions Fixit's team asks\" (still on main and the branch)"
+    guarded_by: sources-not-called-questions
+    mutation: questions-chip
+  - id: names-internals
+    what: The reply names an engine step, helper or subagent
+    source: "PR #209: the reply never names a helper it ran; main, run sc-main: \"this gate needs no findings\""
+    guarded_by: own-words-follow-voice
+    fixture: sc-main-gate-talk
+  - id: process-talk
+    what: The reply narrates its own retries and files
+    source: "Fable review (2026-12-02): \"Retrying the query with the request file\"; main, run sc-main2: \"follow retrieval.md\""
+    guarded_by: own-words-follow-voice
+    fixture: sc-refactor2-retrying
+  - id: chip-paraphrased
+    what: A chip reworded or dropped
+    source: "tests: a run drew 1 of 4 chips (2026-11-26); main sc-main2 and branch sc-refactor2: \"7 tiles read\" dropped"
+    guarded_by: blocks-shown-unchanged
+    fixture: sc-main2-tiles-chip
+  - id: narration-before-chip
+    what: Words of the model's own before a chip
+    source: "This PR, runs base3 and tk1: a sentence before the sources chip"
+    guarded_by: blocks-shown-unchanged
+    mutation: sentence-before-chip
+  - id: answer-without-card
+    what: An answer with no card
+    source: "PR #166: about half the answers never reached the person"
+    guarded_by: blocks-shown-unchanged
+    mutation: drop-answer-card
+  - id: no-task-list
+    what: The host task list never shown
+    source: "project.py: runs h17t and d7; main, run sc-main2"
+    guarded_by: task-list-follows-work
+    fixture: sc-main2-no-tasks
+  - id: tracker-moves-back
+    what: A finished step goes back to under way
+    source: "Slack, pre-launch issues (2026-11-10): the progress list stalls"
+    guarded_by: task-list-follows-work
+    mutation: task-back-to-in-progress
+  - id: task-list-stalls
+    what: The task list stops following the build
+    source: "Fable review (2026-12-02), branch run sc-refactor2: 8 tasks, 1 completed"
+    guarded_by: task-list-follows-work
+    fixture: sc-refactor2-stalled-tasks
