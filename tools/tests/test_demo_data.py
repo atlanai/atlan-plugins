@@ -16,7 +16,7 @@ from context_state import resolve_run
 import local_data
 
 SKILL = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-demo'
-TOOLKIT = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-foundation-toolkit'
+TOOLKIT = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-toolkit'
 spec = importlib.util.spec_from_file_location('toolkit', TOOLKIT / 'scripts/toolkit.py')
 demo_data = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(demo_data)

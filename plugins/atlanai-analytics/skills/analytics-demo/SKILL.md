@@ -22,7 +22,7 @@ the intent: never ask what to build.
 
 ## How to work
 
-Load `analytics-foundation-toolkit` once and run its commands as it says.
+Load `analytics-toolkit` once and run its commands as it says.
 
 1. `job start --flow "<skill-dir>/flow.json" --samples "<skill-dir>/assets"`, where `<skill-dir>`
    is this skill's directory. It starts the job, or resumes it where it stands.
