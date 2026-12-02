@@ -334,6 +334,19 @@ class DemoFlow(unittest.TestCase):
             job['answers'].append('A question with no card yet')
             self.assertIsNone(demo_data.last_answer_card(job), 'a card from an earlier answer is never shown again')
 
+    def test_the_question_after_an_answer_shows_its_card_in_either_host(self):
+        # Scenario run ab10 (2026-12-02): through a question tool the person saw the question without the card.
+        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = demo_data.load_job(self.folder)
+        job['picks'].update({'demo.setup.pick_demo': 'yard'})
+        job['expect'] = 'demo.ask.after_answer'
+        demo_data.save_job(self.folder, job)
+        with mock.patch.object(demo_data, 'last_answer_card', return_value='**4** · Answer'):
+            card = demo_data.get_question(self.folder, 'demo.ask.after_answer', free_text='Job 7 lost the most.')
+        self.assertTrue(card['ask_native']['question'].startswith('**4** · Answer'))
+        self.assertTrue(card['print'].startswith('**4** · Answer'))
+        self.assertNotIn('show_first', card)
+
     def test_the_task_list_is_worded_as_the_flow_has_it(self):
         flow = json.loads((SKILL / 'flow.json').read_text())
         job = {'_flow': flow}
