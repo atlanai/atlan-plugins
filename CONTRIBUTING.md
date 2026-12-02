@@ -67,6 +67,42 @@ The rules that catch people out:
   to use it. Keep `SKILL.md` under 500 lines and move detail into `references/`. Add its
   `[skills.<name>]` entry to `plugin.toml`.
 
+## Designing a skill
+
+The analytics plugin's demo (`plugins/atlanai-analytics/skills/analytics-demo/`) and the toolkit it
+runs on (`skills/analytics-foundation-toolkit/`) are the worked example for these.
+
+| Principle | Example | Why |
+|---|---|---|
+| A skill orchestrates; tools do the work. Its `SKILL.md` holds the goal, a few principles and how to read state and act. | The demo's `SKILL.md` is 32 lines: start the job, then do what each result's `next` says until it says `stop`. | Procedure written as prose gets followed loosely; procedure in a tool runs the same way every time. |
+| Stages are data, not prose. | `flow.json` holds stages, conditions (`step:`, `picked:`, `job:`), questions and where each option leads, checked against `schemas/flow.schema.json`. | An order fixed in prose can't be checked; data can be validated and tested. |
+| Extend with data and tools, not paragraphs. | A question that takes the person's own words declares `typed` in `flow.json`; `question choose --typed` records them. | A new paragraph is one more rule to forget; a new field is enforced by code. |
+| Say a rule when it applies. Results carry `next` (the move to make) and `relay` (how to show a block). | With the print rule only in `SKILL.md`, 0 of 6 cards reached the person unchanged in a test run; with `relay` on each result, 5 of 6. | A rule read once at the start doesn't hold across a long session. |
+| Questions and UI elements (chips, cards) have fixed wording, from tools. Everything else is the model's own words. | The picker, the welcome and each chip come from the toolkit; the Doing/Why lines in `tour.md` are examples, not copy. | People see the same choices the tool accepts; the rest can adapt to the moment. |
+| Enforce in the tools: refuse with the reason and the way forward. | `source add` before "Start building" returns `refused` naming the pick it needs; an option the question doesn't offer is refused. | Add-ons run no hooks, and a refusal is a gate the model can't talk past. |
+| Skills depend on each other by name and command, never by file path. Shared code lives in one skill. | The demo names `analytics-foundation-toolkit` and its commands; only the toolkit's own `SKILL.md` names its script. | A path into another skill's folder breaks when either moves, and when a skill is copied on its own. |
+| Fail loudly. | An unknown condition in `flow.json` is named when the flow loads; a state read that fails comes back as a warning. | A silent default hides the bug until a person hits it. |
+
+## Writing an eval
+
+Single-prompt cases live in `evals/<plugin>/cases/` and run with `claude plugin eval`. A journey
+across several turns or sessions is a scenario in `evals/atlan-analytics/scenarios/`, with its own
+runner, grader and stress test.
+
+| Principle | Example | Why |
+|---|---|---|
+| Start from the job. A scenario is an intent and the person's picks, run to an outcome. | `demo-ticketfuddle-resume`: a demo built from its dashboard, kept on this machine, resumed in a new session, then a typed question. | Grading the path the person takes catches what a single-step case can't, like a rebuild on resume. |
+| Use the cheapest check that decides. Code first; an AI judge only for what code can't decide, reported only until it agrees with people. | Every gate in `grade.py` is code; the explanation judge never gates. | A judge's verdict varies run to run; code doesn't. |
+| Each gate earns its place: it names the failure or design rule it guards. | Every check in `grade.py` lists `guards`, resolved in `failures.yaml`; `stress.py` fails on a gate that guards nothing. | Gates added for their own sake cost review time and hide the ones that matter. One check per failure, not one per option. |
+| A check must be able to fail. With nothing to look at, it fails. | A run with no answer turn fails `answer-from-a-query`; it doesn't pass by default. | A check that passes on an empty run proves nothing. |
+| Past failures are data, with their source. Prefer an excerpt of the real run over an imitation. | `failures.yaml` lists 19 failures from Slack, pull requests and earlier runs; 7 have a recorded fixture. | A mutation written by the same person as the check can match it by construction. |
+| Grade what the person saw. | Every message in a turn, and every question put through a question tool, not only the last message. | The last message alone missed a chip printed earlier in the turn. |
+| Compare before and after the same way: one runner, one scenario, several runs per arm. Explain each difference to its cause. | Two runs per arm; the refactor's shorter build traced to an idle 181-second wait it no longer makes. | One run per arm is inside the noise, and a faster run can mean skipped work. |
+
+Fixtures are cut from real runs with `stress.py --record`, which keeps only the turns and rows the
+guarding check reads and replaces local paths. Read a fixture before you commit it: no tokens,
+private paths or customer data.
+
 ## Pull requests
 
 1. Fork the repository and branch from `main`.
