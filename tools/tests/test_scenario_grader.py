@@ -378,6 +378,31 @@ class OptionsFollowTheJob(unittest.TestCase):
         self.assertNotIn('Build a dashboard', labels(7))
 
 
+
+class CodexRunsReadAsTurns(unittest.TestCase):
+    """A Codex run (run_codex.py) is read into the same turns: messages shown, shell calls with results, the task list."""
+
+    def test_codex_events_become_turns(self):
+        from grader import codex_runs
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
+            events = [{'type': 'thread.started', 'thread_id': 't1'},
+                      {'type': 'item.completed', 'item': {'id': 'i0', 'type': 'agent_message', 'text': 'Which demo should I build?'}},
+                      {'type': 'item.completed', 'item': {'id': 'i1', 'type': 'command_execution', 'command': "zsh -lc 'python3 toolkit.py visual next'",
+                                                          'aggregated_output': "toolkit.py: error: argument noun: invalid choice: 'visual'", 'exit_code': 2}},
+                      {'type': 'item.completed', 'item': {'id': 'i2', 'type': 'todo_list', 'items': [{'text': 'Load the demo data', 'completed': True}]}},
+                      {'type': 'turn.completed', 'usage': {'input_tokens': 100, 'cached_input_tokens': 60, 'output_tokens': 5}}]
+            (run / 'turn1.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
+            (run / 'turn1.json').write_text(json.dumps({'session_id': 't1', 'duration_ms': 9000,
+                                                        'usage': {'input_tokens': 40, 'cache_read_input_tokens': 60, 'output_tokens': 5}}))
+            t = codex_runs.turns(run, ['Give me the demo.'])[0]
+        self.assertEqual(t['shown'], 'Which demo should I build?')
+        self.assertEqual(t['calls'][0]['input']['command'], "zsh -lc 'python3 toolkit.py visual next'")
+        self.assertTrue(t['results'][0]['is_error'])
+        self.assertEqual(t['calls'][1]['input']['items'][0], {'content': 'Load the demo data', 'status': 'completed'})
+        self.assertEqual((t['seconds'], t['tokens']), (9, 105))
+
 class AcrossRuns(unittest.TestCase):
     """aggregate(): gates in every run, a measured check on its median, a failure with its run's evidence."""
 
