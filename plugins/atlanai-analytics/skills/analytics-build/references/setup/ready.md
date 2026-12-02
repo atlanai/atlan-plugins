@@ -124,8 +124,7 @@ numbers. Every answer has three parts, in this order:
 
 With the first answer on own data, say once per conversation: "This answer came from the metrics
 and saved queries built from your dashboard and past queries. Each one it used is named below."
-Name only the sources the run used. A demo leaves this line out: its answer card's sources say it
-([the tour](../../../analytics-demo/references/tour.md)). When the tests were skipped, add: "They aren't tested yet, so check this number
+Name only the sources the run used. A demo leaves this line out: its answer card's sources say it. When the tests were skipped, add: "They aren't tested yet, so check this number
 before you rely on it." Names in the data, such as a crew member, appear only when the
 question asks who. Never answer a question the person has not asked.
 
