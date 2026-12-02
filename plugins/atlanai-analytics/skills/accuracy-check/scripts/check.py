@@ -387,7 +387,20 @@ def cmd_show(a) -> dict:
     lines = ["| # | Question | Metric it tests | Known answer |", "| ---: | --- | --- | --- |"]
     lines += [f"| {r['n']} | {clean(r['question'])} | {clean(r['metric']) or 'No metric yet'} | {clean(r['known'])} |"
               for r in asked["rows"]]
-    return {"status": "ok", "questions": asked["total"], "table": "\n".join(lines), "ask": run_ask(asked["total"])}
+    return {"status": "ok", "questions": asked["total"], "table": "\n".join(lines), "ask": run_ask(asked["total"]),
+            "message": show_message(asked["total"], "\n".join(lines))}
+
+
+def show_message(n: int, table: str) -> str:
+    """The set as a chat message, where no side page lists it: fixed copy around the table, sent as it is."""
+    one = n == 1
+    head = ("1 question to test your agent on. It comes from a dashboard tile or a past query your team wrote. "
+            "The known answer is what that tile or query returns." if one else
+            f"{n} questions to test your agent on. Each comes from a dashboard tile or a past query your team wrote. "
+            "The known answer is what that tile or query returns.")
+    tail = ("It is answered twice from a clean start: once with metrics, and once with column names only." if one else
+            "Each question is answered twice from a clean start: once with metrics, and once with column names only.")
+    return f"{head}\n\n{table}\n\n{tail} About {max(n, 2)} minutes."
 
 
 def cmd_question(a) -> dict:

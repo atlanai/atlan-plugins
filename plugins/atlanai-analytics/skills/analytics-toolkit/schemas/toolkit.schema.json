@@ -123,7 +123,7 @@
             "wait",
             "stop"
           ],
-          "description": "command: a toolkit command to run. question: a question id to get. skill: a skill to load by name. reference: a file to read and follow, relative to the flow's folder, or to the plugin when it starts with skills/. wait: show the card and wait for the reply. stop: the job ends."
+          "description": "command: a toolkit command to run. question: a question id to get. skill: a skill to load by name. reference: a file of the flow's own skill to read and follow, relative to the flow's folder; another skill's files are never a reference (check_flow refuses one): hand off to that skill by name with a skill move. wait: show the card and wait for the reply. stop: the job ends."
         },
         "run": {
           "type": "string",

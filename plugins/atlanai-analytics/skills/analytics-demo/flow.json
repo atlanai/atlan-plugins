@@ -1,6 +1,6 @@
 {
  "stages": {
-  "_about": "The demo's stages as data, read by the Analytics Toolkit. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). A move says what comes next: {kind: command|question|skill|reference|wait|stop, run, say}. requires: a command the toolkit refuses until its condition holds. tasks_when: when the task list is first shown.",
+  "_about": "The demo's stages as data, read by the Analytics Toolkit. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). A move says what comes next: {kind: command|question|skill|reference|wait|stop, run, say}. requires: a command the toolkit refuses until its condition holds. tasks_when: when the task list is first shown. A flow hands off to another skill by name (a skill move), never to its files.",
   "stages": [
    {
     "id": "setup",
@@ -34,11 +34,6 @@
      "kind": "command",
      "run": "metrics step --model <your model id>",
      "say": "Build the metrics one engine step at a time: each metrics step returns the step to answer, as its instructions say, or the export when the run completes. The source choice authorizes the whole local build: ask nothing until the checks have run."
-    },
-    "after": {
-     "kind": "reference",
-     "run": "skills/analytics-build/references/setup/build-check.md",
-     "say": "Run every check on the loaded data as it says; the save question follows once they have all run."
     }
    },
    {
@@ -84,7 +79,7 @@
   "after_answer": "demo.ask.after_answer"
  },
  "tasks": {
-  "_about": "The task list's items, in order: <skill>.task.<id> and its wording. The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest.",
+  "_about": "The task list's items, in order: <skill>.task.<id> and its wording. The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest. The check's items (check_*, fix_*) are added by the check while it runs, as accuracy-check says.",
   "demo.task.sources": {
    "text": "Load the demo data"
   },
@@ -110,6 +105,24 @@
   },
   "demo.task.ask": {
    "text": "Ask your agent a question"
+  },
+  "demo.task.check_questions": {
+   "text": "Check your test questions"
+  },
+  "demo.task.check_run": {
+   "text": "Run your agent on each question"
+  },
+  "demo.task.check_score": {
+   "text": "Score the answers"
+  },
+  "demo.task.fix_find": {
+   "text": "Find what to fix"
+  },
+  "demo.task.fix_apply": {
+   "text": "Apply the fix"
+  },
+  "demo.task.fix_test": {
+   "text": "Test again"
   }
  },
  "questions": {
@@ -220,9 +233,9 @@
      "id": "atlan",
      "match": "Save to Atlan Trident",
      "leads_to": {
-      "kind": "reference",
-      "run": "skills/metrics-generation/references/metrics/publish.md",
-      "say": "Save the context to Atlan Trident as it says, then question get demo.ask.ready."
+      "kind": "skill",
+      "run": "metrics-generation",
+      "say": "save: save the context to Atlan Trident, then question get demo.ask.ready."
      }
     }
    ]
@@ -246,8 +259,9 @@
      "id": "check",
      "match": "Check how accurate it is",
      "leads_to": {
-      "kind": "reference",
-      "run": "references/accuracy.md"
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards: CHECK show's ask as demo.check.run_set and ACC fixes's ask as demo.check.pick_fixes (question get <id> --options - with the ask on stdin), the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score instead of its ask for more."
      }
     },
     {
@@ -285,8 +299,9 @@
      "label": "Check how accurate it is",
      "description": "Test your agent on questions {firm}'s analysts already ask, and fix the rule behind any miss. So far, the tests only checked that each metric returns a value.",
      "leads_to": {
-      "kind": "reference",
-      "run": "references/accuracy.md"
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards: CHECK show's ask as demo.check.run_set and ACC fixes's ask as demo.check.pick_fixes (question get <id> --options - with the ask on stdin), the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score instead of its ask for more."
      },
      "description_when": {
       "job:check": "Your agent got {right} of {n} right on the last check. Run it again after you change a rule."
@@ -297,9 +312,9 @@
      "label": "Build a dashboard",
      "description": "I build a page from your metrics that you can open, and change it if you ask.",
      "leads_to": {
-      "kind": "reference",
-      "run": "skills/analytics-ask/references/dashboard.md",
-      "say": "Build the dashboard as it says, then question choose demo.ask.after_answer.dashboard_built."
+      "kind": "skill",
+      "run": "analytics-ask",
+      "say": "dashboard: build it from the job's facts, then question choose demo.ask.after_answer.dashboard_built."
      },
      "show_when": "!job:dashboard_built"
     },
@@ -366,14 +381,15 @@
   "demo.check.run_set": {
    "header": "Test",
    "options_from": "given",
-   "composed_from": "CHECK show (its ask)",
+   "composed_from": "accuracy-check's CHECK show (its ask)",
    "options": [
     {
      "id": "test",
      "match": "Test",
      "leads_to": {
-      "kind": "reference",
-      "run": "references/accuracy.md#3-run-your-agent-on-each-question-and-score-the-answers"
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "run the set and score it"
      }
     },
     {
@@ -381,7 +397,7 @@
      "match": "Edit",
      "leads_to": {
       "kind": "wait",
-      "say": "ask in plain chat which questions to change and how, as step 2 says, then ask this again"
+      "say": "ask in plain chat which questions to change and how, as accuracy-check says, then ask this again"
      }
     },
     {
@@ -404,8 +420,8 @@
     {
      "id": "fix",
      "leads_to": {
-      "kind": "reference",
-      "run": "references/accuracy.md#4-improve-it-find-the-fix-apply-it-test-again",
+      "kind": "skill",
+      "run": "accuracy-check",
       "say": "apply only the fixes picked, in order, then test the same questions again"
      }
     },
@@ -413,8 +429,9 @@
      "id": "keep",
      "match": "Keep the score",
      "leads_to": {
-      "kind": "reference",
-      "run": "references/accuracy.md#5-the-result"
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "write the result, then ask demo.check.after_score"
      }
     }
    ]
@@ -429,8 +446,9 @@
      "label": "Approved, test again",
      "description": "Release the approved version and test the same questions again.",
      "leads_to": {
-      "kind": "reference",
-      "run": "references/accuracy.md#4-improve-it-find-the-fix-apply-it-test-again"
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "release the approved version and test the same questions again"
      }
     },
     {
@@ -438,8 +456,9 @@
      "label": "Not now",
      "description": "Keep the score as it is.",
      "leads_to": {
-      "kind": "reference",
-      "run": "references/accuracy.md#5-the-result"
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "write the result, then ask demo.check.after_score"
      }
     }
    ]
@@ -472,9 +491,9 @@
      "label": "Save this score to Atlan Trident",
      "description": "Needs 5 questions or more. Your context stays where it is.",
      "leads_to": {
-      "kind": "reference",
-      "run": "references/accuracy.md#5-the-result",
-      "say": "save the check as \"On Save this score to Atlan Trident\" says"
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "save the check to Atlan Trident, then question get demo.ask.after_answer with what ACC saved printed as --free-text"
      }
     },
     {

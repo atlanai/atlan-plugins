@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / 'plugins/atlanai-analytics/skills/analytics-build/scripts'
-DEMO = ROOT / 'plugins/atlanai-analytics/skills/analytics-demo/references'
+DEMO = ROOT / 'plugins/atlanai-analytics/skills/analytics-demo'
 
 
 def _write(path, body):
@@ -143,7 +143,7 @@ def at(run, stage, status='complete'):
 
 
 def facts():
-    return json.loads((DEMO.parent / 'assets' / 'yard' / 'demo.json').read_text(encoding='utf-8'))['facts']
+    return json.loads((DEMO / 'assets' / 'yard' / 'demo.json').read_text(encoding='utf-8'))['facts']
 
 
 def stop_pages(root):
