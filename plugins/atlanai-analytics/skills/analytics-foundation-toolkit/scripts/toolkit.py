@@ -593,6 +593,24 @@ def card(qid, header, text, question, options, default=None, native=None, tail=N
     return out
 
 
+def last_answer_card(job):
+    """The answer card of the question just answered, drawn again from the run, so the question after an answer
+    carries it: with the answer and the next question in one message, the card was dropped (scenario runs ab6, ab7)."""
+    run_dir = job.get('run_dir')
+    answered = (job.get('answers') or [''])[-1].strip().lower()
+    try:
+        last = json.loads((Path(run_dir) / 'answer.json').read_text(encoding='utf-8')) if run_dir else {}
+    except (OSError, ValueError):
+        return None
+    if not answered or str(last.get('question') or '').strip().lower() != answered:
+        return None
+    try:
+        drawn = project(run_dir, 'visual', 'answer')
+    except FlowError:
+        return None
+    return (drawn.get('text') or '').split('side view: ')[0].strip() or None
+
+
 def get_question(folder, qid, free_text=None):
     job = load_job(folder)
     questions = job['_flow']['questions']
@@ -655,6 +673,9 @@ def get_question(folder, qid, free_text=None):
         native = [o for o in opts if o['id'].rpartition('.')[2] not in left_out][:limit]
     result = card(qid, q.get('header', ''), fill(text, ctx).strip(), q.get('question', ''), opts, default, native,
                   q.get('overflow_line'))
+    answer = last_answer_card(job) if qid == job['_flow']['stages'].get('after_answer') else None
+    if answer:
+        result['show_first'] = answer
     return reply(folder, job, result, wait_for(qid, q))
 
 
