@@ -38,6 +38,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -827,8 +828,114 @@ def exposed_result(value, sqls, expected, reference, row_field=False):
     return False
 
 
-class ExposedAnswer(ValueError):
+class HelperTranscriptError(ValueError):
+    """An audit refusal whose message can be shown to the coordinator."""
+
+
+class ExposedAnswer(HelperTranscriptError):
     """The helper must answer again without the exposed material."""
+
+
+class SessionMemory(ExposedAnswer):
+    """The session wrote an instruction file that reached the helper."""
+
+
+def instruction_replay(files):
+    labels = {"Managed": "organization-managed policy instructions",
+              "Project": "project instructions, checked into the codebase",
+              "AutoMem": "user's auto-memory, persists across conversations",
+              "User": "user's private global instructions for all projects",
+              "Local": "user's private project instructions, not checked in"}
+    if not files or any(f["type"] not in labels for f in files):
+        return None
+    sections = [f"Contents of {f['path']} ({labels[f['type']]}):\n\n{f['content']}" for f in files]
+    return ("<system-reminder>\nCodebase and user instructions are shown below. Be sure to adhere to these "
+            "instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow "
+            "them exactly as written.\n\n" + "\n\n".join(sections) + "\n</system-reminder>\n")
+
+
+SHELL_TOKEN = re.compile(r"""[ \t\r]+|\#[^\n]*|\n|[();&|<>]+|(?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^\s();&|<>'"\\])+""", re.S)
+
+
+def shell_tokens(command):
+    position, previous, heredocs = 0, "", []
+    while position < len(command):
+        match = SHELL_TOKEN.match(command, position)
+        if not match:
+            raise ValueError("The shell command is incomplete.")
+        token, position = match[0], match.end()
+        if token == "\n":
+            yield ";"
+            for delimiter in heredocs:
+                end = re.compile(r"^\t*" + re.escape(delimiter) + r"(?:\n|$)", re.M).search(command, position)
+                position = end.end() if end else len(command)
+            heredocs.clear()
+        elif not token.isspace() and not token.startswith("#"):
+            if previous == "<<":
+                heredocs.append(shlex.split(token.lstrip("-"))[0])
+            yield token
+            previous = token
+    yield ";"
+
+
+def shell_write_paths(command, cwd):
+    # Keep quoted shell operators distinct from redirects. Never run a transcript command.
+    words = []
+    redirect = False
+    for token in shell_tokens(command):
+        if token in (";", "&&", "||", "|", "&", "(", ")"):
+            args = [w for w in words[1:] if not w.startswith("-")]
+            if words and words[0] == "cd" and args:
+                cwd = cwd / args[-1]
+            elif words and words[0] == "tee":
+                yield from (cwd / w for w in args)
+            elif words and words[0] in ("cp", "mv") and len(args) >= 2:
+                yield cwd / args[-1]
+            elif words and words[0] == "sed" and any(w.startswith("-i") for w in words[1:]) and args:
+                yield cwd / args[-1]
+            words = []
+            redirect = False
+        elif token in (">", ">>", ">|", "&>", "&>>"):
+            redirect = True
+        else:
+            word = shlex.split(token)[0]
+            if token.startswith("~"):
+                word = os.path.expanduser(word)
+            elif token.startswith(("$HOME/", "${HOME}/", '"$HOME/', '"${HOME}/')):
+                word = str(pathlib.Path.home() / word.split("/", 1)[1])
+            if redirect:
+                yield cwd / word
+                redirect = False
+            else:
+                words.append(word)
+
+
+def session_wrote(session, paths, through):
+    def writes_file(call):
+        name, args, cwd = call
+        if name == "Bash":
+            return any(p.resolve() in paths for p in shell_write_paths(args["command"], cwd))
+        return (cwd / os.path.expanduser(args["file_path"])).resolve() in paths
+
+    pending = {}
+    with claude_transcript(session).open() as stream:
+        for line in stream:
+            event = json.loads(line)
+            if (event.get("type") not in ("assistant", "user") or event.get("isSidechain")
+                    or event.get("sessionId", session) != session):
+                continue
+            for block in (event.get("message") or {}).get("content", []):
+                if not isinstance(block, dict):
+                    continue
+                if event["type"] == "user" and block.get("type") == "tool_result":
+                    call = pending.pop(block["tool_use_id"], None)
+                    if call and not block.get("is_error") and writes_file(call):
+                        return True
+                if (event["type"] == "assistant" and block.get("type") == "tool_use"
+                        and block.get("name") in ("Write", "Edit", "MultiEdit", "Bash")
+                        and (not through or event.get("timestamp", "") <= through)):
+                    pending[block["id"]] = (block["name"], block["input"], pathlib.Path(event.get("cwd", ".")))
+    return any(writes_file(call) for call in pending.values())
 
 
 def helper_events(stream, harness, scan, allowed_messages):
@@ -882,7 +989,7 @@ def helper_events(stream, harness, scan, allowed_messages):
 
 
 def audit_helper(session, agent, question, key, run_id, primary, sql, measured, *, path=None,
-                 harness="claude-code", relay=None):
+                 harness="claude-code", relay=None, coordinator=None):
     path = path or claude_transcript(session, agent)
     run_pattern = "|".join(re.escape(i) for i in ([run_id] if isinstance(run_id, str) else run_id))
     reference = re.compile(
@@ -906,14 +1013,25 @@ def audit_helper(session, agent, question, key, run_id, primary, sql, measured, 
     pending, first, final = {}, True, []
     reads = None
     echoes = []
+    instructions = None
     authored_sql = False
     with path.open() as stream:
         for event in helper_events(stream, harness, scan, (question, relay)):
             if event.get("agentId", agent) != agent or event.get("sessionId", session) != session:
-                raise ValueError("The transcript belongs to a different Claude helper.")
+                raise HelperTranscriptError("The transcript belongs to a different Claude helper.")
             role = event.get("type")
             if role not in ("assistant", "user", "api-request-blob"):
                 scan(event)
+                attachment = event.get("attachment") or {}
+                if (harness == "claude-code" and relay is not None and role == "attachment"
+                        and isinstance(attachment, dict) and attachment.get("type") == "instructions"):
+                    files = attachment["files"]
+                    paths = {pathlib.Path(f["path"]).expanduser().resolve() for f in files}
+                    if any(session_wrote(s, paths, event.get("timestamp")) for s in {session, coordinator} if s):
+                        raise SessionMemory("The test received a note this session saved. "
+                                            "Remove the note, then start the test in a new turn or session. "
+                                            "The proposal already holds the correction.")
+                    instructions = instruction_replay(files)
                 continue
             msg = event.pop("message", {}) or {}
             sidecar = event.pop("toolUseResult", None)
@@ -924,9 +1042,13 @@ def audit_helper(session, agent, question, key, run_id, primary, sql, measured, 
                 blocks = [{"type": "text", "text": blocks}]
             if role == "api-request-blob":
                 scan(sidecar)
+                paired_user = relay is not None and msg.get("role") == "user"
+                if paired_user and (not isinstance(blocks, list) or any(not isinstance(b, dict) for b in blocks)):
+                    raise ExposedAnswer("The helper replay contains an unverified message.")
                 if not isinstance(blocks, list):
                     scan(blocks)
                     continue
+                reminder = {"type": "text", "text": instructions} if instructions is not None else None
                 for block in blocks:
                     # A replay may omit the caller or add cache controls to a delivered block.
                     if not isinstance(block, dict):
@@ -936,8 +1058,10 @@ def audit_helper(session, agent, question, key, run_id, primary, sql, measured, 
                     scan(transport)
                     original = {k: v for k, v in block.items() if k not in transport}
                     echoed = (msg.get("role"), original) in echoes
-                    if relay is not None and msg.get("role") == "user" and not echoed:
-                        raise ExposedAnswer("The helper replay contains an unverified message.")
+                    if paired_user and not echoed:
+                        if {k: v for k, v in block.items() if k != "cache_control"} != reminder:
+                            raise ExposedAnswer("The helper replay contains an unverified message.")
+                        reminder = None
                     scan(original, echoed)
                 continue
             if relay is not None and role == "user":
@@ -946,13 +1070,13 @@ def audit_helper(session, agent, question, key, run_id, primary, sql, measured, 
                 if not wanted or text != wanted or (not first and (not authored_sql or not primary)):
                     raise ExposedAnswer("The message does not match this question and execution receipt.")
             if msg.get("role") != role:
-                raise ValueError("The helper transcript has an inconsistent message role.")
+                raise HelperTranscriptError("The helper transcript has an inconsistent message role.")
             opening = first
             if first:
                 text = blocks[0]["text"] if len(blocks) == 1 and blocks[0].get("type") == "text" else ""
                 if (role != "user" or (primary and text != question) or
                         (not primary and question not in text and json.dumps(question, ensure_ascii=False)[1:-1] not in text)):
-                    raise ValueError("The helper did not start with the expected question.")
+                    raise HelperTranscriptError("The helper did not start with the expected question.")
                 first = False
             final = []
             observed_sidecar = False
@@ -1000,7 +1124,7 @@ def audit_helper(session, agent, question, key, run_id, primary, sql, measured, 
                     echoes.append((role, {k: v for k, v in block.items() if k not in ("caller", "cache_control")}))
             scan(sidecar, observed_sidecar)
     if first or not final or pending:
-        raise ValueError("Capture the completed foreground helper transcript for this question.")
+        raise HelperTranscriptError("Capture the completed foreground helper transcript for this question.")
     if relay is not None and primary and sql and not authored_sql:
         raise ExposedAnswer("The SQL author did not return the executed statement.")
     return "\n".join(final), reads
@@ -1678,10 +1802,11 @@ def pair_progress(run):
     if "report" in run:
         return run["report"]
     base = {"run_id": run["run_id"], "arms": {s: a["run_id"] for s, a in run["arms"].items()}}
-    for field, status in (("captured", "answer"), ("graded", "grade")):
-        todo = [{"arm": s, "case_id": k} for s, a in run["arms"].items() for k in run["questions"] if k not in a[field]]
-        if todo:
-            return {**base, "status": status, "todo": todo}
+    if "closure" not in run:
+        for field, status in (("captured", "answer"), ("graded", "grade")):
+            todo = [{"arm": s, "case_id": k} for s, a in run["arms"].items() for k in run["questions"] if k not in a[field]]
+            if todo:
+                return {**base, "status": status, "todo": todo}
     for side, arm in run["arms"].items():
         if len(arm["receipts"]) < len(run["records"]):
             return {**base, "status": "submit", "arm": side}
@@ -1711,10 +1836,18 @@ def pair_audit(run, arm, case, capture, key):
             raise ExposedAnswer("The captured transcript changed.")
         final, _ = audit_helper(item["session"], item["agent"], run["questions"][case] if i else opening,
                                 key, [a["run_id"] for a in run["arms"].values()], not i, sql, measured, path=path,
-                                harness=run["harness"], relay=relay)
+                                harness=run["harness"], relay=relay, coordinator=run.get("coordinator_id"))
     if not any(isinstance(obj, dict) and all(obj.get(k) == answer.get(k) for k in
                ("answer", "sql", "declined", "decline_reason")) for obj in embedded_json(final)):
         raise ExposedAnswer("The answer differs from the final helper transcript.")
+
+
+def record_refusal(capture, error):
+    reason = "session_memory" if isinstance(error, SessionMemory) else "isolation_failed"
+    reply = str(error) if isinstance(error, HelperTranscriptError) else "The helper transcript could not be verified."
+    if not isinstance(error, SessionMemory):
+        reply += " Start a new test with a fresh helper."
+    capture.update(isolation_failed=True, refusal={"reason": reason, "reply": reply})
 
 
 def capture_pair(run, arm, a):
@@ -1743,18 +1876,24 @@ def capture_pair(run, arm, a):
                {h[k] for h in helpers} & {h[k] for h in seen} for k in ("path", "digest")):
             raise ExposedAnswer("Every arm and question requires a fresh helper.")
         pair_audit(run, arm, a.case_id, capture, {})
-    except (ValueError, KeyError, TypeError, OSError):
-        capture["isolation_failed"] = True
+    except (ValueError, KeyError, TypeError, OSError, Blocked) as error:
+        record_refusal(capture, error)
     arm["captured"][a.case_id] = capture
-    return {"status": "collection_error" if capture.get("isolation_failed") else "captured", "case_id": a.case_id}
+    return {"status": "collection_error" if capture.get("isolation_failed") else "captured",
+            "case_id": a.case_id, **capture.get("refusal", {})}
+
+
+def pair_case(run, case_id):
+    case = {"case_id": case_id, "question": run["questions"][case_id], "dataset_record_id": run["records"][case_id]}
+    if run.get("trace_id"):
+        case["trace_id"] = run["trace_id"]
+    return case
 
 
 def pair_grade(run, arm, case_id, key, trusted):
     cap = arm["captured"][case_id]
     answer, actual = cap["answer"], cap["result"]
-    case = {"case_id": case_id, "question": run["questions"][case_id], "dataset_record_id": run["records"][case_id]}
-    if run.get("trace_id"):
-        case["trace_id"] = run["trace_id"]
+    case = pair_case(run, case_id)
     if (cap.get("isolation_failed") or actual.get("error") or (trusted and trusted.get("error"))
             or (key and not answer["sql"] and not answer["declined"])):
         return {**case, "error": "execution_error"}
@@ -1795,6 +1934,8 @@ def pair_comparison(run, body, results):
             or body.get("data_snapshot_ref") != run["arguments"].get("data_snapshot_ref")
             or body["verdict"] not in ("pass", "fail", "inconclusive")):
         raise ValueError("Read the comparison for this tested selection.")
+    if body["reason"] == "collection_running":
+        return pair_progress(run)
     cases = body["cases"]
     outcomes, needed = {}, []
     inconclusive = 0
@@ -1819,7 +1960,11 @@ def pair_comparison(run, body, results):
                 if rid and rid not in results:
                     needed.append(rid)
                     continue
-                reason = unscored_reason(results.get(rid), run["arms"][arm]["run_id"], case)
+                checkpoint = run["arms"][arm]
+                reason = unscored_reason(results.get(rid), checkpoint["run_id"], case)
+                refusal = checkpoint["captured"].get(ident, {}).get("refusal")
+                if refusal:
+                    reason = refusal["reply"]
                 if reason not in reasons:
                     reasons.append(reason)
             outcomes[ident] = " ".join(reasons)
@@ -1833,15 +1978,16 @@ def pair_comparison(run, body, results):
             (not body.get("data_snapshot_ref") or outcomes.keys() != run["records"].keys())):
         raise ValueError("The comparison needs complete coverage and a data snapshot.")
     reason = body["reason"]
-    if not body.get("data_snapshot_ref"):
+    if "closure" in run and body["verdict"] == "inconclusive":
+        reason = run["closure"]
+    elif not body.get("data_snapshot_ref"):
         reason = "The data could not be pinned, so this cannot count as a pass."
     report = {"status": "done", "run_id": run["run_id"], "verdict": body["verdict"], "reason": reason,
               "fixed": body["fixed"], "newly_failing": body["newly_failing"], "cases": cases,
               "outcomes": outcomes, "still_failing": list(outcomes.values()).count("still failing")}
     if inconclusive:
         report["inconclusive"] = inconclusive
-    if body["reason"] != "collection_running":
-        run["report"] = report
+    run["report"] = report
     return report
 
 
@@ -1849,6 +1995,21 @@ def dispatch_pair(db, run, a):
     progress = pair_progress(run)
     if a.action == "resume":
         return progress
+    if a.action == "close":
+        if "closure" not in run and progress["status"] not in ("compare", "done"):
+            failures = [cap["refusal"] for arm in run["arms"].values() for cap in arm["captured"].values()
+                        if cap.get("refusal")]
+            reason = a.reason or "Collection stopped before the test finished."
+            if failures:
+                refusal = next((f for f in failures if f["reason"] == "session_memory"), failures[0])
+                reason = refusal["reply"]
+            run["closure"] = reason
+            for arm in run["arms"].values():
+                for case in run["questions"]:
+                    arm["graded"].setdefault(case, {**pair_case(run, case), "error": "execution_error"})
+        return pair_progress(run)
+    if "closure" in run and a.action not in ("send", "ack", "comparison"):
+        raise ValueError("Finish submitting the stopped test.")
     if a.action not in ("comparison", "send", "ack") and run["arguments"]["implementation_digest"] != grading_digest():
         raise ValueError("The grading implementation changed. Start a fresh proposal test.")
     if a.action == "comparison" and progress["status"] == "compare":
@@ -1893,8 +2054,8 @@ def dispatch_pair(db, run, a):
                     if not cap.get("isolation_failed"):
                         try:
                             pair_audit(run, side, ident, cap, keys)
-                        except (ValueError, KeyError, TypeError, OSError):
-                            cap["isolation_failed"] = True
+                        except (ValueError, KeyError, TypeError, OSError, Blocked) as error:
+                            record_refusal(cap, error)
             run["audited"] = True
         key = keys.get(case)
         if a.action == "gold":
@@ -1912,7 +2073,7 @@ def dispatch_pair(db, run, a):
                     execution = pair_execute(run, key["trusted_sql"])
                     trusted = execution.get("result", execution)
             arm["graded"][case] = pair_grade(run, arm, case, key, trusted)
-        return {"status": "graded"}
+        return {"status": "graded", **arm["captured"][case].get("refusal", {})}
     receipts, ids = arm["receipts"], list(run["questions"])
     if a.action == "ack":
         receipt = tool_body(json.load(sys.stdin))
@@ -2032,7 +2193,7 @@ def dispatch_metric(db, a):
         out = dispatch_pair(db, run, a)
         db.execute("UPDATE runs SET data = ?, done = ? WHERE id = ?", (json.dumps(run), "report" in run, run["run_id"]))
         return out
-    if a.arm or a.action in ("comparison", "wording"):
+    if a.arm or a.action in ("comparison", "wording", "close"):
         raise ValueError("Choose a paired proposal test.")
     if run.get("sending"):
         run.setdefault("submit_attempts", 1)
@@ -2123,6 +2284,8 @@ def metric_commands(parser):
         start.add_argument("--coordinator-id", help="read the start result from this Claude session")
         start.add_argument("--call-id", help="read this start call from the coordinator's Claude JSONL on stdin")
     cmds.add_parser("comparison").add_argument("--result", action="append", type=pathlib.Path, default=[])
+    close = cmds.add_parser("close", help="finish an interrupted pair by submitting unscored cases")
+    close.add_argument("--reason", help="why collection stopped when no audit refusal was recorded")
     relay = cmds.add_parser("wording")
     relay.add_argument("case_id")
     relay.add_argument("--result", type=pathlib.Path, required=True)
@@ -2191,6 +2354,7 @@ def blocked_result(a, error):
             pass  # An unavailable private directory must not expose diagnostics on stdout.
 
     replies = {
+        "close": "Select the unfinished proposal test to close.",
         "comparison": "Open the completed test for this proposal.",
         "prepare": "Select the proposal changes and data to test.",
         "local-start": "Choose the metric revision to check on your machine.",

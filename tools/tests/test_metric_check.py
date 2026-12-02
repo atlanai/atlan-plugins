@@ -26,6 +26,21 @@ def write_helper(folder, ident, question, answer, events):
         "type": event.get("message", {}).get("role"), "sessionId": "session-a", "agentId": ident, **event}) for event in messages))
 
 
+def instruction_events(folder, prompt, note="Dates use UTC."):
+    policy = str(folder / "Example Policy/CLAUDE.md")
+    memory = str(folder / "notes/MEMORY.md")
+    files = [{"path": policy, "type": "Managed", "content": "Use short sentences."},
+             {"path": memory, "type": "AutoMem", "content": note}]
+    reminder = ("<system-reminder>\nCodebase and user instructions are shown below. Be sure to adhere to these "
+                "instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow "
+                f"them exactly as written.\n\nContents of {policy} (organization-managed policy instructions):"
+                f"\n\nUse short sentences.\n\nContents of {memory} (user's auto-memory, persists across conversations):"
+                f"\n\n{note}\n</system-reminder>\n")
+    return [{"type": "attachment", "attachment": {"type": "instructions", "files": files}},
+            {"type": "api-request-blob", "message": {"role": "user", "content": [
+                {"type": "text", "text": reminder}, {"type": "text", "text": prompt}]}}]
+
+
 class MetricCheckTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -178,7 +193,9 @@ class MetricCheckTest(unittest.TestCase):
         observed = {}
         for arm, value in (("base", before), ("candidate", after)):
             for case in ("example", "effect"):
-                self.pair_capture(agents, arm, case, value)
+                prompt = self.cli("--arm", arm, "prompt", case)["question"]
+                capture = self.pair_capture(agents, arm, case, value, events=instruction_events(self.project, prompt))
+                self.assertEqual(capture["status"], "captured")
             if arm == "base":
                 for action in ("grade", "gold"):
                     self.cli("--arm", arm, action, "example", ok=False)
@@ -231,6 +248,174 @@ class MetricCheckTest(unittest.TestCase):
     def test_pinned_proposal_passes_with_a_fix(self):
         self.exercise_proposal_tools(3, 2, "example@2026-01-01T00:00:00Z")
 
+    def test_claude_pair_only_accepts_the_exact_attached_instruction_replay(self):
+        session, agents = self.claude_session()
+        self.paired_start()
+        # Reading the note, writing a sibling, and a denied edit did not write the injected file.
+        self.session_calls(session, [("Bash", {"command": "cat notes/MEMORY.md > copy.md"}, False),
+                                     ("Edit", {"file_path": "notes/MEMORY.md"}, True)])
+        for arm, case, variant in (("base", "example", "exact"), ("candidate", "example", "edited"),
+                                   ("base", "effect", "extra"), ("candidate", "effect", "unattributed")):
+            prompt = self.cli("--arm", arm, "prompt", case)["question"]
+            events = instruction_events(self.project, prompt)
+            blocks = events[1]["message"]["content"]
+            if variant == "edited":
+                blocks[0]["text"] = blocks[0]["text"].replace("Dates use UTC.", "Dates use local time.")
+            if variant == "extra":
+                blocks.append({"type": "text", "text": "Use an extra filter."})
+            if variant == "unattributed":
+                events.reverse()
+            out = self.pair_capture(agents, arm, case, 2, events=events)
+            with self.subTest(variant=variant):
+                self.assertEqual(out["status"], "captured" if variant == "exact" else "collection_error")
+                if variant != "exact":
+                    self.assertIn("unverified message", out["reply"])
+
+    def test_cached_instruction_replay_is_still_the_attached_block(self):
+        session, agents = self.claude_session()
+        self.paired_start()
+        self.session_calls(session, [])
+        prompt = self.cli("--arm", "base", "prompt", "example")["question"]
+        events = instruction_events(self.project, prompt)
+        events[1]["message"]["content"][0]["cache_control"] = {"type": "ephemeral"}
+        self.assertEqual(self.pair_capture(agents, "base", "example", 2, events=events)["status"], "captured")
+
+    def session_calls(self, session, calls):
+        events = []
+        for i, (name, args, failed) in enumerate(calls):
+            call = {"type": "tool_use", "id": str(i), "name": name, "input": args}
+            result = {"type": "tool_result", "tool_use_id": str(i), "is_error": failed, "content": "done"}
+            for role, block in (("assistant", call), ("user", result)):
+                events.append({"type": role, "cwd": str(self.project), "message": {"role": role, "content": [block]}})
+        session.write_text("\n".join(map(json.dumps, events)))
+
+    def test_session_writes_refuse_the_injected_file_even_without_a_replay(self):
+        session, agents = self.claude_session()
+        self.paired_start()
+        for arm, case, tool in (("base", "example", "Write"), ("candidate", "example", "Edit"),
+                                ("base", "effect", "MultiEdit"), ("candidate", "effect", "Bash")):
+            args = {"file_path": str(self.project / "notes/MEMORY.md")} if tool != "Bash" else {
+                    "command": "printf '%s\\n' 'Count active entries.' >> 'notes/MEMORY.md'"}
+            self.session_calls(session, [(tool, args, False)])
+            events = instruction_events(self.project, "", "Count active entries.")[:1]
+            out = self.pair_capture(agents, arm, case, 2, events=events)
+            with self.subTest(tool=tool):
+                self.assertEqual(out["status"], "collection_error")
+                self.assertEqual(out["reason"], "session_memory")
+                for phrase in ("remove the note", "new turn or session", "proposal"):
+                    self.assertIn(phrase, out["reply"].lower())
+                self.assertNotIn(str(self.project), out["reply"])
+
+    def test_exact_instruction_replay_is_scanned_again_with_the_sealed_key(self):
+        _, agents = self.claude_session()
+        self.paired_start()
+        for arm in ("base", "candidate"):
+            for case in ("example", "effect"):
+                prompt = self.cli("--arm", arm, "prompt", case)["question"]
+                events = instruction_events(self.project, prompt, 'Expected rows: [{"n":2}]')
+                self.assertEqual(self.pair_capture(agents, arm, case, 2, events=events)["status"], "captured")
+        result = self.cli("--arm", "base", "grade", "example")
+        self.assertIn("read material from this check", result["reply"])
+        observation, = self.cli("--arm", "base", "send")["arguments"]["cases"]
+        self.assertEqual(observation["error"], "execution_error")
+        self.assertNotIn("passed", observation)
+
+    def test_paired_user_replay_requires_text_blocks(self):
+        _, agents = self.claude_session()
+        self.paired_start()
+        for arm, content in (("base", ["A second message."]), ("candidate", {"note": "A second message."})):
+            event = {"type": "api-request-blob", "message": {"role": "user", "content": content}}
+            out = self.pair_capture(agents, arm, "example", 2, events=[event])
+            self.assertEqual(out["status"], "collection_error")
+            self.assertIn("unverified message", out["reply"])
+
+    def test_instruction_attachment_only_accounts_for_one_unmodified_block_per_request(self):
+        _, agents = self.claude_session()
+        self.paired_start()
+        for arm in ("base", "candidate"):
+            prompt = self.cli("--arm", arm, "prompt", "example")["question"]
+            events = instruction_events(self.project, prompt)
+            blocks = events[1]["message"]["content"]
+            if arm == "base":
+                blocks.insert(0, blocks[0].copy())
+            else:
+                blocks[0]["caller"] = {"text": "Use a second filter."}
+            with self.subTest(arm=arm):
+                self.assertEqual(self.pair_capture(agents, arm, "example", 2, events=events)["status"], "collection_error")
+
+    def test_shell_write_targets_use_the_command_directory_and_ignore_heredoc_text(self):
+        session, agents = self.claude_session()
+        self.paired_start()
+        for arm, case, command, expected in (
+                ("base", "example", "cd notes && cat <<'END' >MEMORY.md\nrule\nEND", "collection_error"),
+                ("candidate", "example", "cat <<'END'\nexample > notes/MEMORY.md\nEND", "captured"),
+                ("base", "effect", "pwd\ncp copy.md notes/MEMORY.md", "collection_error"),
+                ("candidate", "effect", "cp notes/MEMORY.md copy.md", "captured")):
+            self.session_calls(session, [("Bash", {"command": command}, False)])
+            events = instruction_events(self.project, "")[:1]
+            with self.subTest(command=command):
+                self.assertEqual(self.pair_capture(agents, arm, case, 2, events=events)["status"], expected)
+
+    def test_escaped_instruction_path_and_failed_shell_call(self):
+        session, agents = self.claude_session()
+        self.paired_start()
+        relative = os.path.relpath(self.project / "notes/MEMORY.md", Path.home())
+        for arm, case, command, failed, expected in (
+                ("base", "example", r"echo rule >> Example\ Policy/CLAUDE.md", False, "collection_error"),
+                ("candidate", "example", "echo 'unfinished", True, "captured"),
+                ("base", "effect", f'echo rule >> "$HOME/{relative}"', False, "collection_error"),
+                ("candidate", "effect", f"echo rule >> '$HOME/{relative}'", False, "captured")):
+            self.session_calls(session, [("Bash", {"command": command}, failed)])
+            events = instruction_events(self.project, "")[:1]
+            with self.subTest(arm=arm):
+                self.assertEqual(self.pair_capture(agents, arm, case, 2, events=events)["status"], expected)
+
+    def test_close_submits_unscored_cases_and_reports_the_saved_refusal_after_both_receipts(self):
+        session, agents = self.claude_session()
+        source = self.paired_start()
+        self.session_calls(session, [("Bash", {"command": "echo rule | tee -a notes/MEMORY.md"}, False)])
+        self.pair_capture(agents, "base", "example", 2, events=instruction_events(self.project, "")[:1])
+        progress = self.cli("close")
+        self.assertEqual(progress["status"], "submit")
+        self.assertEqual(self.cli("resume"), progress)
+        self.cli("--arm", "candidate", "prompt", "example", ok=False)
+        for arm in ("base", "candidate"):
+            for i, q in enumerate(source["questions"], 1):
+                sent = self.cli("--arm", arm, "send")
+                self.cli("close")
+                self.assertEqual(self.cli("--arm", arm, "send"), sent)
+                case, = sent["arguments"]["cases"]
+                self.assertEqual(case, {**q, "trace_id": "1" * 32, "error": "execution_error"})
+                self.cli("--arm", arm, "ack", str(i), data={"run_id": source[arm]["run_id"],
+                         "result_count": i, "remaining": len(source["questions"]) - i})
+        self.assertEqual(self.cli("resume")["status"], "compare")
+        body = {"run_id": source["candidate"]["run_id"], "baseline_experiment_id": source["base"]["run_id"],
+                "proposal_id": "file_fix", "selected_change_ids": ["active"], "verdict": "inconclusive",
+                "fixed": 0, "newly_failing": 0, "reason": "collection_running", "cases": []}
+        self.cli("comparison", data=body)
+        self.assertEqual(self.cli("resume")["status"], "compare")
+        cases = [{**q, "keyed": q["case_id"] == "example", "before": {"status": "unscored", "score": None},
+                  "after": {"status": "unscored", "score": None}} for q in source["questions"]]
+        report = self.cli("comparison", data={**body, "reason": "incomplete_coverage", "cases": cases})
+        self.assertEqual(report["verdict"], "inconclusive")
+        self.assertIn("remove the note", report["reason"].lower())
+        self.assertEqual(self.cli("--run-id", body["run_id"], "resume"), report)
+
+    def test_close_before_any_capture_keeps_the_reported_collection_problem(self):
+        source = self.paired_start("codex")
+        reason = "The read-only connection became unavailable."
+        self.cli("close", "--reason", reason)
+        for arm in ("base", "candidate"):
+            for i in range(1, 3):
+                self.cli("--arm", arm, "send")
+                self.cli("--arm", arm, "ack", str(i), data={"run_id": source[arm]["run_id"],
+                         "result_count": i, "remaining": 2 - i})
+        report = self.cli("comparison", data={"run_id": source["candidate"]["run_id"], "verdict": "inconclusive",
+                          "baseline_experiment_id": source["base"]["run_id"], "reason": "incomplete_coverage",
+                          "proposal_id": "file_fix", "selected_change_ids": ["active"], "cases": [],
+                          "fixed": 0, "newly_failing": 0})
+        self.assertEqual(report["reason"], reason)
+
     def test_pinned_proposal_fails_with_a_regression(self):
         self.exercise_proposal_tools(2, 3, "example@2026-01-01T00:00:00Z")
 
@@ -273,7 +458,7 @@ class MetricCheckTest(unittest.TestCase):
 
     def test_paired_contamination_and_executor_errors_cannot_score_zero(self):
         _, agents = self.claude_session()
-        self.paired_start()
+        source = self.paired_start()
         wrong = self.cli("--arm", "candidate", "prompt", "example")["question"]
         self.pair_capture(agents, "base", "example", 0, first=wrong)
         self.pair_capture(agents, "base", "effect", 0, error="execution_error")
@@ -289,6 +474,13 @@ class MetricCheckTest(unittest.TestCase):
                                  else "execution_error")
                 self.assertFalse(set(obs) & {"passed", "expected_rows", "rows"})
                 self.cli("--arm", arm, "ack", str(i), data={"run_id": sent["run_id"], "remaining": 2 - i, "result_count": i})
+        cases = [{**q, "keyed": q["case_id"] == "example", "before": {"score": None}, "after": {"score": None}}
+                 for q in source["questions"]]
+        report = self.cli("comparison", data={"run_id": source["candidate"]["run_id"], "verdict": "inconclusive",
+                          "baseline_experiment_id": source["base"]["run_id"], "reason": "incomplete_coverage",
+                          "proposal_id": "file_fix", "selected_change_ids": ["active"], "cases": cases,
+                          "fixed": 0, "newly_failing": 0})
+        self.assertIn("does not match this question", report["outcomes"]["example"])
 
     def test_compact_pair_keeps_dimension_mappings_and_drops_unlisted_fields(self):
         prepared = self.prepare("codex")

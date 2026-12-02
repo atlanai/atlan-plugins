@@ -303,6 +303,8 @@ Use the current proposal for “test this fix”, or the named proposal for “t
 `METRIC` and the host's blocked replies are in [check a metric](#check-a-metric).
 The coordinator makes the calls and runs the commands. Keep progress silent unless the
 person needs a count. Give each question to a fresh isolated helper for each arm.
+The proposal holds the correction. Until the test finishes, keep the correction and the
+rule under test out of memory and instruction files. Both arms receive those notes.
 
 1. Read the proposal file with `registry__get_artifact` as the caller. Take its metric id
    and exact selected change ids. Without a narrower selection, use every change on the ready
@@ -344,7 +346,12 @@ person needs a count. Give each question to a fresh isolated helper for each arm
    `capture <case_id> --answer <answer> --result <receipt>`, omitting the receipt for a
    decline without SQL. Pass the Claude coordinator id and each `--agent-id` in order,
    or each original Codex or Cursor helper JSONL with `--transcript`. Use the host's
-   transcript, never a reconstruction. A failed isolation audit is a collection error.
+   transcript, never a reconstruction. On a collection error, keep the returned reason.
+   If the pair cannot finish, run `METRIC --run-id <id> close` and continue at step 7.
+   If the checkpoint has no reason, add `--reason "<why collection stopped>"`.
+   This records unfinished cases without scores. Submit and acknowledge both arms before
+   reporting the verdict. If a saved note reached either arm, remove the note, then start
+   the test in a new turn or session. The proposal already holds the correction.
 6. Continue both arms until `resume` returns `grade`. Only then request `gold <case_id>`.
    Run returned trusted SQL privately at the same warehouse snapshot and pass the inline
    result to `grade <case_id> --gold-result <result>`. A failed trusted query gets an error

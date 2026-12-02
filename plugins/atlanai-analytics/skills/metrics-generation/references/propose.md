@@ -10,6 +10,9 @@ Atlan Trident access; the warehouse query tool is used when one is recorded or c
 
 ## 1. Name the gap
 
+Keep the correction and the rule under test on the proposal. Until the paired test finishes,
+leave both out of memory and instruction files. Saved notes reach the blind helpers.
+
 From this conversation, write down:
 - the kind: **new metric** (an answer said nothing in Trident covered the measure) or
   **fix** (the person corrected a published metric);
