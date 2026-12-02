@@ -49,6 +49,8 @@ question text is shown as written, so Markdown markers show as stars. The Ready 
 the Sources question have no pair: the ready block says it, and the Sources question keeps to
 what the person can't already see.
 
+Don't announce the next question ("Next I'm asking what to build your agent from"): ask it.
+
 | Moment | Doing (example) | Why (example) |
 | --- | --- | --- |
 | Open the demo | Setting up `<firm>`'s demo in this folder. | Its dashboard, past queries and data are files. I read them here, on your machine. |

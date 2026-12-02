@@ -86,6 +86,11 @@ CASES = [
          'turn': 7,
          'shown': ['Retrying the query with the request file inside the project folder.']},
      'Retrying'),
+    # Desktop test (2026-12-02): "Next I'm asking what to build your agent from." before the question itself (tour.md)
+    ('own-words-follow-voice', 'announces-the-next-question', {'run': 'Desktop session, PR 270 at 86825134 (2026-12-02)',
+         'turn': 3,
+         'shown': ["Next I'm asking what to build your agent from."]},
+     "Next I'm asking"),
     # branch run ab6 run1 (2026-12-02): "so I'm following the retrieval reference"
     ('own-words-follow-voice', 'names-a-reference', {'run': 'ab6 run1 (branch, 2026-12-02)',
          'turn': 7,
