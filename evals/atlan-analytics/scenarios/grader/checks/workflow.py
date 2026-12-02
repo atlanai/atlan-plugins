@@ -12,7 +12,7 @@ def stops_reached(r):
     steps = {}
     for n, step in enumerate(r.plan, 1):
         t = r.turn_at(n - 1)
-        stop = r.x['stops'][step['stop']]
+        stop = step['expected']
         if t is None or not t['shown'].strip():
             steps[n] = (False, 'no reply')
             continue

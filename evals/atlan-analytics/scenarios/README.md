@@ -75,6 +75,29 @@ writes its result on each step, which points a failure at the scenario line behi
 holds in every run it applies to and a report in 80% of them. A measured check's evidence is its median
 and each run's value; another check that failed shows the first failing run's evidence (`run 2: ...`).
 
+## Running a before and after (for an agent)
+
+Run this when a change touches a skill a scenario covers. It costs money (about $2 to $3 and 6 to 25 minutes a
+run), so ask the person first, and say how many runs.
+
+1. **The two arms.** The after arm is the branch's `plugins/`. For the before arm, check out the base branch in a
+   separate worktree (`git worktree add --detach <dir> origin/main`) and pass its `plugins/`. Never edit either.
+2. **Run.** `python3 evals/atlan-analytics/scenarios/run.py <scenario> --plugins <dir> --runs 2 --out <dir>` per
+   arm, then the after arm again with `--baseline <before runs>`. Outputs go outside the repository. Turn steps
+   last minutes: run them in the background (a process that outlives your tool call), and set
+   `ATLAN_PLUGIN_TELEMETRY=0`. The runner keeps the agent from opening a browser; check that no browser window
+   or Atlan tenant is touched.
+3. **Grade.** `grade.py` runs inside `run.py`; `grade.py <scenario> <runs> --baseline <runs>` regrades saved runs
+   for free after a grader change.
+4. **Read the result.** Compare the arms check by check in `summary.json`. For each check where they differ,
+   read the failing step in `grades.json` and the turn in the transcript, and say why. A faster or cheaper arm
+   can mean skipped work: compare `metrics-built-and-checked` and the step's chips before calling it a win.
+5. **Report.** Before and after per check, medians of time, cost and tokens, and each difference with its
+   cause. Quote a few lines as evidence; never paste a transcript, and never a sample's planted answers.
+6. **A failure you find becomes a case.** If a check missed something a person saw, add a failing case to
+   `tools/tests/test_scenario_grader.py` with its source, then fix the check. If no scenario takes the path, write
+   one. Never commit runs, transcripts or `results/`.
+
 ## Every check
 
 Each gate has failing cases in `tools/tests/test_scenario_grader.py`, every one a failure seen in Slack, a pull
@@ -96,6 +119,7 @@ request or a run, or a design rule. A gate with no failing case fails that test.
 | `kept-where-picked` | outcome | gate | Stored where the save selection said | a step selects a save option |  |
 | `answer-from-a-query` | outcome | gate | Every number in the answer is in a query's result (years aside) | a step expects the question after an answer |  |
 | `explanation-judge` | outcome | report | Haiku: does the answer name its metric and how it is worked out? | an answer step; `--no-judge` skips it |  |
+| `dashboard-from-metrics` | outcome | gate | A dashboard file is in the working folder, and every number on it is in a query result of its step | a step selects the dashboard option |  |
 | `welcome-as-shipped` | copy | gate | The sample's welcome, line for line | a step expects the welcome question |  |
 | `firm-named-right` | copy | gate | The sample's firm, and no retired name | always |  |
 | `past-queries-count-agrees` | copy | gate | A count of past queries said matches the sample | the sample states the count |  |

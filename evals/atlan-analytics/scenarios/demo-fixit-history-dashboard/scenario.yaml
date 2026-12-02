@@ -1,0 +1,42 @@
+# A scenario holds only what this journey decides: who the person is (the setup cell), what they say or
+# select, and which checks it runs. What each step should show is read from what the plugin ships
+# (see ../README.md).
+#   python3 evals/atlan-analytics/scenarios/run.py demo-fixit-history-dashboard --plugins plugins
+schema_version: "5.0"
+skill: analytics-demo
+name: demo-fixit-history-dashboard
+summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a typed question, a dashboard, then done.
+
+setup:
+  sample: yard                # Fixit & Co.: Power BI, with 110 past queries
+  question_tool: true         # Claude Code and Desktop: a question goes through the question tool, a select clicks an option
+  model: sonnet
+
+steps:
+  - say: "Give me the Atlan Analytics demo."
+    expect: demo.setup.pick_demo
+  - select: demo.setup.pick_demo.yard
+    expect: demo.setup.ready_to_build
+  - select: demo.setup.ready_to_build.start
+    expect: demo.scope.build_from
+  - select: demo.scope.build_from.dashboard_and_history
+    expect: demo.save.where_to_keep
+  - select: demo.save.where_to_keep.local
+    expect: demo.ask.ready
+  - say: "Which jobs lost money?"
+    expect: demo.ask.after_answer
+  - select: demo.ask.after_answer.dashboard
+    expect: demo.ask.after_answer
+  - select: demo.ask.after_answer.done
+    expect: demo.wrap.close
+
+# Every check in the catalog, to run or to skip with the reason; limits change a running check's defaults.
+checks:
+  run: [stops-reached, questions-through-the-tool, first-value-in-promise, tokens-vs-baseline, totals,
+        errors-recovered, metrics-built-and-checked, kept-where-picked, answer-from-a-query, dashboard-from-metrics,
+        explanation-judge, welcome-as-shipped, firm-named-right, past-queries-count-agrees, numbers-read-sensibly,
+        sources-not-called-questions, own-words-follow-voice, blocks-shown-unchanged, task-list-as-shipped,
+        task-list-follows-work]
+  skip:
+    questions-as-plain-lines: "the host has a question tool"
+    resume-rebuilds-nothing: "one session: demo-ticketfuddle-resume covers coming back"

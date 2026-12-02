@@ -62,6 +62,30 @@ def sent(spec: dict, plugins: Path) -> list[str]:
     return [step['say'] if 'say' in step else option(ship, step['select'])['label'] for step in spec['steps']]
 
 
+def flags_set(ship: dict, select: str) -> set:
+    """The job flags a selection sets: its option's effect, and the effect of a hidden option its move says to
+    choose once the work is done (the dashboard option, then `question choose <q>.dashboard_built`). An effect
+    `dashboard.built` sets the job flag `dashboard_built`."""
+    o = option(ship, select)
+    effects = [o.get('effect')]
+    for named in re.findall(r'question choose ([\w.-]+)', str((o.get('leads_to') or {}).get('say', ''))):
+        try:
+            effects.append(option(ship, named.rstrip('.')).get('effect'))
+        except ValueError:
+            pass
+    return {e.replace('.', '_') for e in effects if e}
+
+
+def shown(o: dict, flags: set) -> bool:
+    """Whether an option is on offer, given the job flags set so far."""
+    if o.get('hidden'):
+        return False
+    when = o.get('show_when', '')
+    if when.lstrip('!').startswith('job:'):
+        return (when.lstrip('!')[4:] in flags) != when.startswith('!')
+    return True
+
+
 def first_value_at(flow: dict) -> str | None:
     """The first question after the build: the stage after the one whose move runs the metrics engine."""
     stages = flow['stages']['stages']
@@ -83,19 +107,21 @@ def expand(spec: dict, plugins: Path) -> dict:
     questions = flow['questions']
     path, _, section = sample['welcome'].partition('#')
     welcome = section_block((ship['skill'] / 'assets' / sample['_id'] / path).resolve().read_text(), section)
-    stops, plan = {}, []
+    stops, plan, flags = {}, [], set()
     for step, words in zip(spec['steps'], sent(spec, plugins)):
+        if 'select' in step:
+            flags |= flags_set(ship, step['select'])
         qid = step['expect']
         q = questions[qid]
-        plan.append({**step, 'say': words, 'stop': qid})
+        plan.append({**step, 'say': words, 'stop': qid, 'flags': sorted(flags)})
         if 'composed_by' in q:
-            stops[qid] = {'composed': q['composed_by'].get('kind') or True}
+            stops[qid] = plan[-1]['expected'] = {'composed': q['composed_by'].get('kind') or True}
             continue
         options = []
         if q.get('options_from') == 'samples':
             options += [f"{m['picker']['label']}: {m['picker']['description']}" for m in samples if m.get('picker')]
         for o in (q.get('options') or []) + q.get('extra_options', []):
-            if o.get('hidden') or o.get('show_when', '').startswith('job:'):   # job flags start unset
+            if not shown(o, flags):
                 continue
             label = fill(o['label'], ctx)
             if q.get('mark_default', True) and not q.get('options_from') and o['id'] == q.get('default'):
@@ -108,7 +134,9 @@ def expand(spec: dict, plugins: Path) -> dict:
         # Options a question tool leaves out when there are more than it shows (the flow's overflow).
         left_out = [fill(o['label'], ctx) for o in (q.get('options') or []) if isinstance(o, dict) and o['id'] in q.get('overflow', [])] \
             if q.get('max_native_options') and len(options) > q['max_native_options'] else []
-        stops[qid] = {'question': q.get('question') or None, 'options': options, 'text': text, 'overflow': left_out}
+        # On the step itself: one question can offer different options at different steps (job flags).
+        stops[qid] = plan[-1]['expected'] = {'question': q.get('question') or None, 'options': options, 'text': text,
+                                             'overflow': left_out}
     picked = [option(ship, step['select']) for step in spec['steps'] if 'select' in step]
     keeps = [o for o in picked if o.get('effect') == 'storage.keep_local'] or [o for o in picked if o['id'] == 'atlan']
     count = re.search(r'(\d[\d,]*) past queries', ' '.join(welcome))

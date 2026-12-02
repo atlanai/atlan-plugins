@@ -16,13 +16,13 @@ def plain_lines(r):
     steps = {}
     for n, (step, t) in enumerate(zip(r.plan, r.ts), 1):
         bad = []
-        for option in r.x['stops'][step['stop']].get('options', []):
+        for option in step['expected'].get('options', []):
             label = option.split(':')[0].replace(' (Recommended)', '')
             line = next((x.strip() for x in t['shown'].splitlines() if label in x), None)
             if line is None or not line.startswith(label) or '**' in line or (
                     option.endswith(('.', ')')) and norm(option) not in norm(line)):
                 bad.append((line or 'no line for ' + label)[:70])
-        if r.x['stops'][step['stop']].get('options'):
+        if step['expected'].get('options'):
             steps[n] = (not bad, bad[:2] or 'every option a plain line')
     bad = [f'turn {n}: {e[0]}' for n, (ok, e) in steps.items() if not ok]
     return Result(r.ts and not bad, bad[:3] or 'every option a plain line', steps=steps)
@@ -45,7 +45,7 @@ def resume(r):
 def through_the_tool(r):
     steps = {}
     for n, (step, t) in enumerate(zip(r.plan, r.ts), 1):
-        stop = r.x['stops'][step['stop']]
+        stop = step['expected']
         if not stop.get('options'):
             continue
         asks = [q for c in t['calls'] if c['name'] == 'AskUserQuestion' for q in c['input'].get('questions', [])]
