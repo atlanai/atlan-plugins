@@ -70,6 +70,7 @@
      "demo.check.pick_fixes",
      "demo.check.studio_approval",
      "demo.check.after_score",
+     "demo.rule.pick_change",
      "demo.rule.save_to_trident"
     ]
    }
@@ -307,8 +308,8 @@
      "label": "Change a rule and see what happens",
      "description": "Change one metric's rule, and see your agent's answer change with it.",
      "leads_to": {
-      "kind": "reference",
-      "run": "references/edit-metric.md"
+      "kind": "question",
+      "run": "demo.rule.pick_change"
      },
      "show_when": "job:dashboard_built"
     },
@@ -480,6 +481,48 @@
      "id": "done",
      "label": "I'm done",
      "description": "Keep the score on this machine.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer"
+     }
+    }
+   ]
+  },
+  "demo.rule.pick_change": {
+   "header": "Rule",
+   "text": "{free_text}",
+   "question": "Which change should I make?",
+   "default": "proposed",
+   "free_text": {
+    "slot": "one metric this run's questions use: its rule now in one sentence, then one change a person at the firm could plausibly want, taken from that rule (a population it excludes, a threshold it uses, a cost it leaves out) and one the demo's tables can show",
+    "examples": [
+     "Gross margin counts every job, cancelled ones too. The change: leave cancelled jobs out."
+    ]
+   },
+   "options": [
+    {
+     "id": "proposed",
+     "label": "Make the proposed change",
+     "description": "I change the rule, test it on the data and ask an earlier question again.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "metrics-generation",
+      "say": "edit: change that metric's rule. A failed check keeps the old rule: say so in one line and ask this again with another change. Then re-ask, through analytics-ask, one question the person already asked that uses this metric (with none, the first one offered), and write one sentence with the new answer beside the old. Context on this machine: question get demo.ask.after_answer with that sentence as --free-text. Context saved to Atlan Trident: question get demo.rule.save_to_trident with the edit card's lines and that sentence as --free-text."
+     }
+    },
+    {
+     "id": "own",
+     "label": "Your own change",
+     "description": "Type the change you want.",
+     "leads_to": {
+      "kind": "wait",
+      "say": "wait for the change they type, then make it as Make the proposed change says"
+     }
+    },
+    {
+     "id": "leave",
+     "label": "Leave it as it is",
+     "description": "Keep the current rule.",
      "leads_to": {
       "kind": "question",
       "run": "demo.ask.after_answer"

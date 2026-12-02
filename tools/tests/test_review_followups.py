@@ -568,9 +568,9 @@ class CardGuides(unittest.TestCase):
     def test_the_save_and_the_edit_name_the_result_that_carries_their_card(self):
         self.assertNotIn('PROJECT visual saved --widget', self.text('analytics-build/references/setup/ready.md'))
         self.assertIn('with `workspace`, the workspace\'s display name', self.text('analytics-build/references/project.md'))
-        edit = self.text('analytics-demo/references/edit-metric.md')
+        edit = self.text('metrics-generation/SKILL.md')
         self.assertIn('run `EDIT <that file>`', edit)
-        self.assertIn('"before": "<old rule, plain words>"', edit)
+        self.assertIn('"before", "after"', edit)
 
 
 class BuildChips(unittest.TestCase):

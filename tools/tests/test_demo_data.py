@@ -392,6 +392,19 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(picked['next']['kind'], 'reference')
         self.assertIn('accuracy.md#4', picked['next']['run'])
 
+    def test_the_rule_change_is_a_flow_question_that_ends_on_the_next_question(self):
+        # PR 270 review: edit-metric.md held the rule-change options in prose; both branches end on after_answer.
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        q = flow['questions']['demo.rule.pick_change']
+        self.assertEqual([o['id'] for o in q['options']], ['proposed', 'own', 'leave'])
+        self.assertEqual(q['options'][0]['leads_to']['run'], 'metrics-generation')
+        self.assertIn('demo.ask.after_answer', q['options'][0]['leads_to']['say'])
+        self.assertEqual(q['options'][2]['leads_to'], {'kind': 'question', 'run': 'demo.ask.after_answer'})
+        change = next(o for o in flow['questions']['demo.ask.after_answer']['options'] if o['id'] == 'change_rule')
+        self.assertEqual(change['leads_to'], {'kind': 'question', 'run': 'demo.rule.pick_change'})
+        self.assertEqual(flow['questions']['demo.rule.save_to_trident']['options'][1]['leads_to']['run'],
+                         'demo.ask.after_answer')
+
     def test_the_fixes_card_is_composed_in_code(self):
         sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))
         import accuracy

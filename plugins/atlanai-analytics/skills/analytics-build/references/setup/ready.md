@@ -141,8 +141,7 @@ this option authorizes setup, not publication. Use the normal destination and co
 authorization steps if the person later chooses to save the new context.
 
 **Change a rule and see what happens.** After a demo dashboard is built, this option takes
-the dashboard's place in the `Next:` line. Follow the demo's
-[edit a metric](../../../analytics-demo/references/edit-metric.md).
+the dashboard's place in the `Next:` line. Change it with `metrics-generation`'s `edit`.
 
 **On "I'm done"**, record `PROJECT journey dashboard --answer declined` if no dashboard was
 built, then end with the closing message above (`PROJECT question close`), and nothing else.
