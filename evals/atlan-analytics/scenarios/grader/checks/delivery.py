@@ -106,6 +106,8 @@ def task_progress(r):
             elif c['name'] == 'TodoWrite':
                 updates = [(x.get('content'), x.get('status')) for x in i.get('todos', [])]
             elif c['name'].endswith('update_plan'):
+                if i.get('advance'):   # the list moved on by itself, not with the tracker
+                    back.append('advanced the list itself')
                 updates = [(x.get('content'), x.get('status')) for x in i.get('items', [])]
             else:
                 continue
@@ -117,4 +119,4 @@ def task_progress(r):
     creates = len(status)
     done = sum(1 for v in status.values() if v == 2)
     return Result(creates and not back and done >= max(1, len(status) - r.limit('task-list-follows-work', 'open_at_end')),
-                  f'{creates} tasks, {done} completed, moved back: {back[:2]}')
+                  f'{creates} tasks, {done} completed, off the tracker: {back[:2]}')
