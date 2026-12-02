@@ -1,12 +1,13 @@
-"""The scenario grader: checks in code, grouped by what they look at, each named in catalog.py.
+"""The scenario grader: checks in code, each declared once with @check (catalog.py), grouped by dimension.
 
     runs.py      reading a run: turns, the blocks tools handed over, the task list
     expect.py    what each step should show, read from what the plugin ships
-    catalog.py   every check and limit, the one list the README and the rows are checked against
-    checks/      one module per dimension: workflow, setup, cost, failures, outcome, copy, ui
+    catalog.py   @check, the limits, and the table the README shows
+    checks/      one module per dimension: workflow, setup, cost, failures, outcome, wording (copy), ui
 
-A check with nothing to look at fails: silence is not a pass. Every gate has unit test cases where it fails
-(tools/tests/test_scenario_grader.py).
+Every check writes a row: pass, fail, or n/a with the reason it does not apply. A check made of one look per step
+also writes its result on each step, so a failure points at the scenario line behind it. Every gate has unit test
+cases where it fails (tools/tests/test_scenario_grader.py).
 """
 from __future__ import annotations
 
@@ -14,23 +15,10 @@ import statistics
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import catalog
+from . import checks  # noqa: F401  registers every check, in dimension order
+from .catalog import CHECKS, limits as read_limits
 from .expect import expand, sent
 from .runs import turns
-
-
-class Sheet:
-    """A run's rows. A row's dimension and kind come from the catalog, so a row cannot disagree with it."""
-
-    def __init__(self):
-        self.rows = []
-
-    def check(self, cid, ok, evidence='', limit=300, value=None):
-        dimension, kind, *_ = catalog.CHECKS[cid]
-        row = {'id': cid, 'dimension': dimension, 'pass': bool(ok), 'gate': kind == 'gate', 'evidence': str(evidence)[:limit]}
-        if value is not None:
-            row['value'] = value
-        self.rows.append(row)
 
 
 @dataclass
@@ -67,14 +55,37 @@ class Run:
         return '\n'.join(t['shown'] for t in self.ts)
 
 
+class Sheet:
+    """A run's grades: one row per check, and each step's results."""
+
+    def __init__(self, plan):
+        self.rows = []
+        self.steps = [{'step': n, **{k: s[k] for k in ('say', 'select', 'session') if k in s}, 'expect': s['stop'],
+                       'checks': {}} for n, s in enumerate(plan, 1)]
+
+    def as_json(self):
+        return {'checks': self.rows, 'steps': self.steps}
+
+
 def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = None, judge: bool = True) -> Sheet:
-    from .checks import ORDER
     words = sent(spec, plugins)
-    r = Run(spec, run, expand(spec, plugins), turns(run, words), catalog.limits(spec),
+    r = Run(spec, run, expand(spec, plugins), turns(run, words), read_limits(spec),
             [turns(b, words) for b in baseline or []], judge)
-    sheet = Sheet()
-    for module in ORDER:
-        module.check(r, sheet)
+    sheet = Sheet(r.plan)
+    for c in CHECKS.values():
+        row = {'id': c.id, 'dimension': c.dimension, 'gate': c.kind == 'gate'}
+        applies, reason = c.applies(r)
+        if not applies:
+            sheet.rows.append({**row, 'status': 'n/a', 'pass': True, 'evidence': reason})
+            continue
+        res = c.fn(r)
+        row.update(status='pass' if res.ok else 'fail', evidence=str(res.evidence)[:2000 if res.steps else 300])
+        row['pass'] = bool(res.ok)
+        if res.value is not None:
+            row['value'] = res.value
+        sheet.rows.append(row)
+        for n, (ok, evidence) in (res.steps or {}).items():
+            sheet.steps[n - 1]['checks'][c.id] = {'pass': bool(ok), 'evidence': str(evidence)[:200]}
     return sheet
 
 
@@ -82,13 +93,16 @@ def fmt(v) -> str:
     return f'{v:,.0f}' if abs(v) >= 100 else f'{v:g}'
 
 
-def aggregate(sheets: list[Sheet]) -> list[dict]:
-    """Gates hold in every run; reports in 80% of runs. A measured check is shown on its median across runs;
-    any other check that failed in some run shows the first failing run's evidence."""
+def aggregate(sheets: list[Sheet], share: float = 0.8) -> list[dict]:
+    """Across runs: a gate holds in every run it applies to, a report in `share` of them. A measured check is
+    shown on its median and each run's value; another that failed shows the first failing run's evidence."""
     rows = {}
     for n, sheet in enumerate(sheets, 1):
         for row in sheet.rows:
-            agg = rows.setdefault(row['id'], {**row, 'passes': 0, 'runs': 0, 'values': [], 'failing': None})
+            agg = rows.setdefault(row['id'], {**row, 'passes': 0, 'runs': 0, 'values': [], 'failing': None, 'na': None})
+            if row['status'] == 'n/a':
+                agg['na'] = agg['na'] or row['evidence']
+                continue
             agg['passes'] += row['pass']
             agg['runs'] += 1
             if 'value' in row:
@@ -96,14 +110,31 @@ def aggregate(sheets: list[Sheet]) -> list[dict]:
             if not row['pass'] and agg['failing'] is None:
                 agg['failing'] = f'run {n}: {row["evidence"]}'
     for agg in rows.values():
-        agg['pass'] = agg['passes'] == agg['runs'] if agg['gate'] else agg['passes'] >= 0.8 * agg['runs']
-        values, failing = agg.pop('values'), agg.pop('failing')
+        values, failing, na = agg.pop('values'), agg.pop('failing'), agg.pop('na')
         agg.pop('value', None)
+        if not agg['runs']:
+            agg.update(status='n/a', evidence=na)
+            continue
+        agg['pass'] = agg['passes'] == agg['runs'] if agg['gate'] else agg['passes'] >= share * agg['runs']
+        agg['status'] = 'pass' if agg['pass'] else 'fail'
         if values and all(isinstance(v, dict) for v in values):
             agg['evidence'] = 'median ' + ', '.join(f'{k} {fmt(statistics.median(v[k] for v in values))}' for k in values[0]) + \
                 f' over {len(values)} runs'
-        elif values and all(v is not None for v in values):
+        elif values:
             agg['evidence'] = f'median {fmt(statistics.median(values))} over {len(values)} runs ({", ".join(fmt(v) for v in values)})'
         elif failing:
             agg['evidence'] = failing
     return list(rows.values())
+
+
+def aggregate_steps(sheets: list[Sheet]) -> list[dict]:
+    """Each step with the checks that failed on it, and in how many runs."""
+    out = []
+    for i, step in enumerate(sheets[0].steps):
+        failed = {}
+        for sheet in sheets:
+            for cid, res in sheet.steps[i]['checks'].items():
+                if not res['pass']:
+                    failed.setdefault(cid, {'runs': 0, 'evidence': res['evidence']})['runs'] += 1
+        out.append({k: v for k, v in step.items() if k != 'checks'} | {'failed': failed})
+    return out
