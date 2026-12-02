@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Foundation Analytics Toolkit: the commands the Atlan Analytics skills run, as <noun> <verb>.
+"""Analytics Toolkit: the commands the Atlan Analytics skills run, as <noun> <verb>.
 
     toolkit.py [--folder F] job start --flow <flow.json> [--samples <dir>]   # a skill's stages, questions, chips
     toolkit.py [--folder F] job state                       # stage, open, next question, due chips, tracker

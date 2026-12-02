@@ -1,7 +1,7 @@
 interface:
-  display_name: "Foundation Analytics Toolkit"
+  display_name: "Analytics Toolkit"
   short_description: "The commands the Atlan Analytics skills run"
-  default_prompt: "Use $analytics-foundation-toolkit to show where this job stands."
+  default_prompt: "Use $analytics-toolkit to show where this job stands."
 dependencies:
   tools:
     - type: "mcp"
