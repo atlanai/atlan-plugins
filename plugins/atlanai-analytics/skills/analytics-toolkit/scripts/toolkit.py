@@ -259,6 +259,18 @@ def load_flow(path):
     return flow
 
 
+def outside_skill(path):
+    """Whether a reference path leaves the flow's own skill folder: another skill's files are reached through that
+    skill by name, so a change inside it cannot break this flow."""
+    parts = Path(path.partition('#')[0]).parts
+    depth = 0
+    for part in parts:
+        depth += -1 if part == '..' else 0 if part == '.' else 1
+        if depth < 0:
+            return True
+    return path.startswith('skills/') or Path(path).is_absolute()
+
+
 def check_flow(flow):
     """Every condition, question, move, effect and source a flow names must be one the toolkit knows."""
     problems = []
@@ -283,6 +295,9 @@ def check_flow(flow):
             problems.append(f'{where}: no question {m.get("run")}')
         elif m['kind'] == 'command' and not any(m.get('run', '').startswith(c) for c in COMMANDS):
             problems.append(f'{where}: no toolkit command {m.get("run")!r}')
+        elif m['kind'] == 'reference' and outside_skill(m.get('run', '')):
+            problems.append(f'{where}: a reference move reads only its own skill\'s files, not {m.get("run")!r}; '
+                            'hand off to another skill by name with a skill move')
 
     for stage in flow['stages'].get('stages', []):
         where = f'stage {stage.get("id")}'
@@ -500,9 +515,8 @@ def resolve(job, m):
     if m.get('run'):
         m['run'] = fill(m['run'], ctx)
     if m['kind'] == 'reference':
-        base = Path(job['_flow']['_dir']) if not m['run'].startswith('skills/') else SKILLS.parent
         path, _, anchor = m['run'].partition('#')
-        m['run'] = str((base / path).resolve()) + ('#' + anchor if anchor else '')
+        m['run'] = str((Path(job['_flow']['_dir']) / path).resolve()) + ('#' + anchor if anchor else '')
     return m
 
 
@@ -979,6 +993,12 @@ def step_metrics(folder, model):
         raise FlowError(f'The engine could not export: {tail}')
     project(str(run_dir), 'use-engine', edir)
     result['exported'] = str(export)
+    # Every metric's and saved query's check runs here, on the demo's local data, in one call: a check that fails
+    # holds that item and the rest go on, so nothing is left for the model to run by hand.
+    try:
+        result['checks'] = project(str(run_dir), 'check-all')
+    except FlowError as error:
+        result['checks'] = {'status': 'error', 'message': str(error)}
     stage = next((s for s in job['_flow']['stages']['stages'] if s['id'] == 'build'), {})
     return reply(folder, job, result, stage.get('after') or None)
 

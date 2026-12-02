@@ -389,8 +389,45 @@ class DemoFlow(unittest.TestCase):
         with self.assertRaisesRegex(demo_data.FlowError, 'offered no option'):
             demo_data.choose(self.folder, 'demo.check.pick_fixes.7')
         picked = demo_data.choose(self.folder, 'demo.check.pick_fixes.1+2')
-        self.assertEqual(picked['next']['kind'], 'reference')
-        self.assertIn('accuracy.md#4', picked['next']['run'])
+        self.assertEqual(picked['next']['kind'], 'skill')
+        self.assertEqual(picked['next']['run'], 'accuracy-check')
+
+    def test_a_flow_never_reads_another_skills_files(self):
+        # The owner, 2026-12-02: a flow hands off to another skill by name, never to its references.
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        flow['questions']['demo.ask.after_answer']['options'][2]['leads_to'] = {
+            'kind': 'reference', 'run': 'skills/analytics-ask/references/dashboard.md'}
+        self.assertTrue(any('hand off to another skill by name' in p for p in demo_data.check_flow(flow)))
+        flow['questions']['demo.ask.after_answer']['options'][2]['leads_to'] = {
+            'kind': 'reference', 'run': '../analytics-ask/references/dashboard.md'}
+        self.assertTrue(any('hand off to another skill by name' in p for p in demo_data.check_flow(flow)))
+        flow['questions']['demo.ask.after_answer']['options'][2]['leads_to'] = {'kind': 'reference', 'run': 'references/x.md'}
+        self.assertEqual(demo_data.check_flow(flow), [])
+        shipped = json.loads((SKILL / 'flow.json').read_text())
+        moves = re.findall(r'"kind": "reference"', json.dumps(shipped))
+        self.assertEqual(moves, [], 'the demo has no references of its own')
+
+    def test_the_build_runs_every_check_itself_once_the_engine_exports(self):
+        # The owner, 2026-12-02: build-check.md's "run every check" is the toolkit's metrics step, not a reference.
+        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = demo_data.load_job(self.folder)
+        run_dir = self.folder / '.atlan-analytics' / 'run_x'
+        run_dir.mkdir(parents=True)
+        job.update(run_dir=str(run_dir), engine_config='cfg.json', engine_prepared=True, dataset='yard',
+                   picks={'demo.setup.ready_to_build': 'start', 'demo.scope.build_from': 'dashboard'})
+        demo_data.save_job(self.folder, job)
+        calls = []
+
+        def project(run, *args, **kw):
+            calls.append(args)
+            return {'status': 'ok', 'ran': 6, 'passed': 6, 'failed': []} if args[:1] == ('check-all',) else {}
+        with mock.patch.object(demo_data, 'engine', return_value=(0, '', {'status': 'complete'}, '')), \
+                mock.patch.object(demo_data, 'project', side_effect=project), \
+                mock.patch.object(demo_data, 'state', return_value={'due': [], 'next_question': 'demo.save.where_to_keep'}):
+            out = demo_data.step_metrics(self.folder, 'm')
+        self.assertIn(('check-all',), calls)
+        self.assertEqual(out['checks']['passed'], 6)
+        self.assertEqual(out['next'], {'kind': 'question', 'run': 'demo.save.where_to_keep'})
 
     def test_the_rule_change_is_a_flow_question_that_ends_on_the_next_question(self):
         # PR 270 review: edit-metric.md held the rule-change options in prose; both branches end on after_answer.
@@ -415,6 +452,19 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual([o['label'] for o in ask['options']],
                          ['Fix 1: Net revenue (Recommended)', 'Reword question 5', 'Keep the score'])
         self.assertEqual(ask['question'], 'Which fixes should I apply?')
+
+    def test_the_score_and_the_set_carry_their_fixed_copy(self):
+        # PR 270 review: the reply line and the set's chat message were prose in the demo's accuracy.md.
+        sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))
+        import accuracy
+        import check
+        self.assertEqual(accuracy.reply_line(0), '')
+        self.assertTrue(accuracy.reply_line(1).startswith('1 still wrong. Reply "fix"'))
+        self.assertIn('behind each miss', accuracy.reply_line(3))
+        message = check.show_message(4, '| # | Question |')
+        self.assertTrue(message.startswith('4 questions to test your agent on.'))
+        self.assertIn('| # | Question |', message)
+        self.assertTrue(check.show_message(1, 't').startswith('1 question to test'))
 
     def test_the_task_list_is_worded_as_the_flow_has_it(self):
         flow = json.loads((SKILL / 'flow.json').read_text())

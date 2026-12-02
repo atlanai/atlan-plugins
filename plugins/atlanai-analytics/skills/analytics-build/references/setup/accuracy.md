@@ -71,7 +71,7 @@ sources do not name it.
   everyone?", whose text is the score move and the changed rule, before
   `registry__release_artifact`. Options: Release it (Recommended), and Keep it unreleased. A
   workspace that releases on its own needs no question; withdrawing a release that made a
-  question worse follows accuracy-check's improvement procedure.
+  question worse follows accuracy-check's improve the score.
 - **Saving the check.** Offered as Save this score to Atlan Trident in the ask for more question, with 5
   questions or more, whether the context is in Atlan Trident or on this machine (then the person's
   personal workspace). No agent is registered; `<agent name>` is the name above, used only in the

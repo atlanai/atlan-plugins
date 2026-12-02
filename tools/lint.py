@@ -534,6 +534,126 @@ def lint_links(path: Path, text: str) -> list[str]:
     return errors
 
 
+# A skill reaches another by name and command, never by a path into its folder (docs/analytics-plugin-design.md,
+# "Designing a skill"): a Markdown link, a flow.json reference move, or a script path. These are the ones left on
+# 2026-12-02, each file with how many it holds. PR 275 (the analytics skills on the toolkit) removes the
+# atlanai-analytics ones; the list may only shrink: a file not on it, or holding more than its count, fails.
+CROSS_SKILL_ALLOWED: dict[str, dict[str, int]] = {
+    "atlanai": {
+        "atlan-author-knowledge/references/author.md": 1,
+        "atlan-author-skills/references/publish-zip.md": 2,
+    },
+    "atlanai-analytics": {
+        "accuracy-check/SKILL.md": 1,
+        "accuracy-check/references/run.md": 4,
+        "accuracy-check/scripts/accuracy.py": 1,
+        "accuracy-check/scripts/check.py": 1,
+        "analytics-ask/SKILL.md": 4,
+        "analytics-ask/references/ask-followups.md": 1,
+        "analytics-ask/references/dashboard.md": 4,
+        "analytics-ask/references/next-steps.md": 1,
+        "analytics-ask/references/retrieval.md": 1,
+        "analytics-build/SKILL.md": 2,
+        "analytics-build/references/conventions.md": 2,
+        "analytics-build/references/project-conventions.md": 2,
+        "analytics-build/references/project.md": 6,
+        "analytics-build/references/setup/build-check.md": 4,
+        "analytics-build/references/setup/checklist.md": 1,
+        "analytics-build/references/setup/dashboard-flow.md": 7,
+        "analytics-build/references/setup/intent.md": 5,
+        "analytics-build/references/setup/presentation.md": 1,
+        "analytics-build/references/setup/preview-publish.md": 4,
+        "analytics-build/references/setup/ready.md": 5,
+        "analytics-build/references/setup/save.md": 1,
+        "analytics-build/references/setup/workbench.md": 1,
+        "analytics-build/references/setup.md": 3,
+        "analytics-build/scripts/analytics_eval.py": 1,
+        "analytics-build/scripts/analytics_flow.py": 1,
+        "analytics-build/scripts/context_contracts.py": 1,
+        "analytics-build/scripts/define_split.py": 1,
+        "analytics-build/scripts/experience.py": 1,
+        "analytics-build/scripts/project.py": 1,
+        "analytics-build/scripts/publication_batches.py": 1,
+        "analytics-build/scripts/registry_contract.py": 1,
+        "analytics-toolkit/scripts/edit_metric.py": 1,
+        "analytics-toolkit/scripts/toolkit.py": 2,
+        "eval-generation/SKILL.md": 2,
+        "eval-generation/scripts/scope.py": 1,
+        "eval-generation/scripts/setup_runtime.py": 1,
+        "metrics-generation/SKILL.md": 3,
+        "metrics-generation/references/dashboard/powerbi-capture.md": 1,
+        "metrics-generation/references/dashboard.md": 1,
+        "metrics-generation/references/metrics/publish.md": 1,
+        "metrics-generation/references/metrics/sources.md": 2,
+        "metrics-generation/references/metrics-engine.md": 5,
+        "metrics-generation/references/metrics.md": 2,
+        "source-survey/SKILL.md": 2,
+        "source-survey/references/connect.md": 1,
+        "source-survey/references/inspect-scope.md": 5,
+        "source-survey/references/warehouses/query-history.md": 2,
+    },
+}
+FLOW_REFERENCE_RUN = re.compile(r'"kind":\s*"reference",\s*"run":\s*"([^"]+)"')
+
+
+def cross_skill_paths(skills_dir: Path) -> dict[str, list[str]]:
+    """Every path from one skill's files into another skill's folder, by file: Markdown links (outside code), a flow's
+    reference moves, and a script's path joins or sys.path entries that name another skill's folder. A skill's
+    `modules/` (a vendored engine) is left out."""
+    names = {p.name for p in skills_dir.iterdir() if p.is_dir()}
+    found: dict[str, list[str]] = {}
+    for skill in sorted(names):
+        for path in sorted((skills_dir / skill).rglob("*")):
+            rel = path.relative_to(skills_dir / skill)
+            if not path.is_file() or rel.parts[0] == "modules" or path.suffix not in (".md", ".json", ".py"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            others = sorted(names - {skill})
+            hits = []
+            if path.suffix == ".md":
+                in_fence = False
+                for line in text.splitlines():
+                    if line.lstrip().startswith("```"):
+                        in_fence = not in_fence
+                        continue
+                    for target in [] if in_fence else MARKDOWN_LINK.findall(INLINE_CODE.sub("", line)):
+                        if target.startswith(("http://", "https://", "mailto:", "#")):
+                            continue
+                        into = (path.parent / target.split("#", 1)[0]).resolve()
+                        if into.is_relative_to(skills_dir.resolve()) and \
+                                into.relative_to(skills_dir.resolve()).parts[:1] != (skill,):
+                            hits.append(target)
+            elif path.name == "flow.json":
+                for run in FLOW_REFERENCE_RUN.findall(text):
+                    into = (path.parent / run.split("#", 1)[0]).resolve()
+                    if run.startswith("skills/") or not into.is_relative_to((skills_dir / skill).resolve()):
+                        hits.append(run)
+            elif path.suffix == ".py":
+                for line in text.splitlines():
+                    for other in others:
+                        if re.search(rf"""/\s*['"]{re.escape(other)}['"]|['"][^'"\s]*\b{re.escape(other)}/""", line) or \
+                                ("sys.path" in line and other in line):
+                            hits.append(f"{other}: {line.strip()[:80]}")
+            if hits:
+                found[f"{skill}/{rel}"] = hits
+    return found
+
+
+def lint_cross_skill(skills_dir: Path, allowed: dict[str, int]) -> list[str]:
+    errors = []
+    found = cross_skill_paths(skills_dir)
+    where = skills_dir.relative_to(ROOT) if skills_dir.is_relative_to(ROOT) else skills_dir
+    for name, hits in found.items():
+        if len(hits) > allowed.get(name, 0):
+            errors.append(f"{where / name}: {len(hits)} path(s) into another skill's folder "
+                          f"(allowed {allowed.get(name, 0)}), such as {hits[0]!r}: reach that skill by name and command")
+    for name, count in allowed.items():
+        if len(found.get(name, [])) < count:
+            errors.append(f"{where / name}: holds {len(found.get(name, []))} path(s) into another skill's folder; "
+                          f"lower its allowance in CROSS_SKILL_ALLOWED from {count}")
+    return errors
+
+
 def lint_repository(files: list[Path]) -> list[str]:
     errors = [
         f"{name}: plugin content lives in plugins/<plugin>/; the root is the marketplace"
@@ -617,6 +737,9 @@ def main() -> int:
     for root in roots:
         errors += lint_command_hooks(root)
     errors += lint_repository(tracked_files())
+    for root in roots:
+        if (root / "skills").is_dir():
+            errors += lint_cross_skill(root / "skills", CROSS_SKILL_ALLOWED.get(root.name, {}))
 
     for error in errors:
         print(error, file=sys.stderr)

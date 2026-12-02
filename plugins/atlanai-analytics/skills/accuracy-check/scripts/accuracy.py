@@ -252,10 +252,23 @@ def cmd_result(a) -> dict:
            "source": SOURCE if a.generated else ""}
     if len(runs) > 1:
         out["lines"] = {**out["lines"], "fixed": f"Up from {first['pct']}% before the fix."}
+    out["reply_line"] = reply_line(len(res.get("misses") or []))
     out.update({k: compared[k] for k in ("show_first", "visual") if k in compared})
     if a.widget:
         out["widget"] = compared.get("widget") or ""
     return out
+
+
+def reply_line(misses: int) -> str:
+    """The last line of a score with misses, which ends the turn: the person replies fix or keep. Fixed copy, so it is
+    this code's, not the model's; empty when every question is right."""
+    if not misses:
+        return ""
+    if misses == 1:
+        return ('1 still wrong. Reply "fix" and I\'ll find the change behind it. '
+                'Reply "keep" to keep this score as the bar to beat.')
+    return (f'{misses} still wrong. Reply "fix" and I\'ll find the change behind each miss. '
+            'Reply "keep" to keep this score as the bar to beat.')
 
 
 def cmd_saved(a) -> dict:

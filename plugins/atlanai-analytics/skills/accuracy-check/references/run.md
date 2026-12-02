@@ -273,8 +273,8 @@ Gross margin came out right because your agent used the dashboard's own rule.
 Based on 2 questions. Add more for a sharper score.
 ```
 
-**Where it goes.** With misses and a fix still to offer (the demo's step 3), the result is a chat
-message that ends the turn on its reply line. At the end of a check it is the text of the
+**Where it goes.** With misses, the result is a chat message that ends the turn on `ACC
+result`'s `reply_line`, as it is, with no question after it; "fix" is [improve](improve.md). At the end of a check it is the text of the
 [ask for more](#ask-for-more) question, with the card drawn just before it: plain lines, no
 Markdown, and the banner only where no card is drawn.
 
@@ -354,8 +354,8 @@ and stop. On each answer:
 | `done` | I'm done | Close. |
 
 Close is the last step: `PROJECT question close`, its message as it prints. A pick that builds
-again hands over to that build, which ends on its own. The demo ends on its own next step
-instead, as its [result](../../analytics-demo/references/accuracy.md#5-the-result) says.
+again hands over to that build, which ends on its own. A caller with its own next step (the
+demo) asks that instead, as its flow says.
 
 ## Save to Atlan Trident
 
