@@ -65,7 +65,12 @@
     "enters_when": "step:ask",
     "repeat": true,
     "questions": [
-     "demo.ask.after_answer"
+     "demo.ask.after_answer",
+     "demo.check.run_set",
+     "demo.check.pick_fixes",
+     "demo.check.studio_approval",
+     "demo.check.after_score",
+     "demo.rule.save_to_trident"
     ]
    }
   ],
@@ -356,6 +361,164 @@
     "run": "analytics-ask",
     "say": "Answer \"{typed}\", then answer record --question \"{typed}\". The next question carries the answer card, so write nothing before it."
    }
+  },
+  "demo.check.run_set": {
+   "header": "Test",
+   "options_from": "given",
+   "composed_from": "CHECK show (its ask)",
+   "options": [
+    {
+     "id": "test",
+     "match": "Test",
+     "leads_to": {
+      "kind": "reference",
+      "run": "references/accuracy.md#3-run-your-agent-on-each-question-and-score-the-answers"
+     }
+    },
+    {
+     "id": "edit",
+     "match": "Edit",
+     "leads_to": {
+      "kind": "wait",
+      "say": "ask in plain chat which questions to change and how, as step 2 says, then ask this again"
+     }
+    },
+    {
+     "id": "skip",
+     "match": "Skip",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer",
+      "say": "with the free text \"The questions stay on this machine.\""
+     }
+    }
+   ]
+  },
+  "demo.check.pick_fixes": {
+   "header": "Fixes",
+   "options_from": "given",
+   "composed_from": "TOOLKIT accuracy fixes (its ask)",
+   "multiple": true,
+   "options": [
+    {
+     "id": "fix",
+     "leads_to": {
+      "kind": "reference",
+      "run": "references/accuracy.md#4-improve-it-find-the-fix-apply-it-test-again",
+      "say": "apply only the fixes picked, in order, then test the same questions again"
+     }
+    },
+    {
+     "id": "keep",
+     "match": "Keep the score",
+     "leads_to": {
+      "kind": "reference",
+      "run": "references/accuracy.md#5-the-result"
+     }
+    }
+   ]
+  },
+  "demo.check.studio_approval": {
+   "header": "Approval",
+   "question": "Approved it in Metric Studio?",
+   "default": "approved",
+   "options": [
+    {
+     "id": "approved",
+     "label": "Approved, test again",
+     "description": "Release the approved version and test the same questions again.",
+     "leads_to": {
+      "kind": "reference",
+      "run": "references/accuracy.md#4-improve-it-find-the-fix-apply-it-test-again"
+     }
+    },
+    {
+     "id": "not_now",
+     "label": "Not now",
+     "description": "Keep the score as it is.",
+     "leads_to": {
+      "kind": "reference",
+      "run": "references/accuracy.md#5-the-result"
+     }
+    }
+   ]
+  },
+  "demo.check.after_score": {
+   "header": "Next",
+   "text": "{free_text}",
+   "question": "What would you like to do next?",
+   "default": "add_questions",
+   "mark_default": false,
+   "free_text": {
+    "slot": "the result's released lines, if any, a blank line, then its lead, as `CHECK next` gives them",
+    "examples": [
+     "Your agent got 18 of 20 right."
+    ]
+   },
+   "options": [
+    {
+     "id": "add_questions",
+     "label": "Add questions of your own",
+     "description": "Write questions your team asks, with known answers, and test them too.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "eval-generation",
+      "say": "add the person's questions to this set, then test again"
+     }
+    },
+    {
+     "id": "save_score",
+     "label": "Save this score to Atlan Trident",
+     "description": "Needs 5 questions or more. Your context stays where it is.",
+     "leads_to": {
+      "kind": "reference",
+      "run": "references/accuracy.md#5-the-result",
+      "say": "save the check as \"On Save this score to Atlan Trident\" says"
+     }
+    },
+    {
+     "id": "done",
+     "label": "I'm done",
+     "description": "Keep the score on this machine.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer"
+     }
+    }
+   ]
+  },
+  "demo.rule.save_to_trident": {
+   "header": "Save",
+   "text": "{free_text}",
+   "question": "Save this change to the metric in Atlan Trident too?",
+   "default": "save",
+   "free_text": {
+    "slot": "the edit card (or block) as plain lines, then the sentence comparing the new answer with the old",
+    "examples": [
+     "Gross margin now leaves out cancelled jobs: 41% against 38% before."
+    ]
+   },
+   "options": [
+    {
+     "id": "save",
+     "label": "Save it to Atlan Trident",
+     "description": "I publish a new version of the same metric once you approve the plan.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "metrics-generation",
+      "say": "save: publish a revision of the same metric after the person approves the plan"
+     }
+    },
+    {
+     "id": "keep_local",
+     "label": "Keep it on this machine",
+     "description": "The saved metric in Atlan Trident stays as it is.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer"
+     }
+    }
+   ]
   },
   "demo.wrap.close": {
    "composed_by": {

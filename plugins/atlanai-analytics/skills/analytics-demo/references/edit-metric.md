@@ -63,10 +63,8 @@ wherever it goes.
 - Context kept on this machine: the change is saved in the run. Print the card (or the block)
   and the comparison sentence as reply text, say so in one line, close with the plain `Next:` line
   from [ready](../../analytics-build/references/setup/ready.md) and end the turn.
-- Context saved to Atlan Trident: ask one native question whose text is the card (or the
-  block) as plain lines, then the comparison sentence, then "Save this change to the metric in Atlan Trident too?"
-  On yes, call
-  `metrics-generation` `save`, which publishes a revision of the same metric after the
-  person approves the plan. On no, the change stays on this machine and the published
-  metric is unchanged. Then say in one line which rule answers from now on, close with the
+- Context saved to Atlan Trident: ask `demo.rule.save_to_trident` with `--free-text` the card (or the block) as
+  plain lines, then the comparison sentence. Its options say where each leads: saving publishes a revision of the
+  same metric through `metrics-generation` after the person approves the plan; keeping it here leaves the
+  published metric unchanged. Then say in one line which rule answers from now on, close with the
   plain next-actions line and end the turn.

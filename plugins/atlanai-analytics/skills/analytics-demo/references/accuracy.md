@@ -105,18 +105,10 @@ tile on <firm>'s dashboard or a past query its analysts wrote. The known answer 
 or past query returns." and "It is answered twice from a clean start: once with metrics,
 and once with column names only." Never rebuild the table, add SQL, or shorten it.
 
-**Without `run_now`, then, in the same turn, one native question**: `CHECK show`'s `ask`, its `question` and
-`options` as they are. Its text is the question alone. For several questions:
-
-| Option | Description |
-| --- | --- |
-| Test them (Recommended) | I test all <N>, with metrics and with column names only. |
-| Edit questions | Reword a question or leave some out before testing. |
-| Skip for now | Keep the questions on this machine and test later. |
-
-For one, the question is "Test your agent on this question?", and the options read Test it
-(Recommended), "I test it with metrics and with column names only."; Edit the
-question; Skip for now.
+**Without `run_now`, then, in the same turn, ask `demo.check.run_set`:** `TOOLKIT question get
+demo.check.run_set --options -` with `CHECK show`'s `ask` on stdin. The card's options come from that
+command (Test them, Edit questions, Skip for now; for one question, Test it, Edit the question, Skip for now),
+and the flow says where each leads.
 
 - **Test them** (or **Test it**) runs the set (step 3).
 - **Edit questions:** ask in plain chat which questions to change and how: "reword 3 to: <new
@@ -203,19 +195,11 @@ in `<evals-run>/work/spec.json`, name the fix:
   stale period. `ACC fixes` refuses such a fix. Write it as a redraft whose why says the period
   is relative; it is shown with the fixes, as a question to reword, and changes nothing in the
   context.
-- **Ask "Which fixes should I apply?"**, one native multiple-choice question whose text is the
-  fixes as plain lines, and nothing after the options: not saved queries that follow the old
-  rule, nor what else the fix might touch. One block per miss, under the miss's own number: the
-  question, why it failed, and the fix (rule now, rule proposed). A person decides each fix on
-  its own: there is one option per fix, and never an option that applies them all or a
-  recommendation for a fix that carries a caution.
-
-  | Option | Description |
-  | --- | --- |
-  | Fix `<n>`: `<metric>` (one option per fix; Recommended on the one that turns the most misses, unless it carries a caution) | I change `<metric>` so `<rule proposed, plain words>`, and any other metric the fix names. When the metrics are saved to Atlan Trident, add: "This releases the new version in `<workspace>`." |
-  | Fix `<n>`: every `<kind of answer>` (one option per shared fix) | I change `<k>` metrics, `<their names>`, so `<rule proposed, plain words>`. It is the second time an answer missed this way. |
-  | Reword question `<n>` (one option per redraft) | The question names a period that moves, or asks the opposite of its SQL. I leave your agent's metrics alone and mark the question to reword. |
-  | Keep the score | Apply nothing. Keep this score as the bar to beat. |
+- **Ask `demo.check.pick_fixes`, "Which fixes should I apply?"**: `ACC fixes` checks the diagnosed fixes and
+  returns the card in its `ask` (one option per fix, never one that applies them all, Keep the score); pass it on
+  with `TOOLKIT question get demo.check.pick_fixes --options -`. Nothing goes after its options: not saved queries
+  that follow the old rule, nor what else the fix might touch. Record the picks with `question choose
+  demo.check.pick_fixes.<id>+<id>`.
 
 The fixes the person ticks are the yes through the next score, so apply only those, in order,
 then test the same questions again and ask nothing more until the score, unless a Trident write
@@ -228,7 +212,7 @@ nothing ticked, or Keep the score, go to step 5.
   `<evals-run>/fix-request.json`, never in the run (an answering agent that reads the proposed
   rule there no longer tests the context), and run `EDIT <that file>`. It keeps the old version beside the run (never where answering agents read), raises the
   version, re-checks the metric and keeps the engine's own copies of it in step; a failing check
-  keeps the old rule, so say so and ask "Which fixes should I apply?" again with the fixes left. A
+  keeps the old rule, so say so and ask `demo.check.pick_fixes` again with the fixes left. A
   shared fix is one `EDIT` per metric it names, each with that metric's changes. Change only that metric,
   never a file by hand, and do not raise saved queries with the person.
 - **Context in Atlan:** a ticked fix is the approval, so apply and release the fix here, with
@@ -247,8 +231,7 @@ nothing ticked, or Keep the score, go to step 5.
   for its owner: write the proposal with `registry__create_artifact` as
   [the proposal record](../../metrics-generation/references/propose-record.md) describes (the fix's
   changes and the missed questions as `evidence.runs`), give its Metric Studio link
-  (`suggestion=<file id>`) and ask "Approved it in Metric Studio?" (Approved, test again / Not now,
-  which goes to the result). After the owner's approval, release that version as in step 2 and
+  (`suggestion=<file id>`) and ask `demo.check.studio_approval` ("Approved it in Metric Studio?"). After the owner's approval, release that version as in step 2 and
   make the step 3 change.
   As on this machine, do not raise saved queries with the person.
 
@@ -276,11 +259,11 @@ rule, or an offer to change a saved query, another metric or the set.
 
 **Then ask for more, in the same turn.** `CHECK next --evals <evals-run> --run <run>` returns
 the question, as accuracy-check's [ask for more](../../accuracy-check/references/run.md#ask-for-more)
-describes. Show the result's card first (`ACC result --evals <evals-run>` hands it over in `show_first`), then ask one
-native question whose text is the result, a blank line and its `lead`, as plain lines with no
-Markdown, as [show the score](../../accuracy-check/references/run.md#show-the-score) says. When the person just replied "keep" to a score message, they have seen the score: the
-text is the released lines, if any, and the `lead`. On a demo, its options are Add questions of
-your own, Save this score to Atlan Trident (5 questions or more) and I'm done.
+describes. Show the result's card first (`ACC result --evals <evals-run>` hands it over in `show_first`), then ask `demo.check.after_score`
+with `--free-text` the result, a blank line and its `lead`, as plain lines with no Markdown, as
+[show the score](../../accuracy-check/references/run.md#show-the-score) says. When the person just replied
+"keep" to a score message, they have seen the score: the free text is the released lines, if any, and the
+`lead`.
 
 `<workspace>` is the one the context was saved to (`context_saved_to`); for a context on this
 machine it is the person's personal workspace, the `user_default` one
