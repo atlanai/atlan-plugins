@@ -135,7 +135,8 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
             if last and last[0] in CHIPS:
                 blocks.append(('show_first', last))
             continue
-        for line in text.splitlines()[-1:]:
+        # A helper prints one JSON object, on one line or indented (accuracy-check's commands): read it whole first.
+        for line in [text] + text.splitlines()[-1:]:
             try:
                 res = json.loads(line)
             except ValueError:
@@ -155,6 +156,9 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
                     blocks.append(('card', res['question']))
                 if set(res) == {'text'} and isinstance(res['text'], str):
                     blocks.append(('card', res['text']))
+                if isinstance(res.get('reply_line'), str) and res['reply_line']:   # a score's last line, fixed copy
+                    blocks.append(('line', res['reply_line']))
+                break
     return blocks
 
 

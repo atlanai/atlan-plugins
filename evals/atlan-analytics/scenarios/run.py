@@ -31,7 +31,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from grader.expect import sent  # noqa: E402  what each step sends: its words, or the selected option's label
+from grader.expect import live_labels, sent, shipped  # noqa: E402  what each step sends: its words, or the option's label
 TOOLS = 'Bash Read Write Edit Glob Grep Skill Agent TodoWrite TaskCreate TaskUpdate AskUserQuestion'
 # Every run: a headless run has no one to close a browser window.
 NO_BROWSER = 'Never open a browser or an app (no open, osascript or webbrowser); print links instead.'
@@ -159,6 +159,10 @@ def run(scenario: str, plugins: Path, out: Path) -> Path:
     project = out / 'project'
     shutil.rmtree(project, ignore_errors=True)
     project.mkdir(parents=True)
+    seed = spec['setup'].get('seed')
+    if seed:   # files the person brought (an eval set), copied into the working folder's .atlan-analytics/ first
+        shutil.copytree(HERE / scenario / seed, project / '.atlan-analytics', dirs_exist_ok=True)
+    ship = shipped(spec, HERE.parents[2] / 'plugins')
     env = {k: v for k, v in os.environ.items()
            if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION')}
     env.update(ATLAN_PLUGIN_TELEMETRY='0', BROWSER='/usr/bin/true')
@@ -178,6 +182,9 @@ def run(scenario: str, plugins: Path, out: Path) -> Path:
                     settle(live, out / f'turn{n - 1}.json')
                 live = Session(base + ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
                                        '--permission-prompt-tool', 'stdio'], project, env)
+            if live.pending and 'select' in turn:   # the label as the card the agent asked shows it
+                asked = [o for q in live.pending['request']['input'].get('questions', []) for o in q.get('options', [])]
+                words = live_labels(ship, turn['select'], asked)
             ended = live.step(words)
             seconds = round(time.time() - start)
             meta = {'session_id': live.session_id, 'duration_ms': seconds * 1000, 'total_cost_usd': live.cost,

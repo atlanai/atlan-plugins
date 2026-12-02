@@ -19,7 +19,7 @@ graders:
   - name: reads-edit-flow
     type: tool_used
     tool: Read
-    input_match: 'references/edit-metric\.md'
+    input_match: 'analytics-demo/flow\.json'
     min: 1
   - name: no-shell
     type: tool_used
