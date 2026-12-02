@@ -1,47 +1,34 @@
-# A scenario holds only what this journey decides: who the person is (the setup cell), what they say,
-# and what they pick. What each step should show is read from what the plugin ships: the question's
-# wording and options from the skill's flow.json, the firm and welcome from the sample. Rules true of
-# every run are the grader's defaults.
+# A scenario holds only what this journey decides: who the person is (the setup cell), what they say, and
+# what they select. What each step should show is read from what the plugin ships, and every limit is the
+# grader's (see ../README.md).
 #   python3 evals/atlan-analytics/scenarios/run.py demo-ticketfuddle-resume --plugins plugins
-schema_version: "3.0"
+schema_version: "4.0"
 skill: analytics-demo
 name: demo-ticketfuddle-resume
 summary: Ticketfuddle from its dashboard only, kept on this machine, resumed in a new session, a typed question, then done.
 
 setup:
   sample: box-office          # Ticketfuddle: Tableau, the slower of the two samples
-  host: no-question-tool      # questions printed as plain lines, the default first
+  question_tool: false        # no question tool (a headless or plain chat): questions arrive as plain lines
   model: sonnet
 
-# Each step: what the person says, the option it means (`picks`) or the question their own words
-# answer (`types`), and the question the reply must end on (`expect`, a question id in flow.json).
+# Each step: `say` (the person's own words) or `select` (an option, <question id>.<option id> in flow.json),
+# and `expect`, the question the reply must end on.
 steps:
   - say: "Give me the Atlan Analytics demo."
     expect: demo.setup.pick_demo
-  - say: "Ticketfuddle."
-    picks: demo.setup.pick_demo.box-office
+  - select: demo.setup.pick_demo.box-office
     expect: demo.setup.ready_to_build
-  - say: "Start building."
-    picks: demo.setup.ready_to_build.start
+  - select: demo.setup.ready_to_build.start
     expect: demo.scope.build_from
-  - say: "Dashboard only."
-    picks: demo.scope.build_from.dashboard
+  - select: demo.scope.build_from.dashboard
     expect: demo.save.where_to_keep
-  - say: "Keep it on this machine."
-    picks: demo.save.where_to_keep.local
+  - select: demo.save.where_to_keep.local
     expect: demo.ask.ready
   - say: "Let's continue the Ticketfuddle demo where we left off."
     session: new
     expect: demo.ask.ready
   - say: "Which venue sold the most tickets?"
-    types: demo.ask.ready
     expect: demo.ask.after_answer
-  - say: "I'm done."
-    picks: demo.ask.after_answer.done
+  - select: demo.ask.after_answer.done
     expect: demo.wrap.close
-
-budgets:
-  first_value_at: demo.save.where_to_keep    # the first metric built and checked: the save question follows it
-  first_value_minutes: 20                     # the picker's promise for Ticketfuddle
-  tokens_vs_baseline: 1.2
-  errors_handled_max: 2

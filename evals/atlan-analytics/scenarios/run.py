@@ -23,14 +23,16 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from grader.expect import sent  # noqa: E402  what each step sends: its words, or the selected option's label
 TOOLS = 'Bash Read Write Edit Glob Grep Skill Agent TodoWrite TaskCreate TaskUpdate AskUserQuestion'
 # Every run: a headless run has no one to close a browser window.
 NO_BROWSER = 'Never open a browser or an app (no open, osascript or webbrowser); print links instead.'
-# The setup cell's host, said to the agent as the host would, never in the person's words.
+# setup.question_tool, said to the agent as the host would, never in the person's words.
 HOSTS = {
-    'no-question-tool': {'note': 'This host has no question tool: ask in plain chat, then stop for the reply.',
-                         'disallow': 'AskUserQuestion'},
-    'question-tool': {'note': 'Ask questions with the AskUserQuestion tool.'},
+    False: {'note': 'This host has no question tool: ask in plain chat, then stop for the reply.',
+            'disallow': 'AskUserQuestion'},
+    True: {'note': 'Ask questions with the AskUserQuestion tool.'},
 }
 
 
@@ -44,11 +46,11 @@ def run(scenario: str, plugins: Path, out: Path) -> Path:
     env.update(ATLAN_PLUGIN_TELEMETRY='0', BROWSER='/usr/bin/true')
     claude = shutil.which('claude') or 'claude'
     session, sessions = None, []
-    host = HOSTS[spec['setup'].get('host', 'question-tool')]
-    for n, turn in enumerate(spec['steps'], 1):
+    host = HOSTS[spec['setup'].get('question_tool', True)]
+    for n, (turn, words) in enumerate(zip(spec['steps'], sent(spec, plugins)), 1):
         if turn.get('session') == 'new':
             session = None
-        args = [claude, '-p', turn['say'], '--model', spec['setup'].get('model', 'sonnet'),
+        args = [claude, '-p', words, '--model', spec['setup'].get('model', 'sonnet'),
                 '--plugin-dir', str(plugins / 'atlanai'), '--plugin-dir', str(plugins / 'atlanai-analytics'),
                 '--permission-mode', 'acceptEdits', '--allowedTools', TOOLS, '--output-format', 'json',
                 '--append-system-prompt', host['note'] + ' ' + NO_BROWSER,

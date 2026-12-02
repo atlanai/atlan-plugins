@@ -3,7 +3,7 @@ comment above it: Slack, a pull request, an earlier run) or a design rule, writt
 would have seen: a few lines, the tool calls, or the run folder. The test builds a minimal run from it and
 asserts the check fails for the reason given. Every gate needs a case: a gate that never fails has not
 earned its place. The scenario's real runs show the same checks passing."""
-import importlib.util
+import sys
 import json
 import os
 from pathlib import Path
@@ -15,9 +15,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ROOT / 'evals' / 'atlan-analytics' / 'scenarios'
 SCENARIO = SCENARIOS / 'demo-ticketfuddle-resume' / 'scenario.yaml'
-spec_ = importlib.util.spec_from_file_location('scenario_grade', SCENARIOS / 'grade.py')
-grade = importlib.util.module_from_spec(spec_)
-spec_.loader.exec_module(grade)
+sys.path.insert(0, str(SCENARIOS))
+import grader as grade  # noqa: E402
+from grader.expect import sent  # noqa: E402
 
 # (check, case, evidence, what the check's evidence must say)
 CASES = [
@@ -176,13 +176,14 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
     run.mkdir(parents=True)
     projects.mkdir(parents=True)
     sessions, rows, sid = [], {}, 's1'
+    words = sent(spec, ROOT / 'plugins')
     for n, turn in enumerate(spec['steps'][:evidence['turn']], 1):
         if turn.get('session') == 'new':
             sid = f's{len(sessions) + 1}'
         if sid not in sessions:
             sessions.append(sid)
         rs = rows.setdefault(sid, [])
-        rs.append({'type': 'user', 'message': {'role': 'user', 'content': turn['say']}})
+        rs.append({'type': 'user', 'message': {'role': 'user', 'content': words[n - 1]}})
         if n == evidence['turn']:
             calls = [{'type': 'tool_use', 'id': f'tu_{i}', 'name': c['name'], 'input': c.get('input', {})}
                      for i, c in enumerate(evidence.get('calls', []))]
@@ -245,6 +246,19 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         cased = {check for check, *_ in CASES}
         self.assertEqual(sorted(gates - cased), [], 'a gate with no failing case has not earned its place')
 
+
+
+class TheCatalogIsTheOneList(unittest.TestCase):
+
+    def test_the_readme_shows_the_catalog(self):
+        from grader.catalog import markdown
+        self.assertIn(markdown(), (SCENARIOS / 'README.md').read_text(), 'README.md: paste grade.py --catalog')
+
+    def test_a_scenario_may_override_only_a_known_limit(self):
+        from grader.catalog import limits
+        self.assertEqual(limits({'grading': {'errors_max': 3}})['errors_max'], 3)
+        with self.assertRaisesRegex(ValueError, 'no limit named budget'):
+            limits({'grading': {'budget': 1}})
 
 if __name__ == '__main__':
     unittest.main()
