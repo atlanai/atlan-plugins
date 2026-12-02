@@ -103,7 +103,7 @@ class Sources(unittest.TestCase):
         lines = demo_data.content(history, demo_data.files('box-office')[history]).decode('utf-8').splitlines()
         rows = [json.loads(line) for line in lines if line.strip()]
         distinct = len({re.sub(r'\s+', ' ', r['statement_text']).strip().lower() for r in rows})
-        welcome = (SKILLS / 'analytics-demo/references/samples.md').read_text(encoding='utf-8')
+        welcome = '\n'.join(json.loads((SKILLS / 'analytics-demo/assets/box-office/demo.json').read_text(encoding='utf-8'))['welcome'])
         self.assertIn('Past queries   %d past queries' % distinct, welcome)
 
 

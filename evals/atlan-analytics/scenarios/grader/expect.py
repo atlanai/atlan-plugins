@@ -15,14 +15,6 @@ def fill(text, ctx):
     return re.sub(r'\{(\w+)\}', lambda m: str(ctx.get(m.group(1), m.group(0))), text)
 
 
-def section_block(md: str, section: str) -> list[str]:
-    """The fenced welcome block of a sample's facts: the whole file, or its section named `(`<sample>`)`."""
-    if section and f'(`{section}`)' in md:
-        md = md.split(f'(`{section}`)', 1)[1].split('\n## ', 1)[0]
-    block = re.search(r'```\n(.*?)\n```', re.split(r'#+ The welcome', md, maxsplit=1)[1], re.S).group(1)
-    return [line.strip() for line in block.splitlines() if line.strip()]
-
-
 def shipped(spec: dict, plugins: Path) -> dict:
     """The skill's flow, its samples in picker order, and the scenario's sample."""
     skill = plugins / 'atlanai-analytics' / 'skills' / spec['skill']
@@ -99,8 +91,7 @@ def expand(spec: dict, plugins: Path) -> dict:
     ship = shipped(spec, plugins)
     flow, sample, ctx, samples = ship['flow'], ship['sample'], ship['ctx'], ship['samples']
     questions = flow['questions']
-    path, _, section = sample['welcome'].partition('#')
-    welcome = section_block((ship['skill'] / 'assets' / sample['_id'] / path).resolve().read_text(), section)
+    welcome = [line.strip() for line in sample['welcome'] if line.strip()]
     stops, plan, flags = {}, [], set()
     for step, words in zip(spec['steps'], sent(spec, plugins)):
         if 'select' in step:
