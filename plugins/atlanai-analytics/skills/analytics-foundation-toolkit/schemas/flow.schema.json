@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "analytics-foundation-toolkit/schemas/flow.schema.json",
   "title": "A skill's flow",
-  "description": "The stages, questions and chips of a skill run through the Foundation Analytics Toolkit (`job start --flow`). The toolkit decides the stage from the conditions; the skill's SKILL.md never fixes an order. Keys starting with _ are notes.",
+  "description": "The stages and questions of a skill run through the Foundation Analytics Toolkit (`job start --flow`). The toolkit decides the stage from the conditions; the skill's SKILL.md never fixes an order. Keys starting with _ are notes.",
   "type": "object",
   "required": [
     "job",
@@ -65,10 +65,6 @@
       },
       "additionalProperties": false,
       "description": "Keyed by <skill>.<stage>.<moment>."
-    },
-    "milestones": {
-      "type": "object",
-      "description": "Notes on the chips each moment shows; the toolkit reads the due chips from the run, not from here."
     }
   },
   "patternProperties": {

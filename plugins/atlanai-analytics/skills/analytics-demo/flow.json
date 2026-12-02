@@ -33,7 +33,7 @@
     "next": {
      "kind": "command",
      "run": "metrics step --model <your model id>",
-     "say": "Build the metrics one engine gate at a time: each metrics step returns the gate to answer, as its instructions say, or the export when the run completes. The source choice authorizes the whole local build: ask nothing until the checks have run."
+     "say": "Build the metrics one engine step at a time: each metrics step returns the step to answer, as its instructions say, or the export when the run completes. The source choice authorizes the whole local build: ask nothing until the checks have run."
     },
     "after": {
      "kind": "reference",
@@ -335,32 +335,6 @@
    },
    "leads_to": {
     "kind": "stop"
-   }
-  }
- },
- "milestones": {
-  "_about": "What the person sees when work lands. A result that carries a chip returns it as show_first; milestone show draws any other that is due.",
-  "sources": {
-   "after": "source add",
-   "visual": "sources",
-   "tracker": "sources",
-   "side_page": "opens on the run"
-  },
-  "build": {
-   "after": "each engine gate",
-   "visual": "next",
-   "tracker": "metrics (draft, merge, write, test)"
-  },
-  "answer": {
-   "after": "an answer",
-   "visual": "answer",
-   "tracker": "ask"
-  },
-  "close": {
-   "after": "demo.wrap.close",
-   "composed_by": {
-    "helper": "question",
-    "kind": "close"
    }
   }
  },
