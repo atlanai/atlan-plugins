@@ -22,7 +22,7 @@ def command(call):
     return words[0] if words else 'Bash'
 
 
-@check('errors-recovered', 'failures', 'gate', 'At most `errors_max` tool errors (a pipe does not hide one), each recovered by a later run of the same command; the run finished',
+@check('errors-recovered', 'failures', 'report', 'At most `errors_max` tool errors (a pipe does not hide one), each recovered by a later run of the same command; the run finished',
        limits={'errors_max': 2})
 def errors_recovered(r):
     calls = [(n, c, res) for n, t in enumerate(r.ts, 1) for c in t['calls'] for res in t['results']
@@ -44,3 +44,33 @@ def errors_recovered(r):
             steps[n] = (ok and recovered, before + [text[:60]])
     return Result(r.finished and not unrecovered and len(errors) <= r.limit('errors-recovered', 'errors_max'),
                   f'{len(errors)} errors, {len(unrecovered)} unrecovered, finished={r.finished}: {errors[:1]}', steps=steps)
+
+
+# The plugin's own commands: the toolkit, the run's helper and the metrics engine. A correct run never sees one fail.
+PLUGIN = re.compile(r'(toolkit|project|analytics_agent|side_view|demo_data)\.py\b')
+
+
+@check('plugin-commands-no-failures', 'failures', 'gate',
+       "No command of the plugin's own (toolkit, the run's helper, the metrics engine) fails, a pipe not hiding one; "
+       "the model's own commands may fail and recover (errors-recovered)")
+def plugin_commands(r):
+    steps, failures = {}, []
+    for n, t in enumerate(r.ts, 1):
+        for c in t['calls']:
+            cmd = c['input'].get('command', '') if c['name'] == 'Bash' else ''
+            if not PLUGIN.search(cmd):
+                continue
+            res = next((x for x in t['results'] if x.get('tool_use_id') == c.get('id')), None)
+            text = result_text(res) if res else ''
+            protocol = text.startswith('Exit code 3') or ('side view: ' in text and text.startswith('Exit code 1'))
+            script = PLUGIN.search(cmd).group(0)
+            # Behind a pipe, only an error that names the plugin's script is the plugin's: a filter of the model's
+            # own can fail on the plugin's output (a KeyError in `| python3 -c ...`).
+            own = re.search(rf'usage: {re.escape(script)}|{re.escape(script)}: error|File "[^"]*{re.escape(script)}"', text)
+            failed = res and not protocol and (
+                (res.get('is_error') and '|' not in cmd) or (('|' in cmd or not res.get('is_error')) and own))
+            if failed:
+                last = next((line for line in reversed(text.strip().splitlines()) if line.strip()), '')
+                failures.append(f'turn {n}: {script}: {last[:90]}')
+                steps[n] = (False, failures[-1])
+    return Result(not failures, failures[:3] or 'no plugin command failed', steps=steps)
