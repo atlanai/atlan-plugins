@@ -22,7 +22,9 @@
       "agent": "ticket fees agent",
       "answers": "Questions about gross sales, fees, net fee revenue and sell-through",
       "tour": "https://atlanai.github.io/analytics-agent-accelerator/box-office-tour/"
-    }
+    },
+    "dashboard_file": "ticketfuddle-fees-dashboard.html",
+    "privacy": "Amounts are in US dollars. Customer records hold names, email addresses, phone numbers, dates of birth and card details: never show any of them, in a sample, a check or an answer. Acts and venues may be named."
   },
   "dashboard_metrics": 4,
   "welcome": [

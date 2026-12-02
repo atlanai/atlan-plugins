@@ -3,8 +3,8 @@
 The last step of both guided flows, and a follow-up to any answer here. Reached from the
 demo's next-action choice, the own-data follow-up in
 [ready for questions](../../analytics-build/references/setup/ready.md), or a request after an
-answer. For a demo, take the file name from its facts in
-[the demo samples](../../analytics-demo/references/samples.md). For own data, name it after the
+answer. For a demo, take the file name from `dashboard_file` in the facts file the toolkit's
+`job state` names (`facts`). For own data, name it after the
 business focus, such as `<focus>-dashboard.html`.
 
 Record `PROJECT journey dashboard --answer built` once a dashboard is built, or `--answer declined`

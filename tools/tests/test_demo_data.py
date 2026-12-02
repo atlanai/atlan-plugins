@@ -59,7 +59,7 @@ class BundledDemos(unittest.TestCase):
         for demo in demo_data.demos():
             facts = demo_data.manifest(demo)
             self.assertIn(facts['bi'], demo_data.files(demo), demo)
-            self.assertIn(f'source add --sample {demo}', (SKILL / 'references' / 'samples.md').read_text())
+            self.assertTrue(facts['facts']['dashboard_file'].endswith('-dashboard.html'), demo)
             self.assertEqual(Path(facts['database']).stem, facts['schema'], demo)
             self.assertFalse((SKILL / 'assets' / demo / facts['database']).exists(), demo)
 

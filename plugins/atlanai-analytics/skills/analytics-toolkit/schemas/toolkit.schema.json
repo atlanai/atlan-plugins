@@ -461,6 +461,14 @@
             },
             "ready": {
               "type": "object"
+            },
+            "dashboard_file": {
+              "type": "string",
+              "description": "The file name of the dashboard the demo offers to build."
+            },
+            "privacy": {
+              "type": "string",
+              "description": "What the sample's data must never show, and how its amounts read."
             }
           }
         },
