@@ -75,7 +75,9 @@ stops:
   close:
     text: ["Your ticket fees agent is built and ready.", "What you have", "How to use it"]
 
-# Copy rules for every message the person sees, from the Voice rules and the tour.
+# Copy rules. Questions and UI elements (chips and cards) have fixed wording, from the tools: the
+# stops above and `blocks shown unchanged` check them. Everything else is the model's own words,
+# checked below against the Voice rules and the tour.
 copy:
   firm: Ticketfuddle
   not_firm: [TicketMonster]                     # the sample's old name (Slack, 2026-11-10)
