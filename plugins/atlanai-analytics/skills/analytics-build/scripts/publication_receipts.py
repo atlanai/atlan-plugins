@@ -14,7 +14,15 @@ from project import Project, _saved_card
 from retrieval import releases
 
 MAX_BYTES = 256 * 1024
+# The floor for a receipt set. A set holds one file per create batch, one per release readback and
+# one per link read, so a larger checked plan raises it (`receipt_limit`): a 144-item save needs 150.
 MAX_FILES = 128
+
+
+def receipt_limit(expected_items, link_sources):
+    """How many receipt files a checked plan can produce: a create batch, a readback and a re-read
+    for every item, and two reads for every link source, never below MAX_FILES."""
+    return max(MAX_FILES, 3 * expected_items + 2 * link_sources)
 
 
 def read(path):
@@ -33,10 +41,11 @@ def read(path):
     return data
 
 
-def documents(directory):
+def documents(directory, limit=MAX_FILES):
     paths = sorted(directory.glob('*.json'))
-    if len(paths) > MAX_FILES:
-        raise ValueError('Too many receipt files; review the selected receipt set.')
+    if len(paths) > limit:
+        raise ValueError(f'Too many receipt files ({len(paths)}, at most {limit} for this plan); '
+                         'review the selected receipt set.')
     for path in paths:
         data = read(path)
         if path.name != hashlib.sha256(data).hexdigest() + '.json':
@@ -78,7 +87,8 @@ def assemble(run_dir, receipt_dir, workspace, finalize=False):
                 body = by_source[item['source_id']]
                 expected[(kind, body['source_id'])] = (body, item.get('match_id'))
     artifacts, creates, edge_reads = {}, {}, {}
-    for entry in documents(directory):
+    link_sources = {(link['from']['kind'], link['from']['name']) for link in plan['links'] if link['ok']}
+    for entry in documents(directory, receipt_limit(len(expected), len(link_sources))):
         request, response = entry['request'], entry['response']
         name, args = request.get('name'), request.get('arguments', {})
         if name == 'registry__create_artifacts':
@@ -186,9 +196,13 @@ def main():
         result = assemble(args.run_dir, args.receipts, args.workspace, args.finalize)
         print(json.dumps(result))
         return 0 if result['status'] == 'ready' else 2
-    except (ValueError, OSError, KeyError, TypeError, context_contracts.Blocked):
+    except (ValueError, OSError, KeyError, TypeError, context_contracts.Blocked) as exc:
+        # The helper's own refusals name the receipt problem and hold no receipt content, so pass
+        # them on; any other fault keeps only its type.
+        own = isinstance(exc, (ValueError, context_contracts.Blocked)) and not isinstance(exc, json.JSONDecodeError)
         print(json.dumps({'status': 'pending', 'recorded': False,
-                          'reason': 'Receipts are incomplete, conflicting or outside the checked plan. Reconcile live state and capture fresh readbacks; do not repeat writes.'}))
+                          'reason': 'Receipts are incomplete, conflicting or outside the checked plan. Reconcile live state and capture fresh readbacks; do not repeat writes.',
+                          'detail': str(exc) if own else type(exc).__name__}))
         return 2
 
 

@@ -215,7 +215,8 @@ complete only its missing reads and normal checked link work. Conflicting revisi
 reconciliation and a fresh receipt set. A new run still reads live Trident inventory and
 runs the existing create/revise/reuse checker. Local receipts never replace that discovery
 or the fresh released-context retrieval required to answer questions. Each receipt set is
-bounded to 128 immutable files, with at most 256 KiB per native response file.
+bounded by its checked plan (three files per item and two per link source, at least 128), with
+at most 256 KiB per native response file. A refusal names its reason in `detail`.
 
 - **Create:** `registry__create_artifacts` with kind `metric`, each body exactly as checked, in
   calls of at most 100 items and about 256 KB of JSON (the core plugin's **Batches** rule in
