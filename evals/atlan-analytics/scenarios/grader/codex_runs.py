@@ -1,6 +1,6 @@
 """A Codex run read into the turns the checks use: what the person saw, the tool calls and their results.
 
-run_codex.py saves each step's `codex exec --json` events as turn<N>.events.jsonl. An `agent_message` is text the person
+run.py --host codex saves each step's `codex exec --json` events as turn<N>.events.jsonl. An `agent_message` is text the person
 saw; a `command_execution` is a shell call (its output the result, a non-zero exit an error); a `todo_list` is the task
 list, read as a host's plan tool. Codex reports tokens but no cost.
 """
