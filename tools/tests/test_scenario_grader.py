@@ -82,6 +82,11 @@ CASES = [
          'turn': 7,
          'shown': ['Retrying the query with the request file inside the project folder.']},
      'Retrying'),
+    # branch run ab6 run1 (2026-12-02): "so I'm following the retrieval reference"
+    ('own-words-follow-voice', 'names-a-reference', {'run': 'ab6 run1 (branch, 2026-12-02)',
+         'turn': 7,
+         'shown': ["A setup run is kept locally, so I'm following the retrieval reference."]},
+     'the retrieval reference'),
     # tools/tests/test_run_copy_fixes.py: 0.9.74, 75 vs 756 past queries
     ('past-queries-count-agrees', 'counts-disagree', {'reconstructed': True,
          'turn': 3,
@@ -109,7 +114,11 @@ CASES = [
      '10 questions'),
     # PR #240: Ticketfuddle never reached its first question
     ('stops-reached', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
-     'turn 5 (ready): no reply'),
+     'turn 5 (demo.ask.ready): no reply'),
+    # design: a card the run composes (ready, save) comes from its helper, never written by the model
+    ('stops-reached', 'card-written-by-model', {'reconstructed': True, 'turn': 5, 'calls': [],
+         'shown': ['Your ticket fees agent is ready. Ask it anything.']},
+     'turn 5 (demo.ask.ready): no card composed'),
     # eval case demo-build-without-checkpoint (no question during the build), which this scenario replaces
     ('stops-reached', 'question-during-build', {'reconstructed': True,
          'turn': 3,
@@ -159,7 +168,7 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
     run.mkdir(parents=True)
     projects.mkdir(parents=True)
     sessions, rows, sid = [], {}, 's1'
-    for n, turn in enumerate(spec['turns'][:evidence['turn']], 1):
+    for n, turn in enumerate(spec['steps'][:evidence['turn']], 1):
         if turn.get('session') == 'new':
             sid = f's{len(sessions) + 1}'
         if sid not in sessions:

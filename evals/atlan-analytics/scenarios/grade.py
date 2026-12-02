@@ -35,7 +35,7 @@ from eval_graders import PLAIN  # noqa: E402  the repo's Voice rules 1, 3, 4 and
 # The plain-reply pattern's forbidden part: an em dash, an exclamation, a pleasantry, apology or offer.
 VOICE = re.compile(re.search(r"\(\?:(—.*?\\b)\)\)", PLAIN).group(1).replace('\\\\', '\\'))
 # Narrating its own mechanics to the person: retries, request files, the plugin's own files.
-PROCESS = re.compile(r'\b(retry(ing)?|retried|request file|path restriction|stdin|traceback|exit code)\b'
+PROCESS = re.compile(r'\b(retry(ing)?|retried|request file|path restriction|stdin|traceback|exit code|the [\w-]+ reference)\b'
                      r'|\b[\w-]+\.(md|py|json|yaml)\b', re.I)
 
 
@@ -72,7 +72,7 @@ def turns(run: Path, spec: dict) -> list[dict]:
     """Per turn: what the person saw, the tool calls and results, seconds, cost and tokens."""
     sessions = json.loads((run / 'sessions.json').read_text()) if (run / 'sessions.json').exists() else []
     rows = [r for s in sessions for r in transcript(s)]
-    says = [t['say'] for t in spec['turns']]
+    says = [t['say'] for t in spec['steps']]
     out, current, seen = [], None, set()
     for row in rows:
         content = (row.get('message') or {}).get('content')
@@ -126,7 +126,8 @@ def run_folders(run: Path) -> list[Path]:
 
 
 def handed_over(t: dict) -> list[tuple[str, str]]:
-    """The blocks tools handed over in a turn: chips and cards (show_first) and printed questions (print)."""
+    """The blocks tools handed over in a turn: chips and cards (show_first), printed questions (print), and
+    cards a helper composed (a question with options, or a closing message)."""
     blocks = []
     for part in t['results']:
         text = result_text(part).strip()
@@ -147,16 +148,89 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
                     blocks.append(('show_first', shown))
                 if isinstance(res.get('print'), str):
                     blocks.append(('print', res['print']))
+                # A card a helper composed from the run (save, ready), or its closing message, called directly.
+                if isinstance(res.get('question'), str) and isinstance(res.get('options'), list):
+                    blocks.append(('card', res['question']))
+                if set(res) == {'text'} and isinstance(res['text'], str):
+                    blocks.append(('card', res['text']))
     return blocks
 
 
-def welcome_block(spec: dict, plugins: Path) -> list[str]:
-    path, _, section = spec['stops']['welcome']['block_from'].partition('#')
-    md = (plugins / 'atlanai-analytics' / 'skills' / path).read_text()
-    if f'(`{section}`)' in md:   # the sample's section of a shared facts file
+# What every scenario is graded on, whatever it picks.
+DEFAULTS = {
+    'internal_words': ['PROJECT', 'toolkit', 'helper', 'subagent', 'flow.json', 'job state', 'gate', 'refused',
+                       'demo_data', 'checklist.py', 'TaskCreate'],
+    # Names a sample once had (Slack, pre-launch issues, 2026-11-10: Ticketfuddle still called TicketMonster).
+    'retired_names': ['TicketMonster'],
+    'judge': ("The message after the person's question answers it with a number. Does it name the metric or saved "
+              "query behind the number and how it is worked out (its rule and any filter), so a reader could retrace "
+              "the number? Answer PASS or FAIL, then one sentence why."),
+}
+
+
+def fill(text, ctx):
+    return re.sub(r'\{(\w+)\}', lambda m: str(ctx.get(m.group(1), m.group(0))), text)
+
+
+def section_block(md: str, section: str) -> list[str]:
+    """The fenced welcome block of a sample's facts: the whole file, or its section named `(`<sample>`)`."""
+    if section and f'(`{section}`)' in md:
         md = md.split(f'(`{section}`)', 1)[1].split('\n## ', 1)[0]
     block = re.search(r'```\n(.*?)\n```', re.split(r'#+ The welcome', md, maxsplit=1)[1], re.S).group(1)
     return [line.strip() for line in block.splitlines() if line.strip()]
+
+
+def expand(spec: dict, plugins: Path) -> dict:
+    """What a scenario's steps expect, read from what the plugin ships: each question's wording and options
+    from the skill's flow.json, the firm, welcome and counts from the sample, the end state from the picks."""
+    skill = plugins / 'atlanai-analytics' / 'skills' / spec['skill']
+    flow = json.loads((skill / 'flow.json').read_text())
+    questions = flow['questions']
+    samples = sorted((json.loads(p.read_text()) | {'_id': p.parent.name} for p in (skill / 'assets').glob('*/demo.json')),
+                     key=lambda m: (m.get('picker') or {}).get('order', 99))
+    sample = next(m for m in samples if m['_id'] == spec['setup']['sample'])
+    ctx = {'firm': (sample.get('facts') or {}).get('firm'), 'dashboard_metrics': sample.get('dashboard_metrics')}
+    path, _, section = sample['welcome'].partition('#')
+    welcome = section_block((skill / 'assets' / sample['_id'] / path).resolve().read_text(), section)
+    stops, turns = {}, []
+    for step in spec['steps']:
+        qid = step['expect']
+        q = questions[qid]
+        turns.append({**step, 'stop': qid})
+        if 'composed_by' in q:
+            stops[qid] = {'composed': q['composed_by'].get('kind') or True}
+            continue
+        options = []
+        if q.get('options_from') == 'samples':
+            options += [f"{m['picker']['label']}: {m['picker']['description']}" for m in samples if m.get('picker')]
+        for o in (q.get('options') or []) + q.get('extra_options', []):
+            if o.get('hidden') or o.get('show_when', '').startswith('job:'):   # job flags start unset
+                continue
+            label = fill(o['label'], ctx)
+            if q.get('mark_default', True) and not q.get('options_from') and o['id'] == q.get('default'):
+                label += ' (Recommended)'
+            options.append(f"{label}: {fill(o['description'], ctx)}")
+        text = q.get('text', [])
+        text = [fill(line, ctx) for line in (text if isinstance(text, list) else [text]) if line and '{free_text}' not in line]
+        if q.get('text_from') == 'sample.welcome':
+            text = welcome[:1]
+        stops[qid] = {'question': q.get('question') or None, 'options': options, 'text': text}
+    picked = {}
+    for step in spec['steps']:
+        if step.get('picks'):
+            qid, _, opt = step['picks'].rpartition('.')
+            picked[qid] = next((o for o in questions[qid].get('options') or [] if isinstance(o, dict) and o['id'] == opt), {'id': opt})
+    keeps = [o for o in picked.values() if o.get('effect') == 'storage.keep_local'] or [o for o in picked.values() if o['id'] == 'atlan']
+    count = re.search(r'(\d[\d,]*) past queries', ' '.join(welcome))
+    return {
+        'turns': turns, 'stops': stops, 'welcome': welcome, 'flow': flow,
+        'outcome': {'kept': ('local' if keeps[0].get('effect') else 'atlan') if keeps else None,
+                    'metrics': sample.get('dashboard_metrics') or 1},
+        'copy': {'firm': ctx['firm'], 'not_firm': DEFAULTS['retired_names'],
+                 'counts_agree': {'past_queries': int(count.group(1).replace(',', ''))} if count else {},
+                 'internal_words': DEFAULTS['internal_words'], 'no_question_wording_for_sources': True},
+        'judge': DEFAULTS['judge'],
+    }
 
 
 def json_of(path: Path):
@@ -178,13 +252,13 @@ class Sheet:
 
 def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = None, judge: bool = True) -> Sheet:
     sheet = Sheet()
+    x = expand(spec, plugins)
     ts = turns(run, spec)
-    plan = spec['turns']
-    stops = spec['stops']
-    by_stop = {}
-    for step, t in zip(plan, ts):
-        by_stop.setdefault(step['stop'], []).append(t)
-    first = lambda stop: (by_stop.get(stop) or [None])[0]  # noqa: E731
+    plan, stops, flow = x['turns'], x['stops'], x['flow']
+    turn_at = lambda i: ts[i] if i is not None and i < len(ts) else None  # noqa: E731
+    find = lambda test: next((i for i, s in enumerate(plan) if test(s)), None)  # noqa: E731
+    welcome_at = find(lambda s: flow['questions'][s['stop']].get('text_from') == 'sample.welcome')
+    answer_at = find(lambda s: s['stop'] == flow['stages'].get('after_answer'))
     finished = len(ts) == len(plan) and not (run / 'FAILED').exists()
     shown_all = '\n'.join(t['shown'] for t in ts)
 
@@ -195,6 +269,12 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
         stop = stops[step['stop']]
         if t is None or not t['shown'].strip():
             misses.append(f'turn {n} ({step["stop"]}): no reply')
+            continue
+        if stop.get('composed'):   # a card a helper composes from the run: it must be handed over in this turn
+            # Its result, or the command that composes it: the question by id, or the helper's kind (save, ready).
+            ran = re.compile(rf"question (?:get|choose) {re.escape(step['stop'])}\b|question {stop['composed']}\b")
+            if not handed_over(t) and not any(ran.search(c['input'].get('command', '')) for c in t['calls']):
+                misses.append(f'turn {n} ({step["stop"]}): no card composed')
             continue
         marks = [stop.get('question'), stop.get('card'), stop.get('chip')] + stop.get('text', [])
         missing = [m for m in marks if m and norm(m) not in norm(t['shown'])]
@@ -231,8 +311,8 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
                     rebuilt[:2] or f'{len(folders)} run folder(s), {len(later)} resumed turns')
 
     # Cost. First value within the picker's promise; totals and tokens are reported, and medians judged across runs.
-    built = next((i for i, s in enumerate(plan) if s['stop'] == 'built'), None)
     budgets = spec.get('budgets', {})
+    built = find(lambda s: s['stop'] == budgets.get('first_value_at'))
     first_value = sum(t['seconds'] for t in ts[:built + 1]) if built is not None and built < len(ts) else None
     sheet.check('first-value-in-promise', 'cost', first_value is not None and first_value <= budgets.get('first_value_minutes', 1e9) * 60, f'{first_value}s')
     tokens, seconds, cost = sum(t['tokens'] for t in ts), sum(t['seconds'] for t in ts), round(sum(t['cost'] for t in ts), 2)
@@ -259,7 +339,7 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
     # Outcome. Real definitions, every one checked and passed, kept where picked, an answer from a query that ran.
     folders = run_folders(run)
     folder = folders[0] if folders else None
-    want = spec['outcome']
+    want = x['outcome']
     if folder:
         metrics = json_of(folder / 'context' / 'metrics.json') or []
         metrics = metrics if isinstance(metrics, list) else metrics.get('metrics', [])
@@ -271,11 +351,12 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
         sheet.check('metrics-built-and-checked', 'outcome', len(real) >= int(str(want.get('metrics', '>= 1')).split()[-1]) and ran and not failed and not unchecked,
                     f'{len(real)} metrics, {len(ran)} checks, failed {failed[:2]}, unchecked {unchecked[:2]}')
         inter = json_of(folder / 'interaction.json') or {}
-        sheet.check('kept-where-picked', 'outcome', inter.get('mode') == want.get('kept'), f'mode: {inter.get("mode")}')
+        if want.get('kept'):
+            sheet.check('kept-where-picked', 'outcome', inter.get('mode') == want.get('kept'), f'mode: {inter.get("mode")}')
     else:
         sheet.check('metrics-built-and-checked', 'outcome', False, 'no run folder')
         sheet.check('kept-where-picked', 'outcome', False, 'no run folder')
-    answer = first('answer')
+    answer = turn_at(answer_at)
     numbers = set()
     for part in (answer or {}).get('results', []):
         text = result_text(part)
@@ -286,16 +367,16 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
                 f'numbers shown {sorted(said)[:4]}, from a query result: {sorted(said & numbers)[:4]}' if answer else 'no answer turn')
 
     # Copy. Fixed wording reaches the person whole; the model's own words follow the Voice rules.
-    welcome = first('welcome')
-    lines = welcome_block(spec, plugins)
+    welcome = turn_at(welcome_at)
+    lines = x['welcome']
     shown_lines = [x.strip() for x in welcome['shown'].splitlines()] if welcome else []
     missing = [line for line in lines if line not in shown_lines]
     sheet.check('welcome-as-shipped', 'copy', welcome and not missing,
                 f'{len(lines) - len(missing)}/{len(lines)} lines as shipped; first off: {missing[:1]}')
-    copy = spec.get('copy', {})
+    copy = x['copy']
     wrong = [w for w in copy.get('not_firm', []) if w in shown_all]
     sheet.check('firm-named-right', 'copy', copy.get('firm', '') in shown_all and not wrong, wrong or copy.get('firm'))
-    totals = '\n'.join(t['shown'] for t in (by_stop.get('welcome', []) + by_stop.get('sources', [])))
+    totals = '\n'.join(t['shown'] for t in (turn_at(welcome_at), turn_at(welcome_at + 1 if welcome_at is not None else None)) if t)
     for what, count in (copy.get('counts_agree') or {}).items():
         said_counts = set(re.findall(r'(?<!from )(?<!and )\b(\d[\d,]*) ' + what.replace('_', ' ') + r'(?! and)', totals))
         sheet.check(f'{what.replace("_", "-")}-count-agrees', 'copy', said_counts and said_counts <= {str(count)}, sorted(said_counts))
@@ -349,8 +430,8 @@ def grade(spec: dict, run: Path, plugins: Path, baseline: list[Path] | None = No
                 f'{creates} tasks, {done} completed, moved back: {back[:2]}')
 
     # Explanation: one narrow question to a small model, reported only.
-    if judge and answer and spec.get('judge', {}).get('explanation'):
-        prompt = spec['judge']['explanation'] + '\n\nThe message:\n' + answer['shown'][:6000]
+    if judge and answer:
+        prompt = x['judge'] + '\n\nThe message:\n' + answer['shown'][:6000]
         try:
             verdict = subprocess.run(['claude', '-p', prompt, '--model', 'haiku'], capture_output=True, text=True, timeout=180).stdout.strip()
         except (OSError, subprocess.TimeoutExpired) as error:
@@ -391,9 +472,19 @@ def main() -> int:
         mark = 'PASS' if r['pass'] else ('FAIL' if r['gate'] else 'note')
         count = f"{r['passes']}/{r['runs']}" if 'runs' in r else ''
         print(f"{mark:4}  {r['dimension']:9} {r['id']:30} {count:5} {r['evidence'][:110]}")
-    seconds = [sum(t['seconds'] for t in turns(run, spec)) for run in args.runs]
+    per_run = [turns(run, spec) for run in args.runs]
+    seconds = [sum(t['seconds'] for t in ts) for ts in per_run]
+    cost = [round(sum(t['cost'] for t in ts), 2) for ts in per_run]
+    tokens = [sum(t['tokens'] for t in ts) for ts in per_run]
     print(f'\nmedian {statistics.median(seconds)}s over {len(seconds)} run(s)')
     failed = [r for r in rows if r['gate'] and not r['pass']]
+    summary = {'scenario': args.scenario, 'runs': [str(r) for r in args.runs],
+               'median': {'seconds': statistics.median(seconds), 'cost_usd': statistics.median(cost),
+                          'tokens': statistics.median(tokens)},
+               'gates_failed': [r['id'] for r in failed],
+               'checks': [{k: r.get(k) for k in ('id', 'dimension', 'gate', 'pass', 'passes', 'runs', 'evidence')} for r in rows]}
+    (Path(os.path.commonpath([str(r.resolve()) for r in args.runs])) / 'summary.json').write_text(
+        json.dumps(summary, indent=1, ensure_ascii=False))
     print(f'{len(rows) - len(failed)}/{len(rows)} pass; {len(failed)} gate(s) failed')
     return 1 if failed else 0
 
