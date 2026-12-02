@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""accuracy.py: check the fixes the demo diagnoses from an accuracy check's misses.
+"""accuracy.py: an accuracy check's fixes, the versions they make, its result and its save.
 
     python3 accuracy.py fixes --evals <evals-run> --file <fixes.json>
     python3 accuracy.py version --evals <evals-run> --run <run> --metric <name> --head-version <N>
@@ -106,8 +106,8 @@ def cmd_fixes(a) -> dict:
 
 def fixes_ask(fixes: list, workspace=None) -> dict:
     """The "Which fixes should I apply?" card, composed from the checked fixes: one option per fix, never one that
-    applies them all, Recommended on the first unless it carries a caution, and Keep the score. The demo passes it to
-    `question get demo.check.pick_fixes --options -`, so its wording is this code's, not the model's."""
+    applies them all, Recommended on the first unless it carries a caution, and Keep the score. It is asked as it is
+    (the demo passes it through its own card, demo.check.pick_fixes), so its wording is this code's, not the model's."""
     lines, options = [], []
     for n, f in enumerate(fixes, 1):
         misses = ", ".join(str(m) for m in f.get("misses") or [])
@@ -156,7 +156,7 @@ CARD_KEPT = ("metric_ref", "measure_id", "source_id", "gotchas", "tier", "tier_b
 
 def cmd_version(a) -> dict:
     """The next version of a saved metric with its fix applied: the `metadata` for
-    registry__append_artifact_version, built from this run's definition, never retyped. The demo makes
+    registry__append_artifact_version, built from this run's definition, never retyped. The check makes
     the same edit on this machine right after, so this run stays at the version Atlan holds."""
     ev, run = pathlib.Path(a.evals), pathlib.Path(a.run)
     changes = _changes_for(load(ev / "fixes.json", []), a.metric)

@@ -15,7 +15,6 @@
     toolkit.py source open <id> <folder> --samples <dir>    # low level: lay out a sample's working folder
     toolkit.py source requests <id> --run-dir R --samples <dir>
     toolkit.py metrics edit --run-dir R <request.json>       # change one metric or saved query, by definition field
-    toolkit.py accuracy fixes|version|result|saved ...      # an accuracy check's fixes, versions, score and save
 
 A skill keeps its own data (flow.json, sample folders) and passes their paths in; the toolkit
 knows no skill. Their formats: ../schemas/toolkit.schema.json (a flow, and $defs/sample). Every flow command's result ends with `state`. A call the flow does not allow is
@@ -1048,9 +1047,9 @@ def parser():
     return p
 
 
-# Shared domain commands, each in its own module beside this one: the metric edit (edit_metric.py) and the
-# accuracy check's fixes, versions, score and save (accuracy.py). Every skill reaches them through the toolkit.
-PASSTHROUGH = {('metrics', 'edit'): ('edit_metric', 2), ('accuracy',): ('accuracy', 1)}
+# A shared domain command in its own module beside this one: the metric edit (edit_metric.py). Every skill reaches it
+# through the toolkit.
+PASSTHROUGH = {('metrics', 'edit'): ('edit_metric', 2)}
 
 
 def main(argv=None):

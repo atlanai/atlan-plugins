@@ -393,7 +393,7 @@ class DemoFlow(unittest.TestCase):
         self.assertIn('accuracy.md#4', picked['next']['run'])
 
     def test_the_fixes_card_is_composed_in_code(self):
-        sys.path.insert(0, str(TOOLKIT / 'scripts'))
+        sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))
         import accuracy
         ask = accuracy.fixes_ask([
             {'kind': 'metric', 'metric': 'Net revenue', 'misses': [3], 'why': 'Refunds counted.', 'rule_now': 'all orders',
