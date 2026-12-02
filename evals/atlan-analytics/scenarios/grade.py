@@ -127,11 +127,11 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
     blocks = []
     for part in t['results']:
         text = result_text(part).strip()
-        if 'side view: ' in text and not text.lstrip().startswith('{'):  # a renderer that prints its chip as text
-            lines = text.split('side view: ')[0].splitlines()
-            start = next((i for i, line in enumerate(lines) if line.strip()[:1] in CHIPS), None)
-            if start is not None:
-                blocks.append(('show_first', '\n'.join(lines[start:]).strip()))
+        if 'side view: ' in text and not text.lstrip().startswith('{'):
+            # A renderer that prints its chip as text: the paragraph just before its side-view line.
+            last = text.split('side view: ')[0].strip().split('\n\n')[-1].strip()
+            if last[:1] in CHIPS:
+                blocks.append(('show_first', last))
             continue
         for line in text.splitlines()[-1:]:
             try:

@@ -536,6 +536,7 @@ def reply(folder, job, result, move=None):
     result['next'] = resolve(job, move) if move else next_move(job, st)
     relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
     relay += [RELAY_CHIP] if result.get('show_first') else []
+    relay += [result.pop('relay_engine')] if result.get('relay_engine') else []
     if result.get('print') and 'ask_native' in result:
         relay.append(RELAY_CARD)
     elif result.get('print'):
@@ -831,8 +832,10 @@ def step_metrics(folder, model):
         result['show_first'] = chip
     if code == 3:
         result['gate'] = data.get('gate') or data
+        result['relay_engine'] = ("To the person, say what was built, never the engine's steps, gates, "
+                                  "statuses or refusals: the chip says what landed.")
         return reply(folder, job, result, {'kind': 'command', 'run': f'metrics step --model {model}',
-                                           'say': "Answer this gate as its instructions say, then run metrics step again."})
+                                           'say': "Answer this step as its instructions say, then run metrics step again."})
     if code != 0:
         raise FlowError(f'The engine stopped: {tail}')
     export = run_dir / 'engine-export'
