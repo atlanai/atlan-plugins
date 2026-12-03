@@ -46,6 +46,9 @@ MEASURES = {
     'date plus fraction': 'DATE ( 2024, 1, 1 ) + 0.5',
     'date minus date': 'DATE ( 2024, 3, 1 ) - DATE ( 2024, 2, 1 )',
     'year of text': 'YEAR ( "3/5/2024" )',
+    'day gap': 'IF ( COUNTROWS ( Orders ) > 0, '
+               'DATEDIFF ( DATE ( 2024, 3, 1 ), DATE ( 2024, 2, 28 ), DAY ), '
+               'DATEDIFF ( BLANK (), BLANK (), DAY ) )',
     'year of date': 'YEAR ( DATE ( 2024, 3, 5 ) )',
 }
 GRAPH = [{'from_table': 'shop.sales.orders', 'from_column': 'customer_id',
@@ -135,6 +138,10 @@ class DaxConformanceSqlErrorsTest(unittest.TestCase):
                 self.assertNotIn("'", sql.split('FROM')[0])
                 if DUCKDB:
                     self.assertEqual(self.run_sql(sql)[0][0], value)
+
+    @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
+    def test_datediff_binds_the_interval_and_blank_branch_in_duckdb(self):
+        self.assertEqual(self.run_sql(self.sql('Day Gap')), [(-2,)])
 
     def test_text_with_a_separator_is_refused_by_name(self):
         self.refused('Text Decimal', "by the model's culture")

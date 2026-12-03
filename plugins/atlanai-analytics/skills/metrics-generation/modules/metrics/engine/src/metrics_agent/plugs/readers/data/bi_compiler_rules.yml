@@ -1847,6 +1847,8 @@ rules:
       template: "DATEDIFF({2}, {0}, {1})"
       keyword_values: {"2": [year, quarter, month, day, hour, minute, second]}
       dialect_templates:
+        # DuckDB takes a string unit and needs a temporal type when both inputs are NULL.
+        duckdb: "DATEDIFF('{2}', CAST({0} AS TIMESTAMP), CAST({1} AS TIMESTAMP))"
         bigquery: "DATETIME_DIFF(CAST({1} AS DATETIME), CAST({0} AS DATETIME), {2})"
       # Postgres has no DATEDIFF: the boundaries crossed, written per part.
       part_arg: 2
