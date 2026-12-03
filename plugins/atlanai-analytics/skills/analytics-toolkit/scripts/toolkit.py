@@ -82,6 +82,8 @@ def parser():
     ed = metrics.add_parser('edit', help='Change one metric or saved query by definition field; re-check it and hand over the edit card',
                             description=EDIT_REQUEST)
     ed.add_argument('--run-dir', required=True)
+    ed.add_argument('--evals', help="a fix of an accuracy check: its eval folder, so the card shows the missed question")
+    ed.add_argument('--misses', help='with --evals: the missed questions the fix is for, by case id, comma separated')
     ed.add_argument('request', help='a JSON file outside the run')
     milestone = verbs('milestone', 'What the person sees when work lands')
     v = milestone.add_parser('show', help='Draw the due chip or card')
@@ -107,7 +109,7 @@ def main(argv=None):
     try:
         cmd = (args.noun, args.verb)
         if cmd == ('metrics', 'edit'):   # prints its own result: the edit card, or blocked with the reason
-            return edit(args.run_dir, args.request, f)
+            return edit(args.run_dir, args.request, f, args.evals, args.misses)
         if cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
         elif cmd in (('job', 'state'), ('job', 'status')):
             job = load_job(f)

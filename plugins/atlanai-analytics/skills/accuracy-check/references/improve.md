@@ -47,8 +47,10 @@ Never raise saved queries with the person.
 
 - **Context on this machine:** write `{"name": "<metric>", "changes": <the fix's changes>,
   "before": "<old rule>", "after": "<new rule>"}` to `<evals-run>/fix-request.json`, never in the
-  run (an answering agent that reads it no longer tests the context), and run `EDIT <that file>`,
-  one per metric a shared fix names. A failing check keeps the old rule: say so and ask the fixes
+  run (an answering agent that reads it no longer tests the context), and run `EDIT --evals
+  <evals-run> --misses <the fix's misses> <that file>`, one per metric a shared fix names: its card names each missed
+  question. A `next` of kind `judgement` (no number the check sees moved) asks you to check the change addresses the
+  miss: say so in one line, or go back to the fixes card. A failing check keeps the old rule: say so and ask the fixes
   question again with the fixes left.
 - **Context in Atlan:** a ticked fix is the approval to apply and release it here. For each metric:
   read its head (`registry__get_artifact`, `properties: []`) for `etag` and `version_ordinal`;

@@ -155,13 +155,26 @@ def install_export(run_dir, export):
 # definition is kept beside the run. A passing check updates the engine's copies and a failing check restores the old
 # rule.
 
-def edit(run_dir, request, folder=None):
+def edit(run_dir, request, folder=None, evals=None, misses=None):
     """`metrics edit`: prints one JSON object, the edit card or blocked with the reason (exit 2). In a job with an open
     card, a finished change leads back to it (demo-off-script turn 11: a string `next` ended the turn on the model's
     own summary)."""
     try:
         run = Project(layout.follow(run_dir))
-        result = edit_metric(run, json.loads(Path(request).read_text()))
+        asked = json.loads(Path(request).read_text())
+        if evals:   # a fix of a check: the card shows the missed question, not the rule words the model wrote
+            asked = {**asked, **missed_words(Path(evals), [m.strip() for m in str(misses or '').split(',') if m.strip()])}
+        result = edit_metric(run, asked)
+        if evals and result.get('status') == 'ok' and (not result.get('computed', True)
+                                                           or len(set(map(str, result.get('checked') or [0, 1]))) == 1):
+            # A declared reasoning point: the change moved no number the check can see, so it may not touch the miss.
+            fixes = fixes_card(folder)
+            result['next'] = {'kind': 'judgement', 'say': (
+                'Check the change addresses the miss: compare the miss\'s trusted SQL with the metric\'s new definition. '
+                'Say so in one line, or go back to the fixes card' + (f' (question get {fixes} --options '
+                f'{Path(evals) / "fixes-ask.json"})' if fixes else '') + '.')}
+            print(json.dumps(result))
+            return 0
         if result.get('status') == 'ok' and folder is not None:
             try:
                 job = load_job(folder)
@@ -175,6 +188,41 @@ def edit(run_dir, request, folder=None):
     except (ProjectError, ValueError, OSError) as exc:
         print(json.dumps({"status": "blocked", "message": str(exc)}))
         return 2
+
+
+# A change to these fields moves no computed value: words, examples and the engine's own notes.
+UNCOMPUTED = ('description', 'display_name', 'examples', 'extensions')
+
+
+def missed_words(ev, misses):
+    """The edit card's before and after for a fix of a check: each missed question with its known answer and the
+    agent's last answer, and the after "on the next test". A fix's card showed the metric's total before and after,
+    unchanged, for a miss the total never showed (audit #6, 2026-12-03)."""
+    spec = json.loads((ev / 'work' / 'spec.json').read_text()) if (ev / 'work' / 'spec.json').is_file() else {}
+    number = {str(r.get('id')): (n, r.get('question') or '') for n, r in enumerate(spec.get('records') or [], 1)}
+    runs = sorted((d for d in (ev / 'hillclimb').glob('*') if d.name != 'raw' and (d / 'answers').is_dir()),
+                  key=lambda d: d.stat().st_mtime)
+    lines = []
+    for case in misses:
+        n, question = number.get(case, (case, ''))
+        gold = ev / 'eval' / 'gold' / f'{case}.json'
+        rows = (json.loads(gold.read_text()) or {}).get('rows') if gold.is_file() else None
+        known = ', '.join(str(x) for x in rows[0]) if rows and isinstance(rows[0], list) else 'not recorded'
+        said = runs[-1] / 'answers' / f'{case}_rep0.json' if runs else None
+        got = str((json.loads(said.read_text()) or {}).get('answer') or '').strip() if said and said.is_file() else ''
+        lines.append(f'Question {n}' + (f', "{question}"' if question else '') + f': known answer {known}; your agent '
+                     f'answered {" ".join(got.split())[:160].rstrip(".") or "nothing"}.')
+    return {'before': ' '.join(lines), 'after': 'On the next test.'} if lines else {}
+
+
+def fixes_card(folder):
+    """The job's card that asks which fixes to apply, or None."""
+    try:
+        job = load_job(folder) if folder is not None else None
+    except FlowError:
+        return None
+    return next((qid for qid, q in ((job or {}).get('_flow') or {}).get('questions', {}).items()
+                 if isinstance(q, dict) and 'ACC fixes' in str(q.get('composed_from') or '')), None)
 
 
 def _select(run, name):
@@ -237,8 +285,10 @@ def edit_metric(run, request):
                         'the rows it returned, or {"error": "<the tool\'s message>"}. The new rule counts, and its card '
                         'shows, only once it has run; a failure puts the old rule back.'}
     _mirror_edit(run, kind, body, changes, kept, version)
-    return {**_edit_card(run, kind, body, request, old_text, was), 'status': 'ok', 'name': body['name'], 'version': version + 1,
-            'previous': str(kept), 'changed': [c['path'] for c in changes], 'next': DONE}
+    computed = any(c['path'].split('.')[0] not in UNCOMPUTED for c in changes)
+    return {**_edit_card(run, kind, body, request, old_text, was, computed), 'status': 'ok', 'name': body['name'],
+            'version': version + 1, 'previous': str(kept), 'changed': [c['path'] for c in changes], 'next': DONE,
+            'computed': computed, 'checked': [was, _checked(run, kind, body)]}
 
 
 # What a finished change tells the session: a reply named the old version's file (2026-11-27).
@@ -305,7 +355,7 @@ def _checked(run, kind, body):
             return None
 
 
-def _edit_card(run, kind, body, request, old_text, was):
+def _edit_card(run, kind, body, request, old_text, was, computed=True):
     """The card that shows the change, with the edit's own result: one number before and after, and each rule in the
     plain words the request gives (else the metric's description, when the change rewrote it)."""
     import side_view
@@ -317,7 +367,9 @@ def _edit_card(run, kind, body, request, old_text, was):
     if not words and old_text.get('description') != body.get('description'):
         words = {'before': old_text.get('description') or '', 'after': body.get('description') or ''}
     extra = {k: request[k] for k in ('note', 'added', 'removed') if request.get(k)}
-    data = {'metric': label, 'values': [[label, was, now]], **{k: v for k, v in words.items() if v}, **extra}
+    # The value arrow only where a computed field changed: a description's change showed "X → X" (audit #6).
+    data = {'metric': label, 'values': [[label, was, now] if computed else [label, '', '']],
+            **{k: v for k, v in words.items() if v}, **extra}
     return side_view.handed(side_view.show_card(run.root, 'edit', data))
 
 # Where the engine keeps its own copy of a definition field (its card names a few differently).

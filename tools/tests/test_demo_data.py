@@ -1043,6 +1043,50 @@ class DemoFlow(unittest.TestCase):
             kit.metrics.edit('run', str(self.folder / 'request.json'), self.folder)
         return json.loads(out.getvalue())
 
+    def test_a_fixs_edit_card_shows_the_missed_question_and_asks_for_a_judgement_when_nothing_moved(self):
+        # Audit #6, the walk on Fixit (2026-12-03): the fix's edit card showed the metric's total before and after,
+        # "31% → 31%", for a miss the total never showed (per crew member), with the rule words the model wrote. With
+        # --evals and --misses the card names the missed question, its known answer and the agent's last answer, and
+        # "on the next test"; the arrow only where a computed field changed; and when no number moved, a judgement.
+        import contextlib
+        import io
+        import side_view
+        ev = self.folder / 'ev'
+        (ev / 'work').mkdir(parents=True)
+        (ev / 'work' / 'spec.json').write_text(json.dumps({'records': [{'id': 'm1', 'question': 'What did labour cost?'},
+                                                                      {'id': 'm2', 'question': 'How busy were the crews?'}]}))
+        (ev / 'eval' / 'gold').mkdir(parents=True)
+        (ev / 'eval' / 'gold' / 'm2.json').write_text(json.dumps({'rows': [['Crew A', 0.8]]}))
+        (ev / 'hillclimb' / 'baseline' / 'answers').mkdir(parents=True)
+        (ev / 'hillclimb' / 'baseline' / 'answers' / 'm2_rep0.json').write_text(json.dumps({'answer': 'Crews were 61% busy.'}))
+        words = kit.metrics.missed_words(ev, ['m2'])
+        self.assertEqual(words, {'before': 'Question 2, "How busy were the crews?": known answer Crew A, 0.8; your agent '
+                                           'answered Crews were 61% busy.', 'after': 'On the next test.'})
+        drawn = []
+        with mock.patch.object(side_view, 'show_card', side_effect=lambda run, kind, data: drawn.append(data) or ''), \
+                mock.patch.object(kit.metrics, '_checked', return_value=0.31):
+            kit.metrics._edit_card(mock.Mock(root=self.folder), 'metric', {'name': 'util'}, words, {}, 0.31, computed=False)
+        self.assertEqual(drawn[0]['values'], [['util', '', '']], 'no arrow where no computed field changed')
+        self.at(['sources', 'test', 'save', 'ask'], **{'demo.setup.pick_demo': 'yard'})
+        (self.folder / 'request.json').write_text('{"name": "util", "changes": [{"path": "description", "value": "x"}]}')
+        sent = []
+
+        def run(computed, checked):
+            out = io.StringIO()
+            with mock.patch.object(kit.metrics, 'Project'), mock.patch.object(kit.metrics, 'layout'), \
+                    mock.patch.object(kit.metrics, 'edit_metric', side_effect=lambda r, req: sent.append(req) or {
+                        'status': 'ok', 'next': kit.metrics.DONE, 'computed': computed, 'checked': checked}), \
+                    contextlib.redirect_stdout(out):
+                kit.metrics.edit('run', str(self.folder / 'request.json'), self.folder, str(ev), 'm2')
+            return json.loads(out.getvalue())
+        judged = run(False, [0.31, 0.31])
+        self.assertEqual(judged['next']['kind'], 'judgement')
+        self.assertIn('question get demo.check.pick_fixes', judged['next']['say'])
+        self.assertEqual(sent[0]['before'], words['before'])
+        self.assertEqual(run(True, [0.31, 0.31])['next']['kind'], 'judgement', 'a computed change that moved nothing')
+        moved = run(True, [0.31, 0.27])['next']
+        self.assertNotEqual(moved.get('kind') if isinstance(moved, dict) else moved, 'judgement')
+
     def test_the_fixes_card_is_composed_in_code(self):
         sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))
         import accuracy
