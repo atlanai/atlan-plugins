@@ -118,7 +118,7 @@ def check_flow(flow):
 
     for stage in flow['stages'].get('stages', []):
         where = f'stage {stage.get("id")}'
-        for c in stage.get('done_when', []) + ([stage['enters_when']] if 'enters_when' in stage else []):
+        for c in stage.get('done_when', []) + entry(stage):
             cond(c, where)
         for qid in stage.get('questions', []):
             if qid not in questions:
@@ -158,6 +158,12 @@ def check_flow(flow):
                 cond(o['show_when'], f'{qid}.{o["id"]}')
             move(o.get('leads_to'), f'{qid}.{o["id"]}')
     return problems
+
+
+def entry(stage):
+    """A repeat stage's enters_when, as a list: one condition, or several, any of which enters it."""
+    when = stage.get('enters_when')
+    return [] if when is None else when if isinstance(when, list) else [when]
 
 
 def then_of(move, job, done):

@@ -57,7 +57,10 @@
    },
    {
     "id": "next",
-    "enters_when": "step:ask",
+    "enters_when": [
+     "step:ask",
+     "job:check_started"
+    ],
     "repeat": true,
     "questions": [
      "demo.ask.after_answer",

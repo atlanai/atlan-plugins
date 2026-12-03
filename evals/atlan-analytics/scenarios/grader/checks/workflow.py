@@ -4,7 +4,7 @@ through the toolkit or the card is asked again."""
 import re
 
 from ..catalog import Result, check
-from ..runs import handed_over, norm, run_folders
+from ..runs import norm, result_text, run_folders
 from .failures import PLUGIN
 
 # Commands that build a demo again (demo-specific until a second skill has scenarios).
@@ -90,10 +90,12 @@ def expected_sequence_followed(r):
             if any(c['name'] == 'AskUserQuestion' for c in t['calls']):
                 problems.append((f'turn {n} ({card}): asks a question where the turn should end',
                                  'asks a question where the turn should end'))
-        elif stop.get('composed'):   # a card a helper composes from the run: it must be handed over in this turn
-            # Its result, or the command that composes it: the question by id, or the helper's kind (save, ready).
+        elif stop.get('composed'):   # a card a helper composes from the run: the toolkit hands it over in this turn
+            # The command that composes it, accepted: the question by id, or the helper's kind (save, ready). Text in
+            # chat that reads like the card is not it (Codex final round, PR 270 at 1d64d777, turn 6: the card was
+            # refused and the model asked its question in plain chat).
             ran = re.compile(rf"question (?:get|choose) {re.escape(card)}\b|question {stop['composed']}\b")
-            if not (handed_over(t) or any(ran.search(c['input'].get('command', '')) for c in t['calls'])):
+            if not any(ran.search(c['input'].get('command', '')) and not refused(t, c) for c in t['calls']):
                 problems.append((f'turn {n} ({card}): no card composed', 'no card composed'))
         else:
             marks = [stop.get('question'), stop.get('card'), stop.get('chip')] + stop.get('text', [])
@@ -106,6 +108,11 @@ def expected_sequence_followed(r):
             for e in ([f'missing {missing[:2]}'] if missing else []) + ([f'asks after its question: {after[0][:60]!r}'] if after else []):
                 problems.append((f'turn {n} ({card}): {e}', e))
         if t is not None and not stop.get('end'):
+            # The toolkit refusing the very card the step expects is the flow's own failure, even when the model then
+            # does what the refusal names (Codex final round, PR 270 at 1d64d777, turn 6).
+            get = re.compile(rf"question get {re.escape(card)}(?![\w.])")
+            if any(c['name'] == 'Bash' and get.search(c['input'].get('command', '')) and refused(t, c) for c in t['calls']):
+                problems.append((f'turn {n}: {card}: the toolkit refused the expected card', 'the toolkit refused the expected card'))
             # No later step's work before the card is answered: a set's run before its card, a command of its moves.
             picked = step.get('select') if isinstance(step.get('select'), list) else [step.get('select')]
             work = later_work(flow, card, picked)
@@ -144,6 +151,12 @@ def resume(r):
     folders = run_folders(r.path)
     return Result(later and not rebuilt and len(folders) == 1,
                   rebuilt[:2] or f'{len(folders)} run folder(s), {len(later)} resumed turns')
+
+
+def refused(t, call):
+    """Whether the toolkit refused a call of this turn: its result says status refused."""
+    text = ''.join(result_text(p) for p in t['results'] if p.get('tool_use_id') == call.get('id'))
+    return bool(re.search(r'"status":\s*"refused"', text))
 
 
 # A question command of the toolkit, as a step runs it: the verb, the id (with any option), and whether it is typed.

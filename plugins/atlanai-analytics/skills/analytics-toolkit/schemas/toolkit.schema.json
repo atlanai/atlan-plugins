@@ -420,8 +420,19 @@
           "description": "The stage is current until all of these hold."
         },
         "enters_when": {
-          "$ref": "#/$defs/condition",
-          "description": "For a repeat stage: it is current once this holds."
+          "oneOf": [
+            {
+              "$ref": "#/$defs/condition"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "For a repeat stage: it is current once this holds, or once any of a list holds, whether or not an earlier stage is done."
         },
         "repeat": {
           "type": "boolean",
