@@ -47,10 +47,8 @@ checks:
     typed-reply-mapped: {skip: "no words typed at a card: \"fix\" answers a score that ends its turn; demo-off-script covers it"}
     change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
   delivery:
-    questions-as-host-shows: run
-    questions-from-cards: run
+    questions-from-cards-as-designed: run
     blocks-shown-unchanged: run
-    score-lines-from-result: run
     task-list-as-shipped: run
     task-list-follows-work: run
   outcome:

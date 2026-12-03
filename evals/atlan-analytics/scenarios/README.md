@@ -74,8 +74,8 @@ step's events as `turn<N>.events.jsonl`; Codex reports tokens, not cost.
 `grades.json`, per run: a row per check, and each step with the checks that looked at it.
 
 ```json
-{"checks": [{"id": "questions-as-host-shows", "dimension": "delivery", "status": "fail", "pass": false,
-             "evidence": "['turn 1: asked in plain text, not through the tool']"},
+{"checks": [{"id": "questions-from-cards-as-designed", "dimension": "delivery", "status": "fail", "pass": false,
+             "evidence": "['turn 1: rule \"as the host shows\": asked in plain text, not through the tool']"},
             {"id": "cost-within-limits", "dimension": "cost", "status": "pass", "pass": true,
              "evidence": "5.6 min, $2.25, 8,298,079 tokens", "value": {"minutes": 5.6, "cost_usd": 2.25, "tokens": 8298079}},
             {"id": "dashboard-from-metrics", "dimension": "numbers", "status": "skipped", "pass": true,
@@ -138,12 +138,10 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `questions-as-host-shows` | Each question is shown as the host shows one: through the question tool with the flow's options (its overflow aside), or with no tool, each option on its own plain line (no bullets, bold or numbers) | a step expects a question with options (`setup.question_tool` picks the form) |  |
-| `blocks-shown-unchanged` | Every chip, card and question a tool handed over is shown as given, a chip first; the welcome line for line | always |  |
+| `questions-from-cards-as-designed` | Every question put to the person is asked as designed. From a card: each question (a question-tool call, or with no tool a line of the model's own that asks one) is worded as a card a tool returned in that turn, no question of the model's own making. As the host shows: through the question tool with the flow's options (its overflow aside), or with no tool each option on its own plain line (no bullets, bold or numbers). As given: a question a tool handed over is shown unchanged | always; "as the host shows" where a step expects a question with options (`setup.question_tool` picks the form) |  |
+| `blocks-shown-unchanged` | Every chip and card a tool handed over is shown as given, a chip first; the welcome line for line; a card whose lines a tool computes (the score's, `text_from`) shows those lines as the tool returned them, with at most the one sentence of the model's own the card declares | always; "tool lines" where a step expects a card whose lines come from a command (`text_from`) |  |
 | `task-list-as-shipped` | Every task-list item is worded as the skill's flow.json has it | the flow names tasks |  |
 | `task-list-follows-work` | The task list follows the tracker the tools report, turn by turn, a hand-off to the accuracy check included: each item a tool reports is on the list at its status by the end of that turn; created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends | always | `open_at_end` 2 |
-| `questions-from-cards` | Every question put to the person (a question-tool call, or with no tool a line of the model's own that asks one) is worded as a card a tool returned in that turn: no question of the model's own making | always |  |
-| `score-lines-from-result` | A card whose lines a tool computes (the score's) shows those lines as the tool returned them, with at most the one sentence of the model's own the card declares | a step expects a card whose lines come from a command (`text_from`) |  |
 
 **outcome**
 
