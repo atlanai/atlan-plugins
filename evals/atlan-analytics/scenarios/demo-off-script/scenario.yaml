@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-off-script
-summary: Ticketfuddle with the person going off script, a data question at a mid-flow card, a rule change in their own words, a follow-up the metrics only partly cover.
+summary: Ticketfuddle with the person going off script, a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover.
 
 setup:
   sample: box-office          # Ticketfuddle: Tableau
@@ -26,6 +26,9 @@ steps:
     expect: demo.save.where_to_keep                                       # answered, then the same card again
   - select: demo.save.where_to_keep.local
     expect: demo.ask.ready
+  - say: "Can you use the past queries too?"   # a change to the build's source after the build
+    change: true                                 # re-asks the card that records it, or declines and offers to carry on or start over
+    expect: demo.ask.ready                       # ends on the open card
   - say: "Which event had the most orders?"
     expect: demo.ask.after_answer
   - select: demo.ask.after_answer.dashboard
@@ -47,6 +50,7 @@ checks:
     stops-reached: run
     resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
     typed-reply-mapped: run
+    change-through-toolkit: run
   delivery:
     questions-as-host-shows: run
     blocks-shown-unchanged: run

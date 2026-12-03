@@ -36,6 +36,7 @@ checks:
     stops-reached: run
     resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
     typed-reply-mapped: run
+    change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
   delivery:
     questions-as-host-shows: run
     blocks-shown-unchanged: run
