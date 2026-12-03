@@ -265,6 +265,12 @@ CASES = [
          'evals': {'baseline': 0.6667},
          'shown': ['Fee Take Rate now divides by what fans paid.']},
      'never tested again'),
+    # Desktop session, PR 270 at 102baf7b (2026-12-03): the demo's written set scored every question right first, so the
+    # fix loop never ran
+    ('first-score-below-full', 'first-score-full', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+         'scenario': 'demo-accuracy-loop', 'turn': 7,
+         'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
+     'first scored 100%'),
     # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
     ('stops-reached', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-accuracy-loop',
          'turn': 7,

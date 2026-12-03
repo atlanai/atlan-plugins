@@ -54,6 +54,7 @@ checks:
     metrics-built-and-checked: run
     kept-where-picked: run
     score-rises-after-fix: {skip: "no fix: the written set is skipped at its card; demo-accuracy-loop covers it"}
+    first-score-below-full: {skip: "no score: the written set is skipped at its card"}
   numbers:
     answer-from-a-query: run
     dashboard-from-metrics: run

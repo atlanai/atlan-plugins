@@ -59,6 +59,7 @@ checks:
     metrics-built-and-checked: run
     kept-where-picked: run
     score-rises-after-fix: run
+    first-score-below-full: run
   numbers:
     answer-from-a-query: {skip: "no question asked: the check's answers are scored by the harness"}
     dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard covers it"}
