@@ -84,7 +84,14 @@ def get_question(folder, qid, free_text=None, options=None):
     done = steps(job, [])[0]
     stage = current_stage(job, done)
     if qid not in stage.get('questions', []) and qid != job.get('expect'):
-        raise FlowError(f'Not now: the job is at {stage["id"]}, which asks {", ".join(stage.get("questions", [])) or "nothing"}.')
+        # The way forward with the reason (demo-off-script at fc1e83f6, turn 7: a refusal with none, and the model went
+        # on past it): the open card, else the stage's own next question.
+        open_card = job.get('expect') or next((x for x in stage.get('questions', [])
+                                               if x not in job['picks'] or stage.get('repeat')), None)
+        asks = ", ".join(stage.get("questions", [])) or "nothing"
+        raise FlowError(f'Not now: the job is at {stage["id"]}, which asks {asks}.'
+                        + (f' Show the card in next instead: question get {open_card}, and ask it.' if open_card else ''),
+                        {'kind': 'question', 'run': open_card} if open_card else None)
     demo = job.get('dataset')
     ctx = {}
     sample = picked_sample(job)

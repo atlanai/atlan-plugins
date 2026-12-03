@@ -7,7 +7,12 @@ import re
 
 
 class FlowError(Exception):
-    """A refusal: the reason goes back to the model, which follows it."""
+    """A refusal: the reason goes back to the model, which follows it, with the move to make instead (`next`) when
+    there is one."""
+
+    def __init__(self, reason, next=None):
+        super().__init__(reason)
+        self.next = next
 
 
 CONDITIONS = ('step', 'picked', 'job')
