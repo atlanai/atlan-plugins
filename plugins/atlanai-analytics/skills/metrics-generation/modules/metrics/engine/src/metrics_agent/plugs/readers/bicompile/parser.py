@@ -1665,6 +1665,49 @@ class _Parser:
             self.provisional.append(rule["id"])
         return rule
 
+    def _scalar_minmax(self, name: str) -> str:
+        """Compare blank as zero, return the winning argument, and prefer nonblank on a tie."""
+        import sqlglot  # noqa: PLC0415
+        from sqlglot import expressions as E  # noqa: PLC0415
+        from sqlglot.optimizer.annotate_types import annotate_types  # noqa: PLC0415
+
+        args, _ = self._args()
+        self.used.append("engine.dax_scalar_minmax")
+        nodes = []
+        for sql in args:
+            try:
+                nodes.append(sqlglot.parse_one(sql, read=self.dialect or None).unnest())
+            except sqlglot.errors.ParseError as exc:
+                raise CompileError(f"two-value {name}: cannot establish the operand type") from exc
+        # The one text tie that needs no model collation: blank and the empty string.
+        if all(isinstance(n, E.Null) or (isinstance(n, E.Literal) and n.is_string
+                                         and n.this == "") for n in nodes):
+            return "NULL" if all(isinstance(n, E.Null) for n in nodes) else "''"
+        for node in nodes:
+            if isinstance(node, E.Null):
+                continue
+            for col in node.find_all(E.Column):
+                if self.ctx is None:
+                    continue
+                table = (self.ctx.plan.table_at.get(col.table) if self.ctx.plan is not None
+                         else self.ctx.source if col.table == self.alias else None)
+                dtype = str(self.ctx.types.get((_bare(table), col.name.lower())) or "").lower()
+                if dtype in ("int64", "integer", "double", "decimal", "currency", "number"):
+                    col.type = E.DataType.build("DOUBLE")
+            # Test the whole operand. A SUM inside a comparison returns a Boolean, and
+            # text ordering depends on the model's collation.
+            typ = annotate_types(node, dialect=self.dialect or None, overwrite_types=False).type
+            if typ is None or typ.this not in E.DataType.NUMERIC_TYPES:
+                raise CompileError(f"two-value {name} requires numeric operands of known type")
+        a, b = args
+        first, second = ("<", ">") if name == "MIN" else (">", "<")
+        left, right = f"COALESCE({a}, 0)", f"COALESCE({b}, 0)"
+        sql = (f"(CASE WHEN {left} {first} {right} THEN {a} "
+               f"WHEN {left} {second} {right} THEN {b} ELSE COALESCE({a}, {b}) END)")
+        if len(sql) > self._MAX_EXPRESSION_CHARS:
+            raise CompileError(f"nested two-value {name} exceeds the expression size limit")
+        return sql
+
     def _scalar_iterator(self, name: str, emit: dict) -> str:
         """`MINX ( { a, b, c }, [Value] )`: an iterator over a table constructor of scalars.
 
@@ -2252,6 +2295,8 @@ class _Parser:
             return self._switch()
         if self._dax and up == "COUNTROWS":
             return self._countrows()
+        if self._dax and up in ("MIN", "MAX") and len(_call_args(self.t, self.i)[1]) == 2:
+            return self._scalar_minmax(up)
         if self._dax and up == "SELECTEDVALUE":
             out = self._selected_dimension()
             if out is not None:
