@@ -8,20 +8,22 @@ from kit.job import current_stage, facts_file, load_job, picked_sample, project,
 from kit.source import on_offer
 
 
-def card(qid, header, text, question, options, default=None, native=None, tail=None, multiple=False):
-    """The card: `ask_native` for a question tool, `print` for plain chat. Options' ids are the pick to record."""
+def card(qid, header, text, question, options, default=None, native=None, tail=None, multiple=False, plain=None):
+    """The card: `ask_native` for a question tool, `print` for plain chat (with `plain`, the question's own words
+    there, as the tool that composed it wrote them). Options' ids are the pick to record."""
     shown = options if native is None else native
     body = '\n\n'.join(x for x in (text, question) if x)
+    printed_body = '\n\n'.join(x for x in (text, plain if plain is not None else question) if x)
     def line(o):  # a suggested question reads "Question? (what answers it)", any other option "Label: description"
         if not o.get('description'):
             return o['label']
         return f"{o['label']} ({o['description']})" if o['label'].endswith('?') else f"{o['label']}: {o['description']}"
-    printed = '\n'.join([body] + [line(o) for o in options])
+    printed = '\n'.join([printed_body] + [line(o) for o in options])
     out = {'id': qid,
            'ask_native': {'header': header, 'question': body + (f'\n\n{tail}' if tail and native is not None else ''),
                           'options': [{'label': o['label'], 'description': o.get('description', '')} for o in shown],
                           **({'multiSelect': True} if multiple else {})},
-           'print': printed.replace(' in Other', ''),
+           'print': printed,
            'options': [{'id': o['id'], 'label': o['label']} for o in options]}
     if default:
         out['default'] = default
@@ -104,7 +106,8 @@ def get_question(folder, qid, free_text=None, options=None):
             return reply(folder, job, {'id': qid, 'print': made.get('text') or made.get('question', '')},
                          q.get('leads_to') or {'kind': 'stop'})
         opts = with_ids(qid, q, made['options'])
-        result = card(qid, made.get('header', ''), text_of(q.get('text', ''), ctx, sample), made['question'], opts)
+        result = card(qid, made.get('header', ''), text_of(q.get('text', ''), ctx, sample), made['question'], opts,
+                      plain=made.get('plain'))
         return reply(folder, job, result, wait_for(qid, q))
     if q.get('options_from') == 'given':
         if not options:
