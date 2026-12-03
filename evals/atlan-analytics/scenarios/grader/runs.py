@@ -62,8 +62,14 @@ def answered(content, expected: list[str], asks: set):
     return None
 
 
+# The host's nudge when a turn has run a while without words (Claude Desktop: "... say in a few words what you're doing,
+# then continue."), as the session transcript records it.
+NUDGE = 'silent_turn_reminder'
+
+
 def turns(run: Path, sent: list[str]) -> list[dict]:
-    """Per turn: what the person saw, the tool calls and results, seconds, cost and tokens. `sent` is what each
+    """Per turn: what the person saw, the tool calls and results, seconds, cost and tokens. `events` holds the turn's
+    texts, tool calls and host nudges in order (Claude transcripts only). `sent` is what each
     step sent, in order: its words, or the label of the option it selects."""
     from . import codex_runs
     if codex_runs.host(run).get('host') == 'codex':   # a Codex run: its own event files, read into the same shape
@@ -76,14 +82,18 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
         if row.get('isSidechain'):
             continue
         if isinstance(content, str) and any(content.startswith(s) for s in sent):
-            current = {'say': content, 'text': [], 'calls': [], 'results': []}
+            current = {'say': content, 'text': [], 'calls': [], 'results': [], 'events': []}
             out.append(current)
             continue
         # With a question tool the person's reply is the tool's answer, not a new message: it starts the next turn.
         answer = answered(content, sent[len(out):len(out) + 1], asks)
         if answer is not None:
-            current = {'say': answer, 'text': [], 'calls': [], 'results': []}
+            current = {'say': answer, 'text': [], 'calls': [], 'results': [], 'events': []}
             out.append(current)
+            continue
+        if current is not None and row.get('type') == 'attachment' and \
+                (row.get('attachment') or {}).get('type') == NUDGE:
+            current['events'].append(('nudge', ''))
             continue
         if current is None or not isinstance(content, list):
             continue
@@ -95,8 +105,10 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
             seen.add(key)
             if part.get('type') == 'text' and row['message'].get('role') == 'assistant':
                 current['text'].append(part['text'])
+                current['events'].append(('text', part['text']))
             elif part.get('type') == 'tool_use':
                 current['calls'].append(part)
+                current['events'].append(('call', part['name']))
                 if part['name'] == 'AskUserQuestion':
                     asks.add(part.get('id'))
                     current['text'].append(asked(part))

@@ -34,16 +34,45 @@ def blocks(r):
     return [b for t in r.ts for b in handed_over(t)]
 
 
-@check('own-words-follow-voice', 'wording', "The model's own words: no internals, process talk, Voice breaks or a sample's retired name")
+def between_steps(t, fixed):
+    """The model's own lines written between tool calls in a turn that answer no nudge from the host: speak at cards, not
+    between steps (docs/analytics-plugin-design.md). Each nudge is answered by the first text after it, in one line; the
+    turn's last message (after its last call) and blocks a tool handed over are outside the rule."""
+    events = t.get('events') or []
+    last_call = max((i for i, (kind, _) in enumerate(events) if kind == 'call'), default=-1)
+    bad, nudged = [], False
+    for i, (kind, text) in enumerate(events):
+        if kind == 'nudge':
+            nudged = True
+            continue
+        if kind != 'text':
+            continue
+        own = [line for line in text.splitlines() if line.strip() and norm(line) not in fixed]
+        answers, nudged = nudged, False
+        if i > last_call or not own:
+            continue
+        if not answers:
+            bad.append(f'between steps, unasked: "{norm(own[0])[:60]}"')
+        elif len(own) > 1:
+            bad.append(f'more than one line after the nudge: "{norm(own[0])[:60]}"')
+    return bad
+
+
+@check('own-words-follow-voice', 'wording', "The model's own words: no internals, process talk, Voice breaks or a sample's "
+       "retired name, and none between steps: between tool calls only one line answering the host's nudge (Claude "
+       "transcripts; Codex writes a line before its commands every turn and has no nudge, so the rule is not applied there)")
 def own_words(r):
     fixed = {norm(line) for _, b in blocks(r) for line in b.splitlines()} | {norm(line) for line in r.x['welcome']}
     steps = {}
     for n, t in enumerate(r.ts, 1):
+        between = between_steps(t, fixed)
+        if between:
+            steps[n] = (False, between[:4])
         own = '\n'.join(line for line in t['shown'].splitlines() if norm(line) not in fixed)
         found = sorted({w for w in INTERNAL if re.search(r'(?<![\w-])' + re.escape(w) + r'(?![\w-])', own)}) + \
             [m.group(0) for m in VOICE.finditer(own)] + sorted({m.group(0) for m in PROCESS.finditer(own)})
         if found:
-            steps[n] = (False, found[:4])
+            steps[n] = (False, (steps.get(n, (False, []))[1] + found)[:4])
         wrong = [w for w in RETIRED if w in t['shown']]
         if wrong:
             steps[n] = (False, (steps.get(n, (False, []))[1] + wrong)[:4])

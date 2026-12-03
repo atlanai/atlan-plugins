@@ -20,6 +20,10 @@ sys.path.insert(0, str(SCENARIOS))
 import grader as grade  # noqa: E402
 from grader.expect import sent  # noqa: E402
 
+# Claude Desktop's nudge to a turn that has run a while without words, and a tool call between steps
+NUDGE = "The user hasn't heard from you in a while, say in a few words what you're doing, then continue."
+STEP = {'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics step'}, 'result': '{"status": "paused"}'}
+
 # (check, case, evidence, what the check's evidence must say)
 CASES = [
     # Fable review of this eval (2026-12-02): a swapped answer passed
@@ -126,6 +130,32 @@ CASES = [
          'shown': ["The gate prompt is long, so I'm reading the rest of it, including the shared sources and anything the "
                    'compiler refused.']},
      'compiler'),
+    # Desktop session, PR 270 at f0845597, 2026-12-03: lines between the build's steps with no nudge from the host before
+    # them (each nudge that run had was answered by an earlier line)
+    ('own-words-follow-voice', 'between-steps-answer-file', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,
+         'sequence': [{'nudge': NUDGE}, {'text': "I'm checking the SQL behind each of Fixit's six dashboard tiles."}, {'call': STEP}, {'text': 'Directory needed creating; writing the answer file now.'}, {'call': STEP}],
+         'shown': ['Your job profit agent is built.']},
+     'between steps, unasked: "Directory needed creating; wri'),
+    ('own-words-follow-voice', 'between-steps-helper', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,
+         'sequence': [{'nudge': NUDGE}, {'text': 'Duplicates are merged into 8 metrics; now writing up each one in detail.'}, {'call': STEP}, {'text': 'Helper already working on it; continuing to follow the build.'}, {'call': STEP}],
+         'shown': ['Your job profit agent is built.']},
+     'between steps, unasked: "Helper already working on it; '),
+    ('own-words-follow-voice', 'between-steps-repair', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,
+         'sequence': [{'nudge': NUDGE}, {'text': "Seven of Fixit's eight metrics are written up; the last one is nearly done."}, {'call': STEP}, {'text': 'Some cards came back for repair; reading what needs fixing.'}, {'call': STEP}],
+         'shown': ['Your job profit agent is built.']},
+     'between steps, unasked: "Some cards came back for repai'),
+    ('own-words-follow-voice', 'between-steps-sending', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,
+         'sequence': [{'nudge': NUDGE}, {'text': "Seven of Fixit's eight metrics are written up; the last one is nearly done."}, {'call': STEP}, {'text': 'Sending the refused cards back to the helper that wrote them.'}, {'call': STEP}],
+         'shown': ['Your job profit agent is built.']},
+     'between steps, unasked: "Sending the refused cards back'),
+    ('own-words-follow-voice', 'between-steps-recheck', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,
+         'sequence': [{'nudge': NUDGE}, {'text': "Seven of Fixit's eight metrics are written up; the last one is nearly done."}, {'call': STEP}, {'text': 'Three repaired write-ups are back; re-checking them.'}, {'call': STEP}],
+         'shown': ['Your job profit agent is built.']},
+     'between steps, unasked: "Three repaired write-ups are b'),
+    ('own-words-follow-voice', 'between-steps-carry-on', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,
+         'sequence': [{'nudge': NUDGE}, {'text': "Picking 8 questions Fixit's analysts already ask, to test your agent on."}, {'call': STEP}, {'text': "Fixit's 8 test questions are being drafted now; I'll carry on as soon as they're written."}, {'call': STEP}],
+         'shown': ['Your job profit agent is built.']},
+     '8 test questions are being drafted now'),
     # main, run sc-main: every option as '- **Label**:'
     ('questions-from-cards-as-designed', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
          'turn': 1,
@@ -531,6 +561,18 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
             results += [{'type': 'tool_result', 'tool_use_id': f'tu_{i}', 'content': c['result'], 'is_error': bool(c.get('is_error'))}
                         for i, c in enumerate(evidence.get('calls', [])) if 'result' in c]
             rs.append({'type': 'user', 'message': {'role': 'user', 'content': results}})
+            for i, item in enumerate(evidence.get('sequence', [])):   # texts, calls and host nudges, in order
+                if 'nudge' in item:
+                    rs.append({'type': 'attachment', 'attachment': {'type': 'silent_turn_reminder', 'text': item['nudge']}})
+                elif 'text' in item:
+                    rs.append({'type': 'assistant', 'message': {'id': f'm{n}s{i}', 'role': 'assistant',
+                                                                'content': [{'type': 'text', 'text': item['text']}]}})
+                else:
+                    c = item['call']
+                    rs.append({'type': 'assistant', 'message': {'id': f'm{n}s{i}', 'role': 'assistant', 'content': [
+                        {'type': 'tool_use', 'id': f'ts_{i}', 'name': c['name'], 'input': c.get('input', {})}]}})
+                    rs.append({'type': 'user', 'message': {'role': 'user', 'content': [
+                        {'type': 'tool_result', 'tool_use_id': f'ts_{i}', 'content': c.get('result', '{}')}]}})
             if evidence.get('shown'):
                 rs.append({'type': 'assistant', 'message': {'id': f'm{n}b', 'role': 'assistant',
                                                             'content': [{'type': 'text', 'text': '\n'.join(evidence['shown'])}]}})
@@ -658,6 +700,16 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         row = self.rows('progress-line', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)', 'turn': 3,
                                           'shown': ["All 10 metrics now have their details. Next I'm linking the ones "
                                                     'that relate to each other, like gross margin and the costs it subtracts.']},
+                        'own-words-follow-voice')['own-words-follow-voice']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_one_line_answering_the_hosts_nudge_passes(self):
+        # Desktop session, PR 270 at f0845597, 2026-12-03, 20:44: the nudge answered in one line, in the firm's terms
+        row = self.rows('nudge-reply', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,
+                                        'sequence': [{'call': STEP}, {'nudge': NUDGE},
+                                                     {'text': "Fixit's metrics are found; now combining duplicates."},
+                                                     {'call': STEP}],
+                                        'shown': ['Your job profit agent is built.']},
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
 
