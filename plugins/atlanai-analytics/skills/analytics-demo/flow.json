@@ -1,6 +1,6 @@
 {
  "stages": {
-  "_about": "The demo's stages as data, read by the Analytics Toolkit. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). A move says what comes next: {kind: command|question|skill|reference|wait|stop, run, say}. requires: a command the toolkit refuses until its condition holds. tasks_when: when the task list is first shown. A flow hands off to another skill by name (a skill move), never to its files.",
+  "_about": "The demo's stages as data, read by the Analytics Toolkit. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). A move says what comes next: {kind: command|question|skill|reference|wait|stop, run, say}. requires: a command the toolkit refuses until its condition holds. phases: the task list's phases in order, each with the condition it starts on; the list holds only the current phase's items, so a new phase replaces it. A flow hands off to another skill by name (a skill move), never to its files.",
   "stages": [
    {
     "id": "setup",
@@ -76,54 +76,71 @@
    "metrics configure": "picked:demo.scope.build_from",
    "metrics step": "picked:demo.scope.build_from"
   },
-  "tasks_when": "picked:demo.setup.ready_to_build.start",
+  "phases": {
+   "build": "picked:demo.setup.ready_to_build.start",
+   "check": "job:check_started"
+  },
   "after_answer": "demo.ask.after_answer"
  },
  "tasks": {
-  "_about": "The task list's items, in order: <skill>.task.<id> and its wording. The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest. The check's items (check_*, fix_*) are added by the check while it runs, as accuracy-check says.",
+  "_about": "The task list's items, in order: <skill>.task.<id> and its wording. The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest. Each names its phase (stages.phases): the list holds only the current phase's items. The check's items (check_*, then fix_* once a fix is picked) are given by the check while it runs, as accuracy-check says.",
   "demo.task.sources": {
-   "text": "Load the demo data"
+   "text": "Load the demo data",
+   "phase": "build"
   },
   "demo.task.scope": {
-   "text": "Choose what to build your agent from"
+   "text": "Choose what to build your agent from",
+   "phase": "build"
   },
   "demo.task.draft": {
    "text": "Build your context: metrics and saved queries",
-   "match": "Build your context"
+   "match": "Build your context",
+   "phase": "build"
   },
   "demo.task.merge": {
-   "text": "Merge duplicate metrics"
+   "text": "Merge duplicate metrics",
+   "phase": "build"
   },
   "demo.task.write": {
    "text": "Add detailed information to each metric and saved query",
-   "match": "Add detailed information to"
+   "match": "Add detailed information to",
+   "phase": "build"
   },
   "demo.task.test": {
-   "text": "Validate the context on your data"
+   "text": "Validate the context on your data",
+   "phase": "build"
   },
   "demo.task.save": {
-   "text": "Choose where to store your context"
+   "text": "Choose where to store your context",
+   "phase": "build"
   },
   "demo.task.ask": {
-   "text": "Ask your agent a question"
+   "text": "Ask your agent a question",
+   "phase": "build"
   },
   "demo.task.check_questions": {
-   "text": "Check your test questions"
+   "text": "Check your test questions",
+   "phase": "check"
   },
   "demo.task.check_run": {
-   "text": "Run your agent on each question"
+   "text": "Run your agent on each question",
+   "phase": "check"
   },
   "demo.task.check_score": {
-   "text": "Score the answers"
+   "text": "Score the answers",
+   "phase": "check"
   },
   "demo.task.fix_find": {
-   "text": "Find what to fix"
+   "text": "Find what to fix",
+   "phase": "check"
   },
   "demo.task.fix_apply": {
-   "text": "Apply the fix"
+   "text": "Apply the fix",
+   "phase": "check"
   },
   "demo.task.fix_test": {
-   "text": "Test again"
+   "text": "Test again",
+   "phase": "check"
   }
  },
  "questions": {
@@ -259,6 +276,8 @@
     {
      "id": "check",
      "match": "Check how accurate it is",
+     "effect": "job.flag",
+     "flag": "check_started",
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
@@ -299,6 +318,8 @@
      "id": "check",
      "label": "Check how accurate it is",
      "description": "Test your agent on questions {sample.facts.firm}'s analysts already ask, and fix the rule behind any miss. So far, the tests only checked that each metric returns a value.",
+     "effect": "job.flag",
+     "flag": "check_started",
      "leads_to": {
       "same_as": "demo.ask.ready.check"
      }

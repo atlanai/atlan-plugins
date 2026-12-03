@@ -127,15 +127,19 @@ def check_flow(flow):
         move(stage.get('after'), f'{where} after')
     for command, c in flow['stages'].get('requires', {}).items():
         cond(c, f'requires {command}')
-    if flow['stages'].get('tasks_when'):
-        cond(flow['stages']['tasks_when'], 'tasks_when')
+    phases = flow['stages'].get('phases') or {}
+    for name, c in phases.items():
+        cond(c, f'phase {name}')
     for tid, t in (flow.get('tasks') or {}).items():
         if tid.startswith('_'):
             continue
         if not re.fullmatch(r'[a-z][a-z0-9-]*\.task\.[a-z0-9_]+', tid) or not isinstance(t, dict) or not t.get('text'):
             problems.append(f'{tid}: a task is <skill>.task.<id> with its "text"')
-        elif t.get('match') and not t['text'].startswith(t['match']):
+            continue
+        if t.get('match') and not t['text'].startswith(t['match']):
             problems.append(f'{tid}: match must be the start of its text')
+        if t.get('phase') not in phases:
+            problems.append(f'{tid}: phase {t.get("phase")!r} is not one of stages.phases ({", ".join(phases) or "none"})')
     if flow['stages'].get('after_answer') and flow['stages']['after_answer'] not in questions:
         problems.append(f'after_answer: no question {flow["stages"]["after_answer"]}')
     for qid, q in questions.items():

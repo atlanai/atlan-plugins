@@ -40,9 +40,13 @@ FIX_KINDS = ("metric", "shared", "redraft", "new_metric")
 # read once at its start (Desktop session, PR 270 at 102baf7b, 2026-12-03).
 CHECK_TASKS = ("Check your test questions", "Run your agent on each question", "Score the answers")
 FIX_TASKS = ("Find what to fix", "Apply the fix", "Test again")
-TASKS_RELAY = ("Before anything else, where you keep a task list: set each item in `tasks` to its status there, worded "
-               "exactly so, adding any not on the list yet, with your task-list tool (TaskCreate and TaskUpdate, loading "
-               "them first if they are deferred, or the host's plan tool). Never tick an item yourself.")
+# The check is a phase of its own: its items replace the list, never sit under the build's (Desktop session, PR 270 at
+# 1d64d777, 2026-12-03: the build's eight stayed, one still in progress, with the check's three appended).
+TASKS_RELAY = ("Before anything else, where you keep a task list: it now holds only the items in `tasks`, the check's "
+               "(and its fixes' once picked). Remove every other item (with TodoWrite or the host's plan tool, write the "
+               "list as given; with TaskCreate and TaskUpdate, delete the others), then set each item in `tasks` to its "
+               "status there, worded exactly so, with your task-list tool (TaskCreate and TaskUpdate, loading them first "
+               "if they are deferred, or the host's plan tool). Never tick an item yourself.")
 
 
 def with_tasks(result: dict, statuses: list) -> dict:
@@ -119,7 +123,8 @@ def cmd_fixes(a) -> dict:
                                     if first.get("kind") == "shared" else first["kind"])
     return with_tasks({"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json"),
                        "ask": fixes_ask(fixes, getattr(a, "workspace", None))},
-                      list(zip(FIX_TASKS, ("completed", "pending", "pending"))))
+                      [(c, "completed") for c in CHECK_TASKS]
+                      + list(zip(FIX_TASKS, ("completed", "pending", "pending"))))
 
 
 def fixes_ask(fixes: list, workspace=None) -> dict:
