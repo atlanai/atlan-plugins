@@ -33,18 +33,28 @@ WAREHOUSES = {'snowflake': 'Snowflake', 'databricks': 'Databricks', 'bigquery': 
               'athena': 'Athena', 'synapse': 'Synapse', 'teradata': 'Teradata', 'clickhouse': 'ClickHouse'}
 
 
+# A demo run's copy of the facts it was last given with `--data`.
+DEMO_FACTS = 'demo-facts.json'
+
+
+def keep_demo_facts(run, data):
+    """Keep the facts a demo run is given with `--data` in the run itself, for the readers no flag reaches (the side
+    page, the resume line, the agent's name). Only a run the journey records as a demo keeps any."""
+    run = Path(run)
+    if read_json(run / 'interaction.json', dict, {}).get('flow') != 'demo':
+        return
+    facts = {k: v for item in data or [] if isinstance(item, dict) for k, v in item.items()}
+    if facts and read_json(run / DEMO_FACTS, dict, {}) != facts:
+        (run / DEMO_FACTS).write_text(json.dumps(facts, ensure_ascii=False, indent=1), encoding='utf-8')
+
+
 def demo_facts(run):
-    """A demo's facts (its firm, title, agent and tour), from the file the toolkit writes beside the run for the demo
-    named by the run's working folder, so a call that left out `--data` still names the demo. Only a run the journey
-    records as a demo has one."""
+    """A demo's facts (its firm, title, agent and tour), as the run kept them from the last `--data` it was given, so a
+    call without the flag still names the demo. Only a run the journey records as a demo has them."""
     run = Path(run)
     if read_json(run / 'interaction.json', dict, {}).get('flow') != 'demo':
         return {}
-    root = read_json(run / 'run.json', dict, {}).get('source_root')
-    demo = Path(str(root)).name if root else ''
-    if not re.fullmatch(r'[a-z][a-z-]{1,30}', demo):
-        return {}
-    return read_json(run.parent / (demo + '-facts.json'), dict, {})
+    return read_json(run / DEMO_FACTS, dict, {})
 
 
 def engine_folder(run):

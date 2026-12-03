@@ -432,6 +432,28 @@ class DemoFlow(unittest.TestCase):
         self.assertIn('Ask? Type it in Other.', card['print'], 'without a plain form the words are printed as written')
         self.assertNotIn('in Other', (TOOLKIT / 'scripts' / 'kit' / 'questions.py').read_text())
 
+    def test_the_toolkit_hands_the_run_its_samples_facts_with_data(self):
+        # Review of #270 (finding 13): analytics-build read the facts from a file beside the run by name. The toolkit
+        # now passes them with `--data` on every chip and on a card the flow says takes facts; the run keeps that copy.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job.update(dataset='yard', run_dir=str(self.folder / 'run'), expect='demo.save.where_to_keep')
+        kit.job.save_job(self.folder, job)
+        sample = json.loads((SKILL / 'assets' / 'yard' / 'demo.json').read_text())
+        calls = []
+        def project(*args, **_):
+            calls.append(args)
+            return {'text': 'chip'} if 'visual' in args else {'header': 'Save', 'question': 'Where?', 'options': [
+                {'label': 'A', 'description': 'a'}, {'label': 'B', 'description': 'b'}]}
+        with mock.patch.object(kit.milestone, 'project', side_effect=project), \
+                mock.patch.object(kit.questions, 'project', side_effect=project):
+            kit.milestone.chip(self.folder, kit.job.load_job(self.folder), 'sources')
+            kit.questions.get_question(self.folder, 'demo.save.where_to_keep')
+        self.assertEqual(len(calls), 2)
+        for args in calls:
+            given = Path(args[args.index('--data') + 1])
+            self.assertEqual(json.loads(given.read_text()), sample.get('facts') or {})
+
     def test_a_step_without_its_chip_gets_the_due_one_from_the_run(self):
         # Desktop test (2026-12-02): the merge step's result had no chip; its instructions said to run `visual next`,
         # which the demo ran on the toolkit and failed. The toolkit now draws the due chip itself.

@@ -474,7 +474,7 @@
           "required": [
             "firm"
           ],
-          "description": "What the helpers say about the sample (firm, titles, agent, tour). Written beside the run as <sample>-facts.json and passed as --data.",
+          "description": "What the helpers say about the sample (firm, titles, agent, tour). Passed to the run's helpers as --data; a demo run keeps that copy.",
           "properties": {
             "firm": {
               "type": "string"
