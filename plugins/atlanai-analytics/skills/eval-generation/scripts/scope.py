@@ -320,29 +320,56 @@ def cmd_emit(a) -> dict:
         usage_events.evals_generated(len(rows))
     except Exception:  # noqa: BLE001
         pass
-    return {"status": "ok", "set": str(out), "questions": len(rows), "spares_unused": spare,
-            "metrics": sorted({r["tests"] for r in rows if r["tests"]}), **_questions_chip(gen, scope.get("run")),
-            "ask": test_ask(len(rows)), "relay": ASK_NOW,
-            "next": f"Ask `ask` as `relay` says. On Test them: SCOPE confirm --set {out}."}
+    res = {"status": "ok", "set": str(out), "questions": len(rows), "spares_unused": spare,
+           "metrics": sorted({r["tests"] for r in rows if r["tests"]}), **_questions_chip(gen, scope.get("run"))}
+    if _caller_job(gen.parents[3], scope.get("run")):
+        # A caller's card asks the set's question (the demo's demo.check.run_set): asked here too, the person saw it twice.
+        return {**res, "next": "This folder's job asks the set's question on its own card: go back to the skill that "
+                               "called you, run the job's state (analytics-toolkit job state) and ask its open card. "
+                               "Write no line of your own about the questions or the question to come."}
+    return {**res, "ask": test_ask(len(rows)), "relay": ASK_NOW,
+            "next": f"Ask `ask` as `relay` says. On Test: SCOPE confirm --set {out}."}
+
+
+def _caller_job(project: pathlib.Path, run) -> bool:
+    """Whether a toolkit job in this working folder holds this run (a demo's): its card asks the set's question."""
+    folder = project / ".atlan-analytics"
+    for p in sorted(folder.glob("*-job.json")) if folder.is_dir() and run else []:
+        try:
+            job = load(p, {}) or {}
+        except json.JSONDecodeError:
+            continue
+        if isinstance(job, dict) and "flow" in job and job.get("run_dir") and \
+                pathlib.Path(job["run_dir"]).resolve() == pathlib.Path(run).resolve():
+            return True
+    return False
 
 
 # The set's own question, asked once, before anything runs: written questions ran with it never asked (Desktop session,
-# PR 270 at 102baf7b, 2026-12-03). A check that called this skill asks it on its own card, so the person sees it once.
-# No line of the model's own announces it ("I'll show you the set when it's ready, before anything runs.": Desktop
-# session, PR 270 at 1d64d777, 2026-12-03).
-ASK_NOW = ("Ask `ask` now, as the next thing the person sees, unless another skill called you for its check: then go "
-           "back to that skill, whose own card asks this same question once the known answers are in (accuracy-check's "
-           "CHECK show), so it is asked once. Run nothing until they pick. On Test them: SCOPE confirm --set <set>, then "
-           "accuracy-check runs the set as it is. On Not now: the set stays on this machine. Write no line of your own "
-           "about the questions or the question to come: the chip says it, and the question asks it.")
+# PR 270 at 102baf7b, 2026-12-03). A caller's job asks it on its own card, so emit leaves it out there. No line of the
+# model's own announces it ("I'll show you the set when it's ready, before anything runs.": Desktop session, PR 270 at
+# 1d64d777, 2026-12-03).
+ASK_NOW = ("Ask `ask` now, as the next thing the person sees, with its options unchanged. Run nothing until they pick. "
+           "On Test: SCOPE confirm --set <set>, then accuracy-check runs the set as it is. On Edit: accuracy-check loads "
+           "the set (CHECK load), changes it (CHECK edit, CHECK drop) and asks this same question again. On Skip for now: "
+           "the set stays on this machine. Write no line of your own about the questions or the question to come: the "
+           "chip says it, and the question asks it.")
 
 
 def test_ask(n: int) -> dict:
+    """The set's question, worded as accuracy-check's run_ask words it (skills can't import each other: a repo test,
+    test_eval_scope, holds the two equal)."""
     one = n == 1
     return {"question": "Test your agent on this question?" if one else f"Test your agent on these {n} questions?",
             "options": [{"label": "Test it (Recommended)" if one else "Test them (Recommended)",
-                         "description": "With metrics and with column names only."},
-                        {"label": "Not now", "description": "The questions stay on this machine."}]}
+                         "description": "I test it with metrics and with column names only." if one else
+                         f"I test all {n}, with metrics and with column names only."},
+                        {"label": "Edit the question" if one else "Edit questions",
+                         "description": "Reword it before testing." if one else
+                         "Reword a question or leave some out before testing."},
+                        {"label": "Skip for now",
+                         "description": "Keep it on this machine and test later." if one else
+                         "Keep the questions on this machine and test later."}]}
 
 
 def cmd_confirm(a) -> dict:

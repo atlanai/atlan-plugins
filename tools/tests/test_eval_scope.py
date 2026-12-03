@@ -288,8 +288,9 @@ class ScopeTest(unittest.TestCase):
             {"id": "m1", "question": "Total net revenue?", "golden_sql": "SELECT 1", "review_status": "approved"}]}))
         (gen / "work" / "selection.json").write_text(json.dumps([{"id": "m1", "metric": "Net Revenue", "from": "dashboard tile"}]))
         res = self.scope("emit", "--gen", str(gen), "--name", "revenue")
-        self.assertEqual(res["ask"]["question"], "Test your agent on this question?")
-        self.assertEqual([o["label"] for o in res["ask"]["options"]], ["Test it (Recommended)", "Not now"])
+        # One wording for the set's question: accuracy-check's (audit #17, 2026-12-03).
+        self.assertEqual(res["ask"], check.run_ask(1))
+        self.assertEqual([o["label"] for o in res["ask"]["options"]], ["Test it (Recommended)", "Edit the question", "Skip for now"])
         self.assertIn("Run nothing until they pick", res["relay"])
         self.assertIn("SCOPE confirm --set", res["next"])
         import argparse
@@ -518,6 +519,29 @@ class ScopeTest(unittest.TestCase):
             return check.cmd_load(argparse.Namespace(project=str(self.tmp), file=str(sets / "revenue.jsonl"), run=None))
         finally:
             check.gold_local, check.stage, check.page_url = real
+
+    def test_the_sets_question_is_worded_once_as_accuracy_check_words_it(self) -> None:
+        # Audit #17 (2026-12-03): SCOPE emit asked "Test them / Not now", CHECK show "Test them / Edit questions / Skip for
+        # now". Skills can't import each other, so scope.py keeps a copy, held equal here.
+        sys.path.insert(0, str(SCOPE.parent))
+        import scope
+        for n in (1, 8):
+            self.assertEqual(scope.test_ask(n), check.run_ask(n), n)
+
+    def test_with_a_callers_job_the_written_set_carries_no_question_of_its_own(self) -> None:
+        # Audit #17 (2026-12-03): the demo's own card (demo.check.run_set) asks the set's question; emit asking it too put
+        # it to the person twice.
+        gen = Path(self.scope("inputs", "--project", str(self.tmp))["gen"])
+        (gen / "work").mkdir(parents=True, exist_ok=True)
+        (gen / "work" / "spec.json").write_text(json.dumps({"records": [
+            {"id": "m1", "question": "Total net revenue?", "golden_sql": "SELECT 1", "review_status": "approved"}]}))
+        (gen / "work" / "selection.json").write_text(json.dumps([{"id": "m1", "metric": "Net Revenue", "from": "dashboard tile"}]))
+        self.job(check_started=True)
+        res = self.scope("emit", "--gen", str(gen), "--name", "revenue")
+        self.assertEqual(res["status"], "ok")
+        self.assertNotIn("ask", res)
+        self.assertNotIn("relay", res)
+        self.assertIn("job state", res["next"])
 
     def test_in_a_jobs_folder_a_written_set_waits_for_test_on_the_jobs_card(self) -> None:
         # The owner, 2026-12-03 (audit #1): after "Check how accurate it is", the written set is shown and one question,
