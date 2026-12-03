@@ -64,7 +64,10 @@ show them: do exactly that, where the host keeps a task list.
    and `CHECK drop` takes questions out. This holds when a person calls this skill directly too.
    `CHECK show`'s `relay` says how to ask it; on Test, `CHECK confirm --evals <evals-run>` records
    the yes, and nothing runs before it (`EVAL todo` and `EVAL collect` refuse). When `CHECK load`
-   returns `confirmed` true (a set the person brought and picked), it runs as it is.
+   returns `confirmed` true (a set the person brought and picked), it runs as it is. A caller
+   whose own card already asked to check this agent (the demo's "Check how accurate it is")
+   passes `--yes` to `CHECK load`: that pick is the yes, the written set runs with `run_now` and
+   no question, listed on the side page (or, with none open, in the `show_first` it hands over).
 4. **Run and score it** as [run it](references/run.md#run-it) describes, with the raw-source
    pass of [before and after](references/run.md#before-and-after) on every check, started with
    the context pass, whatever the size of the set and whoever started the check,

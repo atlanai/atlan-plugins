@@ -26,9 +26,7 @@ steps:
     expect: demo.save.where_to_keep
   - select: demo.save.where_to_keep.local
     expect: demo.ask.ready
-  - select: demo.ask.ready.check
-    expect: demo.check.run_set
-  - select: demo.check.run_set.test       # "Test them", as the card words it
+  - select: demo.ask.ready.check         # the only question before the check: the set runs with no card of its own
     expect: end                           # the score with a miss ends the turn on its reply line
   - say: "fix"
     expect: demo.check.pick_fixes

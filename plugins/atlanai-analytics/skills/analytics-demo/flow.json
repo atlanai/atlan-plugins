@@ -64,7 +64,6 @@
     "repeat": true,
     "questions": [
      "demo.ask.after_answer",
-     "demo.check.run_set",
      "demo.check.pick_fixes",
      "demo.check.studio_approval",
      "demo.check.after_score",
@@ -298,7 +297,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards: CHECK show's ask as demo.check.run_set and ACC fixes's ask as demo.check.pick_fixes (question get <id> --options - with the ask on stdin), the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score, with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions or the question to come: the chip and the table say it."
+      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick, and --yes to CHECK load: this pick is the yes, so a set written for it runs with no question (the side page lists it). Ask its questions through this job's cards: ACC fixes's ask as demo.check.pick_fixes (question get <id> --options - with the ask on stdin), the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score, with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions: the chip says it."
      }
     },
     {
@@ -416,44 +415,6 @@
     "run": "analytics-ask",
     "say": "Answer \"{typed}\", then answer record --question \"{typed}\". The next question carries the answer card, so write nothing before it."
    }
-  },
-  "demo.check.run_set": {
-   "header": "Test",
-   "options_from": "given",
-   "composed_from": "accuracy-check's CHECK show (its ask)",
-   "options": [
-    {
-     "id": "test",
-     "match": "Test",
-     "leads_to": {
-      "kind": "skill",
-      "run": "accuracy-check",
-      "say": "record their yes with CHECK confirm, then run the set and score it"
-     }
-    },
-    {
-     "id": "edit",
-     "match": "Edit",
-     "leads_to": {
-      "kind": "wait",
-      "say": "ask in plain chat which questions to change and how, as accuracy-check says",
-      "then": {
-       "kind": "question",
-       "run": "demo.check.run_set",
-       "say": "the changed set's card"
-      }
-     }
-    },
-    {
-     "id": "skip",
-     "match": "Skip",
-     "leads_to": {
-      "kind": "question",
-      "run": "demo.ask.after_answer",
-      "free_text": "The questions stay on this machine."
-     }
-    }
-   ]
   },
   "demo.check.pick_fixes": {
    "header": "Fixes",

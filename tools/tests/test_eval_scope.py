@@ -468,6 +468,30 @@ class ScopeTest(unittest.TestCase):
         finally:
             check.gold_local, check.stage = real_gold, real_stage
 
+    def test_a_callers_pick_of_the_check_is_the_yes_for_its_written_set(self) -> None:
+        # The owner's review of PR 270 (2026-12-03): the demo asked "Test your agent on these 8 questions?" after the
+        # person had already picked "Check how accurate it is"; main asks once. The caller's pick is the yes (--yes):
+        # the written set runs now, listed on the side page or, with none open, in the chat, with no question.
+        sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
+        sets.mkdir(parents=True)
+        (sets / "revenue.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1", "generated": true}\n')
+        import argparse
+        real = check.gold_local, check.stage, check.page_url
+        check.gold_local = lambda run, ev, recs: {"ran": [{"id": "m1", "rows": 1, "first": [9]}], "failed": []}
+        check.stage = lambda ev, slug: None
+        check.page_url = lambda run: None
+        try:
+            res = check.cmd_load(argparse.Namespace(project=str(self.tmp), file=str(sets / "revenue.jsonl"), run=None, yes=True))
+        finally:
+            check.gold_local, check.stage, check.page_url = real
+        self.assertTrue(res["confirmed"])
+        self.assertTrue(res["run_now"])
+        self.assertNotIn("ask", res)
+        self.assertNotIn("CHECK show", res["next"])
+        self.assertIn("Total net revenue?", res["show_first"], "with no side page the questions are in the chat")
+        self.assertEqual([t["status"] for t in res["tasks"]], ["completed", "in_progress", "pending"])
+        self.assertTrue(check.confirmed(check.pathlib.Path(res["evals"])), "EVAL todo and collect accept the set")
+
     def test_the_set_runs_only_after_its_question_is_asked_and_answered_yes(self) -> None:
         # The same session: CHECK show returned ask, and the model started the answering agents without asking it.
         sys.path.insert(0, str(check.BUILD))
