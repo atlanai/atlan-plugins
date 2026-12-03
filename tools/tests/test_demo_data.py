@@ -485,6 +485,30 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(out['checks']['passed'], 6)
         self.assertEqual(out['next'], {'kind': 'question', 'run': 'demo.save.where_to_keep'})
 
+    def test_the_metrics_commands_lead_on_from_their_own_stage_whatever_its_name(self):
+        # The toolkit looked up a stage named "build", one skill's stage id; the stage the command runs in leads on.
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        stage = next(s for s in flow['stages']['stages'] if s['id'] == 'build')
+        stage.update(id='make', after={'kind': 'question', 'run': 'demo.save.where_to_keep', 'say': 'after'})
+        (self.folder / 'flow.json').write_text(json.dumps(flow))
+        kit.job.start(self.folder, self.folder / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        run_dir = self.folder / '.atlan-analytics' / 'run_x'
+        run_dir.mkdir(parents=True)
+        job.update(run_dir=str(run_dir), engine_config='cfg.json', engine_prepared=True, dataset='yard',
+                   picks={'demo.setup.ready_to_build': 'start', 'demo.scope.build_from': 'dashboard'})
+        kit.job.save_job(self.folder, job)
+        done = ({'sources': 'completed'}, {})
+        with mock.patch.object(kit.metrics, 'steps', return_value=done), \
+                mock.patch.object(kit.job, 'steps', return_value=done), \
+                mock.patch.object(kit.metrics, 'project', return_value={'config': 'c.json', 'engine_run': 'engine'}), \
+                mock.patch.object(kit.metrics, 'engine', return_value=(0, 'chip', {'status': 'complete'}, '')):
+            configured = kit.metrics.configure_metrics(self.folder, 'dashboard')
+            stepped = kit.metrics.step_metrics(self.folder, 'm')
+        self.assertEqual(configured['next'], stage['next'])
+        self.assertEqual(stepped['next']['say'], 'after')
+        self.assertNotIn("'build'", (TOOLKIT / 'scripts/kit/metrics.py').read_text())
+
     def test_every_skill_move_names_a_skill_of_the_plugin(self):
         # PR 270 design review #12: a misspelt skill name passed check_flow and failed only in a session. The toolkit
         # stays skill-agnostic; this test knows the plugin's skills.

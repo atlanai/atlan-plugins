@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 
 from kit.flow import FlowError
-from kit.job import SKILLS, call, guard, jobs_dir, load_job, project, reply, run, save_job
+from kit.job import SKILLS, call, current_stage, guard, jobs_dir, load_job, project, reply, run, save_job, steps
 from kit.milestone import chip_marks, due_chip
 # Calls into analytics-build: the run's own files, read and written through its modules.
 from project import Project, ProjectError, query_value  # noqa: E402
@@ -28,6 +28,7 @@ def configure_metrics(folder, sources):
     folder = Path(folder).resolve()
     job = load_job(folder)
     guard(job, 'metrics configure')
+    stage = current_stage(job, steps(job, [])[0])   # the stage this command runs in leads on
     run_dir = job.get('run_dir')
     if not run_dir:
         raise FlowError('No source is loaded yet: source add first.')
@@ -43,8 +44,6 @@ def configure_metrics(folder, sources):
     job['engine_config'] = cfg.get('config')
     job.pop('engine_prepared', None)
     save_job(folder, job)
-    stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == 'build') if any(
-        s['id'] == 'build' for s in job['_flow']['stages']['stages']) else {}
     return reply(folder, job, {'status': 'ok', 'config': cfg.get('config'), 'engine_run': cfg.get('engine_run'),
                                'runtime': job.get('runtime')}, stage.get('next'))
 
@@ -78,6 +77,7 @@ def step_metrics(folder, model):
     folder = Path(folder).resolve()
     job = load_job(folder)
     guard(job, 'metrics step')
+    stage = current_stage(job, steps(job, [])[0])   # its `after` is where the job goes once the build exports
     if not job.get('engine_config'):
         raise FlowError('Configure the metrics first: metrics configure --sources <their pick>.')
     run_dir = Path(job['run_dir'])
@@ -114,7 +114,6 @@ def step_metrics(folder, model):
         result['checks'] = project(str(run_dir), 'check-all')
     except FlowError as error:
         result['checks'] = {'status': 'error', 'message': str(error)}
-    stage = next((s for s in job['_flow']['stages']['stages'] if s['id'] == 'build'), {})
     return reply(folder, job, result, stage.get('after') or None)
 
 
