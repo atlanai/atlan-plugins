@@ -47,7 +47,6 @@ checks:
     score-lines-from-result: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
     task-list-as-shipped: run
     task-list-follows-work: run
-    task-list-through-the-check: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run

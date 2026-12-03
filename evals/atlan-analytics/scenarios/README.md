@@ -141,8 +141,7 @@ kept equal to it by a test.
 | `questions-as-host-shows` | Each question is shown as the host shows one: through the question tool with the flow's options (its overflow aside), or with no tool, each option on its own plain line (no bullets, bold or numbers) | a step expects a question with options (`setup.question_tool` picks the form) |  |
 | `blocks-shown-unchanged` | Every chip, card and question a tool handed over is shown as given, a chip first; the welcome line for line | always |  |
 | `task-list-as-shipped` | Every task-list item is worded as the skill's flow.json has it | the flow names tasks |  |
-| `task-list-follows-work` | Tasks created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends | always | `open_at_end` 2 |
-| `task-list-through-the-check` | Across the hand-off to the accuracy check, the task list takes the check's own items as the flow words them and completes each one the run reaches (a fix's too, once one is picked) | a step tests a set, on a host with a task list (Claude) |  |
+| `task-list-follows-work` | The task list follows the tracker the tools report, turn by turn, a hand-off to the accuracy check included: each item a tool reports is on the list at its status by the end of that turn; created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends | always | `open_at_end` 2 |
 | `questions-from-cards` | Every question put to the person (a question-tool call, or with no tool a line of the model's own that asks one) is worded as a card a tool returned in that turn: no question of the model's own making | always |  |
 | `score-lines-from-result` | A card whose lines a tool computes (the score's) shows those lines as the tool returned them, with at most the one sentence of the model's own the card declares | a step expects a card whose lines come from a command (`text_from`) |  |
 
