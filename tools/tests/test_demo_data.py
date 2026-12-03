@@ -434,7 +434,8 @@ class DemoFlow(unittest.TestCase):
         flow = json.loads((SKILL / 'flow.json').read_text())
         q = flow['questions']['demo.rule.pick_change']
         self.assertEqual([o['id'] for o in q['options']], ['proposed', 'own', 'leave'])
-        self.assertEqual(q['options'][0]['leads_to']['run'], 'metrics-generation')
+        self.assertEqual(q['options'][0]['leads_to']['kind'], 'command')
+        self.assertTrue(q['options'][0]['leads_to']['run'].startswith('metrics edit '))
         self.assertIn('demo.ask.after_answer', q['options'][0]['leads_to']['say'])
         self.assertEqual(q['options'][2]['leads_to'], {'kind': 'question', 'run': 'demo.ask.after_answer'})
         change = next(o for o in flow['questions']['demo.ask.after_answer']['options'] if o['id'] == 'change_rule')

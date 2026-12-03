@@ -243,7 +243,7 @@ TEXT_SOURCES = ('sample.welcome',)
 # (a path the toolkit resolves, so no skill writes one), waiting for the person's reply, or the end of the job.
 NEXT_KINDS = ('command', 'question', 'skill', 'reference', 'wait', 'stop')
 COMMANDS = ('job start', 'job state', 'job tasks', 'question get', 'question choose', 'source samples', 'source add',
-            'metrics configure', 'metrics step', 'milestone show', 'answer record')
+            'metrics configure', 'metrics step', 'metrics edit', 'milestone show', 'answer record')
 
 
 def load_flow(path):
@@ -1058,6 +1058,10 @@ def parser():
     m.add_argument('--sources', required=True, choices=('dashboard', 'dashboard+history'))
     st = metrics.add_parser('step', help='Prepare the engine run, then advance it one gate; export when it completes')
     st.add_argument('--model', required=True, help='your own model id, as the engine records it')
+    ed = metrics.add_parser('edit', help='Change one metric or saved query by definition field; re-check it and hand over the edit card',
+                            description=EDIT_REQUEST)
+    ed.add_argument('--run-dir', required=True)
+    ed.add_argument('request', help='a JSON file outside the run')
     milestone = verbs('milestone', 'What the person sees when work lands')
     v = milestone.add_parser('show', help='Draw the due chip or card')
     v.add_argument('kind', nargs='?')
@@ -1067,24 +1071,27 @@ def parser():
     return p
 
 
-# A shared domain command in its own module beside this one: the metric edit (edit_metric.py). Every skill reaches it
-# through the toolkit.
-PASSTHROUGH = {('metrics', 'edit'): ('edit_metric', 2)}
+# A shared domain command in its own module beside this one (edit_metric.py), reached as `metrics edit`.
+EDIT_REQUEST = ('The request file is {"name", "changes": [{"path", "value"}], "before", "after"}: path is a field of the '
+                "metric's or saved query's definition (formula, source.sql, mandatory_filters, a query's sql, description), "
+                'before and after the rule in plain words. A passing check keeps the change and hands over the edit card in '
+                'show_first; a failing check restores the old rule. On a warehouse it returns run_on_warehouse with sql: run '
+                'it, then edit again with {"name", "result"} (the rows, or {"error": ...}).')
 
 
 def main(argv=None):
     global SAMPLES
     argv = list(sys.argv[1:] if argv is None else argv)
-    for head, (module, skip) in PASSTHROUGH.items():
-        if tuple(argv[:len(head)]) == head:
-            sys.path.insert(0, str(Path(__file__).resolve().parent))
-            return __import__(module).main(argv[skip:])
     args = parser().parse_args(argv)
     f = args.folder
     try:
         if getattr(args, 'samples', None):
             SAMPLES = args.samples
         cmd = (args.noun, args.verb)
+        if cmd == ('metrics', 'edit'):   # prints its own result: the edit card, or blocked with the reason
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import edit_metric
+            return edit_metric.main(['--run-dir', args.run_dir, args.request])
         if cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
         elif cmd == ('job', 'state'):
             job = load_job(f)
