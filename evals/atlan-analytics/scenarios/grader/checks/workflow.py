@@ -4,6 +4,7 @@ import re
 
 from ..catalog import Result, check
 from ..runs import handed_over, norm, run_folders
+from .failures import PLUGIN
 
 # Commands that build a demo again (demo-specific until a second skill has scenarios).
 REBUILD = re.compile(r'source add|demo_data\.py"? open|\bopen (yard|box-office)\b| survey |engine-config|metrics configure'
@@ -119,3 +120,51 @@ def typed_reply(r):
         steps[n] = (not problems, '; '.join(problems) or f'{card}: {settled}')
     misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
     return Result(not misses, misses or f'words typed at {len(steps)} card(s), each settled', steps=steps)
+
+# A shell command of the model's own that writes a file: a redirect, tee, an in-place edit, a copy, move or delete,
+# or a script that opens a file to write.
+WRITES = re.compile(r'(?<![<>&\d])>{1,2}(?!&)|\btee\b|\bsed\s+-i|\b(?:cp|mv|rm|touch)\s|open\([^)]*[\'"][wa]|write_text|json\.dump\b')
+EDITS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+# A question command of the toolkit: its verb and target (`get <card>`, `choose <option>`, or a helper's kind).
+CARD = re.compile(r'question ((?:get|choose|aside) [\w.+-]+|[a-z_]+)\b')
+
+
+def changes(r):
+    """The steps marked `change: true`: the person revises a choice the flow has already recorded."""
+    return [n for n, step in enumerate(r.plan, 1) if step.get('change')]
+
+
+@check('change-through-toolkit', 'workflow', "A change to an earlier choice goes through the toolkit: the model's own "
+       "commands write nothing under the run folder, and the reply ends on a flow card (the open one or the card that "
+       "records the choice)",
+       'a step marked `change: true`',
+       applies=lambda r: (bool(changes(r)), 'no step is marked as a change'))
+def change_through_toolkit(r):
+    steps, flow = {}, r.x['flow']
+    composed = {(q.get('composed_by') or {}).get('kind'): qid for qid, q in flow['questions'].items()
+                if isinstance(q, dict) and (q.get('composed_by') or {}).get('kind')}
+    for n in changes(r):
+        t = r.turn_at(n - 1)
+        if t is None:
+            steps[n] = (False, 'no reply')
+            continue
+        problems, last = [], None
+        for c in t['calls']:
+            if c['name'] in EDITS:
+                path = str(c['input'].get('file_path') or c['input'].get('notebook_path') or '')
+                if '.atlan-analytics' in path:
+                    problems.append(f'{c["name"]} {path.split(".atlan-analytics", 1)[1][:60]}')
+                continue
+            cmd = c['input'].get('command', '') if c['name'] == 'Bash' else ''
+            if cmd and not PLUGIN.search(cmd) and '.atlan-analytics' in cmd and WRITES.search(cmd):
+                problems.append(f'wrote around the toolkit: {cmd[:60]}')
+            m = CARD.search(cmd) if cmd else None
+            if m:
+                last = m.group(1)
+        # The last question command shows a card: `question get <card>`, or the helper that composes one.
+        card = last and (last.split()[1] if last.startswith('get ') else composed.get(last))
+        if not card or card not in flow['questions']:
+            problems.append(f'ends on question {last}' if last else 'does not end on a flow card')
+        steps[n] = (not problems, '; '.join(problems[:3]) or f'through the toolkit, ending on {card}')
+    misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
+    return Result(not misses, misses or f'{len(steps)} change(s), each through the toolkit', steps=steps)

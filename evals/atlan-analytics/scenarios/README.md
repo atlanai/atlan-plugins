@@ -22,7 +22,7 @@ python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 | `demo-ticketfuddle-resume` | Ticketfuddle from its dashboard, kept on this machine, resumed in a new session, a typed question, done |
 | `demo-fixit-history-dashboard` | Fixit from its dashboard and past queries, kept on this machine, a typed question, a dashboard, done |
 | `demo-accuracy-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, its fix and a test again |
-| `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a rule change in their own words, a follow-up the metrics only partly cover |
+| `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover |
 
 ## The scenario
 
@@ -40,6 +40,7 @@ ships, so nothing in a scenario can drift from it.
 | `steps[].select` | An option, `<question id>.<option id>`; its label is the answer, as a click gives. On a card a command composes, the label is read off the card asked: the option starting with the flow's `match`, or, for an option with none (a fix), the first other one. A list picks several |
 | `steps[].expect` | The question id the reply must end on, or `end`: the reply ends the turn with no question (a score waiting for "fix" or "keep") |
 | `steps[].session: new` | This step starts a new session in the same folder |
+| `steps[].change: true` | The person revises a choice the flow has already recorded (`change-through-toolkit` grades the step) |
 | `checks.<dimension>.<check>` | `run`, `{skip: <reason>}`, or the check's limits, which also run it |
 
 ```yaml
@@ -131,6 +132,7 @@ kept equal to it by a test.
 | `stops-reached` | Each reply ends on its step's question and asks nothing after it; a composed card comes from its helper | always (every step's `expect`) |  |
 | `resume-rebuilds-nothing` | The new session builds nothing again; one run folder | a step with `session: new` |  |
 | `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or `question aside <card>`, or answered and the same card asked again; nothing moves on before, and no option id is made up | a step types its own words at a card |  |
+| `change-through-toolkit` | A change to an earlier choice goes through the toolkit: the model's own commands write nothing under the run folder, and the reply ends on a flow card (the open one or the card that records the choice) | a step marked `change: true` |  |
 
 **delivery**
 

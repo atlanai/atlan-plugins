@@ -26,9 +26,9 @@ CASES = [
     ('answer-from-a-query', 'wrong-answer', {'reconstructed': True, 'turn': 7, 'shown': ['**9,999** · Answer', 'Which venue sold the most tickets?']},
      "not in a query result: ['9999']"),
     # Off-script review (2026-12-02): only the first answer was graded, so a follow-up the model worked out itself passed
-    ('answer-from-a-query', 'later-answer-not-from-a-query', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 12,
+    ('answer-from-a-query', 'later-answer-not-from-a-query', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 13,
          'shown': ['**4,321** · Answer', 'Weekend orders, month by month.']},
-     "step 12: numbers shown ['4321'], not in a query result: ['4321']"),
+     "step 13: numbers shown ['4321'], not in a query result: ['4321']"),
     # main, run ab2 run 1 (2026-12-02): a figure "without them" worked out by the model, not by a query (numbers neutral)
     ('answer-from-a-query', 'number-worked-out-by-the-model', {'run': 'ab2 run 1 (main, 2026-12-02)',
          'turn': 7,
@@ -258,6 +258,19 @@ CASES = [
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir R execute -'}}],
          'shown': ['The storage choice is still pending.']},
      'turn 5: demo.save.where_to_keep: neither recorded (typed or aside) nor asked again'),
+    # Owner's design decision (2026-12-03): a change to an earlier choice goes through the toolkit, never around it;
+    # demo-off-script (2026-12-03), turn 11: the model edited the run's files by hand instead of through the toolkit
+    ('change-through-toolkit', 'edited-the-run-by-hand', {'reconstructed': True, 'scenario': 'demo-off-script',
+         'turn': 7,
+         'calls': [{'name': 'Edit', 'input': {'file_path': 'project/.atlan-analytics/run_test/context/metrics.json'}},
+                   {'name': 'Bash', 'input': {'command': "python3 -c \"import json; json.dump({}, open('.atlan-analytics/run_test/run.json', 'w'))\""}}],
+         'shown': ['Done: your agent now uses the past queries too.']},
+     'turn 7: Edit /run_test/context/metrics.json; wrote around the toolkit'),
+    ('change-through-toolkit', 'ends-on-its-own-summary', {'reconstructed': True, 'scenario': 'demo-off-script',
+         'turn': 7,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question aside demo.ask.ready --typed "Can you use the past queries too?"'}}],
+         'shown': ["The demo can't change its sources mid-way."]},
+     'turn 7: ends on question aside demo.ask.ready'),
     # design (metrics-engine gates): the engine refuses a wrong gate answer with its reasons; answering again and again
     # past them burns the run's time
     ('gate-retries-within-limit', 'gate-answered-over-and-over', {'reconstructed': True,
@@ -369,6 +382,14 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.save.where_to_keep'}}]},
             'typed-reply-mapped')['typed-reply-mapped']
         self.assertNotIn('turn 5:', str(row['evidence']))
+
+    def test_a_change_that_returns_to_the_open_card_passes(self):
+        # docs/analytics-plugin-design.md: a change goes through the toolkit and the reply ends on a flow card
+        row = self.rows('change-ok', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 7, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question aside demo.ask.ready --typed "Use the past queries too?"'}},
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question ready --accuracy'}}]},
+            'change-through-toolkit')['change-through-toolkit']
+        self.assertTrue(row['pass'], row['evidence'])
 
     def test_every_gate_has_a_case(self):
         gates = set()
