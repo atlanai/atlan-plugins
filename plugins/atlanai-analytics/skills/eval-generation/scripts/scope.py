@@ -35,6 +35,9 @@ python_version.require()
 from eval_runs import Blocked, built_runs, engine_dir, execution, find_run, question_counts, set_key, use_case  # noqa: E402
 import layout  # noqa: E402
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import contested  # noqa: E402
+
 # Words that say nothing about which metric a use case needs.
 _STOP = {"a", "an", "and", "the", "of", "to", "in", "on", "for", "by", "or", "is", "it", "its", "with",
          "which", "what", "why", "how", "that", "this", "build", "agent", "answers", "answer", "each",
@@ -96,6 +99,12 @@ def cmd_inputs(a) -> dict:
         rows.append({"id": vq, "sql": sql, "dialect": (q.get("definition") or {}).get("dialect"),
                      "exec": hist.get("n_exec") or (1 if lane == "history" else None),
                      "users": hist.get("n_distinct_users")})
+    verified = len(rows)
+    # Hard questions: past queries the build did not keep, and splits of a kept one, each read against the metrics.
+    hard = _hard_inputs(run, metrics, cards, queries, rows)
+    for r in hard["rows"]:
+        pool[r["id"]] = r.pop("pool")
+    rows += hard["rows"]
     src = ev / "src"
     src.mkdir(parents=True)
     (src / "pool.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -109,13 +118,105 @@ def cmd_inputs(a) -> dict:
     scope = {"run": str(run.resolve()), "use_case": intent, "focus": focus_ref,
              "metrics": [{"ref": r, "name": n, "relevance": len(want & _words(text.get(r, "")))}
                          for r, n in names.items()],
-             "related": _related(engine, focus_ref), "pool": pool}
+             "related": _related(engine, focus_ref), "pool": pool, "profiles": hard["profiles"], "slices": hard["slices"]}
     dump(ev / "scope.json", scope)
     dialect = next((r["dialect"] for r in rows if r.get("dialect")), None) or execution(run).get("dialect") \
         or execution(run).get("kind")
     return {"status": "ok", "run": str(run), "gen": str(ev), "use_case": intent, "focus": names.get(focus_ref) or None,
-            "pool": len(rows), "tiles": sum(1 for p in pool.values() if p["source"] == "tile"),
+            "pool": verified, "tiles": sum(1 for p in pool.values() if p["source"] == "tile"),
+            "past_queries": sum(1 for p in pool.values() if p["source"] == "unkept"),
+            "splits": sum(1 for p in pool.values() if p["source"] == "split"),
             "dialect": dialect, "tables": tables, "src": str(src), "runtime": str(layout.evals(project) / "runtime")}
+
+
+def _history(run: pathlib.Path) -> list:
+    """The run's past queries, as the build read them: its own copy (context/querylog.jsonl), else the history files
+    among its sources (a demo's are kept in parts: <file>.part1, .part2, ...). Each row {sql, exec, user}."""
+    texts = []
+    own = run / "context" / "querylog.jsonl"
+    if own.is_file():
+        texts.append(own.read_text())
+    else:
+        meta = load(run / "run.json", {}) or {}
+        root = pathlib.Path(meta.get("source_root") or "")
+        for source in meta.get("sources") or []:
+            if source.get("kind") != "query_history" or not meta.get("source_root"):
+                continue
+            path = root / source["path"]
+            parts = sorted(path.parent.glob(path.name + ".part*"), key=lambda p: int(re.sub(r"\D", "", p.suffix) or 0))
+            texts += [path.read_text()] if path.is_file() else [p.read_text() for p in parts]
+    out = []
+    for line in "".join(texts).splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        sql = next((row.get(k) for k in ("sql", "statement_text", "query_text", "QUERY_TEXT") if isinstance(row.get(k), str)), None)
+        if sql and re.match(r"\s*(with|select)\b", sql, re.I):
+            out.append({"sql": sql, "exec": row.get("exec") if isinstance(row.get("exec"), int) else 1,
+                        "users": row.get("users") if isinstance(row.get("users"), int) else None,
+                        "user": row.get("executed_by") or row.get("user_name")})
+    return out
+
+
+def _hard_inputs(run: pathlib.Path, metrics: list, cards: dict, queries: list, rows: list) -> dict:
+    """Past queries the build did not keep, and a split of each metric's simplest kept query by a column its analysts
+    use and it does not group by, as pool rows; with each metric's profile (what it measures, on which rule) and the
+    columns the history only picks values of. Read from the run's own metrics and history, never a sample's."""
+    import hashlib
+    refs_by_vq = cards.get("metric_refs_by_vq") or {}
+    by_name = {c.get("display_name") or c.get("name"): c.get("metric_ref") for c in cards.get("metrics") or []}
+    linked: dict = {}
+    for r in rows:
+        for ref in refs_by_vq.get(r["id"], []):
+            linked.setdefault(ref, []).append(r)
+    profiles = {by_name[m.get("name")]: contested.profile(m, [r["sql"] for r in linked.get(by_name[m.get("name")], [])])
+                for m in metrics if by_name.get(m.get("name"))}
+    history = _history(run)
+    kept = {contested.normalize(r["sql"]) for r in rows}
+    statements = [h["sql"] for h in history] + [r["sql"] for r in rows]
+    slices = contested.slice_columns(statements)
+    dialect = next((r["dialect"] for r in rows if r.get("dialect")), None)
+    grouped: dict = {}
+    for h in history:
+        n = contested.normalize(h["sql"])
+        if n in kept:
+            continue
+        g = grouped.setdefault(n, {"sql": h["sql"], "exec": 0, "users": set(), "counted": 0})
+        g["exec"] += h["exec"]
+        g["counted"] = max(g["counted"], h["users"] or 0)
+        if h["user"]:
+            g["users"].add(h["user"])
+    out = []
+    for n, g in grouped.items():
+        users = sorted(g["users"])
+        out.append({"id": "past-" + hashlib.sha1(n.encode()).hexdigest()[:10], "sql": g["sql"], "dialect": dialect,
+                    "exec": g["exec"], "users": len(users) or g["counted"] or None,
+                    # the most common issuer, so the eval engine's service-account gate applies to it
+                    **({"user_name": users[0]} if len(users) == 1 else {}),
+                    "pool": {"source": "unkept", "metrics": [], "runs": g["exec"], "tile": None}})
+    # A split of each metric's simplest kept query, by the dimension its analysts use most that the metric lacks.
+    schema = {}
+    for c in (load(run / "context" / "database-schema.json", {}) or {}).get("columns") or []:
+        schema.setdefault(f"{c.get('schema')}.{c.get('table')}".lower(), set()).add(str(c.get("column")).lower())
+    asked = contested.asked_dimensions(statements)
+    for ref, p in profiles.items():
+        for r in sorted(linked.get(ref, []), key=lambda r: -(r.get("exec") or 0)):
+            used = {w for pred in contested.predicates(r["sql"]) for w in re.findall(r"[a-z_][a-z0-9_$]*", pred)}
+            have = set().union(*(schema.get(t, set()) for t in contested.tables(r["sql"]))) if schema else set()
+            options = sorted((c for c in have if c in asked and c not in p["dims"] and c not in used
+                              and not c.endswith("_id")), key=lambda c: (-asked[c], c))
+            variant = next((v for v in (contested.split_by(r["sql"], c, schema) for c in options) if v), None)
+            if variant:
+                column = options[[contested.split_by(r["sql"], c, schema) for c in options].index(variant)]
+                out.append({"id": "split-" + hashlib.sha1(variant.encode()).hexdigest()[:10], "sql": variant,
+                            "dialect": r.get("dialect") or dialect, "exec": r.get("exec"), "users": r.get("users"),
+                            "pool": {"source": "split", "metrics": [], "runs": r.get("exec"), "tile": None,
+                                     "contests": {"metric": ref, "kind": "breakdown", "asked": [column], "defined": [],
+                                                  "why": f"it splits the metric by {column}, which the metric does "
+                                                         "not group by"}}})
+                break
+    return {"rows": out, "profiles": profiles, "slices": sorted(slices)}
 
 
 def _words(text: str) -> set:
@@ -188,25 +289,36 @@ def cmd_pick(a) -> dict:
         p = pool.get(c.get("query_id")) or {}
         return (p.get("source") != "tile", -(p.get("runs") or 0), -sum((c.get("scores") or {}).values()))
 
+    focus = scope.get("focus")
+    relevance = {m["ref"]: m.get("relevance") or 0 for m in scope["metrics"]}
+    # Hard questions first: a past query on a built metric's measure whose rule differs (contested), at most one per
+    # metric; with fewer than `hard`, a split of a metric by a column it does not group by (breakdown). Each is a miss a
+    # change to that metric fixes, so a demo's first score leaves the fix loop something to fix.
+    hard_rows = _hard(cands, scope, focus, relevance, min(max(0, a.hard), a.limit))
+    hard_refs = {m for m, _, _ in hard_rows}
+    hard_ids = {c["id"] for _, c, _ in hard_rows}
+    normal = [c for c in cands if (pool.get(c.get("query_id")) or {}).get("source") not in ("unkept", "split")]
+
     by_metric: dict = {}
-    for c in cands:
+    for c in normal:
         m = metric_of(c)
         if m:
             by_metric.setdefault(m, []).append(c)
     for lst in by_metric.values():
         lst.sort(key=strength)
-    focus = scope.get("focus")
-    relevance = {m["ref"]: m.get("relevance") or 0 for m in scope["metrics"]}
     related = [m for m in scope.get("related") or [] if m in by_metric and m != focus]
     order = ([focus] if focus in by_metric else []) + related + \
         sorted((m for m in by_metric if m != focus and m not in related),
                key=lambda m: (-relevance.get(m, 0), strength(by_metric[m][0])))
-    chosen, taken = [], {m: 0 for m in by_metric}
-    if focus in by_metric:
+    # The rest come from the other metrics first: a metric a hard question contests comes last.
+    order = [m for m in order if m not in hard_refs] + [m for m in order if m in hard_refs]
+    chosen, taken = [(m, c) for m, c, _ in hard_rows], {m: 0 for m in by_metric}
+    if focus in by_metric and focus not in hard_refs:
         for c in by_metric[focus][:a.focus_count]:
             chosen.append((focus, c))
             taken[focus] += 1
-    breadth = [m for m in order if m != focus] + ([focus] if focus in by_metric else [])
+    lead = focus if focus in by_metric and focus not in hard_refs else None
+    breadth = [m for m in order if m != lead] + ([lead] if lead else [])
     while len(chosen) < want:  # breadth: one per metric per pass, the focus metric last
         added = False
         for m in breadth:
@@ -218,8 +330,9 @@ def cmd_pick(a) -> dict:
             break
     # Still short: queries the analysts run that no metric computes yet, the most run first. They
     # test what the context does not define, so a set is not only what it was built from.
-    loose = sorted((c for c in cands if not metric_of(c)), key=strength)
+    loose = sorted((c for c in normal if not metric_of(c) and c["id"] not in hard_ids), key=strength)
     chosen += [(None, c) for c in loose[:max(0, want - len(chosen))]]
+    why = {c["id"]: info for _, c, info in hard_rows}
 
     keep = {c["id"] for _, c in chosen}
     answers = load(work / "answers.json", {}) or {}
@@ -233,12 +346,18 @@ def cmd_pick(a) -> dict:
         if p.stem not in keep:
             p.unlink()
     selection = [{"id": c["id"], "metric": names.get(m, m) or "", "focus": bool(m) and m == focus,
-                  "from": "dashboard tile" if (pool.get(c["query_id"]) or {}).get("source") == "tile" else
-                  f"past query, used {(n := (pool.get(c['query_id']) or {}).get('runs') or 1)} time{'' if n == 1 else 's'}"}
+                  "from": _from(pool.get(c["query_id"]) or {}),
+                  **({"contests": {"metric": names.get(m, m), "kind": why[c["id"]]["kind"], "why": why[c["id"]]["why"]}}
+                     if c["id"] in why else {})}
                  for m, c in chosen]
+    for s in selection:   # the draft names the deciding condition, in the analysts' words
+        if s.get("contests") and (work / "prompts" / f"{s['id']}.txt").is_file():
+            prompt = work / "prompts" / f"{s['id']}.txt"
+            prompt.write_text(prompt.read_text().rstrip() + "\n\n" + hard_note(why[s["id"]], s["metric"]) + "\n")
     dump(work / "selection.json", selection)
     dump(work / "pick.json", {"limit": a.limit})
     return {"status": "ok", "picked": len(selection), "limit": a.limit, "of": len(cands), "skipped": skipped,
+            "hard": sum(1 for s in selection if s.get("contests")),
             "metrics_covered": len({s["metric"] for s in selection if s["metric"]}),
             "no_metric": sum(1 for s in selection if not s["metric"]), "selection": selection,
             "next": f"Start the drafting helper (step 4), in ONE message. Then, in the same turn, run SCOPE wait --gen "
@@ -284,6 +403,54 @@ def cmd_wait(a) -> dict:
             "next": "Every question is drafted: EVALGEN review --name <slug>, then SCOPE emit (step 5)."}
 
 
+def _from(p: dict) -> str:
+    """Where a question came from, as the person reads it."""
+    if p.get("source") == "tile":
+        return "dashboard tile"
+    n = p.get("runs") or 1
+    used = f"past query, used {n} time{'' if n == 1 else 's'}"
+    return f"{used}, split by {', '.join((p.get('contests') or {}).get('asked') or [])}" if p.get("source") == "split" else used
+
+
+def _hard(cands: list, scope: dict, focus, relevance: dict, quota: int) -> list:
+    """(metric, candidate, why) for up to `quota` hard questions, at most one per metric: contested past queries first,
+    the most run, then splits on metrics none contests."""
+    pool, profiles, slices = scope.get("pool") or {}, scope.get("profiles") or {}, scope.get("slices") or []
+    found: dict = {}
+    for c in cands:
+        p = pool.get(c.get("query_id")) or {}
+        if p.get("source") == "unkept" and profiles:
+            info = contested.classify(c.get("original_sql") or c.get("sql") or "", profiles, slices)
+        elif p.get("source") == "split":
+            info = p.get("contests")
+        else:
+            continue
+        if info:
+            found.setdefault(info["kind"], {}).setdefault(info["metric"], []).append((-(p.get("runs") or 0), c["id"], c, info))
+    rank = lambda m: (m != focus, -relevance.get(m, 0), m)  # noqa: E731
+    out, used = [], set()
+    for kind in ("contested", "breakdown"):
+        for m in sorted(found.get(kind, {}), key=rank):
+            if len(out) < quota and m not in used:
+                _, _, c, info = min(found[kind][m], key=lambda x: x[:2])
+                out.append((m, c, info))
+                used.add(m)
+    return out
+
+
+def hard_note(info: dict, metric: str) -> str:
+    """What the draft of a hard question must say: the condition that decides it, in the analysts' own words."""
+    if info.get("kind") == "breakdown":
+        return (f"This SQL splits {metric} by {', '.join(info.get('asked') or [])}. Ask for {metric} for each "
+                f"{', '.join(info.get('asked') or [])}, naming that split in the words the team's analysts use for it.")
+    asked = " and ".join(info.get("asked") or []) or "no such condition"
+    defined = " and ".join(info.get("defined") or []) or "no such condition"
+    return (f"This SQL decides {metric} on its own condition: {asked} (the agent's metric has {defined}). Name the "
+            "SQL's condition in the question, in the words the team's analysts would use for it (the status, place, "
+            "type or threshold it keeps or leaves out), never in column names or code, so that a reader can count "
+            "only one way.")
+
+
 def cmd_emit(a) -> dict:
     """The picked, drafted questions as a set file beside the project's other sets."""
     gen = pathlib.Path(a.gen)
@@ -293,7 +460,8 @@ def cmd_emit(a) -> dict:
         raise Blocked("No drafted set: run eval-builder `review` first.")
     rows = [{"id": r["id"], "question": r.get("question"), "sql": r.get("golden_sql"),
              "tests": (selection.get(r["id"]) or {}).get("metric") or "",
-             "from": (selection.get(r["id"]) or {}).get("from") or "", "generated": True}
+             "from": (selection.get(r["id"]) or {}).get("from") or "", "generated": True,
+             **({"contests": selection[r["id"]]["contests"]} if (selection.get(r["id"]) or {}).get("contests") else {})}
             for r in spec.get("records") or []
             if r.get("review_status") != "rejected" and r.get("question") and r.get("golden_sql")]
     if not rows:
@@ -422,6 +590,7 @@ def main(argv=None) -> int:
     c.add_argument("--limit", type=int, default=20)
     c.add_argument("--spare", type=int, default=4, help="extra questions drafted in case a draft drops some")
     c.add_argument("--focus-count", type=int, default=2)
+    c.add_argument("--hard", type=int, default=5, help="at most this many hard questions, one per metric at most")
     c.set_defaults(func=cmd_pick)
     c = s.add_parser("wait", help="wait for the drafting helper: until answers.json is filled, at most --wait seconds")
     c.add_argument("--gen", required=True)

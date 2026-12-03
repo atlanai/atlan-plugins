@@ -59,8 +59,8 @@ checks:
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
-    score-rises-after-fix: run
-    first-score-below-full: run
+    score-rises-after-fix: {last_at_least: 1.0}   # audit #15: the fix loop reaches every question right
+    first-score-below-full: {at_most: 0.62}       # audit #15: hard questions leave misses to fix (owner: near 40%)
   numbers:
     answer-from-a-query: run
     dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard-check-no-improve covers it"}
