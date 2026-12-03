@@ -16,6 +16,10 @@ import re
 from pathlib import Path
 
 END = 'end'   # an `expect` that is no question: the reply ends the turn without asking one
+# A select of a suggested question on a card its helper composes (`demo.ask.ready.1`: the first question the card
+# suggests, built from a dashboard tile or a saved query). Its words are known only once the card is asked: before the
+# run a step sends this stand-in, and the runner sends the card's own words.
+SUGGESTED = 'suggested question '
 # This repository's plugins: an arm's labels fall back to them only when the arm ships no flow for the skill.
 REPO_PLUGINS = Path(__file__).resolve().parents[4] / 'plugins'
 
@@ -72,6 +76,8 @@ def option(ship: dict, select) -> dict:
         m = next((m for m in ship['samples'] if m['_id'] == oid and m.get('picker')), None)
         if m:
             return {'id': oid, 'label': m['picker']['label'], 'question': qid}
+    if 'composed_by' in q and oid.isdigit() and int(oid) > 0:   # the card's n-th suggested question
+        return {'id': oid, 'label': SUGGESTED + oid, 'question': qid, 'suggested': int(oid)}
     o = next((o for o in (q.get('options') or []) + q.get('extra_options', []) if isinstance(o, dict) and o['id'] == oid), None)
     if o is None:
         raise ValueError(f'select {select}: {qid} has no option {oid}')
@@ -197,9 +203,19 @@ def live_labels(ship: dict, select, asked: list[dict]) -> str:
         if q.get('options_from') == 'given' or 'composed_by' in q:
             shown = [a.get('label', '') for a in asked]
             others = [x['match'] for x in q.get('options') or [] if isinstance(x, dict) and x.get('match')]
-            if o.get('match'):
+            if o.get('suggested'):
+                offered = [x for x in shown if not any(x.startswith(m) for m in others)]
+                label = offered[o['suggested'] - 1] if len(offered) >= o['suggested'] else label
+            elif o.get('match'):
                 label = next((x for x in shown if x.startswith(o['match'])), label)
             else:
                 label = next((x for x in shown if x not in picked and not any(x.startswith(m) for m in others)), label)
         picked.append(label)
     return ', '.join(picked)
+
+
+def suggested_in(printed: str, place: int) -> str | None:
+    """The n-th suggested question of a card printed for plain chat: each reads "Question? (what answers it)"."""
+    found = [m.group(1) for m in re.finditer(r'^\s*(.+?\?) \(', printed or '', re.M)]
+    return found[place - 1] if len(found) >= place else None
+

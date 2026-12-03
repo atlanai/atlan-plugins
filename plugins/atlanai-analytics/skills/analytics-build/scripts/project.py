@@ -927,7 +927,10 @@ def _visual_input(kind, run):
                 or not all(isinstance(c.get('name') if isinstance(c, dict) else c, str) for c in columns)
                 or not all(isinstance(row, list) and len(row) == len(columns) for row in rows)):
             raise ProjectError('Send the result with its named columns and matching rows.')
-        given = visuals.answer_from(given, result, visuals.RunFacts(run) if run else None) or {}
+        try:
+            given = visuals.answer_from(given, result, visuals.RunFacts(run) if run else None) or {}
+        except visuals.AnswerColumnUnclear as unclear:
+            raise ProjectError(str(unclear)) from None
     elif not run:
         raise ProjectError('Send the question, metrics and query result with its columns and rows.')
     problem = visuals.check_data(kind, given)
@@ -944,6 +947,8 @@ def _answer_card(run, given, result, sql=None):
     from run_facts import RunFacts
     try:
         data = visuals.answer_from(given, result, RunFacts(run), sql)
+    except visuals.AnswerColumnUnclear as unclear:   # the query answered; its card waits for the column that answers
+        return {'answer_card': 'not drawn: ' + str(unclear)}
     except Exception:  # noqa: BLE001 - the card never fails the query that answered
         return {}
     return side_view.handed(side_view.show_card(run, 'answer', data)) if data else {}

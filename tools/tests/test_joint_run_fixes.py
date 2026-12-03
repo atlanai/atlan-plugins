@@ -315,8 +315,10 @@ class RicherAnswerCard(unittest.TestCase):
         result = {'columns': ['fee_take_rate', 'events'], 'rows': [[0.27, 43]]}
         data = visuals.answer_from({'question': self.QUESTION, 'metrics': ['Fee Take Rate']}, result, run_facts.RunFacts(self.run))
         self.assertEqual(data['parts'], [['Events', '43']])
-        # A row with no metric named and several numbers still leads with nothing it cannot name.
-        self.assertIsNone(visuals.answer_from({'question': self.QUESTION}, {'columns': ['a', 'b'], 'rows': [[1, 2]]}))
+        # A row with no metric named and several numbers leads with nothing it cannot name: the card asks for the column
+        # that answers (owner's review of PR 270, 2026-12-03), where it once drew no card at all.
+        with self.assertRaisesRegex(visuals.AnswerColumnUnclear, '"column"'):
+            visuals.answer_from({'question': self.QUESTION}, {'columns': ['a', 'b'], 'rows': [[1, 2]]})
 
 
 if __name__ == '__main__':

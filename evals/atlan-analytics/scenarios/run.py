@@ -37,7 +37,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from grader.expect import labelled_from, live_labels, sent, shipped  # noqa: E402  what each step sends: its words, or the option's label
+from grader.expect import SUGGESTED, labelled_from, live_labels, sent, shipped, suggested_in  # noqa: E402  what each step sends: its words, or the option's label
 TOOLS = 'Bash Read Write Edit Glob Grep Skill Agent TodoWrite TaskCreate TaskUpdate AskUserQuestion'
 # Every run: a headless run has no one to close a browser window.
 NO_BROWSER = 'Never open a browser or an app (no open, osascript or webbrowser); print links instead.'
@@ -220,6 +220,12 @@ def run_claude(scenario: str, plugins: Path, out: Path, model: str | None = None
         else:
             if turn.get('session') == 'new':
                 session = None
+            if words.startswith(SUGGESTED) and n > 1:   # the suggested question as the card printed it
+                try:
+                    printed = json.loads((out / f'turn{n - 1}.json').read_text()).get('result', '')
+                except (OSError, ValueError):
+                    printed = ''
+                words = suggested_in(printed, int(words[len(SUGGESTED):])) or words
             args = base + ['-p', words, '--permission-mode', 'acceptEdits', '--output-format', 'json',
                            '--disallowedTools', host['disallow']]
             if session:
@@ -283,6 +289,11 @@ def run_codex(scenario: str, plugins: Path, out: Path, model: str | None = None)
     for n, (step, words) in enumerate(zip(spec['steps'], words_sent), 1):
         if step.get('session') == 'new':
             thread = None
+        if words.startswith(SUGGESTED) and n > 1:   # the suggested question as the last turn's card printed it
+            said = [json.loads(line).get('item', {}) for line in (out / f'turn{n - 1}.events.jsonl').read_text().splitlines()
+                    if line.strip()]
+            printed = next((i.get('text', '') for i in reversed(said) if i.get('type') == 'agent_message'), '')
+            words = suggested_in(printed, int(words[len(SUGGESTED):])) or words
         prompt = words if thread else f'{CODEX_NOTE}\n\n{words}'
         args = (['codex', 'exec', 'resume', thread] if thread else ['codex', 'exec', '-C', str(project)]) + \
             ['--json', '--skip-git-repo-check', '-c', 'sandbox_mode="danger-full-access"', '-c', 'approval_policy="never"', prompt]

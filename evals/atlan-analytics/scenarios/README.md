@@ -21,7 +21,7 @@ python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 | --- | --- |
 | `demo-ticketfuddle-resume` | Ticketfuddle from its dashboard, kept on this machine, resumed in a new session, a typed question, done |
 | `demo-fixit-history-dashboard-check-no-improve` | Fixit from its dashboard and past queries, kept on this machine, a typed question, a dashboard, the accuracy check on a set written for it, ending at the score without a fix |
-| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, its fix and a test again |
+| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, a suggested question, the accuracy check, its fix and a test again |
 | `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover |
 
 ## The scenario
@@ -37,7 +37,7 @@ ships, so nothing in a scenario can drift from it.
 | `setup.model` | The model the run uses |
 | `steps[].say` | The person's own words: a message, or typed into the waiting question |
 | `setup.seed` | A folder beside the scenario copied into the working folder's `.atlan-analytics/` before step 1 (`evals/sets/<set>.jsonl`: a set the person has) |
-| `steps[].select` | An option, `<question id>.<option id>`; its label is the answer, as a click gives. On a card a command composes, the label is read off the card asked: the option starting with the flow's `match`, or, for an option with none (a fix), the first other one. A list picks several |
+| `steps[].select` | An option, `<question id>.<option id>`; its label is the answer, as a click gives. On a card a command composes, the label is read off the card asked: the option starting with the flow's `match`, or, for an option with none (a fix), the first other one. `<card>.<n>` on a card a helper composes (`demo.ask.ready.1`) picks its n-th suggested question, as the card words it. A list picks several |
 | `steps[].expect` | The question id the reply must end on, or `end`: the reply ends the turn with no question (a score waiting for "fix" or "keep") |
 | `steps[].session: new` | This step starts a new session in the same folder |
 | `steps[].change: true` | The person revises a choice the flow has already recorded (`change-through-toolkit` grades the step) |
@@ -156,7 +156,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `answer-from-a-query` | Every number in every answer is in a query's result (years aside) | a step expects the question after an answer |  |
+| `answer-from-a-query` | Every number in every answer is in a query's result (years aside); a suggested question's answer card leads with the number its tile or past query returns | a step expects the question after an answer |  |
 | `dashboard-from-metrics` | A dashboard file is in the working folder, and every number on it is in a query result of its step | a step selects the dashboard option |  |
 | `numbers-read-sensibly` | No impossible value (598600%) | always |  |
 
