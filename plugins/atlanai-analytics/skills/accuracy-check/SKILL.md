@@ -35,8 +35,7 @@ command as separate argv entries; zsh does not split a string holding one.
 ## Run a set
 
 A helper result with `show_first` carries a chip or card the run has reached: show it before
-any other words or call. Between calls, write nothing of your own: no working notes, no line about a card before or after it,
-and never a file path or a step's, gate's or helper's own name. A result that moves the check's task list
+any other words or call. Your own words follow `analytics-toolkit`'s rule: speak at cards, not between steps. A result that moves the check's task list
 (`CHECK start`, `CHECK confirm`, `ACC fixes`, `ACC result`) carries `tasks` and says in `relay` how to
 show them: do exactly that, where the host keeps a task list.
 
