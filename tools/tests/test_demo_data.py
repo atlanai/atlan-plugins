@@ -633,6 +633,7 @@ class DemoFlow(unittest.TestCase):
         aside = kit.questions.aside(self.folder, 'demo.save.where_to_keep', 'How many jobs ran in total?')
         self.assertEqual((aside['next']['kind'], aside['next']['run']), ('question', 'demo.save.where_to_keep'))
         self.assertIn('detour', aside)
+        self.assertNotIn('takes their own words', aside['detour'], 'the save card takes no typed words')
         job = kit.job.load_job(self.folder)
         self.assertNotIn('demo.save.where_to_keep', job['picks'], 'an aside picks nothing for them')
         self.assertEqual(job['asides'], [{'question': 'demo.save.where_to_keep', 'typed': 'How many jobs ran in total?'}])
@@ -670,6 +671,8 @@ class DemoFlow(unittest.TestCase):
         self.assertNotIn('demo.ask.ready', job['picks'], 'an aside is never a pick or a typed reply')
         self.assertNotIn('demo.ask.ready', job.get('typed', {}))
         self.assertEqual(job['expect'], 'demo.ask.ready', 'the card stays open: the job does not move on')
+        self.assertIn('This card takes their own words: if this is their reply to the card, use question choose '
+                      'demo.ask.ready --typed instead.', aside['detour'])
         self.assertEqual(kit.job.state(self.folder)['next_question'], 'demo.ask.ready')
 
     def test_an_out_of_stage_get_is_refused_with_the_open_card_as_next(self):
