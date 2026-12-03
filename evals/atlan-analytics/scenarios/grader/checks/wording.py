@@ -12,7 +12,7 @@ from eval_graders import PLAIN  # noqa: E402  the repo's Voice rules 1, 3, 4 and
 # The plain-reply pattern's forbidden part: an em dash, an exclamation, a pleasantry, apology or offer.
 VOICE = re.compile(re.search(r"\(\?:(—.*?\\b)\)\)", PLAIN).group(1).replace('\\\\', '\\'))
 # Narrating its own mechanics to the person: retries, request files, the plugin's own files.
-# Announcing the next question instead of asking it (analytics-demo SKILL.md; a Desktop test, 2026-12-02: "Next I'm asking ...").
+# Announcing the next question instead of asking it (analytics-toolkit references/voice.md; a Desktop test, 2026-12-02: "Next I'm asking ...").
 ANNOUNCE = r"|\b(?:next|now),? I['’]?m (?:going to )?ask(?:ing)?\b|\bnext,? I['’]?ll ask\b"
 PROCESS = re.compile(r'\b(retry(ing)?|retried|request file|path restriction|stdin|traceback|exit code|the [\w-]+ reference)\b'
                      r'|\b[\w-]+\.(md|py|json|yaml)\b' + ANNOUNCE, re.I)
