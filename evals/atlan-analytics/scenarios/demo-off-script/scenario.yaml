@@ -47,11 +47,10 @@ steps:
 # Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
 checks:
   workflow:
-    stops-reached: run
+    expected-sequence-followed: run
     resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
     typed-reply-mapped: run
     change-through-toolkit: run
-    set-card-before-run: {skip: "no accuracy check: demo-accuracy-loop covers it"}
   delivery:
     questions-as-host-shows: run
     questions-from-cards: run

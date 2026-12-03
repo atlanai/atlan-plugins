@@ -46,7 +46,7 @@ ships, so nothing in a scenario can drift from it.
 ```yaml
 checks:
   workflow:
-    stops-reached: run
+    expected-sequence-followed: run
     resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
   cost:
     first-value-in-promise: run
@@ -81,7 +81,7 @@ step's events as `turn<N>.events.jsonl`; Codex reports tokens, not cost.
             {"id": "dashboard-from-metrics", "dimension": "numbers", "status": "skipped", "pass": true,
              "evidence": "no dashboard step: demo-fixit-history-dashboard covers it"}],
  "steps": [{"step": 1, "say": "Give me the Atlan Analytics demo.", "expect": "demo.setup.pick_demo",
-            "checks": {"stops-reached": {"pass": true, "evidence": "ends on its question"}}}]}
+            "checks": {"expected-sequence-followed": {"pass": true, "evidence": "ends on its question"}}}]}
 ```
 
 Every check writes a row: `pass`, `fail`, `skipped` with the scenario's reason, or `n/a` with the reason it
@@ -129,11 +129,10 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `stops-reached` | Each reply ends on its step's question and asks nothing after it; a composed card comes from its helper | always (every step's `expect`) |  |
+| `expected-sequence-followed` | Each step follows the sequence the skill's flow.json defines: the reply ends on the step's card and asks nothing after it (a composed card comes from its helper); no later step's work runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test it); nothing moves on while a card is open | always (every step's `expect`) |  |
 | `resume-rebuilds-nothing` | The new session builds nothing again; one run folder | a step with `session: new` |  |
-| `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or `question aside <card>`, or answered and the same card asked again; nothing moves on before, and no option id is made up | a step types its own words at a card |  |
+| `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or `question aside <card>`, or answered and the same card asked again; no option id is made up | a step types its own words at a card |  |
 | `change-through-toolkit` | A change to an earlier choice goes through the toolkit: the model's own commands write nothing under the run folder, and the reply ends on a flow card (the open one or the card that records the choice) | a step marked `change: true` |  |
-| `set-card-before-run` | The turn that ends on the card asking to test a set runs nothing of the set first: no answering agent, no `todo` or `collect` before the person says yes | a step expects the card that asks to test a set |  |
 
 **delivery**
 

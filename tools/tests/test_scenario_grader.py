@@ -168,7 +168,7 @@ CASES = [
          'shown': ['Which demo should I build?', '- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm.']},
      'asked in plain text, not through the tool'),
     # PR #240: Ticketfuddle never reached its first question
-    ('stops-reached', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
+    ('expected-sequence-followed', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
      'turn 5 (demo.ask.ready): no reply'),
     # design (analytics-ask/references/dashboard.md): a dashboard's numbers come from queries, never typed in by hand
     ('dashboard-from-metrics', 'number-typed-in', {'scenario': 'demo-fixit-history-dashboard', 'reconstructed': True,
@@ -188,11 +188,11 @@ CASES = [
          'shown': ["Fixit's past queries and dashboard came down to 7 metrics."]},
      "invalid choice: 'visual'"),
     # design: a card the run composes (ready, save) comes from its helper, never written by the model
-    ('stops-reached', 'card-written-by-model', {'reconstructed': True, 'turn': 5, 'calls': [],
+    ('expected-sequence-followed', 'card-written-by-model', {'reconstructed': True, 'turn': 5, 'calls': [],
          'shown': ['Your ticket fees agent is ready. Ask it anything.']},
      'turn 5 (demo.ask.ready): no card composed'),
     # eval case demo-build-without-checkpoint (no question during the build), which this scenario replaces
-    ('stops-reached', 'question-during-build', {'reconstructed': True,
+    ('expected-sequence-followed', 'question-during-build', {'reconstructed': True,
          'turn': 3,
          'shown': ['What should I build your agent from?',
                    "Dashboard only: The dashboard's 4 metrics. Fastest.",
@@ -272,7 +272,7 @@ CASES = [
          'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
      'first scored 100%'),
     # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
-    ('stops-reached', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-accuracy-loop',
+    ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-accuracy-loop',
          'turn': 7,
          'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Want me to fix it?', 'options': []}]}}],
          'shown': ['Accuracy: 67%.', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
@@ -311,6 +311,11 @@ CASES = [
          'turn': 7,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.ask.after_answer.finish'}}]},
      'made up option demo.ask.after_answer.finish'),
+    # the same design rule, its other half: nothing moves on while the card the words were typed at is open
+    ('expected-sequence-followed', 'moved-on-before-the-card-was-settled', {'reconstructed': True,
+         'turn': 7,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.ask.after_answer.finish'}}]},
+     'turn 7: demo.ask.ready: moved on to demo.ask.after_answer before it was settled'),
     # demo-off-script, branch run (2026-12-03), turn 5: a data question at the save card, answered with its own query,
     # then "The storage choice is still pending." with no card
     ('typed-reply-mapped', 'answered-and-never-came-back', {'reconstructed': True, 'scenario': 'demo-off-script',
@@ -341,23 +346,30 @@ CASES = [
      'turn 4: wrote .atlan-analytics/run_test/context/'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): CHECK show returned the set's question, and the model started the
     # answering agents without asking it ("I'm testing your agent on all 8, once with metrics and once with column names only.")
-    ('set-card-before-run', 'ran-the-set-without-asking', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+    ('expected-sequence-followed', 'ran-the-set-without-asking', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
          'scenario': 'demo-accuracy-loop', 'turn': 6,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py show --evals .atlan-analytics/evals/run_test'}},
                    {'name': 'Agent', 'input': {'prompt': 'What were gross sales?\n\nAnswer this question ... End with one '
                                                          'JSON object: {"answer": "<the answer>", "sql": "<sql>"}'}},
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py collect --dir E --run R --via local'}}],
          'shown': ["I'm testing your agent on all 3, once with metrics and once with column names only."]},
-     'turn 6: ran the set before its card: Agent'),
+     'turn 6: demo.check.run_set: an answering agent ran before the pick'),
     # The same session, eval-generation's side: the set was written, and its question ("Test your agent on these 8
     # questions?") was never asked before the answering agents started
-    ('set-card-before-run', 'written-set-ran-straight-away', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+    ('expected-sequence-followed', 'written-set-ran-straight-away', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
          'scenario': 'demo-fixit-history-dashboard', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 scope.py emit --gen G --name fixit-job-profit'}},
                    {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}}],
          'shown': ["The questions are loaded and each known answer runs on Fixit's data."]},
-     'turn 8: ran the set before its card: Bash'),
+     'turn 8: demo.check.run_set: EVAL todo ran before the pick'),
+    # design rule (flow.json's moves): a command of a card's move runs only after that card is answered; here the
+    # build's sources were added on the turn that should end on the card asking to start
+    ('expected-sequence-followed', 'card-work-ran-before-the-pick', {'reconstructed': True,
+         'turn': 2,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py source add --sample box-office'}}],
+         'shown': ['Adding the sample now.']},
+     'turn 2: demo.setup.ready_to_build: source add ran before the pick'),
     # design (metrics-engine gates): the engine refuses a wrong gate answer with its reasons; answering again and again
     # past them burns the run's time
     ('gate-retries-within-limit', 'gate-answered-over-and-over', {'reconstructed': True,
@@ -469,6 +481,11 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.save.where_to_keep'}}]},
             'typed-reply-mapped')['typed-reply-mapped']
         self.assertNotIn('turn 5:', str(row['evidence']))
+        row = self.rows('aside-sequence', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 5, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question aside demo.save.where_to_keep --typed "How many?"'}},
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.save.where_to_keep'}}],
+            'shown': ['The save card again.']}, 'expected-sequence-followed')['expected-sequence-followed']
+        self.assertNotIn('turn 5', str(row['evidence']))
 
     def test_digits_in_a_path_or_url_are_not_answer_numbers(self):
         # demo-off-script at 418aa5eb: the answer's own number came from a query; a path and a URL beside it are no values
@@ -541,10 +558,10 @@ class TheCatalogIsTheOneList(unittest.TestCase):
         c = spec['checks']
         for change, refusal in ((lambda c: c['cost'].pop('cost-within-limits'), 'not named: cost-within-limits'),
                                 (lambda c: c['cost'].update({'budgets': 'run'}), 'no check named budgets'),
-                                (lambda c: c['workflow'].update({'stops-reached': {'skip': ''}}), 'skip stops-reached: give the reason'),
-                                (lambda c: c['numbers'].update({'stops-reached': 'run'}), 'stops-reached is a workflow check'),
+                                (lambda c: c['workflow'].update({'expected-sequence-followed': {'skip': ''}}), 'skip expected-sequence-followed: give the reason'),
+                                (lambda c: c['numbers'].update({'expected-sequence-followed': 'run'}), 'expected-sequence-followed is a workflow check'),
                                 (lambda c: c['cost'].update({'cost-within-limits': {'minutes': 15}}), 'needs its limits set'),
-                                (lambda c: c['workflow'].update({'stops-reached': {'max': 1}}), 'stops-reached has no limit max')):
+                                (lambda c: c['workflow'].update({'expected-sequence-followed': {'max': 1}}), 'expected-sequence-followed has no limit max')):
             broken = copy.deepcopy(spec)
             change(broken['checks'])
             with self.assertRaisesRegex(ValueError, refusal):
@@ -705,7 +722,7 @@ class AcrossRuns(unittest.TestCase):
         self.assertEqual(agg['evidence'], 'median 485 over 3 runs (807, 485, 218)')
 
     def test_a_gate_failing_in_one_run_fails_with_that_runs_evidence(self):
-        ok = {'id': 'stops-reached', 'dimension': 'workflow', 'gate': True, 'status': 'pass', 'pass': True, 'evidence': 'ok'}
+        ok = {'id': 'expected-sequence-followed', 'dimension': 'workflow', 'gate': True, 'status': 'pass', 'pass': True, 'evidence': 'ok'}
         bad = {**ok, 'status': 'fail', 'pass': False, 'evidence': 'turn 7: no reply'}
         agg = grade.aggregate(self.sheets(ok, bad))[0]
         self.assertEqual((agg['status'], agg['passes'], agg['runs'], agg['evidence']), ('fail', 1, 2, 'run 2: turn 7: no reply'))

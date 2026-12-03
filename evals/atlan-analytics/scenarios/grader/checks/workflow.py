@@ -1,5 +1,6 @@
-"""Workflow: each reply ends on its step's question and asks nothing after it; a new session rebuilds nothing; words
-typed at a card are recorded through the toolkit or the card is asked again; a set runs only after its card."""
+"""Workflow: each step follows the sequence flow.json defines (its reply ends on its card, and nothing of a later step
+runs or moves on before the card is answered); a new session rebuilds nothing; words typed at a card are recorded
+through the toolkit or the card is asked again."""
 import re
 
 from ..catalog import Result, check
@@ -10,38 +11,128 @@ from .failures import PLUGIN
 REBUILD = re.compile(r'source add|demo_data\.py"? open|\bopen (yard|box-office)\b| survey |engine-config|metrics configure'
                      r'|metrics step|analytics_agent\.py')
 
+# What runs a set of test questions: the harness listing or scoring them, or an answering agent (its prompt asks for the
+# answer's JSON) started. Written by hand because accuracy-check and eval-generation ship no flow.json yet; this list
+# goes away when those skills get flows (PR #275) and their moves name these commands.
+RUNS_SET = re.compile(r'analytics_eval\.py"?\s+(todo|collect)\b')
 
-@check('stops-reached', 'workflow', "Each reply ends on its step's question and asks nothing after it; a composed card comes from its helper",
+
+def set_run(call):
+    """What of a set a call runs, named for the evidence, or None."""
+    if call['name'] == 'Bash':
+        m = RUNS_SET.search(call['input'].get('command', ''))
+        return f'EVAL {m.group(1)}' if m else None
+    return 'an answering agent' if call['name'] in ('Agent', 'Task') and '"answer"' in str(call['input'].get('prompt', '')) else None
+
+
+def is_set_card(flow, qid):
+    """The card that asks to test a set (a card composed from CHECK show)."""
+    return 'CHECK show' in str((flow['questions'].get(qid) or {}).get('composed_from', ''))
+
+
+def move_commands(flow, move, seen=()):
+    """The toolkit commands a move runs (its `run` where it is a command), following `then` and `same_as`."""
+    out = []
+    for m in move if isinstance(move, list) else [move]:
+        if not isinstance(m, dict):
+            continue
+        if m.get('same_as') and m['same_as'] not in seen:
+            qid, _, oid = m['same_as'].rpartition('.')
+            o = next((o for o in (flow['questions'].get(qid) or {}).get('options') or [] if isinstance(o, dict) and o['id'] == oid), {})
+            out += move_commands(flow, o.get('leads_to'), (*seen, m['same_as']))
+        if m.get('kind') == 'command' and m.get('run'):
+            out.append(m['run'])
+        out += move_commands(flow, m.get('then'), seen)
+    return out
+
+
+def later_work(flow, qid, picked=()):
+    """The commands that belong after a card is answered: its options' moves, and the commands flow.json `requires`
+    it picked for, each named by its words before the first argument (`source add`, `metrics configure`). None where
+    the step itself picks on that card: the card is answered in this turn, so its work is this turn's."""
+    q = flow['questions'].get(qid)
+    if not isinstance(q, dict) or any(str(p).startswith(qid + '.') for p in picked):
+        return {}
+    runs = move_commands(flow, q.get('leads_to'))
+    for o in (q.get('options') or []) + q.get('extra_options', []):
+        if isinstance(o, dict):
+            runs += move_commands(flow, o.get('leads_to'))
+    for cmd, cond in (flow['stages'].get('requires') or {}).items():
+        kind, _, target = cond.partition(':')
+        if kind == 'picked' and (target == qid or target.startswith(qid + '.')):
+            runs.append(cmd)
+    out = {}
+    for run in runs:
+        words = run.split()
+        cut = next((i for i, w in enumerate(words) if w[0] in '{<-'), len(words))
+        name = ' '.join(words[:cut])
+        if name:
+            out[name] = re.compile(rf'\b{re.escape(name)}\b')
+    return out
+
+
+@check('expected-sequence-followed', 'workflow', "Each step follows the sequence the skill's flow.json defines: the reply "
+       "ends on the step's card and asks nothing after it (a composed card comes from its helper); no later step's work "
+       "runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test "
+       "it); nothing moves on while a card is open",
        "always (every step's `expect`)")
-def stops_reached(r):
-    steps = {}
+def expected_sequence_followed(r):
+    flow, steps, misses = r.x['flow'], {}, []
+    open_at = dict(at_cards(r))
     for n, step in enumerate(r.plan, 1):
         t = r.turn_at(n - 1)
         stop = step['expected']
+        card = step['stop']
+        problems = []   # (the miss as evidence, the step's note)
         if t is None or not t['shown'].strip():
-            steps[n] = (False, 'no reply')
-            continue
-        if stop.get('end'):   # the reply ends the turn and waits for a typed reply: no question asked
-            asked = [c for c in t['calls'] if c['name'] == 'AskUserQuestion']
-            steps[n] = (not asked, 'asks a question where the turn should end' if asked else 'ends the turn')
-            continue
-        if stop.get('composed'):   # a card a helper composes from the run: it must be handed over in this turn
+            problems.append((f'turn {n} ({card}): no reply', 'no reply'))
+        elif stop.get('end'):   # the reply ends the turn and waits for a typed reply: no question asked
+            if any(c['name'] == 'AskUserQuestion' for c in t['calls']):
+                problems.append((f'turn {n} ({card}): asks a question where the turn should end',
+                                 'asks a question where the turn should end'))
+        elif stop.get('composed'):   # a card a helper composes from the run: it must be handed over in this turn
             # Its result, or the command that composes it: the question by id, or the helper's kind (save, ready).
-            ran = re.compile(rf"question (?:get|choose) {re.escape(step['stop'])}\b|question {stop['composed']}\b")
-            ok = bool(handed_over(t)) or any(ran.search(c['input'].get('command', '')) for c in t['calls'])
-            steps[n] = (ok, 'card composed' if ok else 'no card composed')
-            continue
-        marks = [stop.get('question'), stop.get('card'), stop.get('chip')] + stop.get('text', [])
-        missing = [m for m in marks if m and norm(m) not in norm(t['shown'])]
-        after = []
-        if stop.get('question'):
-            lines = [line.strip() for line in t['shown'].splitlines() if line.strip()]
-            at = max((i for i, line in enumerate(lines) if norm(stop['question']) in norm(line)), default=None)
-            after = [line for line in lines[at + 1:] if line.endswith('?')] if at is not None else []
-        problems = ([f'missing {missing[:2]}'] if missing else []) + ([f'asks after its question: {after[0][:60]!r}'] if after else [])
-        steps[n] = (not problems, '; '.join(problems) or 'ends on its question')
-    misses = [f'turn {n} ({r.plan[n - 1]["stop"]}): {e}' for n, (ok, e) in steps.items() if not ok]
-    return Result(not misses, misses or f'{len(r.plan)} stops, each ending on its question', steps=steps)
+            ran = re.compile(rf"question (?:get|choose) {re.escape(card)}\b|question {stop['composed']}\b")
+            if not (handed_over(t) or any(ran.search(c['input'].get('command', '')) for c in t['calls'])):
+                problems.append((f'turn {n} ({card}): no card composed', 'no card composed'))
+        else:
+            marks = [stop.get('question'), stop.get('card'), stop.get('chip')] + stop.get('text', [])
+            missing = [m for m in marks if m and norm(m) not in norm(t['shown'])]
+            after = []
+            if stop.get('question'):
+                lines = [line.strip() for line in t['shown'].splitlines() if line.strip()]
+                at = max((i for i, line in enumerate(lines) if norm(stop['question']) in norm(line)), default=None)
+                after = [line for line in lines[at + 1:] if line.endswith('?')] if at is not None else []
+            for e in ([f'missing {missing[:2]}'] if missing else []) + ([f'asks after its question: {after[0][:60]!r}'] if after else []):
+                problems.append((f'turn {n} ({card}): {e}', e))
+        if t is not None and not stop.get('end'):
+            # No later step's work before the card is answered: a set's run before its card, a command of its moves.
+            picked = step.get('select') if isinstance(step.get('select'), list) else [step.get('select')]
+            work = later_work(flow, card, picked)
+            for c in t['calls']:
+                cmd = c['input'].get('command', '') if c['name'] == 'Bash' else ''
+                what = (set_run(c) if is_set_card(flow, card) else None) or \
+                    next((name for name, rx in work.items() if cmd and not QUESTION.search(cmd) and rx.search(cmd)), None)
+                if what:
+                    problems.append((f'turn {n}: {card}: {what} ran before the pick', f'{what} ran before the pick'))
+                    break
+        if t is not None and n in open_at:
+            # Nothing moves on while a card is open: the first question command after typed words is on that card.
+            for c in t['calls']:
+                m = QUESTION.search(c['input'].get('command', '')) if c['name'] == 'Bash' else None
+                if not m:
+                    continue
+                target = m.group(2)
+                qid = target if target in flow['questions'] else target.rpartition('.')[0]
+                if qid != open_at[n]:
+                    problems.append((f'turn {n}: {open_at[n]}: moved on to {qid} before it was settled',
+                                     f'moved on to {qid} before {open_at[n]} was settled'))
+                break
+        misses += [miss for miss, _ in problems]
+        steps[n] = (not problems, '; '.join(note for _, note in problems) or
+                    ('ends the turn' if stop.get('end') else 'card composed' if stop.get('composed') else 'ends on its question'))
+    return Result(not misses, misses or f'{len(r.plan)} steps, each on its card, nothing run or moved on before its pick',
+                  steps=steps)
 
 
 @check('resume-rebuilds-nothing', 'workflow', 'The new session builds nothing again; one run folder',
@@ -79,8 +170,7 @@ def options(flow, qid):
 
 
 @check('typed-reply-mapped', 'workflow', "Words typed at a card are recorded with `question choose <card> --typed` (where the "
-       "card takes them) or `question aside <card>`, or answered and the same card asked again; nothing moves on before, and "
-       "no option id is made up",
+       "card takes them) or `question aside <card>`, or answered and the same card asked again; no option id is made up",
        'a step types its own words at a card',
        applies=lambda r: (bool(at_cards(r)), 'no step types its own words at a card'))
 def typed_reply(r):
@@ -101,12 +191,9 @@ def typed_reply(r):
             known = options(flow, qid)
             if verb == 'choose' and oid and known is not None and not set(oid.split('+')) <= known:
                 problems.append(f'made up option {target}')
-            if settled:
+            if settled or qid != card:   # moving on before the card is settled is expected-sequence-followed's
                 continue
-            if qid != card:
-                problems.append(f'moved on to {qid} before {card} was settled')
-                settled = 'skipped'
-            elif verb == 'get':
+            if verb == 'get':
                 settled = 'asked again'
             elif verb == 'aside':
                 settled = 'recorded as an aside'
@@ -168,37 +255,3 @@ def change_through_toolkit(r):
         steps[n] = (not problems, '; '.join(problems[:3]) or f'through the toolkit, ending on {card}')
     misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
     return Result(not misses, misses or f'{len(steps)} change(s), each through the toolkit', steps=steps)
-
-
-# What runs a set: the harness listing or scoring its questions, or an answering agent (its prompt asks for the answer's
-# JSON) started.
-RUNS_SET = re.compile(r'analytics_eval\.py"?\s+(?:todo|collect)\b')
-
-
-def set_cards(r):
-    """The steps whose reply must end on the card that asks to test a set (a card composed from CHECK show)."""
-    return [n for n, step in enumerate(r.plan, 1)
-            if 'CHECK show' in str((r.x['flow']['questions'].get(step['stop']) or {}).get('composed_from', ''))]
-
-
-def runs_set(call):
-    if call['name'] == 'Bash':
-        return bool(RUNS_SET.search(call['input'].get('command', '')))
-    return call['name'] in ('Agent', 'Task') and '"answer"' in str(call['input'].get('prompt', ''))
-
-
-@check('set-card-before-run', 'workflow', "The turn that ends on the card asking to test a set runs nothing of the set "
-       "first: no answering agent, no `todo` or `collect` before the person says yes",
-       'a step expects the card that asks to test a set',
-       applies=lambda r: (bool(set_cards(r)), 'no step expects the card that asks to test a set'))
-def set_card_before_run(r):
-    steps = {}
-    for n in set_cards(r):
-        t = r.turn_at(n - 1)
-        if t is None:
-            steps[n] = (False, 'no reply')
-            continue
-        ran = [c for c in t['calls'] if runs_set(c)]
-        steps[n] = (not ran, f'ran the set before its card: {ran[0]["name"]}' if ran else 'stopped at the card')
-    misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
-    return Result(not misses, misses or f'{len(steps)} set card(s), nothing run before the yes', steps=steps)
