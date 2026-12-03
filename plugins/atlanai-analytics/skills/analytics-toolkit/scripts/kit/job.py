@@ -19,9 +19,14 @@ MANIFEST = 'demo.json'
 
 # ---------- running the run's helpers ----------
 
-def run(cmd, python=sys.executable):
+def call(cmd, python=sys.executable):
+    """Run a helper script, writing no bytecode: its finished process."""
     env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}
-    proc = subprocess.run([python] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
+    return subprocess.run([python] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
+
+
+def run(cmd, python=sys.executable):
+    proc = call(cmd, python)
     out = proc.stdout.strip()
     if proc.returncode != 0:
         raise FlowError((proc.stderr or out).strip()[-600:] or f'{cmd[0]} failed')

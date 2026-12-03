@@ -356,12 +356,12 @@ class SavedQueryRoutes(unittest.TestCase):
         self.assertNotIn('show_first', load('older'))
 
     def test_edit_checks_the_saved_query_and_mirrors_its_engine_copy(self):
-        import edit_metric
+        from kit import metrics
         export = self.run.root / 'engine-export' / 'queries.json'
         layer = self.run.root / 'engine' / 'verified_queries.json'
         write(export, [self.query])
         write(layer, {'objects': [{'vq_id': 'h-work', 'sql': self.query['definition']['sql']}]})
-        done = edit_metric.edit_metric(self.run, self.change)
+        done = metrics.edit_metric(self.run, self.change)
         # The rule change's reply named the old version's file (2026-11-27): the result says to keep it out.
         self.assertIn('never its file', done['next'])
         self.assertEqual(done['status'], 'ok')
@@ -376,26 +376,26 @@ class SavedQueryRoutes(unittest.TestCase):
         self.assertEqual(self.run.read(export)[0]['definition'], edited)
         self.assertEqual(self.run.read(layer)['objects'][0]['sql'], edited['sql'])
         with self.assertRaisesRegex(project.ProjectError, 'old rule stays'):
-            edit_metric.edit_metric(self.run, {'name': 'work-total', 'changes': [{'path': 'sql', 'value': 'SELECT missing'}]})
+            metrics.edit_metric(self.run, {'name': 'work-total', 'changes': [{'path': 'sql', 'value': 'SELECT missing'}]})
         self.assertEqual(self.run.read(self.run.context / 'queries.json')[0]['definition'], edited)
         self.assertEqual(self.run.read(export)[0]['definition'], edited)
 
     def test_a_saved_query_warehouse_edit_waits_for_checked_rows_and_rolls_back_on_failure(self):
-        import edit_metric
+        from kit import metrics
         self.query['definition']['dialect'] = 'snowflake'
         write(self.run.context / 'queries.json', [self.query])
         self.run.bind_warehouse('snowflake', 'example_read_query')
         name = self.query['name']
         self.run.check_query({'name': name, 'result': {'rows': [[35]]}})
-        plan = edit_metric.edit_metric(self.run, self.change)
+        plan = metrics.edit_metric(self.run, self.change)
         self.assertEqual((plan['status'], plan['sql']), ('run_on_warehouse', self.change['changes'][0]['value']))
         self.assertNotIn('show_first', plan)
-        out = edit_metric.edit_metric(self.run, {'name': name, 'result': {'rows': [[20]]}})
+        out = metrics.edit_metric(self.run, {'name': name, 'result': {'rows': [[20]]}})
         self.assertIn('35 → 20', out['show_first'])
         before = self.run.read(self.run.context / 'queries.json')
-        edit_metric.edit_metric(self.run, {'name': name, 'changes': [{'path': 'sql', 'value': 'SELECT 2'}]})
+        metrics.edit_metric(self.run, {'name': name, 'changes': [{'path': 'sql', 'value': 'SELECT 2'}]})
         with self.assertRaisesRegex(project.ProjectError, 'old rule stays'):
-            edit_metric.edit_metric(self.run, {'name': name, 'result': {'error': 'Query failed'}})
+            metrics.edit_metric(self.run, {'name': name, 'result': {'error': 'Query failed'}})
         self.assertEqual(self.run.read(self.run.context / 'queries.json'), before)
         self.assertEqual(list(self.run.root.glob('edit-pending*.json')), [])
         self.assertEqual(self.run.read(self.run.context / 'candidate-checks.json')['sql_query:' + name]['checked_value'], 20)

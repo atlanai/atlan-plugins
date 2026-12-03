@@ -510,10 +510,10 @@ class CardsCarried(unittest.TestCase):
         # first, its check refused it, and the session spent a minute on "schema errors" out loud.
         import test_metric_authoring as authoring
         sys.path.insert(0, str(SCRIPTS.parent.parent / 'analytics-toolkit' / 'scripts'))
-        import edit_metric
+        from kit import metrics
         self.run.write(self.run.context / 'metrics.json', [authoring.CardExecution.card(self)])
         self.run.write(self.run.context / 'queries.json', [])
-        edit_metric.edit_metric(self.run, {'name': 'cost', 'changes': [
+        metrics.edit_metric(self.run, {'name': 'cost', 'changes': [
             {'path': 'definition.source.sql', 'value': "(SELECT cost FROM site.work WHERE kind <> 'rework')"},
             {'path': 'definition.examples', 'value': [{'source': 'declared:example',
                                                        'sql': "SELECT SUM(cost) FROM site.work WHERE kind <> 'rework'"}]}]})

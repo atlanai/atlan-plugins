@@ -21,6 +21,7 @@ sys.path.insert(0, str(TOOLKIT / 'scripts'))
 import toolkit  # noqa: E402
 import kit.flow  # noqa: E402
 import kit.job  # noqa: E402
+import kit.metrics  # noqa: E402
 import kit.milestone  # noqa: E402
 SAMPLES = SKILL / 'assets'
 
@@ -422,11 +423,11 @@ class DemoFlow(unittest.TestCase):
         def project(run, *args, **kw):
             calls.append(args)
             return {'status': 'ok', 'ran': 6, 'passed': 6, 'failed': []} if args[:1] == ('check-all',) else {}
-        with mock.patch.object(toolkit, 'engine', return_value=(0, '', {'status': 'complete'}, '')), \
-                mock.patch.object(toolkit, 'project', side_effect=project), \
+        with mock.patch.object(kit.metrics, 'engine', return_value=(0, '', {'status': 'complete'}, '')), \
+                mock.patch.object(kit.metrics, 'project', side_effect=project), \
                 mock.patch.object(kit.milestone, 'project', side_effect=project), \
                 mock.patch.object(kit.job, 'state', return_value={'due': [], 'next_question': 'demo.save.where_to_keep'}):
-            out = toolkit.step_metrics(self.folder, 'm')
+            out = kit.metrics.step_metrics(self.folder, 'm')
         self.assertIn(('check-all',), calls)
         self.assertEqual(out['checks']['passed'], 6)
         self.assertEqual(out['next'], {'kind': 'question', 'run': 'demo.save.where_to_keep'})

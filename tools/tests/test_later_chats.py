@@ -464,32 +464,32 @@ class WarehouseRuleChange(unittest.TestCase):
         return self.run.read(self.run.context / 'metrics.json')[0]['definition']
 
     def test_the_change_waits_for_its_statement_to_run_then_shows_both_numbers(self):
-        import edit_metric
-        out = edit_metric.edit_metric(self.run, self.change)
+        from kit import metrics
+        out = metrics.edit_metric(self.run, self.change)
         self.assertEqual(out['status'], 'run_on_warehouse')
         self.assertIn('kind <> ', out['sql'])
         self.assertNotIn('show_first', out, 'no card before the new rule has run')
         self.assertEqual(self.definition()['version'], 2)
-        done = edit_metric.edit_metric(self.run, {'name': 'cost', 'result': {'columns': ['cost'], 'rows': [[20.0]]}})
+        done = metrics.edit_metric(self.run, {'name': 'cost', 'result': {'columns': ['cost'], 'rows': [[20.0]]}})
         self.assertEqual((done['status'], done['version']), ('ok', 2))
         self.assertIn('14.8', done['show_first'])
         self.assertIn('20', done['show_first'])
         self.assertFalse((self.run.root / 'edit-pending.json').exists())
 
     def test_a_statement_that_fails_on_the_warehouse_puts_the_old_rule_back(self):
-        import edit_metric
+        from kit import metrics
         from project import ProjectError
-        edit_metric.edit_metric(self.run, self.change)
+        metrics.edit_metric(self.run, self.change)
         with self.assertRaisesRegex(ProjectError, 'old rule stays'):
-            edit_metric.edit_metric(self.run, {'name': 'cost', 'result': {'error': 'Object SITE.WORK does not exist.'}})
+            metrics.edit_metric(self.run, {'name': 'cost', 'result': {'error': 'Object SITE.WORK does not exist.'}})
         self.assertEqual(self.definition()['version'], 1)
         self.assertIn("kind = 'rework'", self.definition()['source']['sql'])
 
     def test_a_result_with_no_change_waiting_is_refused(self):
-        import edit_metric
+        from kit import metrics
         from project import ProjectError
         with self.assertRaisesRegex(ProjectError, 'No rule change is waiting'):
-            edit_metric.edit_metric(self.run, {'name': 'cost', 'result': {'rows': [[1]]}})
+            metrics.edit_metric(self.run, {'name': 'cost', 'result': {'rows': [[1]]}})
 
 
 if __name__ == '__main__':

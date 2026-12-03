@@ -1,26 +1,138 @@
-#!/usr/bin/env python3
-"""edit_metric.py: change one metric or saved query in a run, by definition field.
+"""The `metrics` noun: configure the engine, step it one gate at a time, and edit one metric or saved query.
 
-    TOOLKIT metrics edit --run-dir <run> <request.json>   (toolkit.py; this module is its implementation)
-
-The request is {"name", "changes": [{"path": "<definition field, dotted>", "value"}]}, with each rule in plain words as
-"before" and "after" for the card the result hands over ("note", "added" and "removed" as the card takes them). The old
-definition is kept beside the run. A passing check updates the engine's copies and a failing check
-restores the old rule. Prints one JSON object.
-"""
-from __future__ import annotations
-
-import argparse
+The engine is metrics-generation's and the run's files are analytics-build's: both are calls into another skill,
+debt that PR #275 removes."""
 import copy
 import json
-import pathlib
+from pathlib import Path
 import re
-import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "analytics-build" / "scripts"))
+from kit.flow import FlowError
+from kit.job import SKILLS, call, guard, jobs_dir, load_job, project, reply, run, save_job
+from kit.milestone import chip_marks, due_chip
+# Calls into analytics-build: the run's own files, read and written through its modules.
 from project import Project, ProjectError, query_value  # noqa: E402
 from context_state import digest, ordinary  # noqa: E402
 import layout  # noqa: E402
+
+# A call into metrics-generation: its metrics engine.
+ENGINE = SKILLS / 'metrics-generation' / 'scripts' / 'analytics_agent.py'
+
+
+def setup_runtime(runtime):
+    """Set up the engine's runtime in this folder (`source add` does, before the run exists)."""
+    run([ENGINE, 'metrics', '--runtime', runtime, 'setup'])
+
+
+def configure_metrics(folder, sources):
+    folder = Path(folder).resolve()
+    job = load_job(folder)
+    guard(job, 'metrics configure')
+    run_dir = job.get('run_dir')
+    if not run_dir:
+        raise FlowError('No source is loaded yet: source add first.')
+    if job.get('scope'):
+        project(run_dir, 'scope', job['scope'])
+    history = sources == 'dashboard+history'
+    if history:
+        project(run_dir, 'history')
+    req = jobs_dir(folder) / f"{job['name']}-engine-request.json"
+    req.write_text(json.dumps({'sources': 'all' if history else 'dashboard', 'bi': job.get('bi')}))
+    cfg = project(run_dir, 'engine-config', req)
+    job['engine_run'] = cfg.get('engine_run')
+    job['engine_config'] = cfg.get('config')
+    job.pop('engine_prepared', None)
+    save_job(folder, job)
+    stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == 'build') if any(
+        s['id'] == 'build' for s in job['_flow']['stages']['stages']) else {}
+    return reply(folder, job, {'status': 'ok', 'config': cfg.get('config'), 'engine_run': cfg.get('engine_run'),
+                               'runtime': job.get('runtime')}, stage.get('next'))
+
+
+def engine_dir(job):
+    path = Path(job.get('engine_run') or 'engine')
+    return path if path.is_absolute() else Path(job['run_dir']) / path
+
+
+def engine(job, *args):
+    """One metrics-engine call: its exit code, its chip, and its last JSON line (exit 3 is a gate, not an error)."""
+    proc = call([ENGINE, 'metrics', '--runtime', job['runtime'], *args])
+    out = proc.stdout
+    chip = ''
+    if 'side view: ' in out:
+        lines = out.split('side view: ')[0].splitlines()
+        start = next((i for i, line in enumerate(lines) if line.strip() and line.strip()[0] in chip_marks()), None)
+        chip = '\n'.join(lines[start:]).strip() if start is not None else ''
+    data = {}
+    for line in reversed(out.strip().splitlines()):
+        try:
+            data = json.loads(line)
+            break
+        except ValueError:
+            continue
+    return proc.returncode, chip, data, (proc.stderr or out).strip()[-600:]
+
+
+def step_metrics(folder, model):
+    """Prepare the engine run on first use, then advance it one gate: the gate to answer, or the export when done."""
+    folder = Path(folder).resolve()
+    job = load_job(folder)
+    guard(job, 'metrics step')
+    if not job.get('engine_config'):
+        raise FlowError('Configure the metrics first: metrics configure --sources <their pick>.')
+    run_dir = Path(job['run_dir'])
+    edir = engine_dir(job)
+    if not job.get('engine_prepared'):
+        code, chip, data, tail = engine(job, 'prepare', '--run', edir, '--config', job['engine_config'], '--approval-mode', 'auto')
+        if code not in (0, 3):
+            raise FlowError(f'The engine could not prepare the run: {tail}')
+        job['engine_prepared'] = True
+        save_job(folder, job)
+    code, chip, data, tail = engine(job, 'advance', '--run', edir, '--model', model)
+    result = {'status': data.get('status') or ('complete' if code == 0 else 'gate'), 'engine_exit': code}
+    chip = chip or due_chip(run_dir, edir)
+    if chip:
+        result['show_first'] = chip
+    if code == 3:
+        result['gate'] = data.get('gate') or data
+        result['relay_engine'] = ("To the person, say what was built, never the engine's steps, gates, "
+                                  "statuses or refusals: the chip says what landed. This command hands over each "
+                                  "step's chip itself: where the step's instructions say to run `visual`, skip it.")
+        return reply(folder, job, result, {'kind': 'command', 'run': f'metrics step --model {model}',
+                                           'say': "Answer this step as its instructions say, then run metrics step again."})
+    if code != 0:
+        raise FlowError(f'The engine stopped: {tail}')
+    export = run_dir / 'engine-export'
+    code, _, _, tail = engine(job, 'export', '--run', edir, '--context', export)
+    if code != 0:
+        raise FlowError(f'The engine could not export: {tail}')
+    project(str(run_dir), 'use-engine', edir)
+    result['exported'] = str(export)
+    # Every metric's and saved query's check runs here, on the demo's local data, in one call: a check that fails
+    # holds that item and the rest go on, so nothing is left for the model to run by hand.
+    try:
+        result['checks'] = project(str(run_dir), 'check-all')
+    except FlowError as error:
+        result['checks'] = {'status': 'error', 'message': str(error)}
+    stage = next((s for s in job['_flow']['stages']['stages'] if s['id'] == 'build'), {})
+    return reply(folder, job, result, stage.get('after') or None)
+
+
+# ---------- metrics edit: change one metric or saved query in a run, by definition field ----------
+# The request is {"name", "changes": [{"path": "<definition field, dotted>", "value"}]}, with each rule in plain words as
+# "before" and "after" for the card the result hands over ("note", "added" and "removed" as the card takes them). The old
+# definition is kept beside the run. A passing check updates the engine's copies and a failing check restores the old
+# rule.
+
+def edit(run_dir, request):
+    """`metrics edit`: prints one JSON object, the edit card or blocked with the reason (exit 2)."""
+    try:
+        run = Project(layout.follow(run_dir))
+        print(json.dumps(edit_metric(run, json.loads(Path(request).read_text()))))
+        return 0
+    except (ProjectError, ValueError, OSError) as exc:
+        print(json.dumps({"status": "blocked", "message": str(exc)}))
+        return 2
 
 
 def _select(run, name):
@@ -296,21 +408,3 @@ def _mirror_queries(run, body, changes, before):
                     _apply_query_fields(query, changes)
                     run.write(path, layer)
                     break
-
-
-def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[1])
-    p.add_argument("--run-dir", required=True)
-    p.add_argument("request")
-    a = p.parse_args(argv)
-    try:
-        run = Project(layout.follow(a.run_dir))
-        print(json.dumps(edit_metric(run, json.loads(pathlib.Path(a.request).read_text()))))
-        return 0
-    except (ProjectError, ValueError, OSError) as exc:
-        print(json.dumps({"status": "blocked", "message": str(exc)}))
-        return 2
-
-
-if __name__ == "__main__":
-    sys.exit(main())

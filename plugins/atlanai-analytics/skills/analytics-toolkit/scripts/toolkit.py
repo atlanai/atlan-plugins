@@ -35,21 +35,17 @@ zipped back into `<name>.pbit`. To change one, edit the whole file, then split i
 import argparse
 import io
 import json
-import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 import zipfile
 
 sys.dont_write_bytecode = True
 from kit.flow import FlowError, fill, holds, options_of  # noqa: E402
-from kit.milestone import chip, chip_marks, due_chip, show_milestone  # noqa: E402
-from kit.job import (SKILLS, MANIFEST, current_stage, facts_file, guard, jobs_dir, load_job, project,  # noqa: E402
-                     record_tasks, reply, run, save_job, start, steps)
-ENGINE = SKILLS / 'metrics-generation' / 'scripts' / 'analytics_agent.py'
-
-
+from kit.metrics import configure_metrics, edit, setup_runtime, step_metrics  # noqa: E402
+from kit.milestone import chip, show_milestone  # noqa: E402
+from kit.job import (MANIFEST, current_stage, facts_file, guard, load_job, project,  # noqa: E402
+                     record_tasks, reply, save_job, start, steps)
 from project import Project, ProjectError  # noqa: E402
 import layout  # noqa: E402
 
@@ -450,7 +446,7 @@ def add_sample(folder, demo):
     opened = open_demo(root, demo, folder)
     working = opened['working_folder']
     rt = folder / '.atlan-analytics' / 'runtime'
-    run([ENGINE, 'metrics', '--runtime', rt, 'setup'])
+    setup_runtime(rt)
     py = runtime_python(rt)
     run_dir = project(None, 'location', '--workspace', folder)['run_dir']
     project(run_dir, 'survey', working)
@@ -469,102 +465,6 @@ def add_sample(folder, demo):
     shown = chip(folder, job, 'sources')
     return reply(folder, job, {'status': 'ok', 'working_folder': working, 'run_dir': run_dir, 'tables': req.get('tables'),
                                **{k: v for k, v in shown.items() if k in ('show_first', 'side_view')}})
-
-
-def configure_metrics(folder, sources):
-    folder = Path(folder).resolve()
-    job = load_job(folder)
-    guard(job, 'metrics configure')
-    run_dir = job.get('run_dir')
-    if not run_dir:
-        raise FlowError('No source is loaded yet: source add first.')
-    if job.get('scope'):
-        project(run_dir, 'scope', job['scope'])
-    history = sources == 'dashboard+history'
-    if history:
-        project(run_dir, 'history')
-    req = jobs_dir(folder) / f"{job['name']}-engine-request.json"
-    req.write_text(json.dumps({'sources': 'all' if history else 'dashboard', 'bi': job.get('bi')}))
-    cfg = project(run_dir, 'engine-config', req)
-    job['engine_run'] = cfg.get('engine_run')
-    job['engine_config'] = cfg.get('config')
-    job.pop('engine_prepared', None)
-    save_job(folder, job)
-    stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == 'build') if any(
-        s['id'] == 'build' for s in job['_flow']['stages']['stages']) else {}
-    return reply(folder, job, {'status': 'ok', 'config': cfg.get('config'), 'engine_run': cfg.get('engine_run'),
-                               'runtime': job.get('runtime')}, stage.get('next'))
-
-
-def engine_dir(job):
-    path = Path(job.get('engine_run') or 'engine')
-    return path if path.is_absolute() else Path(job['run_dir']) / path
-
-
-def engine(job, *args):
-    """One metrics-engine call: its exit code, its chip, and its last JSON line (exit 3 is a gate, not an error)."""
-    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}
-    proc = subprocess.run([sys.executable, str(ENGINE), 'metrics', '--runtime', job['runtime'], *[str(a) for a in args]],
-                          capture_output=True, text=True, env=env)
-    out = proc.stdout
-    chip = ''
-    if 'side view: ' in out:
-        lines = out.split('side view: ')[0].splitlines()
-        start = next((i for i, line in enumerate(lines) if line.strip() and line.strip()[0] in chip_marks()), None)
-        chip = '\n'.join(lines[start:]).strip() if start is not None else ''
-    data = {}
-    for line in reversed(out.strip().splitlines()):
-        try:
-            data = json.loads(line)
-            break
-        except ValueError:
-            continue
-    return proc.returncode, chip, data, (proc.stderr or out).strip()[-600:]
-
-
-def step_metrics(folder, model):
-    """Prepare the engine run on first use, then advance it one gate: the gate to answer, or the export when done."""
-    folder = Path(folder).resolve()
-    job = load_job(folder)
-    guard(job, 'metrics step')
-    if not job.get('engine_config'):
-        raise FlowError('Configure the metrics first: metrics configure --sources <their pick>.')
-    run_dir = Path(job['run_dir'])
-    edir = engine_dir(job)
-    if not job.get('engine_prepared'):
-        code, chip, data, tail = engine(job, 'prepare', '--run', edir, '--config', job['engine_config'], '--approval-mode', 'auto')
-        if code not in (0, 3):
-            raise FlowError(f'The engine could not prepare the run: {tail}')
-        job['engine_prepared'] = True
-        save_job(folder, job)
-    code, chip, data, tail = engine(job, 'advance', '--run', edir, '--model', model)
-    result = {'status': data.get('status') or ('complete' if code == 0 else 'gate'), 'engine_exit': code}
-    chip = chip or due_chip(run_dir, edir)
-    if chip:
-        result['show_first'] = chip
-    if code == 3:
-        result['gate'] = data.get('gate') or data
-        result['relay_engine'] = ("To the person, say what was built, never the engine's steps, gates, "
-                                  "statuses or refusals: the chip says what landed. This command hands over each "
-                                  "step's chip itself: where the step's instructions say to run `visual`, skip it.")
-        return reply(folder, job, result, {'kind': 'command', 'run': f'metrics step --model {model}',
-                                           'say': "Answer this step as its instructions say, then run metrics step again."})
-    if code != 0:
-        raise FlowError(f'The engine stopped: {tail}')
-    export = run_dir / 'engine-export'
-    code, _, _, tail = engine(job, 'export', '--run', edir, '--context', export)
-    if code != 0:
-        raise FlowError(f'The engine could not export: {tail}')
-    project(str(run_dir), 'use-engine', edir)
-    result['exported'] = str(export)
-    # Every metric's and saved query's check runs here, on the demo's local data, in one call: a check that fails
-    # holds that item and the rest go on, so nothing is left for the model to run by hand.
-    try:
-        result['checks'] = project(str(run_dir), 'check-all')
-    except FlowError as error:
-        result['checks'] = {'status': 'error', 'message': str(error)}
-    stage = next((s for s in job['_flow']['stages']['stages'] if s['id'] == 'build'), {})
-    return reply(folder, job, result, stage.get('after') or None)
 
 
 def record_answer(folder, text):
@@ -628,7 +528,7 @@ def parser():
     return p
 
 
-# A shared domain command in its own module beside this one (edit_metric.py), reached as `metrics edit`.
+# The request `metrics edit` takes (kit/metrics.py runs it), as its help says.
 EDIT_REQUEST = ('The request file is {"name", "changes": [{"path", "value"}], "before", "after"}: path is a field of the '
                 "metric's or saved query's definition (formula, source.sql, mandatory_filters, a query's sql, description), "
                 'before and after the rule in plain words. A passing check keeps the change and hands over the edit card in '
@@ -643,9 +543,7 @@ def main(argv=None):
     try:
         cmd = (args.noun, args.verb)
         if cmd == ('metrics', 'edit'):   # prints its own result: the edit card, or blocked with the reason
-            sys.path.insert(0, str(Path(__file__).resolve().parent))
-            import edit_metric
-            return edit_metric.main(['--run-dir', args.run_dir, args.request])
+            return edit(args.run_dir, args.request)
         if cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
         elif cmd == ('job', 'state'):
             job = load_job(f)
