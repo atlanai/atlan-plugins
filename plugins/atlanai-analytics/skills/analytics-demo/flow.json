@@ -245,9 +245,9 @@
     "helper": "question",
     "kind": "ready",
     "facts": true,
-    "flags_when": {
-     "--accuracy": "!job:check"
-    }
+    "flags": [
+     "--accuracy"
+    ]
    },
    "leads_to": {
     "kind": "skill",
@@ -300,9 +300,6 @@
      "description": "Test your agent on questions {firm}'s analysts already ask, and fix the rule behind any miss. So far, the tests only checked that each metric returns a value.",
      "leads_to": {
       "same_as": "demo.ask.ready.check"
-     },
-     "description_when": {
-      "job:check": "Your agent got {right} of {n} right on the last check. Run it again after you change a rule."
      }
     },
     {

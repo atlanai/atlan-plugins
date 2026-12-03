@@ -346,20 +346,15 @@ def check_flow(flow):
             problems.append(f'{qid}: unknown options_from {q["options_from"]!r}')
         if q.get('text_from') and q['text_from'] not in TEXT_SOURCES:
             problems.append(f'{qid}: unknown text_from {q["text_from"]!r}')
-        if 'composed_by' in q:
-            if not isinstance(q['composed_by'], dict):
-                problems.append(f'{qid}: composed_by names a helper as {{"helper", "kind"}}')
-            else:
-                for c in q['composed_by'].get('flags_when', {}).values():
-                    cond(c, qid)
+        if 'composed_by' in q and not isinstance(q['composed_by'], dict):
+            problems.append(f'{qid}: composed_by names a helper as {{"helper", "kind"}}')
         move(q.get('leads_to'), qid)
         move(q.get('typed'), f'{qid} typed')
         for o in options_of(q):
             if o.get('effect') and o['effect'] not in EFFECTS:
                 problems.append(f'{qid}.{o["id"]}: unknown effect {o["effect"]!r}')
-            for c in [o.get('show_when')] + list(o.get('description_when', {})):
-                if c:
-                    cond(c, f'{qid}.{o["id"]}')
+            if o.get('show_when'):
+                cond(o['show_when'], f'{qid}.{o["id"]}')
             move(o.get('leads_to'), f'{qid}.{o["id"]}')
     return problems
 
@@ -713,7 +708,7 @@ def get_question(folder, qid, free_text=None, options=None):
     if qid not in stage.get('questions', []) and qid != job.get('expect'):
         raise FlowError(f'Not now: the job is at {stage["id"]}, which asks {", ".join(stage.get("questions", [])) or "nothing"}.')
     demo = job.get('dataset')
-    ctx = dict(job.get('check') or {})
+    ctx = {}
     if demo:
         m = manifest(demo)
         ctx.update(firm=(m.get('facts') or {}).get('firm'), dashboard_metrics=m.get('dashboard_metrics'))
@@ -727,7 +722,7 @@ def get_question(folder, qid, free_text=None, options=None):
         args = [c['helper'], c['kind']]
         if c.get('facts') and demo:
             args += ['--data', facts_file(folder, job)]
-        args += [flag for flag, when in c.get('flags_when', {}).items() if holds(when, job, done)]
+        args += c.get('flags', [])
         made = project(job.get('run_dir'), *args)
         if 'options' not in made:  # a message, not a question
             return reply(folder, job, {'id': qid, 'print': made.get('text') or made.get('question', '')},
@@ -764,8 +759,7 @@ def get_question(folder, qid, free_text=None, options=None):
     for o in options_of(q):
         if o.get('hidden') or (o.get('show_when') and not holds(o['show_when'], job, done)):
             continue
-        desc = next((t for c, t in o.get('description_when', {}).items() if holds(c, job, done)), o['description'])
-        opts.append({'id': f"{qid}.{o['id']}", 'label': fill(o['label'], ctx), 'description': fill(desc, ctx)})
+        opts.append({'id': f"{qid}.{o['id']}", 'label': fill(o['label'], ctx), 'description': fill(o['description'], ctx)})
     default = opts[0]['id'] if q.get('default') in (None, 'first') else f"{qid}.{q['default']}"
     opts.sort(key=lambda o: o['id'] != default)
     if q.get('mark_default', True) and not q.get('options_from'):
