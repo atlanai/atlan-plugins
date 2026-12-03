@@ -28,7 +28,7 @@ steps:
   - select: demo.ask.after_answer.dashboard
     expect: demo.ask.after_answer
   - select: demo.ask.after_answer.check   # no set yet: one is written for this agent and runs, with no card of its own
-    expect: end                           # the score with a miss ends the turn on its reply line; no fix
+    expect: end                           # the score with a miss ends the turn on its reply line; no fix. #8 (first score of 100%, open)
 
 # Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
 checks:

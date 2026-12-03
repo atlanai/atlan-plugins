@@ -402,7 +402,7 @@ CASES = [
     ('first-score-below-full', 'first-score-full', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
          'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
-     'first scored 100%'),
+     'first scored 100%, #8 (first score of 100%, open)'),
     # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
     ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
          'turn': 7,

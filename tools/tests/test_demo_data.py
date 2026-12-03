@@ -747,14 +747,20 @@ class DemoFlow(unittest.TestCase):
                         self.assertNotIn('Not now', str(refused), f'{qid}.{oid} names {card}')
                 mock.patch.stopall()
 
-    def test_picking_the_check_is_the_only_question_before_it_runs(self):
+    def test_picking_the_check_is_recorded_as_the_yes_until_the_next_pick(self):
         # The owner's review of PR 270 (2026-12-03): after "Check how accurate it is", the demo asked again, "Test your
-        # agent on these 8 questions?" (demo.check.run_set); main asks once. The pick is the yes, passed to CHECK load.
+        # agent on these 8 questions?"; main asks once. The pick is recorded in the job, which CHECK load reads as the
+        # yes; the next pick moves it on, so a later check is asked for again.
         flow = json.loads((SKILL / 'flow.json').read_text())
         self.assertFalse([q for q, v in flow['questions'].items()
                           if isinstance(v, dict) and 'CHECK show' in str(v.get('composed_from', ''))])
-        check = next(o for o in flow['questions']['demo.ask.ready']['options'] if o['id'] == 'check')
-        self.assertIn('--yes to CHECK load', check['leads_to']['say'])
+        self.fixes_card()
+        job = kit.job.load_job(self.folder)
+        self.assertEqual(job['check_picked'], 'demo.ask.ready.check')
+        job['given'] = {'demo.check.pick_fixes': ['1', 'keep']}
+        kit.job.save_job(self.folder, job)
+        kit.questions.choose(self.folder, 'demo.check.pick_fixes.keep')
+        self.assertNotIn('check_picked', kit.job.load_job(self.folder))
 
     def test_the_check_cards_open_right_after_check_on_the_ready_card(self):
         # Codex final round, PR 270 at 1d64d777 (2026-12-03), turn 6: question choose demo.ask.ready.check, then the

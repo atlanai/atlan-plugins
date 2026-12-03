@@ -44,7 +44,7 @@ import python_version  # noqa: E402
 
 python_version.require()
 
-from eval_runs import Blocked, execution, find_run, load, questions, questions_chip, questions_folder, set_key, use_case  # noqa: E402
+from eval_runs import Blocked, execution, find_run, load, questions, questions_chip, questions_folder, run_of, set_key, use_case  # noqa: E402
 from run_facts import report_name  # noqa: E402
 import layout  # noqa: E402
 from accuracy import CHECK_TASKS, with_tasks  # noqa: E402  (this skill's own task-list items)
@@ -316,10 +316,11 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     # A set the person brought runs once they pick it: the pick is the yes. A written set they said yes to when it was
     # written (eval-generation's SCOPE confirm, beside the set) is not asked about again.
     said_yes = load(pathlib.Path(plan["file"]).with_suffix(".confirmed.json"), {}) or {}
-    # A caller whose person picked the check for this agent (the demo's "Check how accurate it is") passes --yes: that
-    # pick is the yes for the set written for it, as on main, with no second card ("Test your agent on these 8
-    # questions?", added in PR 270 and reverted).
-    if not generated or said_yes.get("set_key") == set_key(plan["file"], rows) or plan.get("yes"):
+    # A job in this folder whose person picked the check for this run (the demo's "Check how accurate it is", recorded
+    # in its job file) said yes to the set written for it, as on main, with no second card ("Test your agent on these
+    # 8 questions?", added in PR 270 and reverted).
+    job = job_for(pathlib.Path(plan["project"]), run) if plan.get("project") else None
+    if not generated or said_yes.get("set_key") == set_key(plan["file"], rows) or (job or {}).get("check_picked"):
         confirm(ev)
     out = {"status": "ok", "run": str(run), "evals": str(ev), "context_saved_to": saved_to(run), "set": name,
            "generated": generated, "execution": plan["execution"],
@@ -328,7 +329,9 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
            # Not again when writing the set just showed it.
            **show_questions(run, since=0, ev=ev)}
     if not out["confirmed"]:
-        out["next"] = "show: CHECK show --evals <evals>, and ask its question before anything runs. " + NO_ANNOUNCE
+        out["next"] = ("show: CHECK show --evals <evals>, and ask its question before anything runs. " if job is None else
+                       "This folder's job asks its own cards: the set runs once the person picks the check there. Run "
+                       "the job's state (analytics-toolkit job state) and ask its open card. ") + NO_ANNOUNCE
         return out
     if generated:
         # Written questions run now: the side page lists them (the chip opens it on the test questions); with no page,
@@ -340,6 +343,17 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
                 out["show_first"] = "\n\n".join(x for x in (out.get("show_first"), show_message(asked["total"], table(asked))) if x)
         out["next"] = "Run the set and score it: EVAL todo, then the answering agents and EVAL collect. " + NO_ANNOUNCE
     return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))))
+
+
+def job_for(project: pathlib.Path, run: pathlib.Path):
+    """The toolkit's job in this working folder that holds this run (a demo's), read as data, or None."""
+    folder = project / ".atlan-analytics"
+    for p in sorted(folder.glob("*-job.json")) if folder.is_dir() else []:
+        job = load(p, {}) or {}
+        if isinstance(job, dict) and "flow" in job and job.get("run_dir") and \
+                pathlib.Path(job["run_dir"]).resolve() == pathlib.Path(run).resolve():
+            return job
+    return None
 
 
 def page_url(run: pathlib.Path):
@@ -376,7 +390,7 @@ def cmd_load(a) -> dict:
                 "modes": []} for i, r in enumerate(rows, 1)]
     how = execution(run)
     plan = {"set": src.stem, "file": str(src.resolve()), "run": str(run), "execution": how, "rows": rows, "records": records,
-            "yes": bool(getattr(a, "yes", False))}
+            "project": str(project.resolve())}
     if how["via"] == "local":
         return finish(ev, plan, gold_local(run, ev, records))
     # A warehouse run: the host runs each trusted SQL. Keep the plan so `gold` can finish it.
@@ -457,6 +471,11 @@ def cmd_confirm(a) -> dict:
     ev = pathlib.Path(a.evals)
     if not (ev / "work" / "spec.json").is_file():
         raise Blocked(f"No loaded set in {ev}: run `check.py load` (and `gold` on a warehouse run) first.")
+    run = run_of(ev)
+    if run and job_for(ev.resolve().parents[2], run) is not None:
+        # In a job's folder the yes is the job's own pick of the check, which `load` reads: no card here records one.
+        raise Blocked("This folder's job records the person's yes itself, when they pick the check on its card: run the "
+                      "job's state (analytics-toolkit job state), ask its open card, then load the set again.")
     confirm(ev)
     return with_tasks({"status": "ok", "evals": str(ev), "confirmed": True,
                        "next": "Run the set and score it: EVAL todo, then the answering agents and EVAL collect."},
@@ -723,9 +742,6 @@ def main(argv=None) -> int:
     c.add_argument("--project", required=True)
     c.add_argument("--file", required=True)
     c.add_argument("--run", help="the run folder to test, when the project holds several")
-    c.add_argument("--yes", action="store_true",
-                   help="the person already chose to check this agent (a caller's own card): a set written for it runs "
-                        "with no question of its own")
     c.set_defaults(func=cmd_load)
     c = s.add_parser("gold", help="a warehouse run: read the trusted results the host ran, ready to score")
     c.add_argument("--evals", required=True)

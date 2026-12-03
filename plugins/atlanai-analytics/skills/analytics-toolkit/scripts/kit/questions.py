@@ -246,6 +246,7 @@ def choose(folder, option_id, evidence=None, typed=None):
         job['picks'][option_id] = 'typed'
         job.setdefault('typed', {})[option_id] = typed
         job.pop('expect', None)
+        job.pop('check_picked', None)
         save_job(folder, job)
         move = dict(q['typed'])
         move['say'] = move.get('say', '').replace('{typed}', typed)
@@ -275,6 +276,13 @@ def choose(folder, option_id, evidence=None, typed=None):
     picked = known.get(opt) or known.get(opt.split('+')[0], {})
     job['picks'][qid] = opt
     job.pop('expect', None)
+    # The person's yes to a check, read by accuracy-check from this job file: the pick of an option that starts the
+    # flow's check phase, kept until the next pick. A set written for that check runs with no question of its own.
+    check_flag = str((job['_flow']['stages'].get('phases') or {}).get('check', '')).partition('job:')[2]
+    if check_flag and picked.get('effect') == 'job.flag' and picked.get('flag') == check_flag:
+        job['check_picked'] = option_id
+    else:
+        job.pop('check_picked', None)
     if evidence:
         job.setdefault('evidence', {})[qid] = evidence
     if picked.get('sets') == 'sample':
