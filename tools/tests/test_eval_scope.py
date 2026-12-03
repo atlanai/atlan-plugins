@@ -490,6 +490,23 @@ class ScopeTest(unittest.TestCase):
         self.check("drop", "--evals", str(ev), "--questions", "3")
         self.assertIn("ask", self.check("show", "--evals", str(ev)))
 
+    def test_the_questions_are_handed_over_to_show_before_their_question(self) -> None:
+        # Desktop session, PR 270 at 1d64d777 (2026-12-03): CHECK show returned the table beside `ask` and a relay saying
+        # to ask it "as the next thing the person sees"; the person saw "Test your agent on these 8 questions?" and
+        # never the questions.
+        sys.path.insert(0, str(check.BUILD))
+        ev = self.scored_check()
+        import shutil
+        shutil.rmtree(ev / "hillclimb")
+        shown = self.check("show", "--evals", str(ev))
+        self.assertTrue(shown["show_first"].startswith("3 questions to test your agent on."))
+        self.assertIn(shown["table"], shown["show_first"])
+        self.assertIn("Show `show_first` as it is", shown["relay"])
+        self.assertLess(shown["relay"].index("show_first"), shown["relay"].index("ask `ask`"))
+        self.assertNotIn("next thing the person sees", shown["relay"])
+        self.check("confirm", "--evals", str(ev))
+        self.assertNotIn("show_first", self.check("show", "--evals", str(ev)), "a set they said yes to is not shown again")
+
     def test_a_warehouse_run_is_found_by_name_and_says_its_sql_runs_in_the_host(self) -> None:
         wh = self.warehouse_run()
         several = self.check("start", "--project", str(self.tmp))

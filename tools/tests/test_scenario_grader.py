@@ -420,6 +420,20 @@ CASES = [
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}}],
          'shown': ["The questions are loaded and each known answer runs on Fixit's data."]},
      'turn 8: demo.check.run_set: EVAL todo ran before the pick'),
+    # Desktop session, PR 270 at 1d64d777 (2026-12-03): CHECK show handed over the set, and the person saw only its
+    # question, "Test your agent on these 8 questions?", never the questions
+    ('blocks-shown-unchanged', 'set-asked-with-its-table-never-shown', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py show --evals .atlan-analytics/evals/run_test'},
+                    'result': json.dumps({'status': 'ok', 'show_first': '2 questions to test your agent on. Each comes from a '
+                                          'dashboard tile or a past query your team wrote.\n\n| # | Question | Metric it tests | '
+                                          'Known answer |\n| ---: | --- | --- | --- |\n| 1 | Question one? | Metric A | 10 |\n'
+                                          '| 2 | Question two? | Metric B | 20 |', 'ask': {'question': 'Test your agent on these 2 questions?'}},
+                                         indent=1)},
+                   {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Test your agent on these 2 questions?',
+                                                                         'options': [{'label': 'Test them (Recommended)'}]}]}}],
+         'shown': ['Your 2 test questions are ready.']},
+     'show_first: 2 questions to test your agent on.'),
     # Codex final round, PR 270 at 1d64d777 (2026-12-03), turn 6: "Check how accurate it is" on the ready card, then the
     # set's card refused (the job was still at ask); the model ran the card the refusal named and asked in plain chat
     ('expected-sequence-followed', 'expected-card-refused', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
