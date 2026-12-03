@@ -122,18 +122,47 @@ def cmd_fixes(a) -> dict:
     named = first.get("metric") or (f"{first['metrics'][0]['metric']} and {len(first['metrics']) - 1} more"
                                     if first.get("kind") == "shared" else first["kind"])
     return with_tasks({"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json"),
-                       "ask": fixes_ask(fixes, getattr(a, "workspace", None))},
+                       "ask": fixes_ask(fixes, getattr(a, "workspace", None), set_numbers(ev))},
                       [(c, "completed") for c in CHECK_TASKS]
                       + list(zip(FIX_TASKS, ("completed", "pending", "pending"))))
 
 
-def fixes_ask(fixes: list, workspace=None) -> dict:
+def set_numbers(ev: pathlib.Path) -> dict:
+    """Each question's case id → (its number in the set, its words), as every report numbers them: the spec's order, or
+    the order `emit` wrote a written set in."""
+    spec = load(ev / "work" / "spec.json", {}) or {}
+    records = [r for r in spec.get("records") or [] if isinstance(r, dict)]
+    emitted = load(ev / "work" / "emitted.json")
+    if isinstance(emitted, list):
+        by_id = {r.get("id"): r for r in records}
+        records = [by_id[i] for i in emitted if i in by_id]
+    return {str(r.get("id")): (n, str(r.get("question") or "")) for n, r in enumerate(records, 1)}
+
+
+def _sentence(text) -> str:
+    """A rule in plain words as a clause after "so": its first letter lowercased (not an acronym's), no full stop."""
+    text = " ".join(str(text or "").split()).rstrip(".")
+    return text[:1].lower() + text[1:] if text[1:2].islower() else text
+
+
+def _stop(text) -> str:
+    """One full stop at the end, never two."""
+    text = " ".join(str(text or "").split()).rstrip(".")
+    return text + "." if text else ""
+
+
+def fixes_ask(fixes: list, workspace=None, numbers=None) -> dict:
     """The "Which fixes should I apply?" card, composed from the checked fixes: one option per fix, never one that
     applies them all, Recommended on the first unless it carries a caution, and Keep the score. It is asked as it is
-    (a caller with its own card passes it through it), so its wording is this code's, not the model's."""
+    (a caller with its own card passes it through it), so its wording is this code's, not the model's. A miss is named
+    by its number in the set and its question, as the score showed it, never by its case id (audit #4, 2026-12-03:
+    "Miss mined-02", "so When", "..")."""
+    numbers = numbers or {}
     lines, options = [], []
     for n, f in enumerate(fixes, 1):
-        misses = ", ".join(str(m) for m in f.get("misses") or [])
+        named = [numbers.get(str(m), (str(m), "")) for m in f.get("misses") or []]
+        misses = " and ".join(str(k) for k, _ in named)
+        asked = " and ".join(f'"{q}"' for _, q in named if q)
         if f["kind"] == "redraft":
             label, says = f"Reword question {misses}", ("The question names a period that moves, or asks the opposite "
                                                         "of its SQL. I leave your agent's metrics alone and mark the "
@@ -141,17 +170,18 @@ def fixes_ask(fixes: list, workspace=None) -> dict:
         elif f["kind"] == "shared":
             names = [m["metric"] for m in f["metrics"]]
             label = f"Fix {n}: {f.get('answers') or 'every answer of this kind'}"
-            says = f"I change {len(names)} metrics, {', '.join(names)}, so {f['rule_proposed']}."
+            says = f"I change {len(names)} metrics, {', '.join(names)}, so {_stop(_sentence(f['rule_proposed']))}"
         else:
             label, says = f"Fix {n}: {f.get('metric') or 'a new metric'}", \
-                f"I change {f.get('metric') or 'a new metric'} so {f.get('rule_proposed', '')}."
+                f"I change {f.get('metric') or 'a new metric'} so {_stop(_sentence(f.get('rule_proposed', '')))}"
         if workspace and f["kind"] != "redraft":
             says += f" This releases the new version in {workspace}."
         if n == 1 and not f.get("caution") and f["kind"] != "redraft":
             label += " (Recommended)"
         options.append({"label": label, "description": says})
-        lines.append(f"Miss {misses}: {f['why']}" + (f" Now: {f['rule_now']}. Proposed: {f['rule_proposed']}."
-                                                      if f.get("rule_now") else ""))
+        head = f"Miss{'es' if len(named) > 1 else ''} {misses}" + (f", {asked}" if asked else "")
+        lines.append(f"{head}: {_stop(f['why'])}" + (f" Now: {_stop(f['rule_now'])} Proposed: {_stop(f['rule_proposed'])}"
+                                                    if f.get("rule_now") else ""))
     options.append({"label": "Keep the score", "description": "Apply nothing. Keep this score as the bar to beat."})
     return {"question": "Which fixes should I apply?", "text": "\n".join(lines), "options": options}
 
