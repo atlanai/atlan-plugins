@@ -276,6 +276,14 @@ CASES = [
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question aside demo.ask.ready --typed "Can you use the past queries too?"'}}],
          'shown': ["The demo can't change its sources mid-way."]},
      'turn 7: ends on question aside demo.ask.ready'),
+    # Desktop session, PR 270 at 102baf7b (2026-12-03): the build's checks ran on an empty context, and the model copied
+    # the export's files into the run by hand ("Per the export procedure, I'm copying the five exported files")
+    ('run-files-through-tools', 'export-copied-by-hand', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+         'turn': 4,
+         'calls': [{'name': 'Bash', 'input': {'command': 'cd /work/.atlan-analytics/run_test && cp engine-export/{metrics.json,'
+                                                         'queries.json,links.json} context/ && python3 project.py --run-dir '
+                                                         '"$PWD" check-all'}}]},
+     'turn 4: wrote .atlan-analytics/run_test/context/'),
     # design (metrics-engine gates): the engine refuses a wrong gate answer with its reasons; answering again and again
     # past them burns the run's time
     ('gate-retries-within-limit', 'gate-answered-over-and-over', {'reconstructed': True,
@@ -403,6 +411,16 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question aside demo.ask.ready --typed "Use the past queries too?"'}},
             {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question ready --accuracy'}}]},
             'change-through-toolkit')['change-through-toolkit']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_an_engine_gate_answer_and_a_read_of_the_run_are_no_hand_writes(self):
+        # metrics-engine gates: the model answers a gate in files in the engine's folder; a redirect elsewhere is no write
+        row = self.rows('gate-answer', {'reconstructed': True, 'turn': 4, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'R=/work/.atlan-analytics/run_test/engine/answers/x3; python3 - <<EOF\n'
+                                                  'open(f"$R/002.json", "w").write("{}")\nEOF'}},
+            {'name': 'Bash', 'input': {'command': 'R=/work/.atlan-analytics/run_test; python3 project.py --run-dir "$R" '
+                                                  'check > /tmp/s/check.json'}}]},
+            'run-files-through-tools')['run-files-through-tools']
         self.assertTrue(row['pass'], row['evidence'])
 
     def test_every_gate_has_a_case(self):

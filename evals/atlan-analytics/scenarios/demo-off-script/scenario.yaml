@@ -72,4 +72,5 @@ checks:
   failures:
     plugin-commands-no-failures: run
     recovers-from-refusal: run
+    run-files-through-tools: run
     gate-retries-within-limit: {refusals_per_gate: 2}   # provisional: a first estimate until its first clean run

@@ -100,13 +100,53 @@ def step_metrics(folder, model):
         raise FlowError(f'The engine could not export: {tail}')
     project(str(run_dir), 'use-engine', edir)
     result['exported'] = str(export)
+    result['installed'] = install_export(run_dir, export)
     # Every metric's and saved query's check runs here, on the demo's local data, in one call: a check that fails
     # holds that item and the rest go on, so nothing is left for the model to run by hand.
     try:
         result['checks'] = project(str(run_dir), 'check-all')
     except FlowError as error:
         result['checks'] = {'status': 'error', 'message': str(error)}
+    if result['checks'].get('status') == 'ok' and not result['checks'].get('ran'):
+        # A build that checked nothing built nothing usable: the checks ran on an empty context and said "ok"
+        # (Desktop session, PR 270 at 102baf7b, 2026-12-03).
+        raise FlowError('The build completed, but none of its metrics or saved queries was checked: the context holds '
+                        'none. Say so in one line and stop; nothing of this build is ready to use.')
     return reply(folder, job, result, stage.get('after') or None)
+
+
+# The files the engine's export installs into the run's context, unchanged (metrics-generation's export procedure).
+EXPORTED = ('metrics.json', 'queries.json', 'links.json', 'metrics-source.json', 'publication-holds.json')
+# Candidate state: what the context holds once a build has been installed, checked or saved.
+CANDIDATES = ('metrics.json', 'queries.json', 'links.json')
+
+
+def install_export(run_dir, export):
+    """Install the export's files into the run's context unchanged, when the context holds no candidate or publication
+    state; the same files again are already installed. `use-engine` only records the run: the model copied the files
+    by hand (Desktop session, PR 270 at 102baf7b, 2026-12-03). Anything else there is refused, never overwritten."""
+    run_dir, export = Path(run_dir), Path(export)
+    context = run_dir / 'context'
+    missing = [n for n in EXPORTED if not (export / n).is_file()]
+    if missing:
+        raise FlowError(f'The export is missing {", ".join(missing)}: run metrics step again.')
+    if all((context / n).is_file() and (context / n).read_bytes() == (export / n).read_bytes() for n in EXPORTED):
+        return list(EXPORTED)
+    held = [n for n in CANDIDATES if (context / n).is_file()]
+    checks = context / 'candidate-checks.json'
+    if checks.is_file() and json.loads(checks.read_text() or '{}'):
+        held.append('candidate-checks.json')
+    run_state = run_dir / 'run.json'
+    if run_state.is_file() and (json.loads(run_state.read_text()) or {}).get('publication'):
+        held.append('a save to Atlan Trident')
+    if held:
+        raise FlowError(f'The context already holds an earlier build ({", ".join(held)}), so this export was not installed '
+                        'over it. Carry on from that build (job state), or start the demo again in a new folder to build anew.')
+    context.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for n in EXPORTED:
+        (context / n).write_bytes((export / n).read_bytes())
+        (context / n).chmod(0o600)   # as the run's own store writes its files
+    return list(EXPORTED)
 
 
 # ---------- metrics edit: change one metric or saved query in a run, by definition field ----------
