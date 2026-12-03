@@ -567,6 +567,20 @@ class DemoFlow(unittest.TestCase):
         keep = kit.questions.choose(self.folder, 'demo.check.score', typed='Keep.')
         self.assertEqual((keep['next']['kind'], keep['next']['run']), ('question', 'demo.check.after_score'))
 
+    def test_the_wait_after_a_card_follows_the_options_it_offered(self):
+        # Validation of PR 270 at bfa8f098 (2026-12-03), r02: the ready card (composed, with suggested questions) was
+        # handed over with the printed card's say, --typed only, never an option id; the fixes card's say never named the
+        # several-picks form a+b.
+        flow = kit.flow.load_flow(SKILL / 'flow.json')
+        ready = flow['questions']['demo.ask.ready']
+        said = kit.questions.wait_for('demo.ask.ready', ready, {'options': [{'id': 'demo.ask.ready.1', 'label': 'Q?'}]})['say']
+        self.assertIn('question choose <option id>', said)
+        self.assertNotIn('end the turn on it', said)
+        printed = kit.questions.wait_for('demo.check.score', flow['questions']['demo.check.score'], {'options': []})['say']
+        self.assertIn('end the turn on it', printed)
+        card = self.fixes_card()
+        self.assertIn('demo.check.pick_fixes.<a>+<b>', card['next']['say'])
+
     def test_a_composed_card_takes_its_commands_result_piped_whole(self):
         # Audit #4 (2026-12-03): the flow says to pipe `ACC fixes`'s output, which holds the card in `ask`; the toolkit
         # took only a bare ask and refused the result as it came.
