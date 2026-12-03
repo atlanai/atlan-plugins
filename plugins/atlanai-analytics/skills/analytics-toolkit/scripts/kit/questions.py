@@ -317,6 +317,13 @@ def choose(folder, option_id, evidence=None, typed=None):
         job['check_picked'] = option_id
     else:
         job.pop('check_picked', None)
+    if picked.get('effect') == 'check.skip':
+        # Skip for now: marked in the check's folder, so a resumed job does not ask the set again (validation of PR 270
+        # at bfa8f098, 2026-12-03, r30: resume after Skip reopened the set's card).
+        from kit.job import check_folder
+        ev = check_folder(job)
+        if ev is not None:
+            (ev / 'work' / 'skipped.json').write_text(json.dumps({'skipped_at': time.time()}))
     if evidence:
         job.setdefault('evidence', {})[qid] = evidence
     if picked.get('sets') == 'sample':

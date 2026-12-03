@@ -61,7 +61,7 @@ def job_path(folder, name):
 def save_job(folder, job):
     p = job_path(folder, job['name'])
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({k: v for k, v in job.items() if k != '_flow'}, indent=1))
+    p.write_text(json.dumps({k: v for k, v in job.items() if not k.startswith('_')}, indent=1))
 
 
 def load_job(folder):
@@ -89,42 +89,104 @@ def start(folder, flow_path, samples=None):
     job['_flow'] = flow
     back = resume_check(job)
     save_job(folder, job)
-    return reply(folder, job, {'status': 'resumed' if job['picks'] else 'started', 'job': job['name']}, back)
+    job['_resumed'] = bool(job['picks'])   # this call only: the whole list goes to the new session
+    try:
+        return reply(folder, job, {'status': 'resumed' if job['picks'] else 'started', 'job': job['name']}, back)
+    finally:
+        job.pop('_resumed', None)
 
 
 def resume_check(job):
-    """Where a resumed job stands inside an accuracy check, from the check's folder: a set loaded and never said yes to
-    is asked on its card again; a set confirmed and not scored in full goes on running; fixes written and never picked open the fixes card from the ask ACC fixes kept. A resumed
-    session landed on the card after an answer and the check's work was lost (audit #14, 2026-12-03)."""
+    """Where a resumed job stands inside an accuracy check (audit #14, 2026-12-03: a resumed session landed on the card
+    after an answer and the check's work was lost): its position, as a new session takes it up."""
+    return check_move(job, resumed=True)
+
+
+def card_with(job, test):
+    return next((qid for qid, q in job['_flow']['questions'].items() if isinstance(q, dict) and test(q)), None)
+
+
+def set_card(job):
+    """The flow's card that asks to test a set: its option records the yes (`check.yes`)."""
+    return card_with(job, lambda q: any(isinstance(o, dict) and o.get('effect') == 'check.yes' for o in q.get('options') or []))
+
+
+def fixes_card(job):
+    return card_with(job, lambda q: 'ACC fixes' in str(q.get('composed_from') or ''))
+
+
+def after_score_card(job):
+    """The card with options after a score: what ends the check."""
+    return card_with(job, lambda q: 'ACC result' in str(q.get('text_from') or '') and any(
+        isinstance(o, dict) and not o.get('hidden') for o in q.get('options') or []))
+
+
+def check_position(job):
+    """The accuracy check's position, read from its folder and the job's picks, or None outside an open check: the
+    folder, how many questions, its runs scored in full (every question has its row; raw aside), and the marks."""
     phases = job['_flow']['stages'].get('phases') or {}
     if not holds(phases.get('check', 'job:_'), job, {}):
         return None
     ev = check_folder(job)
-    if ev is None:
+    since = job.get('check_started_at') or 0
+    picked = job.get('picked_at') or {}
+    closed = (picked.get(after_score_card(job)) or 0) > since or (picked.get(job['_flow']['stages'].get('after_answer'))
+                                                                  or 0) > since + 1
+    if ev is None or closed or (ev / 'work' / 'skipped.json').is_file():
         return None
-    records = len((json.loads((ev / 'work' / 'spec.json').read_text() or '{}') or {}).get('records') or [])
-    runs = sorted((d for d in (ev / 'hillclimb').glob('*') if d.name != 'raw' and (d / 'results.jsonl').is_file()),
-                  key=lambda d: (d / 'results.jsonl').stat().st_mtime)
-    scored = len([l for l in (runs[-1] / 'results.jsonl').read_text().splitlines() if l.strip()]) if runs else 0
-    if (ev / 'work' / 'confirmed.json').is_file() and (not runs or scored < records):
-        return {'kind': 'skill', 'run': 'accuracy-check',
-                'say': f'the set was running when the session ended: finish it on {ev} (EVAL collect for the questions '
-                       'not yet scored, then ACC result), then the card its next names'}
-    set_card = next((qid for qid, q in job['_flow']['questions'].items() if isinstance(q, dict)
-                     and any(isinstance(o, dict) and o.get('effect') == 'check.yes' for o in q.get('options') or [])), None)
-    if set_card and not runs and not (ev / 'work' / 'confirmed.json').is_file():
-        # Loaded and never said yes to: its card again, before anything runs.
-        job['expect'] = set_card
-        return {'kind': 'question', 'run': set_card,
-                'say': f'CHECK show --evals {ev}, then question get {set_card} --options - with its result on stdin'}
-    card = next((qid for qid, q in job['_flow']['questions'].items() if isinstance(q, dict)
-                 and 'ACC fixes' in str(q.get('composed_from') or '')), None)
-    asked = ev / 'fixes-ask.json'
-    picked_at = (job.get('picked_at') or {}).get(card) or 0
-    if card and asked.is_file() and picked_at < asked.stat().st_mtime:
+    try:
+        records = len((json.loads((ev / 'work' / 'spec.json').read_text()) or {}).get('records') or [])
+    except (OSError, ValueError):
+        records = 0
+    full = []
+    for d in sorted((d for d in (ev / 'hillclimb').glob('*') if d.name != 'raw' and (d / 'results.jsonl').is_file()),
+                    key=lambda d: (d / 'results.jsonl').stat().st_mtime):
+        ids = set()
+        for line in (d / 'results.jsonl').read_text().splitlines():
+            try:
+                ids.add(json.loads(line).get('prompt_id'))
+            except (ValueError, AttributeError):
+                continue
+        full.append(len(ids - {None}) >= records > 0)
+    fixes = ev / 'fixes.json'
+    fixes_at = fixes.stat().st_mtime if fixes.is_file() else None
+    return {'ev': ev, 'records': records, 'runs': len(full), 'scored': sum(full), 'partial': bool(full) and not full[-1],
+            'confirmed': (ev / 'work' / 'confirmed.json').is_file(), 'fixes_at': fixes_at,
+            'fixes_picked': bool(fixes_at) and (picked.get(fixes_card(job)) or 0) >= fixes_at,
+            # Fixes picked to apply (not Keep the score): a test again follows.
+            'applying': bool(fixes_at) and (picked.get(fixes_card(job)) or 0) >= fixes_at
+            and job['picks'].get(fixes_card(job)) != 'keep'}
+
+
+def check_move(job, resumed=False):
+    """The move inside an open check where no card is open: the set's card before its yes; the set's run until every
+    question is scored (in a new session its helpers are gone, so EVAL todo starts both passes again); the fixes card
+    while fixes wait for a pick; else the check's own next step. Mid-check, `job state` named the card after an answer
+    and every check relay sent the model there (validation of PR 270 at bfa8f098, 2026-12-03)."""
+    pos = check_position(job)
+    if pos is None:
+        return None
+    ev, card = pos['ev'], set_card(job)
+    if card and not pos['confirmed'] and not pos['runs'] and not job.get('check_picked'):
         job['expect'] = card
-        return {'kind': 'question', 'run': card, 'say': f'question get {card} --options {asked}'}
-    return None
+        return {'kind': 'question', 'run': card,
+                'say': f'CHECK show --evals {ev}, then question get {card} --options - with its result on stdin'}
+    if (pos['confirmed'] or job.get('check_picked')) and (not pos['runs'] or pos['partial'] or (pos['applying'] and pos['scored'] < 2)):
+        if resumed:
+            return {'kind': 'skill', 'run': 'accuracy-check',
+                    'say': f'the set was running when the session ended and its helpers are gone: EVAL todo on {ev} for '
+                           'both passes (the run with metrics and raw), start their helpers, then EVAL collect, then ACC '
+                           'result and the card its next names'}
+        return {'kind': 'skill', 'run': 'accuracy-check',
+                'say': 'the set is running: go on with the step the check\'s last result named (EVAL collect, then ACC '
+                       'result), and ask no card until a result names one'}
+    asked = ev / 'fixes-ask.json'
+    fixes = fixes_card(job)
+    if fixes and asked.is_file() and not pos['fixes_picked']:
+        job['expect'] = fixes
+        return {'kind': 'question', 'run': fixes, 'say': f'question get {fixes} --options {asked}'}
+    return {'kind': 'skill', 'run': 'accuracy-check',
+            'say': 'the check is under way: go on with the step its last result named, and ask no card until one names it'}
 
 
 def adopt(folder, flow):
@@ -225,51 +287,45 @@ def check_folder(job):
     return max(found, key=lambda ev: (ev / 'work' / 'spec.json').stat().st_mtime, default=None)
 
 
-def skill_done(ev, command, runs_needed):
-    """Whether another skill's command a task names has left its mark in the check's folder."""
-    if ev is None:
-        return False
-    if command == 'CHECK load':
-        return (ev / 'work' / 'spec.json').is_file()
-    if command == 'CHECK confirm':
-        return (ev / 'work' / 'confirmed.json').is_file()
-    if command == 'ACC fixes':
-        return (ev / 'fixes.json').is_file()
-    if command == 'ACC result':
-        scored = [d for d in (ev / 'hillclimb').glob('*') if d.name != 'raw' and (d / 'results.jsonl').is_file()]
-        return len(scored) >= runs_needed
-    return False
-
-
 def flow_items(job, phase, done):
     """The phase's items the run's checklist does not list (the accuracy check's), each with its status worked out from
-    what completes it (`done_by`): a pick, or the mark its command leaves in the check's folder. Items after the first
-    one `ACC fixes` completes show once fixes are written; one `ACC result` completes after a fix needs the test again.
-    The check's list was the accuracy skill's own copy, and the toolkit's tracker showed nothing in the check (audit
-    #13, 2026-12-03)."""
+    what completes it (`done_by`): a pick, or the mark its command leaves in the check's folder (audit #13). A run
+    completes once every question of the set has its row, not with the first one; an item waiting on the person (the
+    set's yes, the fixes' pick) is not in progress before it (validation of PR 270 at bfa8f098, 2026-12-03)."""
     tasks = [(k.rpartition('.')[2], v) for k, v in (job['_flow'].get('tasks') or {}).items()
              if not k.startswith('_') and isinstance(v, dict) and v.get('phase') == phase]
     tasks = [(k, v) for k, v in tasks if k not in done]
     if not tasks:
         return []
     ev = check_folder(job)
+    pos = check_position(job) or {}
     items, fixes_seen = [], 0
     for k, v in tasks:
         kind, _, what = str(v.get('done_by') or '').partition(':')
         command = what.partition(' ')[2] if kind == 'skill' else ''
         if command == 'ACC fixes':
             fixes_seen += 1
-            if not skill_done(ev, 'ACC fixes', 0):
+            if ev is None or not (ev / 'fixes.json').is_file():
                 break
         if kind == 'question':
-            ok = what in job['picks'] and ev is not None
+            ok, ready = what in job['picks'] and ev is not None, True
+        elif command == 'CHECK load':
+            ok, ready = ev is not None and (ev / 'work' / 'spec.json').is_file(), True
+        elif command == 'CHECK confirm':
+            ok, ready = ev is not None and (ev / 'work' / 'confirmed.json').is_file(), True
+        elif command == 'ACC fixes':
+            ok, ready = True, True
+        elif command == 'ACC result':
+            ok = pos.get('scored', 0) >= 1 + fixes_seen or (not pos and ev is not None and fixes_seen == 0
+                                                             and any((ev / 'hillclimb').glob('*/results.jsonl')))
+            ready = pos.get('confirmed') and (not fixes_seen or pos.get('applying'))
         else:
-            ok = skill_done(ev, command, 1 + fixes_seen)
-        items.append({'id': k, 'content': v['text'], 'status': 'completed' if ok else 'pending'})
+            ok, ready = False, True
+        items.append({'id': k, 'content': v['text'], 'status': 'completed' if ok else 'pending', 'ready': bool(ready)})
     first = next((i for i in items if i['status'] != 'completed'), None)
-    if first:
+    if first and first['ready']:
         first['status'] = 'in_progress'
-    return items
+    return [{x: i[x] for x in ('id', 'content', 'status')} for i in items]
 
 
 def current_stage(job, done):
@@ -326,7 +382,11 @@ def state(folder, job=None):
     done, labels = steps(job, warnings)
     current = current_stage(job, done)
     asked = job.get('expect')
-    nxt = asked or next((q for q in current.get('questions', []) if q not in job['picks'] or current.get('repeat')), None)
+    inside = None if asked else check_move(job, resumed=bool(job.get('_resumed')))
+    if inside and inside.get('kind') == 'question':
+        asked = job.get('expect')
+    nxt = asked or (None if inside else next((q for q in current.get('questions', [])
+                                               if q not in job['picks'] or current.get('repeat')), None))
     due = []
     if job.get('run_dir') and Path(job['run_dir']).is_dir():
         try:
@@ -345,11 +405,18 @@ def state(folder, job=None):
     out = {'stage': current['id'], 'open': [c for c in current.get('done_when', []) if not holds(c, job, done)],
            'next_question': nxt, 'due': due, 'phase': phase, 'tracker': tracker,
            'run_dir': job.get('run_dir'), 'sample': job.get('dataset')}
+    if inside and not nxt:
+        out['check'] = inside   # inside an open check with no card open: the check's own next step
     facts = facts_file(folder, job)
     if facts:
         out['facts'] = str(facts)
     if phase is None:
         out['tasks'] = 'No task list yet: the toolkit hands one over once building starts. Keep none of your own.'
+    elif tracker and job.get('tasks_kept') and job.get('_resumed'):
+        # A new session keeps no list of the last one: the whole tracker, each item with its status (validation of PR 270
+        # at bfa8f098, 2026-12-03: a resumed session was told only which items changed).
+        out['tasks'] = ('A new session: put the whole tracker in your task list now, each item worded and set exactly as '
+                        'the tracker has it, with your task-list tool. ' + TRACKER_ONLY)
     elif job.get('tasks_kept') and job.get('tasks_phase') not in (None, phase):
         held = 'the tracker\'s items' if tracker else f'the {phase}\'s items, which the result that moves them gives'
         out['tasks'] = NEW_PHASE.format(held=held) + TRACKER_ONLY
@@ -374,6 +441,8 @@ def next_move(job, st):
         return {'kind': 'command', 'run': f"milestone show {st['due'][0]}"}
     if st['next_question']:
         return {'kind': 'question', 'run': st['next_question']}
+    if st.get('check'):
+        return st['check']
     stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == st['stage'])
     return resolve(job, stage.get('next')) or {'kind': 'stop'}
 

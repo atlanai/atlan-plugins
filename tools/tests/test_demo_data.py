@@ -1177,16 +1177,27 @@ class DemoFlow(unittest.TestCase):
             self.assertEqual(status(), [('Check your test questions', 'in_progress'),
                                         ('Run your agent on each question', 'pending'), ('Score the answers', 'pending')])
             (ev / 'work').mkdir(parents=True)
-            (ev / 'work' / 'spec.json').write_text('{}')
+            (ev / 'work' / 'spec.json').write_text(json.dumps({'records': [{'id': 'a'}, {'id': 'b'}]}))
+            # Validation of PR 270 at bfa8f098 (2026-12-03): before Test, the run is not in progress.
+            self.assertEqual([s for _, s in status()], ['completed', 'pending', 'pending'])
+            (ev / 'work' / 'confirmed.json').write_text('{}')
             self.assertEqual([s for _, s in status()], ['completed', 'in_progress', 'pending'])
             (ev / 'hillclimb' / 'baseline').mkdir(parents=True)
-            (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{}\n')
+            (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{"prompt_id": "a"}\n')
+            self.assertEqual([s for _, s in status()], ['completed', 'in_progress', 'pending'],
+                             'one question of two scored: the run is not done')
+            (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{"prompt_id": "a"}\n{"prompt_id": "b"}\n')
             self.assertEqual([s for _, s in status()], ['completed', 'completed', 'completed'])
             (ev / 'fixes.json').write_text('[]')
-            self.assertEqual(status()[3:], [('Find what to fix', 'completed'), ('Apply the fix', 'in_progress'),
-                                            ('Test again', 'pending')])
+            self.assertEqual(status()[3:], [('Find what to fix', 'completed'), ('Apply the fix', 'pending'),
+                                            ('Test again', 'pending')], 'Apply waits for the pick')
+            job = kit.job.load_job(self.folder)
+            job['picks']['demo.check.pick_fixes'] = '1'
+            job.setdefault('picked_at', {})['demo.check.pick_fixes'] = __import__('time').time() + 1
+            kit.job.save_job(self.folder, job)
+            self.assertEqual(status()[4][1], 'in_progress')
             (ev / 'hillclimb' / 'v1').mkdir()
-            (ev / 'hillclimb' / 'v1' / 'results.jsonl').write_text('{}\n')
+            (ev / 'hillclimb' / 'v1' / 'results.jsonl').write_text('{"prompt_id": "a"}\n{"prompt_id": "b"}\n')
             self.assertEqual({s for _, s in status()}, {'completed'})
 
     def test_a_resumed_job_lands_where_the_check_stopped(self):
@@ -1195,7 +1206,6 @@ class DemoFlow(unittest.TestCase):
         run = self.folder / '.atlan-analytics' / 'run_x'
         run.mkdir(parents=True)
         self.set_card()
-        kit.questions.choose(self.folder, 'demo.check.run_set.test')
         job = kit.job.load_job(self.folder)
         job['run_dir'] = str(run)
         kit.job.save_job(self.folder, job)
@@ -1204,13 +1214,17 @@ class DemoFlow(unittest.TestCase):
         (ev / 'work' / 'spec.json').write_text(json.dumps({'records': [{'id': 'a'}, {'id': 'b'}]}))
         loaded = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         self.assertEqual(loaded['next']['run'], 'demo.check.run_set', 'loaded, never said yes to: its card again')
+        kit.questions.choose(self.folder, 'demo.check.run_set.test')
         (ev / 'work' / 'confirmed.json').write_text('{}')
         (ev / 'hillclimb' / 'baseline').mkdir(parents=True)
         (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{"prompt_id": "a"}\n')
         resumed = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         self.assertEqual((resumed['next']['kind'], resumed['next']['run']), ('skill', 'accuracy-check'))
-        self.assertIn('EVAL collect', resumed['next']['say'])
+        # A new session's helpers are gone: both passes start again (validation of PR 270 at bfa8f098, 2026-12-03, r40).
+        self.assertIn('EVAL todo', resumed['next']['say'])
+        self.assertIn('both passes', resumed['next']['say'])
         (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{"prompt_id": "a"}\n{"prompt_id": "b"}\n')
+        (ev / 'fixes.json').write_text('[]')
         (ev / 'fixes-ask.json').write_text(json.dumps({'question': 'Which fixes should I apply?', 'text': 'Miss 2: a rule.',
             'options': [{'label': 'Fix 1: Margin (Recommended)', 'description': 'x'}, {'label': 'Keep the score', 'description': 'y'}]}))
         resumed = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
@@ -1222,6 +1236,38 @@ class DemoFlow(unittest.TestCase):
         kit.questions.choose(self.folder, 'demo.check.pick_fixes.keep')
         self.assertNotEqual(kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')['next'].get('run'),
                             'demo.check.pick_fixes', 'once picked, the fixes card is not asked again')
+
+    def test_inside_a_check_the_state_names_the_checks_step_and_a_skip_is_kept(self):
+        # Validation of PR 270 at bfa8f098 (2026-12-03): mid-check `job state` named demo.ask.after_answer (r53, r60) and
+        # every check relay sends the model there; a resumed job after Skip asked the set's card again (r30); a resumed
+        # session was told only which task items changed, with no list of its own.
+        run = self.folder / '.atlan-analytics' / 'run_x'
+        run.mkdir(parents=True)
+        self.set_card()
+        job = kit.job.load_job(self.folder)
+        job.update(run_dir=str(run), tasks_kept=True, tasks_kept_recorded=True)
+        kit.job.save_job(self.folder, job)
+        ev = self.folder / '.atlan-analytics' / 'evals' / 'run_x'
+        (ev / 'work').mkdir(parents=True)
+        (ev / 'work' / 'spec.json').write_text(json.dumps({'records': [{'id': 'a'}, {'id': 'b'}]}))
+        kit.questions.choose(self.folder, 'demo.check.run_set.test')
+        (ev / 'work' / 'confirmed.json').write_text('{}')
+        st = kit.job.state(self.folder)
+        self.assertIsNone(st['next_question'], 'no card while the set runs')
+        moved = kit.job.next_move(kit.job.load_job(self.folder), st)
+        self.assertEqual((moved['kind'], moved['run']), ('skill', 'accuracy-check'))
+        self.assertNotIn('demo.ask.after_answer', json.dumps(moved))
+        resumed = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        self.assertIn('A new session: put the whole tracker', resumed['state']['tasks'])
+        # Skip for now on a second load: marked in its folder, so a resumed job goes on to the card after an answer.
+        (ev / 'work' / 'confirmed.json').unlink()
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.run_set'
+        kit.job.save_job(self.folder, job)
+        kit.questions.choose(self.folder, 'demo.check.run_set.skip')
+        self.assertTrue((ev / 'work' / 'skipped.json').is_file())
+        self.assertEqual(kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')['next']['run'],
+                         'demo.ask.after_answer')
 
     def test_a_new_phase_replaces_the_task_list(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): the check's three items were appended under the build's eight,

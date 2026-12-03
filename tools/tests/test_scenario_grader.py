@@ -580,6 +580,32 @@ CASES = [
                     'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
          'shown': ['What would you like to do next?']},
      'turn 9 (demo.check.run_set): no card composed'),
+    # Validation of PR 270 at bfa8f098 (2026-12-03), r52-r53: mid-check, after ACC fixes, the job's state named the card
+    # after an answer; the fixes card never came
+    ('expected-sequence-followed', 'mid-check-state-sent-to-the-after-answer-card', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py fixes --evals E --file F'},
+                    'result': json.dumps({'status': 'ok', 'fixes': 2})},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'},
+                    'result': json.dumps({'next': {'kind': 'question', 'run': 'demo.ask.after_answer'}})},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
+                    'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
+         'shown': ['What would you like to do next?']},
+     'turn 9 (demo.check.pick_fixes): no card composed'),
+    # Validation of PR 270 at bfa8f098 (2026-12-03): after a partial collect the tracker said the run was done; the list
+    # must not run ahead of the tracker either
+    ('task-list-follows-work', 'run-ticked-before-every-question-scored', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'calls': [{'name': 'TodoWrite', 'input': {'todos': [
+                       {'content': 'Check your test questions', 'status': 'completed'},
+                       {'content': 'Run your agent on each question', 'status': 'completed'},
+                       {'content': 'Score the answers', 'status': 'pending'}]}},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'},
+                    'result': json.dumps({'state': {'phase': 'check', 'tracker': [
+                        {'id': 'check_questions', 'content': 'Check your test questions', 'status': 'completed'},
+                        {'id': 'check_run', 'content': 'Run your agent on each question', 'status': 'in_progress'},
+                        {'id': 'check_score', 'content': 'Score the answers', 'status': 'pending'}]}})}]},
+     'Run your agent on each question'),
     # Audit #4, the walk on Fixit (2026-12-03): the fixes card named the miss by its case id, with a doubled full stop
     ('questions-from-cards-as-designed', 'fixes-card-names-a-case-id', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,

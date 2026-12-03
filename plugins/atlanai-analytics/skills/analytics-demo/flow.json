@@ -436,6 +436,7 @@
     {
      "id": "skip",
      "match": "Skip",
+     "effect": "check.skip",
      "leads_to": {
       "kind": "question",
       "run": "demo.ask.after_answer",
