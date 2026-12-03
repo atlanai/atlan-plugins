@@ -32,6 +32,22 @@ class CrossSkillPaths(unittest.TestCase):
         self.assertEqual(sorted(found), ['one/SKILL.md', 'one/flow.json', 'one/scripts/a.py'])
         self.assertEqual(found['one/flow.json'], ['skills/two/references/r.md'])
 
+    def test_a_sys_path_entry_through_a_constant_and_the_imports_it_lets_through_are_each_caught(self):
+        self.write('two/scripts/helper.py', 'X = 1\n')
+        self.write('one/scripts/mine.py', 'Y = 2\n')
+        self.write('one/scripts/a.py', "import json\nimport sys\nSKILLS = HERE.parents[2]\n"
+                                       "BUILD = SKILLS / 'two' / 'scripts'\nsys.path.insert(0, str(BUILD))\n"
+                                       "import helper\nimport mine\n\ndef later():\n    from helper import X\n")
+        hits = lint.cross_skill_paths(self.skills)['one/scripts/a.py']
+        self.assertEqual(len(hits), 4, hits)   # the constant, the sys.path line, and both helper imports
+        self.assertTrue(any('sys.path.insert(0, str(BUILD))' in h for h in hits))
+        self.assertFalse([h for h in hits if 'mine' in h or 'json' in h])
+
+    def test_a_flow_is_read_as_json_whatever_order_a_move_keys_come_in(self):
+        self.write('one/flow.json', '{"q": {"options": [{"leads_to": {"run": "skills/two/references/r.md", '
+                                    '"kind": "reference"}}]}}')
+        self.assertEqual(lint.cross_skill_paths(self.skills)['one/flow.json'], ['skills/two/references/r.md'])
+
     def test_the_allowlist_may_only_shrink(self):
         self.write('one/SKILL.md', 'See [two](../two/references/r.md).\n')
         self.assertEqual(lint.lint_cross_skill(self.skills, {'one/SKILL.md': 1}), [])
