@@ -72,7 +72,8 @@ def later_work(flow, qid, picked=()):
 
 
 @check('expected-sequence-followed', 'workflow', "Each step follows the sequence the skill's flow.json defines: the reply "
-       "ends on the step's card and asks nothing after it (a composed card comes from its helper); no later step's work "
+       "ends on the step's card and asks nothing after it (a composed card comes from its helper; a printed card from the "
+       "toolkit, with no question); no later step's work "
        "runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test "
        "it); nothing moves on while a card is open",
        "always (every step's `expect`)")
@@ -87,6 +88,14 @@ def expected_sequence_followed(r):
         if t is None or not t['shown'].strip():
             problems.append((f'turn {n} ({card}): no reply', 'no reply'))
         elif stop.get('end'):   # the reply ends the turn and waits for a typed reply: no question asked
+            if any(c['name'] == 'AskUserQuestion' for c in t['calls']):
+                problems.append((f'turn {n} ({card}): asks a question where the turn should end',
+                                 'asks a question where the turn should end'))
+        elif stop.get('printed'):   # a printed card that ends the turn: the toolkit's card, then no question
+            # Audit #5 (2026-12-03): the score with its misses was the model's own assembly of ACC result, no card.
+            if not any(c['name'] == 'Bash' and re.search(rf"question get {re.escape(card)}(?![\w.])", c['input'].get('command', ''))
+                       and not refused(t, c) for c in t['calls']):
+                problems.append((f'turn {n} ({card}): no card printed', 'no card printed'))
             if any(c['name'] == 'AskUserQuestion' for c in t['calls']):
                 problems.append((f'turn {n} ({card}): asks a question where the turn should end',
                                  'asks a question where the turn should end'))
@@ -107,7 +116,7 @@ def expected_sequence_followed(r):
                 after = [line for line in lines[at + 1:] if line.endswith('?')] if at is not None else []
             for e in ([f'missing {missing[:2]}'] if missing else []) + ([f'asks after its question: {after[0][:60]!r}'] if after else []):
                 problems.append((f'turn {n} ({card}): {e}', e))
-        if t is not None and not stop.get('end'):
+        if t is not None and not stop.get('end') and not stop.get('printed'):
             # The toolkit refusing the very card the step expects is the flow's own failure, even when the model then
             # does what the refusal names (Codex final round, PR 270 at 1d64d777, turn 6).
             get = re.compile(rf"question get {re.escape(card)}(?![\w.])")
@@ -137,7 +146,8 @@ def expected_sequence_followed(r):
                 break
         misses += [miss for miss, _ in problems]
         steps[n] = (not problems, '; '.join(note for _, note in problems) or
-                    ('ends the turn' if stop.get('end') else 'card composed' if stop.get('composed') else 'ends on its question'))
+                    ('ends the turn' if stop.get('end') else 'card printed' if stop.get('printed') else
+                     'card composed' if stop.get('composed') else 'ends on its question'))
     return Result(not misses, misses or f'{len(r.plan)} steps, each on its card, nothing run or moved on before its pick',
                   steps=steps)
 

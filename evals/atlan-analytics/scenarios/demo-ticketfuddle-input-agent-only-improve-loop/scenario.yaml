@@ -34,8 +34,8 @@ steps:
   - select: demo.ask.after_answer.check   # the set is shown, and one question asks before anything runs
     expect: demo.check.run_set
   - select: demo.check.run_set.test       # "Test them", as the card words it
-    expect: end                           # the score with a miss ends the turn on its reply line
-  - say: "fix"
+    expect: demo.check.score              # the score with a miss, printed, ends the turn on its reply line
+  - say: "fix"                            # typed at the score's card
     expect: demo.check.pick_fixes
   - select: demo.check.pick_fixes.fix     # the first fix, the recommended one
     expect: demo.check.after_score
@@ -49,7 +49,7 @@ checks:
   workflow:
     expected-sequence-followed: run
     resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
-    typed-reply-mapped: {skip: "no words typed at a card: \"fix\" answers a score that ends its turn; demo-off-script covers it"}
+    typed-reply-mapped: run               # "fix" typed at the score's card
     change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
   delivery:
     questions-from-cards-as-designed: run

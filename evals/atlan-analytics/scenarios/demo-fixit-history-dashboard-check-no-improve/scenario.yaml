@@ -36,7 +36,7 @@ steps:
   - select: demo.ask.after_answer.check   # no set yet: one is written for this agent, shown, and asked before it runs
     expect: demo.check.run_set
   - select: demo.check.run_set.test       # "Test them", as the card words it
-    expect: end                           # the score with a miss ends the turn on its reply line; no fix. #8 (first score of 100%, open)
+    expect: demo.check.score              # the score with a miss, printed, ends the turn on its reply line; no fix. #8 (first score of 100%, open)
 
 # Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
 checks:

@@ -553,6 +553,26 @@ CASES = [
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}}],
          'shown': ["The questions are loaded and each known answer runs on Fixit's data."]},
      'turn 9: demo.check.run_set: EVAL todo ran before the pick'),
+    # Audit #5, the walk on Fixit (2026-12-03): after Test, ACC result's lines, misses and reply line were the model's
+    # own assembly, with no card: a resumed session found none open
+    ('expected-sequence-followed', 'score-assembled-without-its-card', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
+                    'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 67%.', 'reply_line': '1 still wrong.'})}],
+         'shown': ['Accuracy: 67%.', '  3. Question c?', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
+     'turn 8 (demo.check.score): no card printed'),
+    # Audit #4, the walk on Fixit (2026-12-03): the fixes card named the miss by its case id, with a doubled full stop
+    ('questions-from-cards-as-designed', 'fixes-card-names-a-case-id', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'files': {'.atlan-analytics/evals/run_test/eval/cases.jsonl': '{"case_id": "mined-01"}\n{"case_id": "mined-02"}\n'},
+         'shown': ['Miss mined-02: The question asks how busy the crews are. Now: Billable utilisation can be answered as '
+                   'one overall figure.. Proposed: per crew member.', 'Which fixes should I apply?']},
+     'rule "plain words": case id mined-02'),
+    # Audit #7 (2026-12-03): the score's line beside a before-the-fix line that reads a fall as a rise
+    ('numbers-read-sensibly', 'up-from-a-higher-score', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 11,
+         'shown': ['Accuracy: 86%.\nUp from 88% before the fix.']},
+     'Up from 88% beside 86%'),
     # Desktop session, PR 270 at 1d64d777 (2026-12-03): CHECK show handed over the set, and the person saw only its
     # question, "Test your agent on these 8 questions?", never the questions
     ('blocks-shown-unchanged', 'set-asked-with-its-table-never-shown', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
@@ -665,7 +685,7 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
     for sid, rs in rows.items():
         (projects / f'{sid}.jsonl').write_text('\n'.join(json.dumps(r) for r in rs) + '\n')
     for name, text in evidence.get('files', {}).items():   # files the step left in the working folder
-        (run / 'project').mkdir(parents=True, exist_ok=True)
+        (run / 'project' / name).parent.mkdir(parents=True, exist_ok=True)
         (run / 'project' / name).write_text(text)
     for variant, rate in evidence.get('evals', {}).items():   # a check's scores, as the harness records them
         summary = run / 'project' / '.atlan-analytics' / 'evals' / 'run_test' / 'hillclimb' / variant / 'summary.json'
@@ -720,6 +740,33 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                 self.assertIsNotNone(row, f'no check named {check}')
                 self.assertFalse(row['pass'], f'{name}: {row["evidence"]}')
                 self.assertIn(expect, row['evidence'], f'{name} failed for another reason')
+
+    def test_the_check_on_its_cards_passes(self):
+        # The passing side of audit #1, #4, #5 and #7 (2026-12-03): the set runs after Test on its card; the score is the
+        # toolkit's printed card and "fix" is typed at it; the fixes card names a miss by its number and words; the
+        # before-the-fix line agrees with the score.
+        loop = 'demo-ticketfuddle-input-agent-only-improve-loop'
+        ran = self.rows('set-after-test', {'reconstructed': True, 'scenario': loop, 'turn': 8, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.check.run_set.test'}},
+            {'name': 'Bash', 'input': {'command': 'python3 check.py confirm --evals E'}},
+            {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}},
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.score --options -'},
+             'result': json.dumps({'id': 'demo.check.score', 'print': 'Accuracy: 67%.\n\n1 still wrong.'})}],
+            'shown': ['Accuracy: 67%.', '1 still wrong.']}, 'expected-sequence-followed')['expected-sequence-followed']
+        self.assertNotIn('turn 8', str(ran['evidence']))
+        typed = self.rows('fix-typed', {'reconstructed': True, 'scenario': loop, 'turn': 9, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.check.score --typed "fix"'}}]},
+            'typed-reply-mapped')['typed-reply-mapped']
+        self.assertNotIn('turn 9', str(typed['evidence']))
+        plain = self.rows('fixes-plain', {'reconstructed': True, 'scenario': loop, 'turn': 9,
+            'files': {'.atlan-analytics/evals/run_test/eval/cases.jsonl': '{"case_id": "mined-01"}\n{"case_id": "mined-02"}\n'},
+            'shown': ['Miss 2, "How busy were the crews?": per crew member. Proposed: per crew member.',
+                      'Which fixes should I apply?']}, 'questions-from-cards-as-designed')['questions-from-cards-as-designed']
+        self.assertNotIn('plain words', str(plain['evidence']))
+        sensible = self.rows('down-from', {'reconstructed': True, 'scenario': loop, 'turn': 11,
+                                           'shown': ['Accuracy: 86%.\nDown from 88% before the fix.']},
+                             'numbers-read-sensibly')['numbers-read-sensibly']
+        self.assertTrue(sensible['pass'], sensible['evidence'])
 
     def test_an_aside_at_the_card_settles_it(self):
         # docs/analytics-plugin-design.md: an off-script turn is a detour; `question aside` records it at the open card
