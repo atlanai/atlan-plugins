@@ -125,7 +125,7 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         with mock.patch.object(evidence, 'sources', lambda: (*languages, *evidence.CORE_SOURCES)):
             cls.rules = R.load(bicompile.RULES)
 
-    def compile(self, names, group=None, first='orders'):
+    def compile(self, names, group=None, first='orders', types=None):
         tables = [f'shop.sales.{first}'] + [t for t in COLUMNS if t != f'shop.sales.{first}']
         unit = {'unit_id': 'u', 'warehouse_tables': tables, 'filters': [], 'join_graph': GRAPH,
                 'group_by': [group[1]] if group else [],
@@ -134,7 +134,7 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
                 'measures': [{'name': name, 'aggregation': None, 'formula_language': 'dax',
                               'formula': MEASURES[name.lower()]} for name in names]}
         return bicompile.compile_unit(unit, self.rules, 'duckdb', columns=COLUMNS,
-                                      table_of=TABLE_OF, measures=MEASURES)
+                                      table_of=TABLE_OF, measures=MEASURES, types=types)
 
     def sql(self, names, **kw):
         got = self.compile(names, **kw)
@@ -157,6 +157,47 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         return sorted(db.execute(sql).fetchall(), key=lambda r: tuple(str(v) for v in r))
 
     # -- CROSSFILTER's one-way directions
+    def test_numeric_directions_use_the_named_relationship_plans(self):
+        forward = 'CROSSFILTER ( Orders[item_id], Items[item_id], {} )'
+        reversed_args = 'CROSSFILTER ( Items[item_id], Orders[item_id], {} )'
+        for code, name, call in ((0, 'None', forward), (1, 'OneWay', forward),
+                                 (2, 'Both', forward), (3, 'OneWay_RightFiltersLeft', forward),
+                                 (4, 'OneWay_LeftFiltersRight', reversed_args)):
+            with self.subTest(code=code):
+                formula = 'CALCULATE ( COUNTROWS ( Orders ), ' + call + ' )'
+                with mock.patch.dict(MEASURES, {'result': formula.format(name)}):
+                    expected = self.sql(['Result'])
+                with mock.patch.dict(MEASURES, {'result': formula.format(code)}):
+                    self.assertEqual(self.sql(['Result']), expected)
+
+    @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
+    def test_crossfiltered_counts_apply_only_filters_reaching_the_counted_table(self):
+        types = {('items', 'colour'): 'string', ('countries', 'country'): 'string',
+                 ('customers', 'town'): 'string'}
+        cross = 'CROSSFILTER ( Orders[item_id], Items[item_id], {} )'
+        cases = [('Orders', 0, 'Items[colour] = "Red"', 4),
+                 ('Orders', 3, 'Items[colour] = "Red"', 2),
+                 ('Items', 1, 'Customers[town] = "Brin"', 2),
+                 ('Items', 2, 'Customers[town] = "Brin"', 1),
+                 ('Items', 2, 'Countries[country] = "East"', None)]
+        for table, code, predicate, expected in cases:
+            expr = f'CALCULATE ( COUNTROWS ( {table} ), {cross.format(code)}, {predicate} )'
+            with self.subTest(expr=expr), mock.patch.dict(MEASURES, {'result': expr}):
+                sql = self.sql(['Result'], first=table.lower(), types=types)
+                self.assertEqual(self.rows(sql), [(expected,)])
+
+    def test_numeric_directions_keep_cardinality_and_argument_checks(self):
+        for measure, token, replacement, reason in (
+            ('orders many side', 'OneWay_LeftFiltersRight', '4', 'the many side'),
+            ('profiles one way', 'OneWay', '1', 'one-to-one'),
+            ('plans one way', 'OneWay', '1', 'many-to-many'),
+            ('orders one way', 'OneWay', '5', "CROSSFILTER's direction"),
+            ('orders one way', 'OneWay', '"1"', "CROSSFILTER's direction"),
+        ):
+            with self.subTest(measure=measure, replacement=replacement), mock.patch.dict(
+                    MEASURES, {'result': MEASURES[measure].replace(token, replacement)}):
+                self.refused(['Result'], reason)
+
     def test_one_way_on_a_one_to_one_relationship_is_refused(self):
         for name in ('Profiles One Way', 'Profiles Left', 'Profiles Right'):
             with self.subTest(name=name):
