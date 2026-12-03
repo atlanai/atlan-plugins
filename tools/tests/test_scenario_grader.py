@@ -363,6 +363,68 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
                 self.assertTrue((path.parent / seed).is_dir(), path.parent.name)
 
 
+def scenario_runner():
+    """run.py, loaded by its path: another test's sys.path may hold a module named run."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('scenario_run', SCENARIOS / 'run.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class EachArmIsLabelledFromItsOwnPlugins(unittest.TestCase):
+    """Review of #270 (finding 14): run.py labelled every arm's steps from this branch's flow and graded without
+    --plugins, so a before arm clicked the after arm's wording. Each arm now sends and is graded from its own plugins;
+    an arm that ships no flow falls back to the repository's, and says so."""
+
+    def setUp(self):
+        import shutil
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.spec = yaml.safe_load(SCENARIO.read_text())
+        skill = ROOT / 'plugins' / 'atlanai-analytics' / 'skills' / self.spec['skill']
+        self.arm = Path(tmp.name) / 'arm'
+        mine = self.arm / 'atlanai-analytics' / 'skills' / self.spec['skill']
+        shutil.copytree(skill / 'assets', mine / 'assets')
+        flow = json.loads((skill / 'flow.json').read_text())
+        self.select = next(s['select'] for s in self.spec['steps'] if 'select' in s and isinstance(s['select'], str)
+                           and not s['select'].startswith('demo.setup.pick_demo'))
+        qid, _, oid = self.select.rpartition('.')
+        option = next(o for o in flow['questions'][qid]['options'] if isinstance(o, dict) and o['id'] == oid)
+        option['label'] = 'Worded on this arm'
+        (mine / 'flow.json').write_text(json.dumps(flow))
+        self.empty = Path(tmp.name) / 'empty'
+        self.empty.mkdir()
+
+    def test_the_runner_sends_the_arms_own_label(self):
+        runner = scenario_runner()
+        _, words, labelled = runner.labels(self.spec, self.arm)
+        self.assertIn('Worded on this arm', words)
+        self.assertEqual(labelled, {'labels_from': str(self.arm)})
+        _, words, labelled = runner.labels(self.spec, self.empty)
+        self.assertNotIn('Worded on this arm', words)
+        self.assertIn('ship no', labelled['labels_note'])
+
+    def test_the_runner_grades_with_the_arms_plugins(self):
+        from unittest import mock
+        runner = scenario_runner()
+        with tempfile.TemporaryDirectory() as out, \
+                mock.patch.dict(runner.HARNESSES, {'claude': lambda *a: None}), \
+                mock.patch.object(runner.subprocess, 'call', return_value=0) as call, \
+                mock.patch.object(sys, 'argv', ['run.py', 'demo-ticketfuddle-resume', '--plugins', str(self.arm), '--out', out]):
+            runner.main()
+        graded = call.call_args[0][0]
+        self.assertEqual(graded[graded.index('--plugins') + 1], str(self.arm.resolve()))
+
+    def test_the_grader_reads_the_arm_it_is_given(self):
+        run = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(run, ignore_errors=True))
+        sheet = grade.grade(self.spec, run, self.arm)
+        self.assertEqual(sheet.labels, {'plugins': str(self.arm)})
+        self.assertIn('Worded on this arm', [s.get('say') for s in grade.expand(self.spec, self.arm)['turns']])
+        self.assertIn('note', grade.grade(self.spec, run, self.empty).labels)
+
+
 class OptionsFollowTheJob(unittest.TestCase):
     """G2: a step expects the options its question shows at that point, after the flags earlier steps set."""
 

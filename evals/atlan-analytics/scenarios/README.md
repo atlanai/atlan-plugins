@@ -59,9 +59,9 @@ Codex has no question tool, so a `select` sends its option's label, and the grad
 ## What a run outputs
 
 `run.py`, one folder per run: `turn<N>.json` (`session_id`, `duration_ms`, `total_cost_usd`, `usage`),
-`turn<N>.seconds`, `turn<N>.err`, `sessions.json`, `DONE` or `FAILED`, and `project/`, the person's
-folder as the run left it. A Codex run adds `host.json` and each step's events as `turn<N>.events.jsonl`; Codex
-reports tokens, not cost.
+`turn<N>.seconds`, `turn<N>.err`, `host.json` (the harness, model, question tool and where the labels were read),
+`sessions.json`, `DONE` or `FAILED`, and `project/`, the person's folder as the run left it. A Codex run adds each
+step's events as `turn<N>.events.jsonl`; Codex reports tokens, not cost.
 
 `grades.json`, per run: a row per check, and each step with the checks that looked at it.
 
@@ -92,6 +92,8 @@ run), so ask the person first, and say how many runs.
 
 1. **The two arms.** The after arm is the branch's `plugins/`. For the before arm, check out the base branch in a
    separate worktree (`git worktree add --detach <dir> origin/main`) and pass its `plugins/`. Never edit either.
+   Each arm is labelled and graded from its own plugins (`--plugins`, which `run.py` passes on to `grade.py`); an
+   arm that ships no `flow.json` for the skill falls back to this repository's, said in `host.json` and the grades.
 2. **Run.** `run.py <scenario> --plugins <dir> --runs 2 --out <dir>` per arm, outputs outside the repository.
    Steps last minutes: run them in the background (a process that outlives your tool call), with
    `ATLAN_PLUGIN_TELEMETRY=0`. The runner keeps the agent from opening a browser; check that no browser window

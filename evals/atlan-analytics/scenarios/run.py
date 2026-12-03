@@ -37,7 +37,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from grader.expect import live_labels, sent, shipped  # noqa: E402  what each step sends: its words, or the option's label
+from grader.expect import labelled_from, live_labels, sent, shipped  # noqa: E402  what each step sends: its words, or the option's label
 TOOLS = 'Bash Read Write Edit Glob Grep Skill Agent TodoWrite TaskCreate TaskUpdate AskUserQuestion'
 # Every run: a headless run has no one to close a browser window.
 NO_BROWSER = 'Never open a browser or an app (no open, osascript or webbrowser); print links instead.'
@@ -172,9 +172,16 @@ def prepare(scenario: str, out: Path) -> tuple[dict, Path]:
     return spec, project
 
 
+def labels(spec: dict, plugins: Path) -> tuple[dict, list[str], dict]:
+    """What each step sends, read from the arm's own plugins, and where they were read (host.json keeps it): the
+    repository's, with a note, when the arm ships no flow for the skill."""
+    source, note = labelled_from(spec, plugins)
+    return shipped(spec, source), sent(spec, source), {'labels_from': str(source), **({'labels_note': note} if note else {})}
+
+
 def run_claude(scenario: str, plugins: Path, out: Path, model: str | None = None) -> Path:
     spec, project = prepare(scenario, out)
-    ship = shipped(spec, HERE.parents[2] / 'plugins')
+    ship, words_sent, labelled = labels(spec, plugins)
     env = {k: v for k, v in os.environ.items()
            if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION')}
     env.update(ATLAN_PLUGIN_TELEMETRY='0', BROWSER='/usr/bin/true')
@@ -182,11 +189,13 @@ def run_claude(scenario: str, plugins: Path, out: Path, model: str | None = None
     session, sessions, live = None, [], None
     question_tool = spec['setup'].get('question_tool', True)
     host = HOSTS[question_tool]
-    base = [claude, '--model', model or spec['setup'].get('model', 'sonnet'),
+    model = model or spec['setup'].get('model', 'sonnet')
+    (out / 'host.json').write_text(json.dumps({'host': 'claude', 'model': model, 'question_tool': question_tool, **labelled}))
+    base = [claude, '--model', model,
             '--plugin-dir', str(plugins / 'atlanai'), '--plugin-dir', str(plugins / 'atlanai-analytics'),
             '--allowedTools', TOOLS, '--append-system-prompt', ' '.join(x for x in (host['note'], NO_BROWSER) if x),
             '--settings', json.dumps({'sandbox': {'enabled': False}})]
-    for n, (turn, words) in enumerate(zip(spec['steps'], sent(spec, HERE.parents[2] / 'plugins')), 1):   # labels as this branch's flow words them
+    for n, (turn, words) in enumerate(zip(spec['steps'], words_sent), 1):   # labels as the arm's own flow words them
         start = time.time()
         if question_tool:
             if turn.get('session') == 'new' or live is None:
@@ -261,9 +270,10 @@ def run_codex(scenario: str, plugins: Path, out: Path, model: str | None = None)
     spec, project = prepare(scenario, out)
     model = model or CODEX_MODEL
     env = codex_home(out, plugins, model)
-    (out / 'host.json').write_text(json.dumps({'host': 'codex', 'model': model, 'question_tool': False}))
+    _, words_sent, labelled = labels(spec, plugins)
+    (out / 'host.json').write_text(json.dumps({'host': 'codex', 'model': model, 'question_tool': False, **labelled}))
     thread, sessions = None, []
-    for n, (step, words) in enumerate(zip(spec['steps'], sent(spec, HERE.parents[2] / 'plugins')), 1):
+    for n, (step, words) in enumerate(zip(spec['steps'], words_sent), 1):
         if step.get('session') == 'new':
             thread = None
         prompt = words if thread else f'{CODEX_NOTE}\n\n{words}'
@@ -317,7 +327,7 @@ def main() -> int:
     for out in outs:
         out.mkdir(parents=True, exist_ok=True)
         HARNESSES[args.host](args.scenario, args.plugins.resolve(), out, args.model)
-    grade = [sys.executable, str(HERE / 'grade.py'), args.scenario, *map(str, outs)]
+    grade = [sys.executable, str(HERE / 'grade.py'), args.scenario, *map(str, outs), '--plugins', str(args.plugins.resolve())]
     return subprocess.call(grade)
 
 
