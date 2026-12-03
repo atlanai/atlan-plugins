@@ -725,14 +725,18 @@ class ScopeTest(unittest.TestCase):
         started = self.check("start", "--project", str(self.tmp))
         self.assertEqual(status(started)[0], ("Check your test questions", "in_progress"))
         self.assertIn("never tick an item yourself", started["relay"].lower())
+        # The check is a new phase: its items replace the list, never sit under the build's (Desktop session, PR 270 at
+        # 1d64d777, 2026-12-03: the build's eight stayed, one in progress, with the check's three appended).
+        self.assertIn("it now holds only the items in `tasks`", started["relay"])
+        self.assertIn("Remove every other item", started["relay"])
         ev = self.scored_check()
         self.assertEqual(status(self.check("confirm", "--evals", str(ev)))[:2],
                          [("Check your test questions", "completed"), ("Run your agent on each question", "in_progress")])
         (self.tmp / "f.json").write_text(json.dumps([{"misses": ["b"], "why": "Different filter", "metric": "M",
                                                       "rule_now": "all", "rule_proposed": "closed",
                                                       "changes": [{"path": "source.sql", "value": "x"}]}]))
-        self.assertEqual(status(self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json")))[0],
-                         ("Find what to fix", "completed"))
+        fixes = status(self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json")))
+        self.assertEqual(fixes[:4], [(c, "completed") for c in check.CHECK_TASKS] + [("Find what to fix", "completed")])
         raw = harness.Proj(str(ev)).vdir("raw")
         (raw / "results.jsonl").write_text("".join(json.dumps({
             "prompt_id": i, "rep": 0, "prompt": f"Question {i}?", "tags": [], "grade": {"pass": 1, "exec_ok": 1},

@@ -860,6 +860,42 @@ class DemoFlow(unittest.TestCase):
         flow['tasks']['demo.task.oops'] = {'text': 'Merge', 'match': 'Split'}
         self.assertIn('match must be the start of its text', ' '.join(kit.flow.check_flow(flow)))
 
+    def test_a_new_phase_replaces_the_task_list(self):
+        # Desktop session, PR 270 at 1d64d777 (2026-12-03): the check's three items were appended under the build's eight,
+        # "Ask your agent a question" still in progress. The owner's decision: a new phase replaces the list.
+        build = ['sources', 'scope', 'draft', 'merge', 'write', 'test', 'save', 'ask']
+        listed = {'checklist': [{'id': k, 'content': '', 'status': 'in_progress' if k == 'ask' else 'completed'} for k in build]}
+        (self.folder / 'run').mkdir()
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job.update(dataset='yard', run_dir=str(self.folder / 'run'), tasks_kept_recorded=True, tasks_kept=True)
+        job['picks']['demo.setup.ready_to_build'] = 'start'
+        kit.job.save_job(self.folder, job)
+        with mock.patch.object(kit.job, 'project', return_value=listed), \
+                mock.patch.object(kit.questions, 'project', return_value={}):
+            st = kit.job.state(self.folder)
+            self.assertEqual(st['phase'], 'build')
+            self.assertEqual([t['id'] for t in st['tracker']], build)
+            picked = kit.questions.choose(self.folder, 'demo.ask.ready.check')
+            st = picked['state']
+            self.assertEqual((st['phase'], st['tracker']), ('check', []), 'the build\'s items are not the check\'s')
+            self.assertIn('now holds only the check\'s items', st['tasks'])
+            self.assertIn('remove every other item', st['tasks'])
+            self.assertIn(kit.job.TRACKER_ONLY, st['tasks'])
+            self.assertTrue(picked['relay'].startswith('Before anything else: The task list now holds only'))
+            # Back at the demo's cards after the check: the build's items are never handed over again.
+            back = kit.job.state(self.folder)
+            self.assertEqual((back['phase'], back['tracker']), ('check', []))
+            self.assertNotIn('tasks', back)
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        flow['tasks']['demo.task.ask']['phase'] = 'wrap'
+        del flow['tasks']['demo.task.save']['phase']
+        problems = ' '.join(kit.flow.check_flow(flow))
+        self.assertIn("demo.task.ask: phase 'wrap' is not one of stages.phases (build, check)", problems)
+        self.assertIn('demo.task.save: phase None', problems)
+        flow['stages']['phases']['check'] = 'checked:yes'
+        self.assertIn("phase check: unknown condition 'checked:yes'", ' '.join(kit.flow.check_flow(flow)))
+
 SCHEMAS = TOOLKIT / 'schemas'
 
 
@@ -932,6 +968,15 @@ class DataFormats(unittest.TestCase):
         self.assertEqual(tuple(d['move']['properties']['kind']['enum']), kit.flow.NEXT_KINDS)
         self.assertEqual(tuple(d['option']['properties']['effect']['enum']), kit.flow.EFFECTS)
         self.assertEqual(tuple(d['question']['properties']['options_from']['enum']), kit.flow.OPTION_SOURCES)
+
+    def test_a_task_names_its_phase_in_the_schema(self):
+        schema = self.schema('flow')
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        del flow['tasks']['demo.task.ask']['phase']
+        flow['stages']['phases']['Check'] = 'job:x'
+        errors = ' '.join(schema_errors(flow, schema, schema))
+        self.assertIn('missing phase', errors)
+        self.assertIn('Check', errors)
 
     def test_a_flow_with_a_field_the_schema_does_not_know_is_caught(self):
         schema = self.schema('flow')

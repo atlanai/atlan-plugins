@@ -146,6 +146,17 @@ def steps(job, warnings):
     return {i.get('id'): i.get('status') for i in items}, {i.get('id'): worded(job, i, warnings) for i in items}
 
 
+def phase_of(job, done):
+    """The task list's current phase: the last of the flow's phases whose condition holds, or None before the first."""
+    return next((name for name, c in reversed(list((job['_flow']['stages'].get('phases') or {}).items()))
+                 if holds(c, job, done)), None)
+
+
+def task_phases(flow):
+    """The flow's task list: id → the phase it belongs to."""
+    return {k.rpartition('.')[2]: v.get('phase') for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')}
+
+
 def task_wording(flow):
     """The flow's task list: id → (its wording, the start every shown wording keeps)."""
     tasks = {k: v for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')}
@@ -202,6 +213,10 @@ def back_to_open(job, say):
 # the save then ran for minutes under a list that said it was done (2026-12-02).
 TRACKER_ONLY = ("Set each item's status exactly as the tracker has it, and only when it says so: never advance the list "
                 "or tick an item yourself.")
+# A new phase replaces the list: a Desktop session kept the build's eight items, "Ask your agent a question" still in
+# progress, under the check's three, so the list grew with each phase (PR 270 at 1d64d777, 2026-12-03).
+NEW_PHASE = ("The task list now holds only {held}: remove every other item (with TodoWrite or the host's plan tool, write the "
+             "list as given; with TaskCreate and TaskUpdate, delete the others), then set each as given. ")
 
 
 def state(folder, job=None):
@@ -218,27 +233,30 @@ def state(folder, job=None):
             due = [k for k in side_view.due(Path(job['run_dir'])) if k in side_view.STEPS]
         except Exception as error:  # a chip that cannot be worked out is reported, not dropped
             warnings.append(f'Due chips could not be read: {error}')
-    tracker = [{'id': k, 'content': labels.get(k), 'status': v} for k, v in done.items()]
+    phase = phase_of(job, done)
+    ours = task_phases(job['_flow'])
+    shown = {k: v for k, v in done.items() if not phase or ours.get(k) == phase}   # only the current phase's items
+    tracker = [{'id': k, 'content': labels.get(k), 'status': v} for k, v in shown.items()]
     out = {'stage': current['id'], 'open': [c for c in current.get('done_when', []) if not holds(c, job, done)],
-           'next_question': nxt, 'due': due, 'tracker': tracker,
+           'next_question': nxt, 'due': due, 'phase': phase, 'tracker': tracker,
            'run_dir': job.get('run_dir'), 'sample': job.get('dataset')}
     facts = facts_file(folder, job)
     if facts:
         out['facts'] = str(facts)
-    shown_when = job['_flow']['stages'].get('tasks_when')
-    if shown_when and not holds(shown_when, job, done):
-        tracker = []
-    if tracker and not job.get('tasks_kept_recorded'):
+    if phase is None:
+        out['tasks'] = 'No task list yet: the toolkit hands one over once building starts. Keep none of your own.'
+    elif job.get('tasks_kept') and job.get('tasks_phase') not in (None, phase):
+        held = 'the tracker\'s items' if tracker else f'the {phase}\'s items, which the result that moves them gives'
+        out['tasks'] = NEW_PHASE.format(held=held) + TRACKER_ONLY
+    elif tracker and not job.get('tasks_kept_recorded'):
         out['tasks'] = ('Put the tracker in your task list now, each item worded exactly as the tracker has it, with your task-list tool '
                         '(TaskCreate and TaskUpdate, loading them first if they are deferred, or the host\'s plan tool), '
                         'then record once whether you keep one: job tasks --kept yes|no. ' + TRACKER_ONLY)
-    elif not tracker:
-        out['tasks'] = 'No task list yet: the toolkit hands one over once building starts. Keep none of your own.'
-    elif tracker and job.get('tasks_kept') and job.get('tracker_shown') != done:
+    elif tracker and job.get('tasks_kept') and job.get('tracker_shown') != shown:
         changed = [t['id'] for t in tracker if (job.get('tracker_shown') or {}).get(t['id']) != t['status']]
         out['tasks'] = f'Update your task list to the tracker: {", ".join(changed)} changed. ' + TRACKER_ONLY
     if job.get('tasks_kept'):
-        job['tracker_shown'] = done
+        job.update(tracker_shown=shown, tasks_phase=phase)
         save_job(folder, job)
     if warnings:
         out['warnings'] = warnings

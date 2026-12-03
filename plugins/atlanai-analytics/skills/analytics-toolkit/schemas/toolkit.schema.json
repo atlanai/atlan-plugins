@@ -39,9 +39,15 @@
           },
           "description": "Toolkit commands refused until their condition holds, keyed by command (e.g. `source add`)."
         },
-        "tasks_when": {
-          "$ref": "#/$defs/condition",
-          "description": "When the host task list is first asked for."
+        "phases": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "The task list's phases in order, each with the condition it starts on. The current phase is the last whose condition holds; before the first there is no list. The list holds only the current phase's items, so a new phase replaces it."
         },
         "after_answer": {
           "type": "string",
@@ -78,7 +84,8 @@
         "^[a-z][a-z0-9-]*\\.task\\.[a-z0-9_]+$": {
           "type": "object",
           "required": [
-            "text"
+            "text",
+            "phase"
           ],
           "additionalProperties": false,
           "properties": {
@@ -88,6 +95,10 @@
             "match": {
               "type": "string",
               "description": "The start every shown wording keeps, where the run rewrites the rest."
+            },
+            "phase": {
+              "type": "string",
+              "description": "The phase of stages.phases the item belongs to: the list shows it only in that phase."
             }
           }
         }

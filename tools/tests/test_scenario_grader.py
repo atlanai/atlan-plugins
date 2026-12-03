@@ -254,6 +254,24 @@ CASES = [
                        'Check your test questions', 'Run your agent on each question', 'Score the answers')]
                   + [{'name': 'TaskUpdate', 'input': {'taskId': str(n), 'status': 'completed'}} for n in (2, 3, 4)]},
      'turn 6: "Check your test questions" reported in progress, not on the list until turn 7'),
+    # Desktop session, PR 270 at 1d64d777 (2026-12-03): when the check started, its three items were appended under the
+    # build's eight, "Ask your agent a question" still in progress; the list grew with each phase. The check's start
+    # gives the list whole (a new phase), as accuracy-check reports it.
+    ('task-list-follows-work', 'build-items-kept-under-the-checks', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'before': {6: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+                        {'name': 'TaskCreate', 'input': {'subject': 'Ask your agent a question'}},
+                        {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
+                        {'name': 'TaskUpdate', 'input': {'taskId': '2', 'status': 'in_progress'}}]},
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py start'},
+                    'result': json.dumps({'status': 'ok', 'tasks': [
+                        {'content': 'Check your test questions', 'status': 'in_progress'},
+                        {'content': 'Run your agent on each question', 'status': 'pending'},
+                        {'content': 'Score the answers', 'status': 'pending'}]})}]
+                  + [{'name': 'TaskCreate', 'input': {'subject': c}} for c in (
+                      'Check your test questions', 'Run your agent on each question', 'Score the answers')]
+                  + [{'name': 'TaskUpdate', 'input': {'taskId': '3', 'status': 'in_progress'}}]},
+     'turn 7: "Ask your agent a question" kept under the new phase\'s items'),
     # Fable review (2026-12-02), branch run sc-refactor2: 8 tasks, 1 completed
     ('task-list-follows-work', 'task-list-stalls', {'run': 'sc-refactor2 (branch, 2026-12-02)',
          'turn': 4,
@@ -591,6 +609,35 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'TodoWrite', 'input': {'todos': [{'content': c, 'status': 'completed'} for c in tasks]}}]},
             'task-list-follows-work')['task-list-follows-work']
         self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_new_phase_that_replaces_the_list_passes(self):
+        # task-list-follows-work: the check's start gives the list whole; the build's items are deleted (TaskUpdate) or left
+        # out (TodoWrite), which is not moving them back, and nothing is left open from the build
+        tasks = [{'content': 'Check your test questions', 'status': 'in_progress'},
+                 {'content': 'Run your agent on each question', 'status': 'pending'},
+                 {'content': 'Score the answers', 'status': 'pending'}]
+        before = {6: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+                      {'name': 'TaskCreate', 'input': {'subject': 'Ask your agent a question'}},
+                      {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
+                      {'name': 'TaskUpdate', 'input': {'taskId': '2', 'status': 'in_progress'}}]}
+        start = {'name': 'Bash', 'input': {'command': 'python3 check.py start'}, 'result': json.dumps({'status': 'ok', 'tasks': tasks})}
+        scored = [{**x, 'status': 'completed'} for x in tasks]
+        score = {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
+                 'result': json.dumps({'status': 'ok', 'tasks': scored})}
+        with_ids = [start, {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'deleted'}},
+                    {'name': 'TaskUpdate', 'input': {'taskId': '2', 'status': 'deleted'}}] + \
+            [{'name': 'TaskCreate', 'input': {'subject': x['content']}} for x in tasks] + \
+            [{'name': 'TaskUpdate', 'input': {'taskId': '3', 'status': 'in_progress'}}, score] + \
+            [{'name': 'TaskUpdate', 'input': {'taskId': str(n), 'status': 'completed'}} for n in (3, 4, 5)]
+        whole = [start, {'name': 'TodoWrite', 'input': {'todos': tasks}}, score, {'name': 'TodoWrite', 'input': {'todos': scored}}]
+        for name, calls in (('replaced-by-id', with_ids), ('replaced-whole', whole)):
+            row = self.rows(name, {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+                                   'turn': 7, 'before': before if name == 'replaced-by-id' else {6: [
+                                       {'name': 'TodoWrite', 'input': {'todos': [
+                                           {'content': 'Load the demo data', 'status': 'completed'},
+                                           {'content': 'Ask your agent a question', 'status': 'in_progress'}]}}]},
+                                   'calls': calls}, 'task-list-follows-work')['task-list-follows-work']
+            self.assertTrue(row['pass'], f'{name}: {row["evidence"]}')
 
     def test_every_gate_has_a_case(self):
         gates = set()
