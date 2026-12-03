@@ -165,7 +165,7 @@ def check_move(job, resumed=False):
     while fixes wait for a pick; else the check's own next step. Mid-check, `job state` named the card after an answer
     and every check relay sent the model there (validation of PR 270 at bfa8f098, 2026-12-03)."""
     pos = check_position(job)
-    if pos is None:
+    if pos is None or job.get('expect'):   # a card is open: it is the step (a resumed score card, the fixes card)
         return None
     ev, card = pos['ev'], set_card(job)
     if card and not pos['confirmed'] and not pos['runs'] and not job.get('check_picked'):
@@ -319,7 +319,7 @@ def flow_items(job, phase, done):
         elif command == 'ACC result':
             ok = pos.get('scored', 0) >= 1 + fixes_seen or (not pos and ev is not None and fixes_seen == 0
                                                              and any((ev / 'hillclimb').glob('*/results.jsonl')))
-            ready = pos.get('confirmed') and (not fixes_seen or pos.get('applying'))
+            ready = (pos.get('confirmed') or job.get('check_picked')) and (not fixes_seen or pos.get('applying'))
         else:
             ok, ready = False, True
         items.append({'id': k, 'content': v['text'], 'status': 'completed' if ok else 'pending', 'ready': bool(ready)})

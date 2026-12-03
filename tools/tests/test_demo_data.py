@@ -1278,7 +1278,9 @@ class DemoFlow(unittest.TestCase):
         ev = self.folder / '.atlan-analytics' / 'evals' / 'run_x'
         (ev / 'work').mkdir(parents=True)
         (ev / 'work' / 'spec.json').write_text(json.dumps({'records': [{'id': 'a'}, {'id': 'b'}]}))
-        kit.questions.choose(self.folder, 'demo.check.run_set.test')
+        tested = kit.questions.choose(self.folder, 'demo.check.run_set.test')
+        self.assertEqual([x['status'] for x in tested['state']['tracker']], ['completed', 'in_progress', 'pending'],
+                         'after Test the run is in progress')
         (ev / 'work' / 'confirmed.json').write_text('{}')
         st = kit.job.state(self.folder)
         self.assertIsNone(st['next_question'], 'no card while the set runs')
@@ -1287,6 +1289,14 @@ class DemoFlow(unittest.TestCase):
         self.assertNotIn('demo.ask.after_answer', json.dumps(moved))
         resumed = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         self.assertIn('A new session: put the whole tracker', resumed['state']['tasks'])
+        # A card open when the session ended (the score's) is where a resumed job lands.
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.score'
+        kit.job.save_job(self.folder, job)
+        self.assertEqual(kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')['next']['run'], 'demo.check.score')
+        job = kit.job.load_job(self.folder)
+        job.pop('expect')
+        kit.job.save_job(self.folder, job)
         # Skip for now on a second load: marked in its folder, so a resumed job goes on to the card after an answer.
         (ev / 'work' / 'confirmed.json').unlink()
         job = kit.job.load_job(self.folder)
