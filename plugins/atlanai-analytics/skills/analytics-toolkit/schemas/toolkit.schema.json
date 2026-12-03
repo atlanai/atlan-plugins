@@ -120,7 +120,7 @@
             "wait",
             "stop"
           ],
-          "description": "command: a toolkit command to run. question: a question id to get. skill: a skill to load by name. reference: a file of the flow's own skill to read and follow, relative to the flow's folder; another skill's files are never a reference (check_flow refuses one): hand off to that skill by name with a skill move. wait: show the card and wait for the reply. stop: the job ends."
+          "description": "command: a toolkit command to run. question: a question id to get. skill: a skill to load by name. reference: a file of the flow's own skill to read and follow, relative to the flow's folder; another skill's files are never a reference (check_flow refuses one): hand off to that skill by name with a skill move. wait: show the card and wait for the reply; it names in `then` where the flow goes once the reply comes (check_flow refuses a wait without one). stop: the job ends."
         },
         "run": {
           "type": "string",
@@ -141,6 +141,25 @@
         "same_as": {
           "type": "string",
           "description": "<question id>.<option id>: take that option's move, so a move two options share is written once. Nothing else goes beside it."
+        },
+        "then": {
+          "description": "Where the flow goes after this move: a move, or a list of moves of which the first whose `when` holds applies. Required on a wait. Its first question is the open card: until it is picked, `answer record`, `metrics edit` and `question aside` lead back to it.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/move"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/move"
+              }
+            }
+          ]
+        },
+        "when": {
+          "$ref": "#/$defs/condition",
+          "description": "In a list of then moves: this one applies when the condition holds."
         }
       },
       "anyOf": [

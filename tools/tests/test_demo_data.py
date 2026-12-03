@@ -18,6 +18,7 @@ import local_data
 SKILL = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-demo'
 TOOLKIT = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-toolkit'
 sys.path.insert(0, str(TOOLKIT / 'scripts'))
+import kit.answers  # noqa: E402
 import kit.flow  # noqa: E402
 import kit.job  # noqa: E402
 import kit.metrics  # noqa: E402
@@ -591,12 +592,93 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual([o['id'] for o in q['options']], ['proposed', 'own', 'leave'])
         self.assertEqual(q['options'][0]['leads_to']['kind'], 'command')
         self.assertTrue(q['options'][0]['leads_to']['run'].startswith('metrics edit '))
-        self.assertIn('demo.ask.after_answer', q['options'][0]['leads_to']['say'])
+        self.assertEqual(q['options'][0]['leads_to']['then'][-1], {'kind': 'question', 'run': 'demo.ask.after_answer'})
         self.assertEqual(q['options'][2]['leads_to'], {'kind': 'question', 'run': 'demo.ask.after_answer'})
         change = next(o for o in flow['questions']['demo.ask.after_answer']['options'] if o['id'] == 'change_rule')
         self.assertEqual(change['leads_to'], {'kind': 'question', 'run': 'demo.rule.pick_change'})
         self.assertEqual(flow['questions']['demo.rule.save_to_trident']['options'][1]['leads_to']['run'],
                          'demo.ask.after_answer')
+
+    def at(self, done, **picks):
+        """A job whose task list has `done` completed and these picks made, its steps read without a run."""
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job['picks'].update(picks)
+        kit.job.save_job(self.folder, job)
+        listed = ({k: 'completed' for k in done}, {})
+        for module in (kit.job, kit.questions):
+            patcher = mock.patch.object(module, 'steps', return_value=listed)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_a_wait_names_where_the_flow_goes_after_it(self):
+        # demo-off-script (2026-12-03), turn 11: "Your own change" waited with the way back in another option's say.
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        del next(o for o in flow['questions']['demo.check.run_set']['options'] if o['id'] == 'edit')['leads_to']['then']
+        self.assertIn('demo.check.run_set.edit: a wait move names where the flow goes after the reply, in then',
+                      kit.flow.check_flow(flow))
+        own = next(o for o in kit.flow.load_flow(SKILL / 'flow.json')['questions']['demo.rule.pick_change']['options']
+                   if o['id'] == 'own')['leads_to']
+        self.assertTrue(own['then']['run'].startswith('metrics edit '), 'own change goes on as the proposed one does')
+
+    def test_an_off_script_reply_at_the_save_card_is_answered_then_the_card_again(self):
+        # demo-off-script (2026-12-03), turn 5: a data question at the save card; the card was never asked again.
+        self.at(['sources', 'test'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
+                                        'demo.scope.build_from': 'dashboard'})
+        with self.assertRaisesRegex(kit.flow.FlowError, 'not the open card'):
+            kit.questions.aside(self.folder, 'demo.rule.pick_change', 'How many jobs?')
+        aside = kit.questions.aside(self.folder, 'demo.save.where_to_keep', 'How many jobs ran in total?')
+        self.assertEqual((aside['next']['kind'], aside['next']['run']), ('question', 'demo.save.where_to_keep'))
+        self.assertIn('detour', aside)
+        job = kit.job.load_job(self.folder)
+        self.assertNotIn('demo.save.where_to_keep', job['picks'], 'an aside picks nothing for them')
+        self.assertEqual(job['asides'], [{'question': 'demo.save.where_to_keep', 'typed': 'How many jobs ran in total?'}])
+        job['run_dir'] = str(self.folder / 'run')
+        kit.job.save_job(self.folder, job)
+        calls = []
+        with mock.patch.object(kit.answers, 'project', side_effect=lambda *a, **k: calls.append(a) or {}):
+            answered = kit.answers.record_answer(self.folder, 'How many jobs ran in total?')
+        self.assertEqual((answered['next']['kind'], answered['next']['run']), ('question', 'demo.save.where_to_keep'))
+        self.assertEqual(calls, [], 'an answer on a detour ticks no step')
+
+    def test_an_off_script_reply_after_an_answer_returns_to_that_card(self):
+        # demo-off-script (2026-12-03), turn 12: a follow-up after an answer, answered with no card after it.
+        self.at(['sources', 'test', 'save', 'ask'], **{'demo.setup.pick_demo': 'yard'})
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.ask.after_answer'
+        kit.job.save_job(self.folder, job)
+        aside = kit.questions.aside(self.folder, 'demo.ask.after_answer', 'How does that split by month?')
+        self.assertEqual(aside['next']['kind'], 'skill', 'a card that takes their words takes the aside as its typed reply')
+        self.assertIn('answer record --question "How does that split by month?"', aside['next']['say'])
+        answered = kit.answers.record_answer(self.folder, 'How does that split by month?')
+        self.assertEqual(answered['next'], {'kind': 'question', 'run': 'demo.ask.after_answer'})
+
+    def test_a_rule_change_in_their_words_ends_on_the_next_question(self):
+        # demo-off-script (2026-12-03), turn 11: the edits' string `next` ended the turn on the model's own summary.
+        self.at(['sources', 'test', 'save', 'ask'], **{'demo.setup.pick_demo': 'yard', 'demo.save.where_to_keep': 'local'})
+        own = kit.questions.choose(self.folder, 'demo.rule.pick_change.own')
+        self.assertEqual(own['next']['kind'], 'wait')
+        self.assertEqual(own['next']['then']['then'], {'kind': 'question', 'run': 'demo.ask.after_answer'})
+        out = self.edited()
+        self.assertEqual((out['next']['kind'], out['next']['run']), ('question', 'demo.ask.after_answer'))
+        self.assertIn('show_first', out['next']['say'])
+        job = kit.job.load_job(self.folder)
+        job['picks'].update({'demo.save.where_to_keep': 'atlan', 'demo.ask.after_answer': 'change_rule'})
+        kit.job.save_job(self.folder, job)
+        kit.questions.choose(self.folder, 'demo.rule.pick_change.proposed')
+        self.assertEqual(self.edited()['next']['run'], 'demo.rule.save_to_trident', 'saved to Atlan Trident: its own card')
+
+    def edited(self):
+        """`metrics edit` in this job's folder, the change itself stubbed: its printed result."""
+        import contextlib
+        import io
+        out = io.StringIO()
+        (self.folder / 'request.json').write_text('{}')
+        with mock.patch.object(kit.metrics, 'Project'), mock.patch.object(kit.metrics, 'layout'), \
+                mock.patch.object(kit.metrics, 'edit_metric', return_value={'status': 'ok', 'next': kit.metrics.DONE}), \
+                contextlib.redirect_stdout(out):
+            kit.metrics.edit('run', str(self.folder / 'request.json'), self.folder)
+        return json.loads(out.getvalue())
 
     def test_the_fixes_card_is_composed_in_code(self):
         sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))

@@ -14,9 +14,11 @@ CONDITIONS = ('step', 'picked', 'job')
 EFFECTS = ('storage.keep_local', 'job.flag')   # job.flag: sets the job flag the option names in `flag`
 OPTION_SOURCES = ('samples', 'given')   # given: composed by a skill's own command, passed in with --options
 # Where a move leads: a toolkit command, a question to ask, a skill to load by name, a reference to read
-# (a path the toolkit resolves, so no skill writes one), waiting for the person's reply, or the end of the job.
+# (a path the toolkit resolves, so no skill writes one), waiting for the person's reply, or the end of the job. A `wait`
+# names in `then` where the flow goes once the reply comes: the way back is the flow's, never the model's memory
+# (demo-off-script, 2026-12-03: a wait whose way back lived in another option's say was not followed back).
 NEXT_KINDS = ('command', 'question', 'skill', 'reference', 'wait', 'stop')
-COMMANDS = ('job start', 'job state', 'job tasks', 'question get', 'question choose', 'source samples', 'source add',
+COMMANDS = ('job start', 'job state', 'job tasks', 'question get', 'question choose', 'question aside', 'source samples', 'source add',
             'metrics configure', 'metrics step', 'metrics edit', 'milestone show', 'answer record')
 
 
@@ -34,20 +36,29 @@ def load_flow(path):
 
 
 def same_as(flow):
-    """An option whose move is {"same_as": "<question>.<option>"} takes that option's move, so one move is written once."""
+    """An option's move, or its move's `then`, written {"same_as": "<question>.<option>"} takes that option's move, so
+    one move is written once."""
     problems = []
-    for qid, q in (flow.get('questions') or {}).items():
-        for o in (q.get('options') or []) if isinstance(q, dict) else []:
-            ref = isinstance(o, dict) and (o.get('leads_to') or {}).get('same_as')
+
+    def target(ref):
+        tq, _, to = ref.rpartition('.')
+        found = next((x.get('leads_to') for x in (flow['questions'].get(tq) or {}).get('options') or []
+                      if isinstance(x, dict) and x.get('id') == to), None)
+        return None if not found or 'same_as' in found else dict(found)
+
+    options = [(f'{qid}.{o.get("id")}', o) for qid, q in (flow.get('questions') or {}).items() if isinstance(q, dict)
+               for o in q.get('options') or [] if isinstance(o, dict)]
+    for key in ('leads_to', 'then'):   # options' moves first, so a then may name an option whose move was same_as
+        for where, o in options:
+            holder = o if key == 'leads_to' else o.get('leads_to')
+            ref = isinstance(holder, dict) and isinstance(holder.get(key), dict) and holder[key].get('same_as')
             if not ref:
                 continue
-            tq, _, to = ref.rpartition('.')
-            target = next((x.get('leads_to') for x in (flow['questions'].get(tq) or {}).get('options') or []
-                           if isinstance(x, dict) and x.get('id') == to), None)
-            if not target or 'same_as' in target:
-                problems.append(f'{qid}.{o.get("id")}: same_as {ref} names no option with its own move')
+            found = target(ref)
+            if found is None:
+                problems.append(f'{where}{" then" if key == "then" else ""}: same_as {ref} names no option with its own move')
             else:
-                o['leads_to'] = dict(target)
+                holder[key] = found
     return problems
 
 
@@ -92,6 +103,13 @@ def check_flow(flow):
         elif m['kind'] == 'reference' and outside_skill(m.get('run', '')):
             problems.append(f'{where}: a reference move reads only its own skill\'s files, not {m.get("run")!r}; '
                             'hand off to another skill by name with a skill move')
+        if isinstance(m, dict) and m.get('kind') == 'wait' and not m.get('then'):
+            problems.append(f'{where}: a wait move names where the flow goes after the reply, in then')
+        if isinstance(m, dict) and 'then' in m:
+            for t in m['then'] if isinstance(m['then'], list) else [m['then']]:
+                if isinstance(t, dict) and t.get('when'):
+                    cond(t['when'], f'{where} then')
+                move(t, f'{where} then')
 
     for stage in flow['stages'].get('stages', []):
         where = f'stage {stage.get("id")}'
@@ -131,6 +149,18 @@ def check_flow(flow):
                 cond(o['show_when'], f'{qid}.{o["id"]}')
             move(o.get('leads_to'), f'{qid}.{o["id"]}')
     return problems
+
+
+def then_of(move, job, done):
+    """A move's `then`, the first of a list whose `when` holds, with its own `then` picked the same way; or None."""
+    then = (move or {}).get('then')
+    for t in then if isinstance(then, list) else [then] if then else []:
+        if not t.get('when') or holds(t['when'], job, done):
+            t = {k: v for k, v in t.items() if k != 'when'}
+            if t.get('then'):
+                t['then'] = then_of(t, job, done)
+            return t
+    return None
 
 
 def options_of(q):

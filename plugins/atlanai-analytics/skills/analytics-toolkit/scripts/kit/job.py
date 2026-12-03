@@ -188,7 +188,14 @@ def resolve(job, m):
     if m['kind'] == 'reference':
         path, _, anchor = m['run'].partition('#')
         m['run'] = str((Path(job['_flow']['_dir']) / path).resolve()) + ('#' + anchor if anchor else '')
+    if isinstance(m.get('then'), dict):
+        m['then'] = resolve(job, m['then'])
     return m
+
+
+def back_to_open(job, say):
+    """The open card, as the move after a detour: the card asked and not yet picked (`expect`), or None."""
+    return {'kind': 'question', 'run': job['expect'], 'say': say} if job.get('expect') else None
 
 
 # The list moves only with the work: a Desktop session advanced its plan on its own when the person picked a save, and
