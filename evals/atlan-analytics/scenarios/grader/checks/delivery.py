@@ -2,6 +2,7 @@
 card a tool handed over is shown as given, a computed card with the tool's lines; the task list is worded as the
 skill's flow.json has it and follows the tools' tracker turn by turn, through a hand-off to the accuracy check too."""
 import json
+import re
 
 from ..catalog import Result, check
 from ..codex_runs import host
@@ -158,15 +159,17 @@ def task_wording(r):
 @check('task-list-follows-work', 'delivery', "The task list follows the tracker the tools report, turn by turn, a hand-off "
        "to the accuracy check included: each item a tool reports is on the list at its status by the end of that turn; "
        "a result that gives the list whole (a new phase: the check's `tasks`) leaves only its items on it; created and "
-       "completed as the work goes, never moved back (an item removed is not moved back); at most `open_at_end` open "
-       "when the first session ends",
+       "completed as the work goes, an item only once what completes it (flow.json `done_by`) has happened, never moved "
+       "back (an item removed is not moved back); at most `open_at_end` open when the first session ends",
        limits={'open_at_end': 2})
 def task_progress(r):
     # Each item by its id (TaskCreate, TaskUpdate) or its wording (TodoWrite, a host's plan tool, which send the list whole).
     status, back, ever = {}, [], set()   # each item's furthest status while it is on the list; every item ever on it
     by_id, listed, live = {}, {}, {}   # the list by wording: every item ever on it, and the list as it stands
     reports, wholes, ends, lives = [], [], [], []   # per turn: what the tools reported, a list given whole, the list at its end
+    ticked = []   # per turn: the items the list marked completed in it
     for t in r.ts[:r.resumed or len(r.ts)]:
+        ticked.append(set())
         for c in t['calls']:
             i = c.get('input') or {}
             if c['name'] == 'TaskCreate':
@@ -196,6 +199,8 @@ def task_progress(r):
                     status[key] = max(status.get(key, -1), RANK[st])
                     ever.add(key)
             for item, st in worded:
+                if item and st == 'completed':
+                    ticked[-1].add(start_of(item))
                 if item and st in RANK:
                     listed[start_of(item)] = max(listed.get(start_of(item), -1), RANK[st])
                     live[start_of(item)] = max(live.get(start_of(item), -1), RANK[st])
@@ -225,9 +230,12 @@ def task_progress(r):
             # still in progress (PR 270 at 1d64d777, 2026-12-03).
             stale = [f'turn {n}: "{k}" kept under the new phase\'s items' for k in lives[n - 1]
                      if wholes[n - 1] is not None and k not in wholes[n - 1]]
-            if said:
-                steps[n] = (not late and not stale, (late + stale)[:2] or 'the list follows the tracker')
-            behind += late
+            # Completed only once what completes it (flow.json `done_by`) has happened, in this turn or an earlier one.
+            early = [f'turn {n}: "{k}" completed before {by}' for k in sorted(ticked[n - 1])
+                     if (by := done_by(r, k)) and not happened(r, by, n)]
+            if said or early:
+                steps[n] = (not late and not stale and not early, (late + stale + early)[:2] or 'the list follows the tracker')
+            behind += late + early
             kept += stale
     return Result(creates and not back and not behind and not kept
                   and done >= max(1, len(status) - r.limit('task-list-follows-work', 'open_at_end')),
@@ -237,6 +245,31 @@ def task_progress(r):
 
 
 NAMES = {0: 'pending', 1: 'in progress', 2: 'completed'}
+# How another skill's command runs, as a task's `done_by: skill:<skill> <COMMAND> <verb>` names it.
+SCRIPTS = {'CHECK': 'check.py', 'ACC': 'accuracy.py'}
+
+
+def done_by(r, item):
+    """What completes a task-list item, as its skill's flow.json names it (`done_by`), or None."""
+    for v in (r.x['flow'].get('tasks') or {}).values():
+        if isinstance(v, dict) and start_of(v.get('match') or v['text']) == item:
+            return v.get('done_by')
+    return None
+
+
+def happened(r, by, upto):
+    """Whether a task's completer happened by the end of turn `upto`: its question picked, or its command run."""
+    kind, _, what = by.partition(':')
+    commands = [c['input'].get('command', '') for t in r.ts[:upto] for c in t['calls'] if c['name'] == 'Bash']
+    if kind == 'question':
+        return any(str(p).startswith(what + '.') for s in r.plan[:upto] for p in
+                   (s.get('select') if isinstance(s.get('select'), list) else [s.get('select')])) or \
+            any(re.search(rf'question choose {re.escape(what)}\.', c) for c in commands)
+    if kind == 'command':
+        return any(re.search(rf'\b{re.escape(what)}\b', c) for c in commands)
+    verb, _, sub = what.partition(' ')[2].partition(' ')
+    script = SCRIPTS.get(verb)
+    return bool(script) and any(re.search(rf'{re.escape(script)}"?\s+{re.escape(sub)}\b', c) for c in commands)
 
 
 def start_of(item):
