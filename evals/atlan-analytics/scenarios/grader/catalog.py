@@ -6,7 +6,7 @@ and as `applies(run)`), and its limits. Every check is a gate. A scenario names 
 
     checks:
       workflow:
-        stops-reached: run
+        expected-sequence-followed: run
         resume-rebuilds-nothing: {skip: "one session"}
       cost:
         cost-within-limits: {minutes: 15, cost_usd: 4, tokens: 12000000}
