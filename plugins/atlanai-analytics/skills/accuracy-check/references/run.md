@@ -119,10 +119,11 @@ trusted results come from the warehouse, and no model copies a value:
       Never name the eval folder in the prompt: an agent told to avoid it writes the name into
       its own search filters, and the audit then marks the run contaminated. Keep the Agent
       tool's `output_file`: it is the transcript.
-   2. In the same turn as the batch, run `EVAL collect --run <run> --via <execution.via>` with one
+   2. In the same turn as the batch, run `EVAL collect --run <run> --via <execution.via> --wait 240` with one
       `--agent <variant>:<id>=<output_file>` per helper started so far (`baseline` with the
       context, `raw` with column names only), in the foreground, and run it again, writing
-      nothing, while it returns `waiting`. The helpers' reports arrive while it waits. It saves
+      nothing, while it returns `waiting`. `--wait` (at most 540 seconds) is how it waits for helpers
+      and judges: never `sleep`. The helpers' reports arrive while it waits. It saves
       each helper's final JSON as its answer, gets the result of its `sql` (run exactly as given
       through the run's runner on this machine; read from the helper's own run on a warehouse,
       or from the last read it ran when it states none) and records the row, so each is scored

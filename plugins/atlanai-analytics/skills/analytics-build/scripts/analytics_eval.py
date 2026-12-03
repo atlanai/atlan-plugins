@@ -1269,6 +1269,9 @@ def cmd_agent_result(a) -> dict:
 # A check's helpers report back in the background, and each report woke the session for a message of its own (the
 # joint run of 2026-11-25: 19 lines in 13 minutes). Waiting here in the foreground, their reports queue inside one turn.
 COLLECT_POLL_S = 2
+# The longest `collect --wait`: under a host's ten-minute tool limit, so it waits in the foreground and no session
+# improvises a `sleep` (the harness blocks it: Desktop session, PR 270 at 102baf7b, 2026-12-03).
+COLLECT_MAX_WAIT_S = 540
 
 
 def _finished(path) -> bool:
@@ -1343,7 +1346,7 @@ def cmd_collect(a) -> dict:
     pr = Proj(a.dir)
     asked_first(pr)
     answers, judges = _helpers(a.agent), {(v, c): p for v, c, p in _helpers(a.judge)}
-    deadline = time.monotonic() + max(0, int(a.wait or 0))
+    deadline = time.monotonic() + min(max(0, int(a.wait or 0)), COLLECT_MAX_WAIT_S)
     out = {"recorded": [], "judge": [], "no_json": [], "replay": [], "refused": []}
     open_ = list(answers)
     while True:
@@ -1409,13 +1412,13 @@ def cmd_collect(a) -> dict:
     out["pending"] = [f"{v}:{c}" for v, c, _ in open_]
     if out["pending"]:
         out["status"], out["next"] = "waiting", (
-            "Run this same command again now, in this turn, and write nothing: the helpers named in `pending` are "
-            "still answering, and each one is scored the moment it finishes.")
+            "Run this same command again now, in this turn, and write nothing: it waits for the helpers named in "
+            "`pending` itself (--wait), and scores each the moment it finishes. Never sleep instead.")
     elif out["judge"]:
         out["status"], out["next"] = "judge", (
             "Start one subagent per entry in `judge`, all in one message, each on its `model` with its `prompt` as the "
-            "whole prompt. Then run this command again with --judge variant:case=<that judge's output_file> added "
-            "for each, and write nothing.")
+            "whole prompt. Then run this command again at once with --judge variant:case=<that judge's output_file> "
+            "added for each, and write nothing: it waits for the judges itself (--wait), so never sleep.")
     else:
         out["status"], out["next"] = "done", "Every helper is scored. Go on to the summary."
     return {k: v for k, v in out.items() if v or k in ("status", "recorded", "pending")}
@@ -3321,7 +3324,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="one answering helper, by its variant, its case and the Agent tool's output_file")
     c.add_argument("--judge", action="append", default=[], metavar="VARIANT:CASE=OUTPUT_FILE",
                    help="one judge, by the answer it rules on and its output_file")
-    c.add_argument("--wait", type=int, default=90, help="seconds to wait before returning what is still answering")
+    c.add_argument("--wait", type=int, default=90,
+                   help=f"seconds to wait in the foreground before returning what is still answering (at most "
+                        f"{COLLECT_MAX_WAIT_S}); never sleep instead")
     c.set_defaults(func=cmd_collect)
 
     c = s.add_parser("todo", help="(case, rep) pairs still to run, with the question only")

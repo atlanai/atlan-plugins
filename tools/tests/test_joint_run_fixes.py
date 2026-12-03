@@ -123,6 +123,23 @@ class CollectedInTheForeground(unittest.TestCase):
         self.assertEqual(done['status'], 'done')
         self.assertEqual([(r['prompt_id'], r['class'], r['graded_by']) for r in self.rows()], [('a', 'wrong_result', 'judge')])
 
+    def test_collect_waits_for_judges_itself_within_a_bound(self):
+        # Desktop session, PR 270 at 102baf7b (2026-12-03): with judges started, the model ran `sleep 25`, which the
+        # harness blocked; collect waits in the foreground, never longer than a host's tool call allows.
+        a = handed_back(self.root / 't' / 'a.output', '{"answer": "About 1.5 million.", "sql": "SELECT approx"}')
+        with self.runner({'SELECT approx': {'columns': ['g'], 'rows': [[1500000.0]]}}):
+            out = self.collect('baseline:a=%s' % a)
+        self.assertIn('never sleep', out['next'])
+        self.assertIn('--wait', out['next'])
+        ruling = handed_back(self.root / 't' / 'a.judge.output', '', stop=False)
+        clock = iter(range(0, 10 ** 6, 100))
+        with self.runner({'SELECT approx': {'columns': ['g'], 'rows': [[1500000.0]]}}), \
+                mock.patch('time.monotonic', side_effect=lambda: next(clock)), \
+                mock.patch('time.sleep') as slept:
+            waited = self.collect('baseline:a=%s' % a, judges=['baseline:a=%s' % ruling], wait=10 ** 6)
+        self.assertEqual(waited['status'], 'waiting')
+        self.assertLessEqual(slept.call_count, analytics_eval.COLLECT_MAX_WAIT_S // 100 + 1, 'the wait is bounded')
+
     def test_a_helper_that_ends_without_its_json_is_named_for_one_more_ask(self):
         a = handed_back(self.root / 't' / 'a.output', 'Gross sales are about $1.55 million.')
         with self.runner({}):
