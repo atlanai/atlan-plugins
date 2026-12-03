@@ -468,29 +468,49 @@ class ScopeTest(unittest.TestCase):
         finally:
             check.gold_local, check.stage = real_gold, real_stage
 
-    def test_a_callers_pick_of_the_check_is_the_yes_for_its_written_set(self) -> None:
-        # The owner's review of PR 270 (2026-12-03): the demo asked "Test your agent on these 8 questions?" after the
-        # person had already picked "Check how accurate it is"; main asks once. The caller's pick is the yes (--yes):
-        # the written set runs now, listed on the side page or, with none open, in the chat, with no question.
+    def job(self, **fields) -> None:
+        """The toolkit's job in this working folder, holding this run, as the demo's job file records it."""
+        (self.tmp / ".atlan-analytics").mkdir(parents=True, exist_ok=True)
+        (self.tmp / ".atlan-analytics" / "demo-job.json").write_text(json.dumps(
+            {"name": "demo", "flow": "flow.json", "run_dir": str(self.run.resolve()), **fields}))
+
+    def load_written(self) -> dict:
+        """CHECK load on a set written for this agent, its known answer worked out without a database."""
         sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
-        sets.mkdir(parents=True)
+        sets.mkdir(parents=True, exist_ok=True)
         (sets / "revenue.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1", "generated": true}\n')
         import argparse
         real = check.gold_local, check.stage, check.page_url
         check.gold_local = lambda run, ev, recs: {"ran": [{"id": "m1", "rows": 1, "first": [9]}], "failed": []}
-        check.stage = lambda ev, slug: None
-        check.page_url = lambda run: None
+        check.stage, check.page_url = (lambda ev, slug: None), (lambda run: None)
         try:
-            res = check.cmd_load(argparse.Namespace(project=str(self.tmp), file=str(sets / "revenue.jsonl"), run=None, yes=True))
+            return check.cmd_load(argparse.Namespace(project=str(self.tmp), file=str(sets / "revenue.jsonl"), run=None))
         finally:
             check.gold_local, check.stage, check.page_url = real
+
+    def test_the_jobs_recorded_pick_of_the_check_is_the_yes_for_its_written_set(self) -> None:
+        # The owner's review of PR 270 (2026-12-03): the demo asked "Test your agent on these 8 questions?" after the
+        # person had already picked "Check how accurate it is"; main asks once. CHECK load reads that pick from the
+        # job's own record, not from a flag the model passes: the written set runs now, listed on the side page or,
+        # with none open, in the chat, with no question.
+        self.job(check_started=True, check_picked="demo.ask.ready.check")
+        res = self.load_written()
         self.assertTrue(res["confirmed"])
         self.assertTrue(res["run_now"])
         self.assertNotIn("ask", res)
-        self.assertNotIn("CHECK show", res["next"])
         self.assertIn("Total net revenue?", res["show_first"], "with no side page the questions are in the chat")
         self.assertEqual([t["status"] for t in res["tasks"]], ["completed", "in_progress", "pending"])
         self.assertTrue(check.confirmed(check.pathlib.Path(res["evals"])), "EVAL todo and collect accept the set")
+
+    def test_a_job_with_no_check_picked_names_its_card_and_confirms_nothing(self) -> None:
+        self.job(check_started=True)   # an earlier check: the flag stays, the pick moved on
+        res = self.load_written()
+        self.assertFalse(res["confirmed"])
+        self.assertIn("job state", res["next"])
+        self.assertNotIn("CHECK show", res["next"])
+        refused = self.check("confirm", "--evals", res["evals"])
+        self.assertEqual(refused["status"], "BLOCKED")
+        self.assertIn("job state", json.dumps(refused))
 
     def test_the_set_runs_only_after_its_question_is_asked_and_answered_yes(self) -> None:
         # The same session: CHECK show returned ask, and the model started the answering agents without asking it.
@@ -798,7 +818,6 @@ class ScopeTest(unittest.TestCase):
         # flow says it completes is in them, completed.
         sys.path.insert(0, str(check.BUILD))
         sys.path.insert(0, str(ROOT / "plugins/atlanai-analytics/skills/analytics-toolkit/scripts"))
-        import argparse
         import analytics_eval as harness
         from kit.flow import SKILL_COMMANDS
         flow = json.loads((ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json").read_text())
@@ -807,17 +826,9 @@ class ScopeTest(unittest.TestCase):
             if isinstance(t, dict) and str(t.get("done_by", "")).startswith("skill:accuracy-check "):
                 named.setdefault(t["done_by"].split(" ", 1)[1], []).append(t["text"])
         results = {"CHECK start": self.check("start", "--project", str(self.tmp))}
-        sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
-        sets.mkdir(parents=True)
-        (sets / "revenue.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1", "generated": true}\n')
-        real = check.gold_local, check.stage, check.page_url
-        check.gold_local = lambda run, ev, recs: {"ran": [{"id": "m1", "rows": 1, "first": [9]}], "failed": []}
-        check.stage, check.page_url = (lambda ev, slug: None), (lambda run: None)
-        try:
-            results["CHECK load"] = check.cmd_load(argparse.Namespace(project=str(self.tmp), file=str(sets / "revenue.jsonl"),
-                                                                      run=None, yes=True))
-        finally:
-            check.gold_local, check.stage, check.page_url = real
+        self.job(check_started=True, check_picked="demo.ask.ready.check")
+        results["CHECK load"] = self.load_written()
+        (self.tmp / ".atlan-analytics" / "demo-job.json").unlink()   # a direct check confirms its own set
         ev = self.scored_check()
         results["CHECK confirm"] = self.check("confirm", "--evals", str(ev))
         (self.tmp / "f.json").write_text(json.dumps([{"misses": ["b"], "why": "Different filter", "metric": "M",

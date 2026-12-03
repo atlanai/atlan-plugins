@@ -69,4 +69,5 @@ def first_score_below_full(r):
     if not found:
         return Result(False, 'no scored check in the working folder')
     name, first, _ = found[0]
-    return Result(first < 1, f'{name}: first scored {first:.0%}')
+    # A written set the build already answers in full leaves no miss to fix: tracked as #8, open.
+    return Result(first < 1, f'{name}: first scored {first:.0%}' + (', #8 (first score of 100%, open)' if first >= 1 else ''))
