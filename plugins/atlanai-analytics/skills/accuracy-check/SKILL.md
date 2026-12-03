@@ -37,7 +37,8 @@ command as separate argv entries; zsh does not split a string holding one.
 A helper result with `show_first` carries a chip or card the run has reached: show it before
 any other words or call. Your own words follow `analytics-toolkit`'s rule: speak at cards, not between steps. A result that moves the check's task list
 (`CHECK start`, `CHECK load`, `CHECK confirm`, `ACC fixes`, `ACC result`) carries `tasks` and says in `relay` how to
-show them: do exactly that, where the host keeps a task list.
+show them: do exactly that, where the host keeps a task list. In a toolkit job's folder the list is the job's: the
+`relay` sends you to its `job state`.
 
 1. **Find the run.** `CHECK start --project <project>` returns the built run, `context_saved_to`
    (where the context lives; `null` means this machine only), `execution` (where its SQL runs)

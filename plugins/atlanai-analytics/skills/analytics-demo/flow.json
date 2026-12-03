@@ -87,7 +87,7 @@
   "after_answer": "demo.ask.after_answer"
  },
  "tasks": {
-  "_about": "The task list's items, in order: <skill>.task.<id> and its wording, and what completes it (`done_by`: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run). The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest. Each names its phase (stages.phases): the list holds only the current phase's items. The check's items (check_*, then fix_* once a fix is picked) are given by the check while it runs, as accuracy-check says.",
+  "_about": "The task list's items, in order: <skill>.task.<id> and its wording, and what completes it (`done_by`: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run). The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest. Each names its phase (stages.phases): the list holds only the current phase's items. The check's items (check_*, then fix_* once fixes are written) take their status from what completes each, worked out by the toolkit's job state: a pick, or the mark the command leaves in the check's folder.",
   "demo.task.sources": {
    "text": "Load the demo data",
    "phase": "build",

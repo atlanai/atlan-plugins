@@ -592,7 +592,8 @@ class ScopeTest(unittest.TestCase):
         self.assertNotIn("run_now", res)
         self.assertIn("CHECK show", res["next"])
         self.assertIn("question get demo.check.run_set --options -", res["next"])
-        self.assertEqual([t["status"] for t in res["tasks"]], ["completed", "pending", "pending"])
+        self.assertNotIn("tasks", res, "in a job's folder the list is the job's tracker")
+        self.assertIn("`job state`", res["relay"])
         refused = self.check("confirm", "--evals", res["evals"])
         self.assertEqual(refused["status"], "BLOCKED")
         self.assertIn("demo.check.run_set", refused["reason"])
@@ -1036,9 +1037,7 @@ class ScopeTest(unittest.TestCase):
             if isinstance(t, dict) and str(t.get("done_by", "")).startswith("skill:accuracy-check "):
                 named.setdefault(t["done_by"].split(" ", 1)[1], []).append(t["text"])
         results = {"CHECK start": self.check("start", "--project", str(self.tmp))}
-        self.job(check_started=True)
-        results["CHECK load"] = self.load_written()
-        (self.tmp / ".atlan-analytics" / "demo-job.json").unlink()   # a direct check confirms its own set
+        results["CHECK load"] = self.load_written()   # a direct check: no job, its own list
         ev = self.scored_check()
         results["CHECK confirm"] = self.check("confirm", "--evals", str(ev))
         (self.tmp / "f.json").write_text(json.dumps([{"misses": ["b"], "why": "Different filter", "metric": "M",

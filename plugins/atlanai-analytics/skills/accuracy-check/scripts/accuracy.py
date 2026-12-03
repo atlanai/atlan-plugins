@@ -49,9 +49,18 @@ TASKS_RELAY = ("Before anything else, where you keep a task list: it now holds o
                "if they are deferred, or the host's plan tool). Never tick an item yourself.")
 
 
-def with_tasks(result: dict, statuses: list) -> dict:
+# In a toolkit job's folder the list is the job's: its flow's items, their statuses worked out by `job state` (audit
+# #13, 2026-12-03: this skill's own copy of the demo's wording drifted from the flow and the tracker showed none).
+JOB_TASKS = ("Before anything else, where you keep a task list: it follows this folder's job. Run analytics-toolkit's "
+             "`job state` and set the list to its tracker, as its `tasks` line says. Never tick an item yourself.")
+
+
+def with_tasks(result: dict, statuses: list, job=None) -> dict:
     """A result that moves the check's task list: `tasks`, each item with its status, and the relay that says to show
-    them, ahead of any other relay."""
+    them, ahead of any other relay. In a toolkit job's folder, the relay that sends the list to the job's tracker."""
+    if job:
+        result["relay"] = " ".join(x for x in (JOB_TASKS, result.get("relay")) if x)
+        return result
     result["tasks"] = [{"content": c, "status": s} for c, s in statuses]
     result["relay"] = " ".join(x for x in (TASKS_RELAY, result.get("relay")) if x)
     return result
@@ -124,7 +133,7 @@ def cmd_fixes(a) -> dict:
     return with_tasks({"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json"),
                        "ask": fixes_ask(fixes, getattr(a, "workspace", None), set_numbers(ev))},
                       [(c, "completed") for c in CHECK_TASKS]
-                      + list(zip(FIX_TASKS, ("completed", "pending", "pending"))))
+                      + list(zip(FIX_TASKS, ("completed", "pending", "pending"))), job_here(ev))
 
 
 def set_numbers(ev: pathlib.Path) -> dict:
@@ -325,7 +334,13 @@ def cmd_result(a) -> dict:
     out.update({k: compared[k] for k in ("show_first", "visual") if k in compared})
     if a.widget:
         out["widget"] = compared.get("widget") or ""
-    return with_tasks(out, [(c, "completed") for c in CHECK_TASKS + (FIX_TASKS if len(runs) > 1 else ())])
+    return with_tasks(out, [(c, "completed") for c in CHECK_TASKS + (FIX_TASKS if len(runs) > 1 else ())], job_here(ev))
+
+
+def job_here(ev: pathlib.Path):
+    """The toolkit job that holds this check's run, or None."""
+    from check import job_of  # this skill's own module, imported late: it imports this one
+    return job_of(ev)
 
 
 def misses_text(ev: pathlib.Path) -> str:

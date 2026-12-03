@@ -145,7 +145,7 @@ def cmd_start(a) -> dict:
                         "when the person asks to compare with an earlier run.",
            # A check that starts on an agent built earlier opens with what it holds.
            **show_agent(run)}
-    with_tasks(out, list(zip(CHECK_TASKS, ("in_progress", "pending", "pending"))))
+    with_tasks(out, list(zip(CHECK_TASKS, ("in_progress", "pending", "pending"))), job_for(project, run))
     if not found:
         out["next"] = "generate"
         return out
@@ -358,7 +358,7 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
            **show_questions(run, since=0, ev=ev)}
     if out["confirmed"]:
         out["next"] = "Run the set and score it: EVAL todo, then the answering agents and EVAL collect. " + NO_ANNOUNCE
-        return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))))
+        return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))), job_of(ev))
     # The chip's lines go in the set's question, which CHECK show composes: its side-view line said to put them in "the
     # next native question's text", which a card composed by a tool cannot take (audit #2, 2026-12-03).
     lines = chip_lines(out.get("show_first"))
@@ -367,7 +367,7 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
         out.pop("show_first", None)
         out.pop("visual", None)
     out["next"] = f"CHECK show --evals {ev}, then its card{card_hint(ev)}, before anything runs. " + NO_ANNOUNCE
-    return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "pending", "pending"))))
+    return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "pending", "pending"))), job_of(ev))
 
 
 def job_for(project: pathlib.Path, run: pathlib.Path):
@@ -561,7 +561,7 @@ def cmd_confirm(a) -> dict:
     confirm(ev)
     return with_tasks({"status": "ok", "evals": str(ev), "confirmed": True,
                        "next": "Run the set and score it: EVAL todo, then the answering agents and EVAL collect."},
-                      list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))))
+                      list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))), job)
 
 
 def show_message(n: int, table: str) -> str:
