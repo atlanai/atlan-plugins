@@ -148,7 +148,7 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
     # score's, and its lead line too
     ('score-lines-from-result', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-accuracy-loop', 'turn': 9,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
                    {'name': 'AskUserQuestion', 'input': {'questions': [{'question':
@@ -171,7 +171,7 @@ CASES = [
     ('expected-sequence-followed', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
      'turn 5 (demo.ask.ready): no reply'),
     # design (analytics-ask/references/dashboard.md): a dashboard's numbers come from queries, never typed in by hand
-    ('dashboard-from-metrics', 'number-typed-in', {'scenario': 'demo-fixit-history-dashboard', 'reconstructed': True,
+    ('dashboard-from-metrics', 'number-typed-in', {'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'reconstructed': True,
          'turn': 7,
          'handed_over': ['**3** · Answer'],
          'files': {'job-profit-dashboard.html': '<html><body><h1>Job profit</h1><p>Jobs that lost money: 3</p>'
@@ -227,7 +227,7 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after the hand-off to the accuracy check;
     # its items, added by the check as it runs, never reached it. Graded meaningfully only on a host with a task list.
     ('task-list-through-the-check', 'list-froze-through-the-check', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-accuracy-loop', 'turn': 9,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
                    {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}}]},
      'Check your test questions: never on the list'),
@@ -255,12 +255,12 @@ CASES = [
                    'and why, and it shows how it worked out each number.']},
      'welcome line off'),
     # design (PR 270, the owner): the measure-and-fix loop must end higher than it began, read from the run's own scores
-    ('score-rises-after-fix', 'fix-changed-nothing', {'reconstructed': True, 'scenario': 'demo-accuracy-loop',
+    ('score-rises-after-fix', 'fix-changed-nothing', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
          'turn': 9,
          'evals': {'baseline': 0.6667, 'v1': 0.6667},
          'shown': ['Accuracy: 67%.']},
      '67% first, 67% at v1'),
-    ('score-rises-after-fix', 'never-tested-again', {'reconstructed': True, 'scenario': 'demo-accuracy-loop',
+    ('score-rises-after-fix', 'never-tested-again', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
          'turn': 9,
          'evals': {'baseline': 0.6667},
          'shown': ['Fee Take Rate now divides by what fans paid.']},
@@ -268,11 +268,11 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the demo's written set scored every question right first, so the
     # fix loop never ran
     ('first-score-below-full', 'first-score-full', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-accuracy-loop', 'turn': 7,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
          'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
      'first scored 100%'),
     # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
-    ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-accuracy-loop',
+    ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
          'turn': 7,
          'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Want me to fix it?', 'options': []}]}}],
          'shown': ['Accuracy: 67%.', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
@@ -347,7 +347,7 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): CHECK show returned the set's question, and the model started the
     # answering agents without asking it ("I'm testing your agent on all 8, once with metrics and once with column names only.")
     ('expected-sequence-followed', 'ran-the-set-without-asking', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-accuracy-loop', 'turn': 6,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py show --evals .atlan-analytics/evals/run_test'}},
                    {'name': 'Agent', 'input': {'prompt': 'What were gross sales?\n\nAnswer this question ... End with one '
                                                          'JSON object: {"answer": "<the answer>", "sql": "<sql>"}'}},
@@ -357,7 +357,7 @@ CASES = [
     # The same session, eval-generation's side: the set was written, and its question ("Test your agent on these 8
     # questions?") was never asked before the answering agents started
     ('expected-sequence-followed', 'written-set-ran-straight-away', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-fixit-history-dashboard', 'turn': 8,
+         'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 scope.py emit --gen G --name fixit-job-profit'}},
                    {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}}],
@@ -526,7 +526,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
 
     def test_the_score_card_with_its_one_sentence_passes(self):
         # analytics-demo flow.json: the after-score card is the score's lines from ACC result, and one sentence of the model's
-        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-accuracy-loop', 'turn': 9, 'calls': [
+        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9, 'calls': [
             {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
              'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
             {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Accuracy: 100%.\nUp from 67% before the fix.\n'
@@ -575,7 +575,7 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
 
     def test_a_select_on_a_composed_card_sends_the_label_it_shows(self):
         from grader.expect import live_labels, shipped
-        spec = yaml.safe_load((SCENARIOS / 'demo-accuracy-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         ship = shipped(spec, ROOT / 'plugins')
         run_set = [{'label': 'Test them (Recommended)'}, {'label': 'Edit questions'}, {'label': 'Skip for now'}]
         self.assertEqual(live_labels(ship, 'demo.check.run_set.test', run_set), 'Test them (Recommended)')

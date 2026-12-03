@@ -1,10 +1,10 @@
 # A scenario holds only what this journey decides: who the person is (the setup cell), what they say or
 # select, and which checks it runs. What each step should show is read from what the plugin ships
 # (see ../README.md).
-#   python3 evals/atlan-analytics/scenarios/run.py demo-accuracy-loop --plugins plugins
+#   python3 evals/atlan-analytics/scenarios/run.py demo-ticketfuddle-input-agent-only-improve-loop --plugins plugins
 schema_version: "5.0"
 skill: analytics-demo
-name: demo-accuracy-loop
+name: demo-ticketfuddle-input-agent-only-improve-loop
 summary: Ticketfuddle from its dashboard only, kept on this machine, then the accuracy check, its fix and a test again to a higher score.
 
 setup:
@@ -61,7 +61,7 @@ checks:
     first-score-below-full: run
   numbers:
     answer-from-a-query: {skip: "no question asked: the check's answers are scored by the harness"}
-    dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard covers it"}
+    dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard-check-no-improve covers it"}
     numbers-read-sensibly: run
   wording:
     own-words-follow-voice: run
