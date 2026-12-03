@@ -8,20 +8,12 @@ from pathlib import Path
 import re
 
 from kit.flow import FlowError
-from kit.job import SKILLS, call, current_stage, guard, jobs_dir, load_job, project, reply, run, save_job, steps
+from kit.job import ENGINE, call, current_stage, guard, jobs_dir, load_job, project, reply, save_job, steps
 from kit.milestone import chip_marks, due_chip
 # Calls into analytics-build: the run's own files, read and written through its modules.
 from project import Project, ProjectError, query_value  # noqa: E402
 from context_state import digest, ordinary  # noqa: E402
 import layout  # noqa: E402
-
-# A call into metrics-generation: its metrics engine.
-ENGINE = SKILLS / 'metrics-generation' / 'scripts' / 'analytics_agent.py'
-
-
-def setup_runtime(runtime):
-    """Set up the engine's runtime in this folder (`source add` does, before the run exists)."""
-    run([ENGINE, 'metrics', '--runtime', runtime, 'setup'])
 
 
 def configure_metrics(folder, sources):
