@@ -175,10 +175,9 @@ def expand(spec: dict, plugins: Path) -> dict:
     fixes = [n for n, step in enumerate(spec['steps']) if 'select' in step and not option(ship, step['select']).get('match')
              and questions[option(ship, step['select'])['question']].get('multiple')]
     keeps = [o for o in picked if o.get('effect') == 'storage.keep_local'] or [o for o in picked if o['id'] == 'atlan']
-    # A pick of the check (its option sets the check's job flag, the start of the check phase): the set written for it
-    # runs with no card of its own.
-    check_flag = str((flow['stages'].get('phases') or {}).get('check', '')).partition('job:')[2]
-    tested = bool(check_flag) and any(o.get('effect') == 'job.flag' and o.get('flag') == check_flag for o in picked)
+    # A pick of Test on the card that asks to test a set (a card composed from CHECK show): the check runs.
+    tested = any('CHECK show' in str(questions[o['question']].get('composed_from', '')) and
+                 str(o.get('match') or o.get('label', '')).startswith('Test') for o in picked)
     count = re.search(r'(\d[\d,]*) past queries', ' '.join(welcome))
     return {
         'turns': plan, 'stops': stops, 'welcome': welcome, 'flow': flow,

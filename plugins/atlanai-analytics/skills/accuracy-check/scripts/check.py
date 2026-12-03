@@ -314,13 +314,11 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     # eval-generation marks each question it wrote; a set the person brought carries no mark.
     generated = all(r.get("generated") is True for r in rows)
     # A set the person brought runs once they pick it: the pick is the yes. A written set they said yes to when it was
-    # written (eval-generation's SCOPE confirm, beside the set) is not asked about again.
+    # written (eval-generation's SCOPE confirm, beside the set) is not asked about again. A set written for this check is
+    # shown and asked before it runs: the owner wants one question, "Test your agent on these 8 questions?", even after
+    # the person picked the check (2026-12-03).
     said_yes = load(pathlib.Path(plan["file"]).with_suffix(".confirmed.json"), {}) or {}
-    # A job in this folder whose person picked the check for this run (the demo's "Check how accurate it is", recorded
-    # in its job file) said yes to the set written for it, as on main, with no second card ("Test your agent on these
-    # 8 questions?", added in PR 270 and reverted).
-    job = job_for(pathlib.Path(plan["project"]), run) if plan.get("project") else None
-    if not generated or said_yes.get("set_key") == set_key(plan["file"], rows) or (job or {}).get("check_picked"):
+    if not generated or said_yes.get("set_key") == set_key(plan["file"], rows):
         confirm(ev)
     out = {"status": "ok", "run": str(run), "evals": str(ev), "context_saved_to": saved_to(run), "set": name,
            "generated": generated, "execution": plan["execution"],
@@ -328,21 +326,11 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
            "confirmed": confirmed(ev),
            # Not again when writing the set just showed it.
            **show_questions(run, since=0, ev=ev)}
-    if not out["confirmed"]:
-        out["next"] = ("show: CHECK show --evals <evals>, and ask its question before anything runs. " if job is None else
-                       "This folder's job asks its own cards: the set runs once the person picks the check there. Run "
-                       "the job's state (analytics-toolkit job state) and ask its open card. ") + NO_ANNOUNCE
-        return out
-    if generated:
-        # Written questions run now: the side page lists them (the chip opens it on the test questions); with no page,
-        # the table goes in the chat, and nothing is asked.
-        out["run_now"] = True
-        if not page_url(run):
-            asked = questions(ev)
-            if asked:
-                out["show_first"] = "\n\n".join(x for x in (out.get("show_first"), show_message(asked["total"], table(asked))) if x)
+    if out["confirmed"]:
         out["next"] = "Run the set and score it: EVAL todo, then the answering agents and EVAL collect. " + NO_ANNOUNCE
-    return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))))
+        return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))))
+    out["next"] = f"CHECK show --evals {ev}, then its card{card_hint(ev)}, before anything runs. " + NO_ANNOUNCE
+    return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "pending", "pending"))))
 
 
 def job_for(project: pathlib.Path, run: pathlib.Path):
@@ -354,6 +342,28 @@ def job_for(project: pathlib.Path, run: pathlib.Path):
                 pathlib.Path(job["run_dir"]).resolve() == pathlib.Path(run).resolve():
             return job
     return None
+
+
+def job_of(ev: pathlib.Path):
+    """The toolkit's job that holds this check's run, or None."""
+    run = run_of(ev)
+    return job_for(ev.resolve().parents[2], run) if run else None
+
+
+def yes_card(job: dict):
+    """The job's card that asks to test a shown set: the flow question whose option records the yes (`check.yes`)."""
+    flow = load(pathlib.Path(str(job.get("flow") or "")), {}) if job.get("flow") else {}
+    for qid, q in ((flow or {}).get("questions") or {}).items():
+        if isinstance(q, dict) and any(isinstance(o, dict) and o.get("effect") == "check.yes" for o in q.get("options") or []):
+            return qid
+    return None
+
+
+def card_hint(ev: pathlib.Path) -> str:
+    """In a job's folder, the card that asks the set's question: its id and how to pass CHECK show's ask to it."""
+    card = yes_card(job_of(ev) or {})
+    return (f", asked as the job's {card}: question get {card} --options - with CHECK show's result on stdin (analytics-toolkit)"
+            if card else ": ask its question")
 
 
 def page_url(run: pathlib.Path):
@@ -389,8 +399,7 @@ def cmd_load(a) -> dict:
                 "golden_sql": r["sql"], "review_status": "approved", "provenance": {"source": f"eval set {src.stem}"},
                 "modes": []} for i, r in enumerate(rows, 1)]
     how = execution(run)
-    plan = {"set": src.stem, "file": str(src.resolve()), "run": str(run), "execution": how, "rows": rows, "records": records,
-            "project": str(project.resolve())}
+    plan = {"set": src.stem, "file": str(src.resolve()), "run": str(run), "execution": how, "rows": rows, "records": records}
     if how["via"] == "local":
         return finish(ev, plan, gold_local(run, ev, records))
     # A warehouse run: the host runs each trusted SQL. Keep the plan so `gold` can finish it.
@@ -439,7 +448,8 @@ def cmd_show(a) -> dict:
     if out["confirmed"]:
         return {**out, "next": "The person said yes to these questions: run them."}
     return {**out, "show_first": show_message(asked["total"], table(asked)), "ask": run_ask(asked["total"]),
-            "relay": ASK_NOW, "next": f"Show show_first, then ask `ask`. On Test, CHECK confirm --evals {ev}, then run the set."}
+            "relay": ASK_NOW, "next": f"Show show_first, then ask `ask`{card_hint(ev)}. On Test, CHECK confirm --evals {ev}, "
+                                      "then run the set."}
 
 
 def table(asked: dict) -> str:
@@ -471,11 +481,12 @@ def cmd_confirm(a) -> dict:
     ev = pathlib.Path(a.evals)
     if not (ev / "work" / "spec.json").is_file():
         raise Blocked(f"No loaded set in {ev}: run `check.py load` (and `gold` on a warehouse run) first.")
-    run = run_of(ev)
-    if run and job_for(ev.resolve().parents[2], run) is not None:
-        # In a job's folder the yes is the job's own pick of the check, which `load` reads: no card here records one.
-        raise Blocked("This folder's job records the person's yes itself, when they pick the check on its card: run the "
-                      "job's state (analytics-toolkit job state), ask its open card, then load the set again.")
+    job = job_of(ev)
+    card = yes_card(job) if job is not None else None
+    if card and not str(job.get("check_picked") or "").startswith(card + "."):
+        # In a job's folder the yes is the person's Test on the job's card, recorded by the toolkit: never the model's.
+        raise Blocked(f"The person has not said yes on this folder's card: ask {card} (question get {card} --options - "
+                      "with CHECK show's result on stdin, analytics-toolkit), and on Test confirm again.")
     confirm(ev)
     return with_tasks({"status": "ok", "evals": str(ev), "confirmed": True,
                        "next": "Run the set and score it: EVAL todo, then the answering agents and EVAL collect."},

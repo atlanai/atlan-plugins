@@ -488,29 +488,25 @@ class ScopeTest(unittest.TestCase):
         finally:
             check.gold_local, check.stage, check.page_url = real
 
-    def test_the_jobs_recorded_pick_of_the_check_is_the_yes_for_its_written_set(self) -> None:
-        # The owner's review of PR 270 (2026-12-03): the demo asked "Test your agent on these 8 questions?" after the
-        # person had already picked "Check how accurate it is"; main asks once. CHECK load reads that pick from the
-        # job's own record, not from a flag the model passes: the written set runs now, listed on the side page or,
-        # with none open, in the chat, with no question.
-        self.job(check_started=True, check_picked="demo.ask.after_answer.check")
-        res = self.load_written()
-        self.assertTrue(res["confirmed"])
-        self.assertTrue(res["run_now"])
-        self.assertNotIn("ask", res)
-        self.assertIn("Total net revenue?", res["show_first"], "with no side page the questions are in the chat")
-        self.assertEqual([t["status"] for t in res["tasks"]], ["completed", "in_progress", "pending"])
-        self.assertTrue(check.confirmed(check.pathlib.Path(res["evals"])), "EVAL todo and collect accept the set")
-
-    def test_a_job_with_no_check_picked_names_its_card_and_confirms_nothing(self) -> None:
-        self.job(check_started=True)   # an earlier check: the flag stays, the pick moved on
+    def test_in_a_jobs_folder_a_written_set_waits_for_test_on_the_jobs_card(self) -> None:
+        # The owner, 2026-12-03 (audit #1): after "Check how accurate it is", the written set is shown and one question,
+        # "Test your agent on these 8 questions?", asks before anything runs, on the job's own card. Picking the check
+        # is not the yes; CHECK load names that card, and CHECK confirm accepts only the Test recorded there.
+        flow = str(ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json")
+        self.job(flow=flow, check_started=True, picks={"demo.ask.after_answer": "check"})
         res = self.load_written()
         self.assertFalse(res["confirmed"])
-        self.assertIn("job state", res["next"])
-        self.assertNotIn("CHECK show", res["next"])
+        self.assertNotIn("run_now", res)
+        self.assertIn("CHECK show", res["next"])
+        self.assertIn("question get demo.check.run_set --options -", res["next"])
+        self.assertEqual([t["status"] for t in res["tasks"]], ["completed", "pending", "pending"])
         refused = self.check("confirm", "--evals", res["evals"])
         self.assertEqual(refused["status"], "BLOCKED")
-        self.assertIn("job state", json.dumps(refused))
+        self.assertIn("demo.check.run_set", refused["reason"])
+        self.job(flow=flow, check_started=True, check_picked="demo.check.run_set.test")
+        confirmed = self.check("confirm", "--evals", res["evals"])
+        self.assertTrue(confirmed["confirmed"], confirmed)
+        self.assertTrue(check.confirmed(check.pathlib.Path(res["evals"])), "EVAL todo and collect accept the set")
 
     def test_the_set_runs_only_after_its_question_is_asked_and_answered_yes(self) -> None:
         # The same session: CHECK show returned ask, and the model started the answering agents without asking it.
@@ -826,7 +822,7 @@ class ScopeTest(unittest.TestCase):
             if isinstance(t, dict) and str(t.get("done_by", "")).startswith("skill:accuracy-check "):
                 named.setdefault(t["done_by"].split(" ", 1)[1], []).append(t["text"])
         results = {"CHECK start": self.check("start", "--project", str(self.tmp))}
-        self.job(check_started=True, check_picked="demo.ask.after_answer.check")
+        self.job(check_started=True)
         results["CHECK load"] = self.load_written()
         (self.tmp / ".atlan-analytics" / "demo-job.json").unlink()   # a direct check confirms its own set
         ev = self.scored_check()
