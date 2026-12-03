@@ -214,25 +214,30 @@ class PartialSaveFollowup(unittest.TestCase):
 
 
 class ProofLinkOrganizations(unittest.TestCase):
-    def test_not_found_in_the_cli_organization_names_the_others(self):
+    def test_not_found_in_the_aireg_organization_names_the_others(self):
         replies = {
-            ('auth', 'status'): '{"state":"authenticated","gateway":"https://api.atlan.com","orgID":"org_a"}',
-            ('api', 'get', 'registry:/users/me'): '{"org_id":"org_a","orgs":[{"id":"org_a","slug":"first"},'
-                                                  '{"id":"org_b","slug":"second"}]}',
+            ('registry', 'list', '-g'): '{"ok":true,"data":{"scope":"user","registries":[{"registry":"atlan",'
+                                        '"address":"https://api.atlan.com","config":{}}]}}',
+            ('atlan', 'api', 'get', '/registry/v1/users/me'): '{"ok":true,"data":{"status":200,"body":{'
+                                                             '"org_id":"org_a","orgs":[{"id":"org_a","slug":"first"},'
+                                                             '{"id":"org_b","slug":"second"}]}}}',
         }
 
         def run(argv, **_):
+            self.assertEqual(argv[:2], ['aireg', '--json'])
             for prefix, body in replies.items():
-                if tuple(argv[1:1 + len(prefix)]) == prefix:
+                if tuple(argv[2:2 + len(prefix)]) == prefix:
                     return subprocess.CompletedProcess(argv, 0, stdout=body, stderr='')
-            return subprocess.CompletedProcess(argv, 1, stdout='private body',
-                                               stderr='atlanai: hidden (HTTP 404, not_found)')
+            return subprocess.CompletedProcess(argv, 1, stderr='hidden', stdout=(
+                '{"ok":false,"error":{"code":"not_found","message":"private body"}}'))
         with patch.object(links.subprocess, 'run', side_effect=run):
             with self.assertRaisesRegex(ValueError, "signed in to 'first'.*second") as caught:
                 links.resolve_link('https://api.atlan.com', 'https://app.atlan.com', 'metric',
                                    'metric_x', 'workspace_y')
         self.assertNotIn('private', str(caught.exception))
         self.assertNotIn('hidden', str(caught.exception))
+        self.assertIn('aireg auth login', str(caught.exception))
+        self.assertNotIn('atlanai', str(caught.exception))
 
 
 if __name__ == '__main__':

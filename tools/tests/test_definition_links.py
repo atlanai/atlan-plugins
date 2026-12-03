@@ -56,59 +56,104 @@ class DefinitionLinkTest(unittest.TestCase):
 
 class AutomaticOrganizationTest(unittest.TestCase):
     def setUp(self):
-        self.status = {"state": "authenticated", "gateway": "https://api.atlan.com",
-                       "orgID": "org_active"}
+        self.registries = {"registries": [
+            {"registry": "atlan", "address": "https://api.atlan.com", "config": {}},
+            {"registry": "elsewhere", "address": "https://api.example.com", "config": {}},
+        ]}
         self.identity = {"org_id": "org_active", "orgs": [
             {"id": "org_other", "slug": "wrong-org"},
             {"id": "org_active", "slug": "example-org"},
         ]}
+        self.after = self.identity
         self.artifact = {"id": "sql_query_example", "workspace_id": "workspace_example"}
 
-    def resolve(self, responses):
+    def reply(self, arguments):
+        if arguments[:2] == ["registry", "list"]:
+            return self.registries if arguments[2:] == ["-g"] else {"registries": []}
+        self.assertEqual(arguments[:3], ["atlan", "api", "get"])
+        self.assertEqual(arguments[4:], ["--registry", "atlan"])
+        if arguments[3] == "/registry/v1/users/me":
+            self.reads += 1
+            return {"status": 200, "body": self.identity if self.reads == 1 else self.after}
+        if isinstance(self.artifact, Exception):
+            raise self.artifact
+        return {"status": 200, "body": self.artifact}
+
+    def resolve(self):
         from unittest.mock import patch
-        with patch.object(module, "_cli_json", side_effect=responses) as read:
+        self.reads = 0
+        with patch.object(module, "_aireg", side_effect=self.reply) as read:
             link = module.resolve_link("https://api.atlan.com", "https://app.atlan.com",
                                        "sql_query", "sql_query_example", "workspace_example")
-            return link, read.call_args_list
+            return link, [call.args[0] for call in read.call_args_list]
 
     def test_uses_active_membership_not_first_row(self):
-        link, calls = self.resolve([self.status, self.identity, self.artifact, self.status])
+        link, calls = self.resolve()
         self.assertIn("/example-org/apps/metric?", link)
         self.assertNotIn("wrong-org", link)
-        self.assertEqual(calls[1].args[0][2], "registry:/users/me")
-        self.assertEqual(calls[2].args[0][2], "registry:/artifacts/sql_query/sql_query_example")
+        paths = [call[3] for call in calls if call[0] == "atlan"]
+        self.assertEqual(paths, ["/registry/v1/users/me",
+                                 "/registry/v1/artifacts/sql_query/sql_query_example",
+                                 "/registry/v1/users/me"])
         for call in calls:
-            self.assertNotIn("token", call.args[0])
+            self.assertNotIn("token", " ".join(call))
 
-    def test_rejects_different_gateway(self):
-        with self.assertRaisesRegex(ValueError, "different Atlan address"):
-            self.resolve([{**self.status, "gateway": "https://api.example.com"}])
+    def test_rejects_gateway_aireg_does_not_declare(self):
+        self.registries["registries"] = self.registries["registries"][1:]
+        with self.assertRaisesRegex(ValueError, "no registry at this chat's Atlan address"):
+            self.resolve()
 
     def test_rejects_missing_or_ambiguous_active_membership(self):
         for orgs in ([], [{"id": "org_active"}],
                      [{"id": "org_active", "slug": "one"}, {"id": "org_active", "slug": "two"}]):
+            self.identity = {**self.identity, "orgs": orgs}
             with self.subTest(orgs=orgs), self.assertRaises(ValueError):
-                self.resolve([self.status, {**self.identity, "orgs": orgs}])
-
-    def test_rejects_profile_account_mismatch(self):
-        with self.assertRaises(ValueError):
-            self.resolve([self.status, {**self.identity, "org_id": "org_other"}])
+                self.resolve()
 
     def test_rejects_artifact_from_another_workspace(self):
+        self.artifact = {**self.artifact, "workspace_id": "workspace_other"}
         with self.assertRaisesRegex(ValueError, "same workspace as this chat"):
-            self.resolve([self.status, self.identity,
-                          {**self.artifact, "workspace_id": "workspace_other"}])
+            self.resolve()
 
     def test_rejects_concurrent_account_switch(self):
+        self.after = {**self.identity, "org_id": "org_other"}
         with self.assertRaisesRegex(ValueError, "sign-in changed"):
-            self.resolve([self.status, self.identity, self.artifact,
-                          {**self.status, "orgID": "org_other"}])
+            self.resolve()
+
+    def test_unauthorized_names_the_aireg_sign_in(self):
+        self.identity = module.CliReadError("unauthorized")
+
+        def reply(arguments):
+            if arguments[:2] == ["registry", "list"]:
+                return self.registries
+            raise self.identity
+        from unittest.mock import patch
+        with patch.object(module, "_aireg", side_effect=reply):
+            with self.assertRaisesRegex(ValueError, "`aireg auth login atlan`"):
+                module.resolve_link("https://api.atlan.com", "https://app.atlan.com",
+                                    "metric", "metric_example", "workspace_example")
 
     def test_cli_failures_do_not_echo_private_transport_details(self):
         from unittest.mock import patch
         import subprocess
-        result = subprocess.CompletedProcess([], 1, stdout="private response", stderr="private error")
-        with patch.object(module.subprocess, "run", return_value=result):
+        failed = subprocess.CompletedProcess([], 1, stderr="private error", stdout=(
+            '{"ok": false, "error": {"code": "unauthorized", "message": "private message"}}'))
+        with patch.object(module.subprocess, "run", return_value=failed):
             with self.assertRaisesRegex(ValueError, "couldn't read this from Atlan Trident") as caught:
-                module._cli_json(["api", "get", "registry:/users/me"])
+                module._aireg(["atlan", "api", "get", "/registry/v1/users/me"])
+            self.assertEqual(caught.exception.code, "unauthorized")
             self.assertNotIn("private", str(caught.exception))
+        garbled = subprocess.CompletedProcess([], 1, stdout="private response", stderr="")
+        with patch.object(module.subprocess, "run", return_value=garbled):
+            with self.assertRaises(module.CliReadError) as caught:
+                module._aireg(["atlan", "api", "get", "/registry/v1/users/me"])
+            self.assertEqual(caught.exception.code, "read_failed")
+
+    def test_runs_aireg_with_json_output_and_no_stdin(self):
+        from unittest.mock import patch
+        import subprocess
+        done = subprocess.CompletedProcess([], 0, stderr="", stdout='{"ok": true, "data": {"registries": []}}')
+        with patch.object(module.subprocess, "run", return_value=done) as run:
+            self.assertEqual(module._aireg(["registry", "list", "-g"]), {"registries": []})
+        self.assertEqual(run.call_args.args[0], ["aireg", "--json", "registry", "list", "-g"])
+        self.assertIs(run.call_args.kwargs["stdin"], subprocess.DEVNULL)

@@ -1,11 +1,11 @@
-"""Read-only Atlan Trident inspection through the installed CLI; no credential reads or writes."""
+"""Read-only Atlan Trident inspection through aireg, the installed CLI; no credential reads or writes."""
 import json
 import math
 import re
 import shutil
 import subprocess
 import tempfile
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 MAX_BYTES = 2_000_000
 
@@ -72,24 +72,52 @@ def inspect_contract(client, selected):
 
 
 class ReadCLI:
+    """`aireg atlan api` reads, signed in the way aireg is: its own sign-in, else the desktop app's."""
+
     def __init__(self):
-        self.executable = shutil.which('atlanai')
+        self.executable = shutil.which('aireg')
 
     def run(self, arguments):
         if not self.executable: raise ValueError('registry_not_installed')
         try:
             with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-                result = subprocess.run([self.executable, *arguments], stdin=subprocess.DEVNULL,
+                result = subprocess.run([self.executable, '--json', *arguments], stdin=subprocess.DEVNULL,
                                         stdout=out, stderr=err, timeout=35, check=False)
-                if result.returncode:
-                    err.seek(0)
-                    diagnostic = err.read(8193)
-                    statuses = set(re.findall(rb'^atlanai: [^\r\n]*\(HTTP ([1-5][0-9]{2})(?:, [A-Za-z][A-Za-z0-9_-]{0,127})?\)[ \t]*\r?$', diagnostic, re.M)) if len(diagnostic) <= 8192 else set()
-                    raise ValueError('registry_auth_required' if statuses == {b'401'} else 'registry_permission_denied' if statuses == {b'403'} else 'registry_call_failed')
                 out.seek(0)
-                return parse_response(out.read(MAX_BYTES + 1))
+                raw = out.read(MAX_BYTES + 1)
         except (OSError, subprocess.TimeoutExpired):
             raise ValueError('registry_call_failed') from None
+        if not result.returncode:
+            envelope = parse_response(raw)  # a success keeps its own size and shape errors
+        else:
+            try:
+                envelope = parse_response(raw)
+            except ValueError:
+                envelope = None
+        if result.returncode or not isinstance(envelope, dict) or envelope.get('ok') is not True:
+            # aireg's stable error code only; its message and stderr never leave this function.
+            error = envelope.get('error') if isinstance(envelope, dict) else None
+            code = error.get('code') if isinstance(error, dict) else None
+            raise ValueError('registry_auth_required' if code == 'unauthorized' else
+                             'registry_permission_denied' if code == 'forbidden' else 'registry_call_failed')
+        data = envelope.get('data')
+        if not isinstance(data, dict):
+            raise ValueError('registry_invalid_response')
+        return data
+
+    def registries(self, origin):
+        """The names aireg gives this gateway, resolved as `aireg atlan api` does: project over user."""
+        declared = {}
+        for scope in (['-g'], []):
+            try:
+                rows = self.run(['registry', 'list', *scope]).get('registries')
+            except ValueError:
+                continue  # outside a project there is no project scope
+            for row in rows if isinstance(rows, list) else []:
+                if isinstance(row, dict) and isinstance(row.get('registry'), str):
+                    declared[row['registry']] = row.get('address')
+        return sorted(name for name, address in declared.items()
+                      if isinstance(address, str) and address.rstrip('/') == origin.rstrip('/'))
 
     def api(self, selected, method, path, fields=()):
         if not isinstance(selected, dict) or set(selected) != {'gateway_origin','workspace_id'}:
@@ -103,11 +131,21 @@ class ReadCLI:
             raise ValueError('invalid_arguments')
         if method != 'get' or path not in ('/kinds/metric', '/workspaces/' + workspace) or fields not in ((), (('include','permissions'),)):
             raise ValueError('invalid_arguments')
-        auth = self.run(['auth', 'status', '--json', 'state,gateway'])
-        if not isinstance(auth, dict) or auth.get('state') != 'authenticated':
+        # aireg sends a sign-in only to the address it declares, so a gateway it does not declare
+        # is one the person has not signed aireg in to.
+        if not self.executable: raise ValueError('registry_not_installed')
+        names = self.registries(origin)
+        if not names:
             raise ValueError('registry_auth_required')
-        if auth.get('gateway', '').rstrip('/') != origin.rstrip('/'):
-            raise ValueError('registry_target_changed')
-        args = ['api', 'get', 'registry:' + path]
-        for key, value in fields: args += ['-f', key + '=' + value]
-        return self.run(args)
+        target = '/registry/v1' + path + ('?' + urlencode(fields) if fields else '')
+        failure = None
+        for name in names:  # several organizations may share one gateway; the first that reads wins
+            try:
+                body = self.run(['atlan', 'api', 'get', target, '--registry', name]).get('body')
+            except ValueError as exc:
+                failure = exc
+                continue
+            if body is None:
+                raise ValueError('registry_invalid_response')
+            return body
+        raise failure

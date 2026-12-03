@@ -83,35 +83,68 @@ def check_harness() -> Result:
 # Trident — where datasets, experiments and results live
 # --------------------------------------------------------------------------
 
+_SIGN_IN = ("run `aireg auth login <registry>`, or sign in to the Atlan desktop app; "
+            "`aireg auth list` names the registry")
+
+
+def _api(path: str) -> tuple[bool, object]:
+    """One signed-in GET through `aireg atlan api`: (True, body) or (False, error)."""
+    code, out, err = _run(["aireg", "--json", "atlan", "api", "get", path])
+    try:
+        envelope = json.loads(out) if out else None
+    except json.JSONDecodeError:
+        envelope = None
+    if code == 0 and isinstance(envelope, dict) and envelope.get("ok") is True:
+        return True, (envelope.get("data") or {}).get("body")
+    error = envelope.get("error") if isinstance(envelope, dict) else None
+    if not isinstance(error, dict):
+        error = {"code": "error", "message": err or out or "aireg failed"}
+    return False, error
+
+
 def check_registry_cli() -> Result:
-    if not shutil.which("atlanai"):
+    if not shutil.which("aireg"):
         return Result(
-            "registry.cli", Status.FAIL, "atlanai not on PATH",
-            "install the Atlan Trident CLI", gates=["build", "run"],
+            "registry.cli", Status.FAIL, "aireg not on PATH",
+            "install aireg, the Atlan Trident CLI (https://aireg.sh/install), then "
+            "`aireg adapter install atlan`", gates=["build", "run"],
         )
-    code, out, _ = _run(["atlanai", "version"])
+    code, out, _ = _run(["aireg", "--version"])
     if code != 0:
-        return Result("registry.cli", Status.FAIL, "atlanai present but not runnable",
-                      "run `atlanai doctor`", gates=["build", "run"])
+        return Result("registry.cli", Status.FAIL, "aireg present but not runnable",
+                      "run `aireg doctor`", gates=["build", "run"])
+    code, listed, _ = _run(["aireg", "--json", "adapter", "list"])
+    try:
+        adapters = (json.loads(listed).get("data") or {}).get("adapters") or []
+    except (json.JSONDecodeError, AttributeError):
+        adapters = []
+    if code != 0 or not any(isinstance(a, dict) and a.get("id") == "atlan" for a in adapters):
+        return Result("registry.cli", Status.FAIL, "aireg has no Atlan adapter",
+                      "run `aireg adapter install atlan`", gates=["build", "run"])
     return Result("registry.cli", Status.OK, out.splitlines()[0] if out else "installed")
 
 
 def check_registry_auth() -> Result:
-    code, out, err = _run(["atlanai", "api", "GET", "/eval/v1/datasets?limit=1"])
-    if code != 0:
-        low = (err or out).lower()
-        if "401" in low or "unauth" in low:
+    ok, answer = _api("/eval/v1/datasets?limit=1")
+    if not ok:
+        code = answer.get("code")
+        if code == "unauthorized":
             return Result("registry.auth", Status.FAIL, "not authenticated",
-                          "run `atlanai auth login`", gates=["build", "run"])
-        if "404" in low or "not_found" in low:
+                          _SIGN_IN, gates=["build", "run"])
+        if code == "not_found":
             return Result(
                 "registry.eval", Status.FAIL,
                 "eval extension not visible on this workspace",
                 "the eval extension is feature-flagged; ask your Atlan admin to enable it",
                 gates=["build", "run"],
             )
-        return Result("registry.auth", Status.FAIL, (err or out)[:160],
-                      "run `atlanai auth login`", gates=["build", "run"])
+        if code == "usage":
+            # No Atlan registry declared, or several and none chosen.
+            return Result("registry.auth", Status.FAIL, str(answer.get("message", ""))[:160],
+                          "declare one Atlan registry: `aireg registry add "
+                          "https://api.atlan.com --as atlan -g`", gates=["build", "run"])
+        return Result("registry.auth", Status.FAIL, str(answer.get("message", ""))[:160],
+                      _SIGN_IN, gates=["build", "run"])
     return Result("registry.auth", Status.OK, "eval API reachable")
 
 
@@ -124,14 +157,12 @@ def check_registry_role() -> Result:
     `delete` was absent by being refused, after five datasets and a skill had
     already been published, is the failure this exists to prevent.
     """
-    code, out, err = _run(["atlanai", "api", "GET", "/registry/v1/auth/whoami"])
-    if code != 0:
+    ok, me = _api("/registry/v1/auth/whoami")
+    if not ok:
         return Result("registry.role", Status.WARN,
-                      f"could not read identity: {(err or out)[:90]}",
-                      "run `atlanai auth login`")
-    try:
-        me = json.loads(out)
-    except json.JSONDecodeError:
+                      f"could not read identity: {str(me.get('message', ''))[:90]}",
+                      _SIGN_IN)
+    if not isinstance(me, dict):
         return Result("registry.role", Status.WARN, "whoami returned non-JSON", "")
 
     role = me.get("role") or "unknown"

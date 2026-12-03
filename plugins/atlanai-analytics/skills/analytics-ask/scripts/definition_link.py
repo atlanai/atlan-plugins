@@ -31,32 +31,68 @@ def definition_link(origin: str, org: str, kind: str, handle: str, workspace: st
 
 
 class CliReadError(ValueError):
-    """A failed CLI read. Its message stays generic; `code` is the gateway's error code only."""
+    """A failed aireg read. Its message stays generic; `code` is aireg's error code only."""
 
     def __init__(self, code: str):
         super().__init__("I couldn't read this from Atlan Trident.")
         self.code = code
 
 
-def _cli_json(arguments):
-    """Let the approved CLI own authentication; retain only selected public metadata."""
+def _aireg(arguments):
+    """Run one `aireg --json` command, which owns authentication; return its `data` only."""
     try:
-        result = subprocess.run(["atlanai", *arguments], capture_output=True, text=True,
-                                timeout=30, check=False)
+        result = subprocess.run(["aireg", "--json", *arguments], capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL, timeout=30, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ValueError("The Atlan CLI isn't installed or isn't responding.") from exc
-    if result.returncode:
-        # Never echo transport stderr or a response body into a user-facing error. Keep only
-        # the gateway's error code: a not_found and an auth failure need different next steps.
-        code = re.search(r"\(HTTP \d{3}, ([a-z_]+)\)", result.stderr or "")
-        raise CliReadError(code.group(1) if code else "read_failed")
+        raise ValueError("aireg, the Atlan Trident CLI, isn't installed or isn't responding.") from exc
     try:
         value = json.loads(result.stdout)
-    except (TypeError, json.JSONDecodeError) as exc:
-        raise ValueError("Atlan sent back something I couldn't read.") from exc
-    if not isinstance(value, dict):
+    except (TypeError, json.JSONDecodeError):
+        value = None
+    if result.returncode or not isinstance(value, dict) or value.get("ok") is not True:
+        # Never echo stderr, a message or a response body into a user-facing error. Keep only
+        # aireg's error code: a not_found and an unauthorized need different next steps.
+        error = value.get("error") if isinstance(value, dict) else None
+        code = error.get("code") if isinstance(error, dict) else None
+        raise CliReadError(code if isinstance(code, str) and re.fullmatch(r"[a-z_]{1,32}", code)
+                           else "read_failed")
+    data = value.get("data")
+    if not isinstance(data, dict):
         raise ValueError("Atlan sent back something I couldn't read.")
-    return value
+    return data
+
+
+def _registries(gateway: str) -> list:
+    """The names aireg gives this gateway, as `aireg atlan api` resolves a name: project over user."""
+    declared = {}
+    for scope in (["-g"], []):
+        try:
+            rows = _aireg(["registry", "list", *scope]).get("registries")
+        except CliReadError:
+            continue  # outside a project there is no project scope
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and isinstance(row.get("registry"), str):
+                declared[row["registry"]] = row.get("address")
+    origin = gateway.rstrip("/")
+    return sorted(name for name, address in declared.items()
+                  if isinstance(address, str) and address.rstrip("/") == origin)
+
+
+def _get(registry: str, path: str) -> dict:
+    """One signed-in GET through `aireg atlan api`: the response body, never a credential."""
+    body = _aireg(["atlan", "api", "get", path, "--registry", registry]).get("body")
+    if not isinstance(body, dict):
+        raise ValueError("Atlan sent back something I couldn't read.")
+    return body
+
+
+def _identity(registry: str):
+    """The signed-in organization's id and its memberships, from the self-profile."""
+    identity = _get(registry, "/registry/v1/users/me")
+    org_id, orgs = identity.get("org_id"), identity.get("orgs")
+    if not isinstance(org_id, str) or not org_id or not isinstance(orgs, list):
+        raise ValueError("I couldn't confirm which Atlan organization you're signed in to.")
+    return org_id, [{"id": o.get("id"), "slug": o.get("slug")} for o in orgs if isinstance(o, dict)]
 
 
 def resolve_link(gateway: str, origin: str, kind: str, handle: str, workspace: str) -> str:
@@ -67,51 +103,53 @@ def _resolve_link(gateway: str, origin: str, kind: str, handle: str, workspace: 
     # Validate all URL/path components before invoking the CLI.
     definition_link(origin, "validated-later", kind, handle, workspace)
     definition_link(gateway, "validated-later", kind, handle, workspace)
-    status_args = ["auth", "status", "--json", "state,gateway,orgID"]
-    status = _cli_json(status_args)
-    if (status.get("state") != "authenticated" or not status.get("orgID")
-            or status.get("gateway", "").rstrip("/") != gateway.rstrip("/")):
-        raise ValueError("The Atlan CLI isn't signed in, or it's signed in to a different Atlan "
-                         "address than this chat.")
-    identity = _cli_json([
-        "api", "get", "registry:/users/me", "--jq",
-        "{org_id, orgs: [.orgs[] | {id, slug}]}",
-    ])
-    org_id = identity.get("org_id")
-    orgs = identity.get("orgs")
-    if org_id != status["orgID"] or not isinstance(orgs, list):
-        raise ValueError("I couldn't confirm which Atlan organization you're signed in to.")
-    matches = [org for org in orgs if isinstance(org, dict) and org.get("id") == org_id]
-    if len(matches) != 1 or not isinstance(matches[0].get("slug"), str):
-        raise ValueError("I couldn't find the web address of your Atlan organization.")
-    link = definition_link(origin, matches[0]["slug"], kind, handle, workspace)
-    try:
-        artifact = _cli_json([
-            "api", "get", "registry:/artifacts/" + kind + "/" + handle,
-            "--jq", "{id, workspace_id}",
-        ])
-    except CliReadError as exc:
-        # A PERSON CAN BELONG TO SEVERAL ORGANIZATIONS, and the CLI and the MCP connection can
-        # be signed in to different ones. Name the organization the CLI reads and the others,
-        # so the fix (sign the CLI in to the artifact's organization) is one step.
-        others = sorted(o["slug"] for o in orgs if isinstance(o, dict) and o.get("id") != org_id
-                        and isinstance(o.get("slug"), str))
-        if exc.code == "not_found" and others:
-            raise ValueError(
-                "The Atlan CLI is signed in to '" + matches[0]["slug"] + "', which can't "
-                "see this item. It's likely in another of your organizations: "
-                + ", ".join(others) + ". Sign in there with `atlanai auth login`, then ask "
-                "me again.") from None
-        raise
-    if artifact.get("id") != handle or artifact.get("workspace_id") != workspace:
-        raise ValueError("The Atlan CLI can't confirm this item is in the same workspace as this "
-                         "chat, so I didn't link it.")
-    # A concurrent login switch must not compose a link from two different accounts.
-    after = _cli_json(status_args)
-    if any(after.get(key) != status.get(key) for key in ("state", "gateway", "orgID")):
-        raise ValueError("Your Atlan sign-in changed while I was making links. Ask again, and "
-                         "I'll retry.")
-    return link
+    names = _registries(gateway)
+    if not names:
+        raise ValueError("aireg, the Atlan Trident CLI, has no registry at this chat's Atlan "
+                         "address, or isn't installed.")
+    hidden = []
+    for registry in names:
+        try:
+            org_id, orgs = _identity(registry)
+        except CliReadError as exc:
+            if exc.code != "unauthorized":
+                raise
+            raise ValueError("aireg isn't signed in to Atlan. Sign in with `aireg auth login "
+                             + registry + "`, then ask me again.") from None
+        matches = [org for org in orgs if org["id"] == org_id]
+        if len(matches) != 1 or not isinstance(matches[0]["slug"], str):
+            raise ValueError("I couldn't find the web address of your Atlan organization.")
+        link = definition_link(origin, matches[0]["slug"], kind, handle, workspace)
+        try:
+            artifact = _get(registry, "/registry/v1/artifacts/" + kind + "/" + handle)
+        except CliReadError as exc:
+            if exc.code != "not_found":
+                raise
+            hidden.append((matches[0]["slug"], orgs, org_id))
+            continue
+        if artifact.get("id") != handle or artifact.get("workspace_id") != workspace:
+            raise ValueError("aireg can't confirm this item is in the same workspace as this "
+                             "chat, so I didn't link it.")
+        # A concurrent sign-in switch must not compose a link from two different accounts.
+        if _identity(registry)[0] != org_id:
+            raise ValueError("Your Atlan sign-in changed while I was making links. Ask again, "
+                             "and I'll retry.")
+        return link
+    # A PERSON CAN BELONG TO SEVERAL ORGANIZATIONS, and aireg and the MCP connection can be
+    # signed in to different ones. Name the organizations aireg reads and the others, so the
+    # fix (sign aireg in to the artifact's organization) is one step.
+    read = sorted({slug for slug, _, _ in hidden})
+    seen = {org_id for _, _, org_id in hidden}
+    others = sorted({o["slug"] for _, orgs, _ in hidden for o in orgs
+                     if o["id"] not in seen and isinstance(o["slug"], str)})
+    if others:
+        raise ValueError(
+            "aireg is signed in to '" + "', '".join(read) + "', which can't see this item. "
+            "It's likely in another of your organizations: " + ", ".join(others) + ". Declare "
+            "that organization with `aireg registry add " + gateway.rstrip("/") + " --as <name> "
+            "--config organisation=<its org id> -g`, sign in with `aireg auth login <name>`, "
+            "then ask me again.")
+    raise CliReadError("not_found")
 
 
 def main() -> None:
