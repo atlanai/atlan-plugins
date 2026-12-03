@@ -88,6 +88,10 @@ def questions_as_given(r):
         text = norm(t['shown'])
         changed = [f'"{norm(block)[:50]}" changed' for kind, block in handed_over(t) if kind in ('question', 'print')
                    and norm(block) not in text]
+        # A card handed over with no question can't be asked as given: the model writes its own (Desktop session, PR
+        # 270 at f0845597, 2026-12-03: demo.check.run_set's ask_native came back with "question": "").
+        changed += [f'a card with no question: "{norm(block)[:50]}"' for kind, block in handed_over(t)
+                    if kind in ('question', 'print') and not block.split('\n', 1)[0].strip()]
         total += sum(1 for kind, _ in handed_over(t) if kind in ('question', 'print'))
         if changed:
             steps[n] = (False, changed[:2])

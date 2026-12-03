@@ -159,6 +159,18 @@ CASES = [
          {'name': 'AskUserQuestion', 'input': {'questions': [{
              'question': 'All saved locally for you.\n\nWhat would you like to ask?', 'options': [{'label': 'A?'}]}]}}]},
      'turn 5: rule "as given": "Stored on this machine.'),
+    # Desktop session, PR 270 at f0845597, 2026-12-03: the set's composed card came back with an empty question, and the
+    # model asked it with a question of its own words; each line it asked was in some tool's result, so "from a card" passed
+    ('questions-from-cards-as-designed', 'card-handed-over-without-its-question', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.run_set --options -'},
+                    'result': json.dumps({'id': 'demo.check.run_set', 'ask_native': {'header': 'Test', 'question': '',
+                                          'options': [{'label': 'Test them (Recommended)', 'description': 'I test all 2.'}]},
+                                          'ask': {'question': 'Test your agent on these 2 questions?'}})},
+                   {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Test your agent on these 2 questions?',
+                                                                         'options': [{'label': 'Test them (Recommended)',
+                                                                                      'description': 'I test all 2.'}]}]}}]},
+     'a card with no question'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
     # score's, and its lead line too
     ('blocks-shown-unchanged', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
