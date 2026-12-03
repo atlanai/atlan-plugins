@@ -827,6 +827,19 @@ class CodexRunsReadAsTurns(unittest.TestCase):
         self.assertEqual(t['calls'][1]['input']['items'][0], {'content': 'Load the demo data', 'status': 'completed'})
         self.assertEqual((t['seconds'], t['tokens']), (9, 105))
 
+    def test_a_resumed_turn_counts_only_the_tokens_it_added(self):
+        # Codex final round, PR 270 at 1d64d777, 2026-12-03: each turn of a resumed thread reported the thread's running
+        # total; summed, a 16.6M-token run read as 86M and failed cost-within-limits
+        from grader import codex_runs
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            for n, total in ((1, 100), (2, 0), (3, 250)):
+                (run / f'turn{n}.events.jsonl').write_text('')
+                (run / f'turn{n}.json').write_text(json.dumps({'session_id': 't1', 'duration_ms': 1000,
+                                                               'usage': {'input_tokens': total, 'output_tokens': 0}}))
+            ts = codex_runs.turns(run, ['a', 'b', 'c'])
+        self.assertEqual([t['tokens'] for t in ts], [100, 0, 150])
+
     def test_a_file_change_is_an_edit_of_each_file(self):
         # Codex final round, PR 270 at 1d64d777, 2026-12-03: the model's own edits (file_change) were dropped, so no
         # check could see it patch the plugin
