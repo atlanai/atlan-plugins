@@ -122,16 +122,19 @@ def cmd_fixes(a) -> dict:
                               "with its own changes.")
             for m in each:
                 _check_changes(n, m["changes"])
-    if (ev / "fixes.json").exists():
-        # Each round's fixes, kept: a new miss is compared with what earlier fixes already changed.
+    if (ev / "fixes.json").exists() and load(ev / "fixes.json", []) != fixes:
+        # Each round's fixes, kept: a new miss is compared with what earlier fixes already changed. The same fixes
+        # written again (a resumed session) are no new round (audit #14, 2026-12-03).
         with (ev / "fixes-history.jsonl").open("a") as fh:
             fh.write(json.dumps({"fixes": load(ev / "fixes.json", [])}) + "\n")
     dump(ev / "fixes.json", fixes)
     first = fixes[0]
     named = first.get("metric") or (f"{first['metrics'][0]['metric']} and {len(first['metrics']) - 1} more"
                                     if first.get("kind") == "shared" else first["kind"])
+    ask = fixes_ask(fixes, getattr(a, "workspace", None), set_numbers(ev))
+    dump(ev / "fixes-ask.json", ask)   # the card again, as it was, for a session that resumes before the pick
     return with_tasks({"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json"),
-                       "ask": fixes_ask(fixes, getattr(a, "workspace", None), set_numbers(ev))},
+                       "ask": ask},
                       [(c, "completed") for c in CHECK_TASKS]
                       + list(zip(FIX_TASKS, ("completed", "pending", "pending"))), job_here(ev))
 

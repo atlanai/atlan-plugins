@@ -87,8 +87,37 @@ def start(folder, flow_path, samples=None):
     if samples:
         job['samples'] = str(Path(samples).expanduser().resolve())
     job['_flow'] = flow
+    back = resume_check(job)
     save_job(folder, job)
-    return reply(folder, job, {'status': 'resumed' if job['picks'] else 'started', 'job': job['name']})
+    return reply(folder, job, {'status': 'resumed' if job['picks'] else 'started', 'job': job['name']}, back)
+
+
+def resume_check(job):
+    """Where a resumed job stands inside an accuracy check, from the check's folder: a set confirmed and not scored in
+    full goes on running; fixes written and never picked open the fixes card from the ask ACC fixes kept. A resumed
+    session landed on the card after an answer and the check's work was lost (audit #14, 2026-12-03)."""
+    phases = job['_flow']['stages'].get('phases') or {}
+    if not holds(phases.get('check', 'job:_'), job, {}):
+        return None
+    ev = check_folder(job)
+    if ev is None:
+        return None
+    records = len((json.loads((ev / 'work' / 'spec.json').read_text() or '{}') or {}).get('records') or [])
+    runs = sorted((d for d in (ev / 'hillclimb').glob('*') if d.name != 'raw' and (d / 'results.jsonl').is_file()),
+                  key=lambda d: (d / 'results.jsonl').stat().st_mtime)
+    scored = len([l for l in (runs[-1] / 'results.jsonl').read_text().splitlines() if l.strip()]) if runs else 0
+    if (ev / 'work' / 'confirmed.json').is_file() and (not runs or scored < records):
+        return {'kind': 'skill', 'run': 'accuracy-check',
+                'say': f'the set was running when the session ended: finish it on {ev} (EVAL collect for the questions '
+                       'not yet scored, then ACC result), then the card its next names'}
+    card = next((qid for qid, q in job['_flow']['questions'].items() if isinstance(q, dict)
+                 and 'ACC fixes' in str(q.get('composed_from') or '')), None)
+    asked = ev / 'fixes-ask.json'
+    picked_at = (job.get('picked_at') or {}).get(card) or 0
+    if card and asked.is_file() and picked_at < asked.stat().st_mtime:
+        job['expect'] = card
+        return {'kind': 'question', 'run': card, 'say': f'question get {card} --options {asked}'}
+    return None
 
 
 def adopt(folder, flow):
