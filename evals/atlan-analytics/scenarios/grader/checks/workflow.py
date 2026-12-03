@@ -1,5 +1,5 @@
 """Workflow: each reply ends on its step's question and asks nothing after it; a new session rebuilds nothing; words
-typed at a card are recorded through the toolkit or the card is asked again."""
+typed at a card are recorded through the toolkit or the card is asked again; a set runs only after its card."""
 import re
 
 from ..catalog import Result, check
@@ -168,3 +168,37 @@ def change_through_toolkit(r):
         steps[n] = (not problems, '; '.join(problems[:3]) or f'through the toolkit, ending on {card}')
     misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
     return Result(not misses, misses or f'{len(steps)} change(s), each through the toolkit', steps=steps)
+
+
+# What runs a set: the harness listing or scoring its questions, or an answering agent (its prompt asks for the answer's
+# JSON) started.
+RUNS_SET = re.compile(r'analytics_eval\.py"?\s+(?:todo|collect)\b')
+
+
+def set_cards(r):
+    """The steps whose reply must end on the card that asks to test a set (a card composed from CHECK show)."""
+    return [n for n, step in enumerate(r.plan, 1)
+            if 'CHECK show' in str((r.x['flow']['questions'].get(step['stop']) or {}).get('composed_from', ''))]
+
+
+def runs_set(call):
+    if call['name'] == 'Bash':
+        return bool(RUNS_SET.search(call['input'].get('command', '')))
+    return call['name'] in ('Agent', 'Task') and '"answer"' in str(call['input'].get('prompt', ''))
+
+
+@check('set-card-before-run', 'workflow', "The turn that ends on the card asking to test a set runs nothing of the set "
+       "first: no answering agent, no `todo` or `collect` before the person says yes",
+       'a step expects the card that asks to test a set',
+       applies=lambda r: (bool(set_cards(r)), 'no step expects the card that asks to test a set'))
+def set_card_before_run(r):
+    steps = {}
+    for n in set_cards(r):
+        t = r.turn_at(n - 1)
+        if t is None:
+            steps[n] = (False, 'no reply')
+            continue
+        ran = [c for c in t['calls'] if runs_set(c)]
+        steps[n] = (not ran, f'ran the set before its card: {ran[0]["name"]}' if ran else 'stopped at the card')
+    misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
+    return Result(not misses, misses or f'{len(steps)} set card(s), nothing run before the yes', steps=steps)

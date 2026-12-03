@@ -9,6 +9,7 @@ from) and "note" (the rule the SQL encodes). A generated set and a brought one l
     python3 check.py load --project <project> --file <set.jsonl> [--run <run-dir>]
     python3 check.py gold --evals <eval-dir> [--transcript <file> ...]
     python3 check.py show --evals <eval-dir>
+    python3 check.py confirm --evals <eval-dir>
     python3 check.py edit --evals <eval-dir> --question <number> --text "<new wording>"
     python3 check.py drop --evals <eval-dir> --questions <numbers or ids>
     python3 check.py next --evals <eval-dir> --run <run-dir>
@@ -309,23 +310,31 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     run = pathlib.Path(plan["run"])
     # eval-generation marks each question it wrote; a set the person brought carries no mark.
     generated = all(r.get("generated") is True for r in rows)
-    return {"status": "ok", "run": str(run), "evals": str(ev), "context_saved_to": saved_to(run), "set": name,
-            "generated": generated, "execution": plan["execution"],
-            "questions": len(records), "dropped": ran["failed"], "selection": str(ev / "work" / "selection.json"),
-            # Written questions the side page lists run now: the person already chose to check, and "Test them?"
-            # asked a second time (2026-11-26). With no page, the table and its question come first.
-            "run_now": generated and page_open(run),
-            # Not again when writing the set just showed it.
-            **show_questions(run, since=0, ev=ev)}
+    if not generated:   # a set the person brought runs once they pick it: the pick is the yes
+        confirm(ev)
+    out = {"status": "ok", "run": str(run), "evals": str(ev), "context_saved_to": saved_to(run), "set": name,
+           "generated": generated, "execution": plan["execution"],
+           "questions": len(records), "dropped": ran["failed"], "selection": str(ev / "work" / "selection.json"),
+           "confirmed": confirmed(ev),
+           # Not again when writing the set just showed it.
+           **show_questions(run, since=0, ev=ev)}
+    if not out["confirmed"]:
+        out["next"] = "show: CHECK show --evals <evals>, and ask its question before anything runs."
+    return out
 
 
-def page_open(run: pathlib.Path) -> bool:
-    """Whether the run's side page is serving, so it lists the questions as they run."""
-    try:
-        import side_page
-        return bool(side_page.running(run))
-    except Exception:  # noqa: BLE001 - no page reads as no page
-        return False
+# The person's yes to a set, before anything runs: the run's answers and scores refuse to start without it. Written
+# questions ran with no question asked (Desktop session, PR 270 at 102baf7b, 2026-12-03).
+CONFIRMED = "confirmed.json"
+
+
+def confirm(ev: pathlib.Path) -> None:
+    spec = load(ev / "work" / "spec.json", {}) or {}
+    dump(ev / "work" / CONFIRMED, {"set_key": spec.get("set_key"), "questions": len(spec.get("records") or [])})
+
+
+def confirmed(ev: pathlib.Path) -> bool:
+    return (ev / "work" / CONFIRMED).is_file()
 
 
 def cmd_load(a) -> dict:
@@ -387,8 +396,29 @@ def cmd_show(a) -> dict:
     lines = ["| # | Question | Metric it tests | Known answer |", "| ---: | --- | --- | --- |"]
     lines += [f"| {r['n']} | {clean(r['question'])} | {clean(r['metric']) or 'No metric yet'} | {clean(r['known'])} |"
               for r in asked["rows"]]
-    return {"status": "ok", "questions": asked["total"], "table": "\n".join(lines), "ask": run_ask(asked["total"]),
-            "message": show_message(asked["total"], "\n".join(lines))}
+    out = {"status": "ok", "questions": asked["total"], "table": "\n".join(lines),
+           "message": show_message(asked["total"], "\n".join(lines)), "confirmed": confirmed(ev)}
+    if out["confirmed"]:
+        return {**out, "next": "The person said yes to these questions: run them."}
+    return {**out, "ask": run_ask(asked["total"]), "relay": ASK_NOW,
+            "next": f"Ask `ask` now. On Test, CHECK confirm --evals {ev}, then run the set."}
+
+
+# How the set's question reaches the person, said with it: a check ran its set with this question never asked.
+ASK_NOW = ("Ask `ask` now, as the next thing the person sees: through the caller's card when it has one (its options "
+           "passed to that card as they are), else as one native question with its options unchanged. Run nothing "
+           "until they pick: no answering agent, no collect. On Test, record it with CHECK confirm; on Edit, change the "
+           "set (CHECK edit, CHECK drop) and show it again; on Skip, stop the check.")
+
+
+def cmd_confirm(a) -> dict:
+    """Record the person's yes to the loaded set (their Test on the set's question): its run and score start only then."""
+    ev = pathlib.Path(a.evals)
+    if not (ev / "work" / "spec.json").is_file():
+        raise Blocked(f"No loaded set in {ev}: run `check.py load` (and `gold` on a warehouse run) first.")
+    confirm(ev)
+    return {"status": "ok", "evals": str(ev), "confirmed": True,
+            "next": "Run the set and score it: EVAL todo, then the answering agents and EVAL collect."}
 
 
 def show_message(n: int, table: str) -> str:
@@ -464,6 +494,7 @@ def cmd_edit(a) -> dict:
                 r["question"] = text
         set_file.write_text("".join(json.dumps(r) + "\n" for r in rows))
     stage(ev, re.sub(r"[^a-z0-9]+", "-", str(spec.get("name") or "eval-set").lower()).strip("-") or "eval-set")
+    (ev / "work" / CONFIRMED).unlink(missing_ok=True)   # the yes was to the set as it stood: show it and ask again
     number = next(n for n, r in enumerate(records, 1) if r is rec)
     return {"status": "ok", "evals": str(ev), "question": number, "id": rec["id"], "from": before, "to": text,
             "set_file": str(set_file) if set_file.is_file() else None}
@@ -498,6 +529,7 @@ def cmd_drop(a) -> dict:
     for i in ids:
         (ev / "eval" / "gold" / f"{i}.json").unlink(missing_ok=True)
     stage(ev, re.sub(r"[^a-z0-9]+", "-", str(spec.get("name") or "eval-set").lower()).strip("-") or "eval-set")
+    (ev / "work" / CONFIRMED).unlink(missing_ok=True)
     return {"status": "ok", "evals": str(ev), "questions": len(kept), "dropped": sorted(ids)}
 
 
@@ -639,6 +671,9 @@ def main(argv=None) -> int:
     c = s.add_parser("show", help="the loaded set as one markdown table, to read before it runs")
     c.add_argument("--evals", required=True)
     c.set_defaults(func=cmd_show)
+    c = s.add_parser("confirm", help="record the person's yes to the loaded set: its run starts only then")
+    c.add_argument("--evals", required=True)
+    c.set_defaults(func=cmd_confirm)
     c = s.add_parser("question", help="one question of a check, and the side page opened at it")
     c.add_argument("--evals", required=True)
     c.add_argument("--n", required=True, help="its number in the score, or its id")

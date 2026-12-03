@@ -284,6 +284,16 @@ CASES = [
                                                          'queries.json,links.json} context/ && python3 project.py --run-dir '
                                                          '"$PWD" check-all'}}]},
      'turn 4: wrote .atlan-analytics/run_test/context/'),
+    # Desktop session, PR 270 at 102baf7b (2026-12-03): CHECK show returned the set's question, and the model started the
+    # answering agents without asking it ("I'm testing your agent on all 8, once with metrics and once with column names only.")
+    ('set-card-before-run', 'ran-the-set-without-asking', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+         'scenario': 'demo-accuracy-loop', 'turn': 6,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py show --evals .atlan-analytics/evals/run_test'}},
+                   {'name': 'Agent', 'input': {'prompt': 'What were gross sales?\n\nAnswer this question ... End with one '
+                                                         'JSON object: {"answer": "<the answer>", "sql": "<sql>"}'}},
+                   {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py collect --dir E --run R --via local'}}],
+         'shown': ["I'm testing your agent on all 3, once with metrics and once with column names only."]},
+     'turn 6: ran the set before its card: Agent'),
     # design (metrics-engine gates): the engine refuses a wrong gate answer with its reasons; answering again and again
     # past them burns the run's time
     ('gate-retries-within-limit', 'gate-answered-over-and-over', {'reconstructed': True,

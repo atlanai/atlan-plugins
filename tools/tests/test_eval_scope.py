@@ -419,25 +419,48 @@ class ScopeTest(unittest.TestCase):
         (sets / "finance.jsonl").write_text('{"question": "Q?", "sql": "SELECT 1"}\n')
         self.assertIn("ask", self.check("start", "--project", str(self.tmp)))
 
-    def test_written_questions_run_once_the_side_page_lists_them(self) -> None:
-        # The person already chose to check: with the page listing the questions, "Test them?" asked twice.
+    def test_written_questions_wait_for_the_persons_yes_and_a_picked_set_runs(self) -> None:
+        # Desktop session, PR 270 at 102baf7b (2026-12-03): load said run_now, so written questions ran with their
+        # question never asked. A set the person brought and picked runs: the pick is the yes.
         sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
         sets.mkdir(parents=True)
         (sets / "revenue.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1", "generated": true}\n')
         (sets / "finance.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1"}\n')
         import argparse
-        real_gold, real_stage, real_open = check.gold_local, check.stage, check.page_open
+        real_gold, real_stage = check.gold_local, check.stage
         check.gold_local = lambda run, ev, recs: {"ran": [{"id": "m1", "rows": 1, "first": [9]}], "failed": []}
         check.stage = lambda ev, slug: None
         try:
             load = lambda name: check.cmd_load(argparse.Namespace(project=str(self.tmp), file=str(sets / name), run=None))  # noqa: E731
-            check.page_open = lambda run: True
-            self.assertTrue(load("revenue.jsonl")["run_now"])
-            self.assertFalse(load("finance.jsonl")["run_now"], "a set the person brought runs once they pick it")
-            check.page_open = lambda run: False
-            self.assertFalse(load("revenue.jsonl")["run_now"], "with no page, the table and its question come first")
+            written = load("revenue.jsonl")
+            self.assertFalse(written["confirmed"])
+            self.assertIn("CHECK show", written["next"])
+            self.assertNotIn("run_now", written)
+            self.assertTrue(load("finance.jsonl")["confirmed"], "a set the person brought runs once they pick it")
         finally:
-            check.gold_local, check.stage, check.page_open = real_gold, real_stage, real_open
+            check.gold_local, check.stage = real_gold, real_stage
+
+    def test_the_set_runs_only_after_its_question_is_asked_and_answered_yes(self) -> None:
+        # The same session: CHECK show returned ask, and the model started the answering agents without asking it.
+        sys.path.insert(0, str(check.BUILD))
+        ev = self.scored_check()
+        import shutil
+        shutil.rmtree(ev / "hillclimb")   # loaded, not scored yet
+        shown = self.check("show", "--evals", str(ev))
+        self.assertEqual(shown["ask"]["question"], "Test your agent on these 3 questions?")
+        self.assertIn("Run nothing until they pick", shown["relay"])
+        self.assertIn("CHECK confirm", shown["next"])
+        for args in (("todo", "--dir", str(ev), "--variant", "baseline"),
+                     ("collect", "--dir", str(ev), "--run", str(self.run), "--via", "local", "--wait", "0")):
+            refused = self.harness(*args)
+            self.assertEqual(refused["status"], "BLOCKED", args[0])
+            self.assertIn("check.py confirm", refused["fix"])
+        self.assertTrue(self.check("confirm", "--evals", str(ev))["confirmed"])
+        self.assertEqual(len(self.harness("todo", "--dir", str(ev), "--variant", "baseline")["todo"]), 3)
+        self.assertNotIn("ask", self.check("show", "--evals", str(ev)))
+        # A change to the set takes the yes back: the person said yes to the set as it stood.
+        self.check("drop", "--evals", str(ev), "--questions", "3")
+        self.assertIn("ask", self.check("show", "--evals", str(ev)))
 
     def test_a_warehouse_run_is_found_by_name_and_says_its_sql_runs_in_the_host(self) -> None:
         wh = self.warehouse_run()

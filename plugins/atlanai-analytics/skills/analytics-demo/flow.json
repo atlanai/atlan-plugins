@@ -389,7 +389,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "run the set and score it"
+      "say": "record their yes with CHECK confirm, then run the set and score it"
      }
     },
     {
