@@ -114,6 +114,60 @@ class FabricModelInputsTest(unittest.TestCase):
         self.assertIn('sale_amount', res.sql.lower())
         self.assertNotIn('void line flag', res.sql.lower())
 
+    def test_inline_calculation_item_replaces_only_its_selected_measure(self):
+        import sqlite3
+
+        facts = self.facts()
+        next(t for t in facts['tables'] if t.get('logical_name') == 'Sales')['name'] = 'sales'
+        facts['tables'].append({'name': 'Valuation', 'columns': [],
+                                'calculation_group': {'column': 'Basis', 'items': [
+                                    {'name': 'Double', 'expression': '[Total Sales] * 2'}]}})
+        expr = 'CALCULATE([Rows], Valuation[Basis] = "Double")'
+        for name, dax in [('Rows', 'COUNTROWS(Sales)'), ('Adjusted', expr),
+                          ('Increased', '[Adjusted] + 1')]:
+            facts['measures'].append({'name': name, 'formula': dax, 'formula_language': 'dax',
+                                      'home_table': 'Sales'})
+        compiler = bicompile.FormulaCompiler()
+        model = compiler.prepare(facts)
+        unit = {'unit_id': 'u', 'warehouse_tables': ['sales'], 'group_by': [], 'filters': [],
+                'join_graph': [], 'measures': [{'name': m['name'], 'formula': m['formula'],
+                                                'formula_language': 'dax'} for m in facts['measures']
+                                               if m['name'] in ('Adjusted', 'Rows', 'Increased')]}
+        res = compiler.compile_unit(unit, self.rules, 'sqlite', model=model)
+        self.assertEqual(res.coverage, 'translated', res.reason)
+        with sqlite3.connect(':memory:') as db:
+            db.execute('CREATE TABLE sales(Sale_Amount INTEGER)')
+            db.executemany('INSERT INTO sales VALUES (?)', [(4,), (5,)])
+            row = db.execute(res.sql)
+            self.assertEqual(dict(zip((col[0].lower() for col in row.description), row.fetchone())),
+                             {'adjusted': 18, 'rows': 2, 'increased': 19})
+
+        # A calculated column can independently have exactly the measure's formula. It is
+        # evaluated in row context, and cannot receive the measure's scalar substitution.
+        sales = next(t for t in facts['tables'] if t.get('logical_name') == 'Sales')
+        sales['columns'].append({'name': 'Adjustment', 'source_column': 'adjustment',
+                                 'is_calculated': True, 'formula_language': 'dax', 'formula': expr})
+        total = dict(unit, measures=[{'name': 'Total adjustment', 'formula_language': 'dax',
+                                     'formula': 'SUM(Sales[Adjustment])'}])
+        result = compiler.compile_unit(total, self.rules, 'sqlite', model=compiler.prepare(facts))
+        self.assertFalse(result.sql, result.sql)
+
+    def test_an_inline_item_requires_one_known_item_and_an_independent_expression(self):
+        from metrics_agent.plugs.readers.bicompile.reader_hooks import _inline_calculation_item
+        groups = {'basis': {'column': 'mode', 'items': [
+            {'name': 'Name', 'expression': 'SELECTEDMEASURENAME()'},
+            {'name': 'Context', 'expression': '[Which]'}]}}
+        formulas = {'p': 'COUNTROWS(Sales)', 'which': 'SELECTEDVALUE(Basis[Mode])'}
+        names = {'p': 'P', 'which': 'Which'}
+        def expand(formula):
+            return _inline_calculation_item(formula, groups, formulas, names)
+        self.assertEqual(expand('CALCULATE([p], Basis[Mode] = "Name")'), '"P"')
+        for formula in ('CALCULATE([P], Basis[Mode] = "Context")',
+                        'CALCULATE([P], Basis[Mode] = "Missing")',
+                        'CALCULATE([P], Basis[Ordinal] = "Name")',
+                        'CALCULATE([P], Basis[Mode] = "Name", Sales[flag] = 1)'):
+            self.assertIsNone(expand(formula), formula)
+
     def test_a_prior_year_lookup_whose_date_edge_keeps_the_model_name(self):
         # A2 rewrites only the edge ends a unit reads; this unit reads only the fact, so the
         # edge still names `Date`, while the formula's `Date` reads ANALYTICS.RETAIL.DIM_DATE.

@@ -65,6 +65,38 @@ def _apply_item(formula: str, item: str, measure: str) -> str:
     return _text_of(out)
 
 
+def _inline_calculation_item(formula: str, groups: dict, measures: dict, names: dict) -> str | None:
+    """CALCULATE([measure], Group[column] = "item") applies that item to the named measure."""
+    try:
+        head, inside = _call_head(tokenize(formula))
+        if head != "CALCULATE":
+            return None
+        args = _split_top(inside)
+        if len(args) != 2 or len(args[0]) != 1 or args[0][0][0] != "col" or len(args[1]) != 3:
+            return None
+        selected = args[0][0][1]
+        ref, op, item = args[1]
+        if ref[0] not in ("qualified", "quoted_qualified") or op != ("op", "=") or (
+                item[0] != "str" or not item[1].startswith('"')):
+            return None
+        group = groups.get(str(_table_ref(ref[1]) or "").lower())
+        name = names.get(_column_ref(selected).lower())
+        if not name or not group or _column_ref(ref[1]).lower() != group["column"]:
+            return None
+        value = item[1][1:-1].replace('""', '"').lower()
+        hits = [it for it in group["items"] if it["name"].lower() == value]
+        if len(hits) != 1:
+            return None
+        expanded = _apply_item(selected, hits[0]["expression"], name)
+        # A calculation item can inspect the selected group row or select another item.
+        # Removing its filter is exact only when the resulting expression does neither.
+        if _tables_read(expanded, measures, {key: key for key in groups}):
+            return None
+        return expanded
+    except CompileError:
+        return None
+
+
 def _calculation_items(unit: dict, groups: dict[str, dict], again, rules, dialect: str
                        ) -> Result | None:
     """A unit that groups or filters by a CALCULATION GROUP's column: each item kept is the
@@ -349,12 +381,21 @@ class FormulaCompiler:
                     calc_groups[key.lower()] = {"column": str(cg["column"]).lower(),
                                                 "items": list(cg.get("items") or []),
                                                 "precedence": cg.get("precedence")}
+        inline_items = {}
+        if calc_groups:
+            names = {m["name"].lower(): m["name"] for m in facts["measures"]
+                     if m.get("formula_language") == "dax" and m.get("formula")}
+            for name in names:
+                original = measure_formulas[name]
+                expanded = _inline_calculation_item(original, calc_groups, measure_formulas, names)
+                if expanded is not None:
+                    inline_items[name, original] = expanded
         # A table whose rows the file fixes and no relationship reaches: a parameter, read
         # off its rows per unit (`fixedtables`).
         from metrics_agent.plugs.readers import fixedtables as _fixed  # noqa: PLC0415
         fixed = _fixed.index(facts, facts.get("relationships") or [])
         return {"columns": cols_of, "measures": measure_formulas, "params": tp,
-                "calc_groups": calc_groups, "fixed": fixed, "interactions": interactions,
+                "calc_groups": calc_groups, "inline_items": inline_items, "fixed": fixed, "interactions": interactions,
                 "labels": labels,
                 "table_of": table_of, "declared": declared, "graph": graph,
                 "types": types, "row_formulas": row_formulas, "text_key": text_key,
@@ -374,6 +415,20 @@ class FormulaCompiler:
                                 table_of=table_of, types=types)
         tp = model["params"]
         model_measures = list(unit["measures"])
+        if model.get("inline_items"):
+            replacements = model["inline_items"]
+            # Decide at the visual's original context, before a recursive compilation
+            # removes a calculation group or its ordinal from the filters or axes.
+            model = dict(model, inline_items={})
+            if not unit.get("filters") and not unit.get("group_by"):
+                formulas = {k: replacements.get((k, v), v) for k, v in model["measures"].items()}
+                mapped = [{**m, "formula": replacements.get((m["name"].lower(), m["formula"]), m["formula"])}
+                          if m.get("formula_language") == "dax" and m.get("formula") else m
+                          for m in model_measures]
+                groups = {key: key for key in model["calc_groups"]}
+                if not any(_tables_read(m.get("formula") or "", formulas, groups) for m in mapped):
+                    model = dict(model, measures=formulas)
+                    unit = dict(unit, measures=mapped)
         # A filter's own expression (a condition, a Top N's ranking) names parameters too, and
         # a Top N's count may be one (`n_parameter`, already its current value).
         exprs = [str(v.get(k)) for f in unit.get("filters") or []
@@ -471,16 +526,20 @@ class FormulaCompiler:
 # call each other, and a name is looked up only when a function runs.
 from .parser import (  # noqa: E402
     _column_ref,
+    _table_ref,
     _sql_string,
     tokenize,
 )
 from .expressions import (  # noqa: E402
     _call_args,
+    _call_head,
+    _split_top,
 )
 from .statements import (  # noqa: E402
     _leaf_names,
     _measure_alias,
     _text_of,
+    _tables_read,
 )
 from .units import (  # noqa: E402
     compile_unit,
