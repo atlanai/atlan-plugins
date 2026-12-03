@@ -126,7 +126,7 @@ def main(argv=None):
         else: result = record_answer(f, args.question)
         print(json.dumps(result, ensure_ascii=False))
     except FlowError as error:
-        print(json.dumps({'status': 'refused', 'reason': str(error)}))
+        print(json.dumps({'status': 'refused', 'reason': str(error), **({'next': error.next} if error.next else {})}))
         return 0
     except (DemoError, ProjectError, OSError, ValueError) as error:
         print(json.dumps({'status': 'error', 'message': str(error)}))

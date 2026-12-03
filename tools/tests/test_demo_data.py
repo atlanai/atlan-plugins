@@ -1,5 +1,8 @@
 """The bundled demos: each opens in a working folder, surveys and loads as its manifest says, and
 the engine configuration a local setup run writes for itself."""
+import contextlib
+import importlib.util
+import io
 import json
 import sys
 import re
@@ -668,6 +671,27 @@ class DemoFlow(unittest.TestCase):
         self.assertNotIn('demo.ask.ready', job.get('typed', {}))
         self.assertEqual(job['expect'], 'demo.ask.ready', 'the card stays open: the job does not move on')
         self.assertEqual(kit.job.state(self.folder)['next_question'], 'demo.ask.ready')
+
+    def test_an_out_of_stage_get_is_refused_with_the_open_card_as_next(self):
+        # demo-off-script at fc1e83f6 (2026-12-03), turn 7: "Not now: the job is at ask, ..." with no way forward,
+        # and the model went on past it.
+        self.at(['sources', 'test', 'save'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
+                                                'demo.scope.build_from': 'dashboard', 'demo.save.where_to_keep': 'local'})
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.ask.ready'
+        kit.job.save_job(self.folder, job)
+        with self.assertRaises(kit.flow.FlowError) as refused:
+            kit.questions.get_question(self.folder, 'demo.scope.build_from')
+        self.assertEqual(refused.exception.next, {'kind': 'question', 'run': 'demo.ask.ready'})
+        self.assertIn('question get demo.ask.ready', str(refused.exception))
+        spec = importlib.util.spec_from_file_location('toolkit_cli', TOOLKIT / 'scripts' / 'toolkit.py')
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.main(['--folder', str(self.folder), 'question', 'get', 'demo.scope.build_from'])
+        result = json.loads(out.getvalue())
+        self.assertEqual((result['status'], result['next']), ('refused', {'kind': 'question', 'run': 'demo.ask.ready'}))
 
     def test_a_rule_change_in_their_words_ends_on_the_next_question(self):
         # demo-off-script (2026-12-03), turn 11: the edits' string `next` ended the turn on the model's own summary.
