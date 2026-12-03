@@ -70,6 +70,7 @@ MEASURES = {
     'countries reached': 'CALCULATE ( COUNTROWS ( Countries ), CROSSFILTER ( Orders[shop_id], '
                          'Shops[shop_id], Both ), CROSSFILTER ( Shops[country_id], '
                          'Countries[country_id], Both ) )',
+    'blue amount': 'CALCULATE ( [Amount], Items[colour] = "Blue" )',
 }
 
 
@@ -155,6 +156,24 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         for statement in DATA:
             db.execute(statement)
         return sorted(db.execute(sql).fetchall(), key=lambda r: tuple(str(v) for v in r))
+
+    @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
+    def test_nested_calculate_replaces_only_inherited_filters_on_its_column(self):
+        examples = [
+            ('CALCULATE ( [Blue Amount], Items[colour] = "Red", Orders[qty] = 2 )', 40),
+            ('CALCULATE ( [Blue Amount], KEEPFILTERS ( Items[colour] = "Red" ) )', 50),
+            ('CALCULATE ( [Blue Amount], Items[colour] = "Red", Items[colour] = "Green" )', 50),
+            ('CALCULATE ( [Blue Amount], Items[colour] = "Red" ) + '
+             'CALCULATE ( [Amount], Items[colour] = "Red" )', 150),
+            ('CALCULATE ( CALCULATE ( [Amount], KEEPFILTERS ( Items[colour] = "Blue" ) ), '
+             'Items[colour] = "Red" )', None),
+            ('CALCULATE ( [Amount], Items[colour] = "Blue", Items[colour] = "Red" )', None),
+            ('CALCULATE ( CALCULATE ( [Amount], Shops[shop_id] = 10 ), Orders[shop_id] = 20 )',
+             None),
+        ]
+        for formula, expected in examples:
+            with self.subTest(formula=formula), mock.patch.dict(MEASURES, {'result': formula}):
+                self.assertEqual(self.rows(self.sql(['Result'])), [(expected,)])
 
     # -- CROSSFILTER's one-way directions
     def test_one_way_on_a_one_to_one_relationship_is_refused(self):
