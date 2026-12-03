@@ -190,6 +190,21 @@ class Page(unittest.TestCase):
         self.assertEqual(again['url'], first['url'])
         self.assertFalse(again['started'], 'the page already serving is found, not started twice')
 
+    def test_a_live_page_of_another_runs_folder_is_not_this_runs(self):
+        # Validation of PR 270 at bfa8f098 (2026-12-03): a copied folder's server record named the original's live server;
+        # its page answered, so it was taken for this run's and served the other run's files.
+        run, other = make_run(self.root), make_run(Path(tempfile.mkdtemp()).resolve())
+        with mock.patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': ''}):
+            first = side_page.open_page(other)
+        try:
+            served = json.loads((other / 'view' / 'server.json').read_text())
+            (run / 'view').mkdir(parents=True, exist_ok=True)
+            (run / 'view' / 'server.json').write_text(json.dumps(served))
+            self.assertEqual(side_page.running(other), first['url'])
+            self.assertIsNone(side_page.running(run), "another run's server is not this run's page")
+        finally:
+            side_page.stop(other)
+
     def test_a_page_that_cannot_start_is_not_retried_on_every_call(self):
         run = make_run(self.root)
         with mock.patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': ''}), \
