@@ -506,11 +506,13 @@ class ScopeTest(unittest.TestCase):
         (self.tmp / ".atlan-analytics" / "demo-job.json").write_text(json.dumps(
             {"name": "demo", "flow": "flow.json", "run_dir": str(self.run.resolve()), **fields}))
 
-    def load_written(self) -> dict:
-        """CHECK load on a set written for this agent, its known answer worked out without a database."""
+    def load_written(self, written: bool = True) -> dict:
+        """CHECK load on a set written for this agent (or, not written, one the person brought), its known answer worked
+        out without a database."""
         sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
         sets.mkdir(parents=True, exist_ok=True)
-        (sets / "revenue.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1", "generated": true}\n')
+        (sets / "revenue.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1"'
+                                            + (', "generated": true' if written else '') + '}\n')
         import argparse
         real = check.gold_local, check.stage, check.page_url
         check.gold_local = lambda run, ev, recs: {"ran": [{"id": "m1", "rows": 1, "first": [9]}], "failed": []}
@@ -562,6 +564,35 @@ class ScopeTest(unittest.TestCase):
         confirmed = self.check("confirm", "--evals", res["evals"])
         self.assertTrue(confirmed["confirmed"], confirmed)
         self.assertTrue(check.confirmed(check.pathlib.Path(res["evals"])), "EVAL todo and collect accept the set")
+
+    def test_every_side_view_line_a_check_result_returns_names_only_flags_its_command_takes(self) -> None:
+        # Audit #2 (2026-12-03): CHECK load's chip said "run this again with `--widget`" and "put the lines above in the
+        # next native question's text"; check.py load takes no --widget, and the set's question is a card CHECK show
+        # composes. The chip's lines now ride in CHECK show's ask (its text), and no side-view line names a flag its
+        # command does not take.
+        import re
+        def flags(command):
+            out = subprocess.run([sys.executable, str(CHECK), command, "--help"], capture_output=True, text=True).stdout
+            return set(re.findall(r"--[a-z][a-z-]*", out))
+        def side_views(value):
+            if isinstance(value, dict):
+                return [x for v in value.values() for x in side_views(v)]
+            if isinstance(value, list):
+                return [x for v in value for x in side_views(v)]
+            return [l for l in str(value).splitlines() if l.startswith("side view: ")]
+        results = {"start": self.check("start", "--project", str(self.tmp))}
+        written = self.load_written()
+        self.assertNotIn("show_first", written, "a written set's chip rides in its question, which CHECK show composes")
+        shown = self.check("show", "--evals", written["evals"])
+        self.assertTrue(shown["ask"]["text"].strip(), "the chip's lines are the question's text")
+        self.assertNotIn("side view", shown["ask"]["text"])
+        results["show"] = shown
+        results["load"] = self.load_written(written=False)   # a set the person brought runs: its chip is handed over
+        lines = [(command, line) for command, res in results.items() for line in side_views(res)]
+        self.assertTrue(lines, "no side-view line to check")
+        for command, line in lines:
+            with self.subTest(command=command, line=line[:80]):
+                self.assertLessEqual(set(re.findall(r"`(--[a-z][a-z-]*)`", line)), flags(command))
 
     def test_the_set_runs_only_after_its_question_is_asked_and_answered_yes(self) -> None:
         # The same session: CHECK show returned ask, and the model started the answering agents without asking it.
