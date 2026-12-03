@@ -227,3 +227,55 @@ def questions_from_cards(r):
     bad = [f'turn {n}: {e[0]}' for n, (ok, e) in steps.items()]
     return Result(asked and not bad, bad[:3] or (f'{asked} questions, each from a card' if asked else 'no question asked'),
                   steps=steps)
+
+
+def text_cards(r):
+    """The steps whose reply must end on a card whose lines a tool computes (`text_from`): the step, and its question."""
+    return [(n, q) for n, step in enumerate(r.plan, 1)
+            if (q := r.x['flow']['questions'].get(step['stop']) or {}).get('text_from')]
+
+
+def tool_lines(r, upto):
+    """Every line of a `text` a skill's own script returned (accuracy.py result, the score's lines), up to a turn."""
+    lines = set()
+    for t in r.ts[:upto]:
+        ids = {c.get('id') for c in t['calls'] if c['name'] == 'Bash' and 'accuracy.py' in c['input'].get('command', '')}
+        for part in t['results']:
+            if part.get('tool_use_id') not in ids:
+                continue
+            text = result_text(part)
+            for line in [text] + text.splitlines()[-1:]:
+                try:
+                    res = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(res, dict) and isinstance(res.get('text'), str):
+                    lines |= {norm(x) for x in res['text'].splitlines() if x.strip()}
+                break
+    return lines
+
+
+@check('score-lines-from-result', 'delivery', "A card whose lines a tool computes (the score's) shows those lines as the "
+       "tool returned them, with at most the one sentence of the model's own the card declares",
+       'a step expects a card whose lines come from a command (`text_from`)',
+       applies=lambda r: (bool(text_cards(r)), 'no step expects a card whose lines come from a command'))
+def score_lines_from_result(r):
+    steps = {}
+    for n, q in text_cards(r):
+        t = r.turn_at(n - 1)
+        given = tool_lines(r, n)
+        if t is None or not given:
+            steps[n] = (False, 'no reply' if t is None else 'no lines from the command the card names')
+            continue
+        shown = [c['input']['questions'][-1].get('question', '') for c in t['calls']
+                 if c['name'] == 'AskUserQuestion' and c['input'].get('questions')] or [t['shown']]
+        body = [norm(x) for x in shown[-1].splitlines() if x.strip()]
+        at = max((i for i, x in enumerate(body) if norm(q['question']) in x), default=len(body))
+        own = [x for x in body[:at] if x not in given]
+        missing = [x for x in given if x not in body]
+        ok = len(own) <= 1 and not missing
+        steps[n] = (ok, 'the lines as the tool gave them' if ok else
+                    f'{len(own)} line(s) not from the tool: ' + ' | '.join(own[:2]) +
+                    (f'; missing: {missing[0]}' if missing else ''))
+    misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
+    return Result(not misses, misses or f'{len(steps)} card(s), lines from the tool', steps=steps)

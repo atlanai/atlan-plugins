@@ -249,9 +249,9 @@ def _compare(ev: pathlib.Path, after: str) -> dict:
 
 
 def cmd_result(a) -> dict:
-    """The numbers the result is written from, never a finished card: the assistant writes the result's words by its
-    outcome (ahead, tie, behind, small set), around the number lines given here. The banner, when every question is
-    right, is the one piece put as it is."""
+    """The numbers the result is written from, and `text`, the score's lines a card after the result shows as they are;
+    the assistant adds one sentence by its outcome (ahead, tie, behind, small set). The banner, when every question is
+    right, is put as it is."""
     ev = pathlib.Path(a.evals)
     runs = _runs(ev)
     if not runs:
@@ -271,6 +271,11 @@ def cmd_result(a) -> dict:
     if len(runs) > 1:
         out["lines"] = {**out["lines"], "fixed": f"Up from {first['pct']}% before the fix."}
     out["reply_line"] = reply_line(len(res.get("misses") or []))
+    # The score's lines for the card that follows the result, as they are: the card draws the before and after.
+    released = [f"{name} version {version} is released in {getattr(a, 'workspace', None)}." for name, _, version in
+                (r.rpartition(":") for r in getattr(a, "released", None) or [])]
+    out["text"] = "\n".join(x for x in [out["lines"].get("accuracy"), out["lines"].get("fixed"), *released,
+                                         out["lines"].get("small_set"), out["source"]] if x)
     out.update({k: compared[k] for k in ("show_first", "visual") if k in compared})
     if a.widget:
         out["widget"] = compared.get("widget") or ""
@@ -336,6 +341,8 @@ def main(argv=None) -> int:
     c.add_argument("--firm", help="unused; accepted so an older call still runs")
     c.add_argument("--generated", action="store_true", help="CHECK load returned generated: true")
     c.add_argument("--widget", action="store_true", help="also return the comparison's widget: the result card, drawn before the result")
+    c.add_argument("--released", action="append", help="<metric>:<version>, once per version a fix released")
+    c.add_argument("--workspace", help="the Atlan Trident workspace a fix released in")
     c.set_defaults(func=cmd_result)
     c = s.add_parser("saved", help="what saving the check put in Atlan Trident, word for word")
     c.add_argument("--evals", required=True)

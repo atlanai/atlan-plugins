@@ -63,6 +63,19 @@ def given_options(qid, q, raw):
     return with_ids(qid, q, given), str(text or '')
 
 
+def text_given(qid, raw):
+    """A card's lines from the command that computed them: its result's `text`. The after-score card's lines were the
+    model's own words (Desktop session, PR 270 at 102baf7b, 2026-12-03)."""
+    try:
+        given = json.loads(sys.stdin.read() if raw == '-' else Path(raw).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise FlowError(f'{qid}: the command\'s result is not readable JSON: {error}') from None
+    text = given.get('text') if isinstance(given, dict) else None
+    if not isinstance(text, str) or not text.strip():
+        raise FlowError(f'{qid}: pass the result of the command its card names, whose `text` holds its lines.')
+    return text.strip()
+
+
 def with_ids(qid, q, given):
     """Composed options with the flow's ids: the id of the flow option whose `match` starts the label, else its place."""
     known = [o for o in options_of(q) if o.get('match')]
@@ -102,6 +115,12 @@ def get_question(folder, qid, free_text=None, options=None):
             return reply(folder, job, {'id': qid, 'needs_free_text': q['free_text']},
                          {'kind': 'question', 'run': qid, 'say': 'write the sentence, then question get again with --free-text'})
         ctx['free_text'] = free_text
+    if q.get('text_from'):   # lines a tool computed (a score's), in place of lines the model writes
+        if not options:
+            return reply(folder, job, {'id': qid, 'needs_options': q['text_from']},
+                         {'kind': 'question', 'run': qid, 'say': 'run that command, then question get again with '
+                                                                 '--options - and its result on stdin'})
+        ctx['given'] = text_given(qid, options)
     if 'composed_by' in q:  # a helper composes it from the run's files
         c = q['composed_by']
         args = [c['helper'], c['kind']]

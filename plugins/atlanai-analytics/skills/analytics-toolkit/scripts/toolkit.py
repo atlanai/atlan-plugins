@@ -4,7 +4,7 @@
     toolkit.py [--folder F] job start --flow <flow.json> [--samples <dir>]   # a skill's stages, questions, chips
     toolkit.py [--folder F] job state                       # stage, open, next question, due chips, tracker
     toolkit.py [--folder F] job tasks --kept yes|no         # whether this session keeps a task list
-    toolkit.py [--folder F] question get <id> [--free-text T] [--options <file>|-]   # --options: a composed card's options
+    toolkit.py [--folder F] question get <id> [--free-text T] [--options <file>|-]   # --options: a composed card's options, or a text_from card's result
     toolkit.py [--folder F] question choose <option-id> [--evidence E]
     toolkit.py [--folder F] question aside <id> --typed T  # an off-script reply at the open card: handled, then that card again
     toolkit.py [--folder F] source samples                  # the sample sources on offer
@@ -58,7 +58,8 @@ def parser():
     question = verbs('question', 'Questions as cards, and the picks')
     g = question.add_parser('get', help='The card for a question id, default first, with plain lines')
     g.add_argument('id'); g.add_argument('--free-text')
-    g.add_argument('--options', help="a composed card's options: a JSON file, or - for stdin")
+    g.add_argument('--options', help="a composed card's options, or the result of the command a text_from card names: "
+                                     "a JSON file, or - for stdin")
     c = question.add_parser('choose', help='Record a pick; refuses an unknown option; returns where it leads')
     c.add_argument('option', help='<question id>.<option id>, or the question id with --typed')
     c.add_argument('--evidence'); c.add_argument('--typed', help='their own words, where the question takes them')

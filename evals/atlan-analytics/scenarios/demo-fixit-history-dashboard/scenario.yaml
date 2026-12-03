@@ -46,6 +46,7 @@ checks:
     questions-as-host-shows: run
     questions-from-cards: run
     blocks-shown-unchanged: run
+    score-lines-from-result: {skip: "no score: the written set is skipped at its card"}
     task-list-as-shipped: run
     task-list-follows-work: run
     task-list-through-the-check: {skip: "no set tested: the written set is skipped at its card"}

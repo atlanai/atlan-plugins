@@ -356,9 +356,10 @@ class ScopeTest(unittest.TestCase):
             ns = lambda **kw: __import__("argparse").Namespace(**{**dict(evals=str(ev), agent="job agent", firm="Acme",
                                                                          generated=False, widget=False), **kw})
             out = acc.cmd_result(ns())
-            # The numbers the result is written from, never a finished card; the banner is the one piece put as it is.
+            # The numbers the result is written from, and the score's lines a card shows as they are (the card after
+            # the score, Desktop session at 102baf7b: its lines were the model's own); the banner is put as it is.
             self.assertIn("7 OUT OF 7 RIGHT", out["banner"])
-            self.assertNotIn("text", out)
+            self.assertEqual(out["text"], "Accuracy: 100%.\nUp from 71% before the fix.")
             self.assertEqual((out["accuracy"], out["baseline"], out["outcome"], out["from"]), (100, 29, "ahead", 71))
             self.assertEqual(out["lines"]["fixed"], "Up from 71% before the fix.")
             self.assertEqual(out["lines"]["before_after"], "With column names only: 29%. With metrics: 100%.")
@@ -738,6 +739,10 @@ class ScopeTest(unittest.TestCase):
             "class": "pass", "ts": "2026-11-16T10:00:00+00:00", "isolation": "verified"}) + "\n" for i in "abc"))
         scored = self.acc("result", "--evals", str(ev))   # a baseline and a test again: the fix's items are done too
         self.assertEqual({s for _, s in status(scored)}, {"completed"})
+        # The score's lines for the card after it, as the code words them (the card draws the before and after).
+        self.assertEqual(self.acc("result", "--evals", str(ev), "--released", "Net Revenue:3", "--workspace", "Finance")["text"],
+                         "Accuracy: 67%.\nUp from 67% before the fix.\nNet Revenue version 3 is released in Finance.\n"
+                         "Based on 3 questions. Add more for a sharper score.")
         self.assertEqual([c for c, _ in status(scored)][-1], "Test again")
 
     def test_the_run_question_reads_right_for_one_question(self) -> None:

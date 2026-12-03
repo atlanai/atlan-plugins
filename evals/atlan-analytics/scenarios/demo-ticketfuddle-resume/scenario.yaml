@@ -45,6 +45,7 @@ checks:
     questions-as-host-shows: run
     questions-from-cards: run
     blocks-shown-unchanged: run
+    score-lines-from-result: {skip: "no accuracy check: demo-accuracy-loop covers it"}
     task-list-as-shipped: run
     task-list-follows-work: run
     task-list-through-the-check: {skip: "no accuracy check: demo-accuracy-loop covers it"}

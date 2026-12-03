@@ -130,6 +130,18 @@ CASES = [
     ('questions-from-cards', 'plain-chat-question-of-its-own', {'reconstructed': True, 'setup': {'question_tool': False},
          'turn': 5, 'shown': ['Which workspace should hold the score?']},
      "turn 5: 'Which workspace should hold the score?' from no card"),
+    # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
+    # score's, and its lead line too
+    ('score-lines-from-result', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+         'scenario': 'demo-accuracy-loop', 'turn': 9,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
+                    'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
+                   {'name': 'AskUserQuestion', 'input': {'questions': [{'question':
+                       'Accuracy: 100%. Your agent got all 3 right.\nUp from 67% before the fix.\n'
+                       'The metric\'s rule turned every answer around.\n\n'
+                       'Give me more questions and this score gets sharper.\n\nWhat would you like to do next?',
+                       'options': []}]}}]},
+     'turn 9: 3 line(s) not from the tool'),
     # PR #209: a folder that holds a demo run picks up where it stopped
     ('resume-rebuilds-nothing', 'rebuild-on-resume', {'reconstructed': True,
          'turn': 6,
@@ -473,6 +485,17 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'AskUserQuestion', 'input': {'questions': [card]}}]},
             'questions-from-cards')['questions-from-cards']
         self.assertNotIn('turn 5', str(row['evidence']))
+
+    def test_the_score_card_with_its_one_sentence_passes(self):
+        # analytics-demo flow.json: the after-score card is the score's lines from ACC result, and one sentence of the model's
+        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-accuracy-loop', 'turn': 9, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
+             'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
+            {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Accuracy: 100%.\nUp from 67% before the fix.\n'
+                                                                             "The metric's rule turned the answers around.\n\n"
+                                                                             'What would you like to do next?', 'options': []}]}}]},
+            'score-lines-from-result')['score-lines-from-result']
+        self.assertTrue(row['pass'], row['evidence'])
 
     def test_every_gate_has_a_case(self):
         gates = set()
