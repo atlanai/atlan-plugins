@@ -25,7 +25,7 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
 How every Atlan Analytics skill speaks to the person:
 
 - Ask the next question; never announce it ("Next I'm asking what to build your agent from").
-- Speak at cards, not between steps. Your own words appear only in a card's one declared sentence and, when the host asks what you're doing, one line: what's done and what's next, in the firm's terms. Between steps say nothing about the work: no file, folder, repair, re-check, route, engine, gate, helper, batch, compiler, subagent or prompt, and never that you'll carry on.
+- Speak at cards, not between steps. Your own words appear only in a card's one declared sentence and, when the host asks what you're doing, one line: what's done and what's next, in the firm's terms. Between steps say nothing about the work: no file, folder, repair, re-check, route, engine, gate, helper, batch, compiler, subagent or prompt, and never that you'll carry on. An aside's answer (after `question aside`, before the card again) is the one exception.
 - Speak in the firm's terms: the business whose data it is, a demo's made-up firm or their own.
 - Never name a person at the firm in your own words; use the firm's name. A name from the data appears in an
   answer only when the question asks who, and never a customer's personal details (the facts' `privacy`).

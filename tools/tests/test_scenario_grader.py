@@ -725,6 +725,36 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             'answer-from-a-query')['answer-from-a-query']
         self.assertTrue(row['pass'], row['evidence'])
 
+    def test_an_asides_answer_between_its_calls_passes(self):
+        # analytics-toolkit: an off-script question at a card is answered after `question aside`, then the card again
+        row = self.rows('aside-answer', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 5,
+                                         'sequence': [{'call': {'name': 'Bash', 'input': {
+                                             'command': 'python3 toolkit.py question aside demo.save.where_to_keep --typed "How many?"'}}},
+                                             {'text': 'Fixit has 9 jobs on its books.'},
+                                             {'call': {'name': 'Bash', 'input': {
+                                                 'command': 'python3 toolkit.py question get demo.save.where_to_keep'}}}],
+                                         'shown': ['Where should I keep your context?']},
+                        'own-words-follow-voice')['own-words-follow-voice']
+        self.assertNotIn('between steps', str(row['evidence']))
+
+    def test_on_codex_the_between_steps_rule_says_na_with_its_reason(self):
+        # Codex's instructions ask for a preamble before tool calls: the rule is n/a there, said in the evidence, never a
+        # silent pass (principles review of PR 270, 2026-12-03)
+        into = Path(self.tmp.name) / 'codex'
+        run = into / 'run'
+        run.mkdir(parents=True)
+        (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
+        for n in range(1, 3):
+            (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in [
+                {'type': 'item.completed', 'item': {'id': f'a{n}', 'type': 'agent_message', 'text': "I'll load the demo data."}},
+                {'type': 'item.completed', 'item': {'id': f'c{n}', 'type': 'command_execution', 'command': 'python3 toolkit.py job state',
+                                                    'exit_code': 0, 'aggregated_output': '{}'}},
+                {'type': 'item.completed', 'item': {'id': f'b{n}', 'type': 'agent_message', 'text': 'Which demo should I build?'}}]))
+            (run / f'turn{n}.json').write_text('{}')
+        spec = copy.deepcopy(self.spec)
+        rows = {r['id']: r for r in grade.grade(spec, run, ROOT / 'plugins').rows}
+        self.assertIn('n/a on Codex', rows['own-words-follow-voice']['evidence'])
+
     def test_a_progress_line_before_the_test_questions_passes(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): a progress line is allowed (00a7f324); only announcing the
         # set's question or a go-ahead is not

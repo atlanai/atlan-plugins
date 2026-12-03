@@ -654,7 +654,8 @@ class WholeResults(unittest.TestCase):
         skills = SCRIPTS.parent.parent
         for name in ('analytics-ask/SKILL.md', 'metrics-generation/SKILL.md', 'accuracy-check/SKILL.md', 'eval-generation/SKILL.md'):
             text = ' '.join((skills / name).read_text().split())
-            self.assertIn('Between calls, write nothing of your own', text, name)
+            # The rule itself is the toolkit's, said once (principles review of PR 270, 2026-12-03): each opening points to it.
+            self.assertIn("Your own words follow `analytics-toolkit`'s rule: speak at cards, not between steps.", text, name)
 
     def test_the_engine_says_data_where_it_means_a_local_file_too(self):
         # A rule change on a local SQLite run said the new rule "ran on the warehouse": the grade's reason says so for

@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from ..catalog import Result, check
+from ..codex_runs import host
 from ..runs import handed_over, norm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[5] / 'tools'))
@@ -34,22 +35,32 @@ def blocks(r):
     return [b for t in r.ts for b in handed_over(t)]
 
 
+# Codex's own agent instructions ask for a short preamble before tool calls, and its runs do so: a line before the first
+# command in each of 10 turns of a saved Fixit run. Failing that would grade the host, not the skill.
+CODEX_PREAMBLE = ('rule "between steps": n/a on Codex: the host asks for a short preamble before tool calls (a line before '
+                  'the first command in every turn of a saved run) and sends no nudge')
+ASIDE = re.compile(r'question aside\b')
+CARD_AGAIN = re.compile(r'question get\b')
+
+
 def between_steps(t, fixed):
     """The model's own lines written between tool calls in a turn that answer no nudge from the host: speak at cards, not
     between steps (docs/analytics-plugin-design.md). Each nudge is answered by the first text after it, in one line; the
-    turn's last message (after its last call) and blocks a tool handed over are outside the rule."""
+    turn's last message (after its last call), blocks a tool handed over and an aside's answer (after `question aside`,
+    before the card is got again) are outside the rule."""
     events = t.get('events') or []
     last_call = max((i for i, (kind, _) in enumerate(events) if kind == 'call'), default=-1)
-    bad, nudged = [], False
+    bad, nudged, aside = [], False, False
     for i, (kind, text) in enumerate(events):
         if kind == 'nudge':
             nudged = True
             continue
-        if kind != 'text':
+        if kind == 'call':
+            aside = bool(ASIDE.search(text)) or (aside and not CARD_AGAIN.search(text))
             continue
         own = [line for line in text.splitlines() if line.strip() and norm(line) not in fixed]
         answers, nudged = nudged, False
-        if i > last_call or not own:
+        if i > last_call or not own or aside:
             continue
         if not answers:
             bad.append(f'between steps, unasked: "{norm(own[0])[:60]}"')
@@ -59,13 +70,14 @@ def between_steps(t, fixed):
 
 
 @check('own-words-follow-voice', 'wording', "The model's own words: no internals, process talk, Voice breaks or a sample's "
-       "retired name, and none between steps: between tool calls only one line answering the host's nudge (Claude "
-       "transcripts; Codex writes a line before its commands every turn and has no nudge, so the rule is not applied there)")
+       "retired name, and none between steps: between tool calls only one line answering the host's nudge, or an aside's "
+       "answer (n/a on Codex, whose instructions ask for a preamble before tool calls, said in the evidence)")
 def own_words(r):
     fixed = {norm(line) for _, b in blocks(r) for line in b.splitlines()} | {norm(line) for line in r.x['welcome']}
     steps = {}
+    codex = host(r.path).get('host') == 'codex'
     for n, t in enumerate(r.ts, 1):
-        between = between_steps(t, fixed)
+        between = [] if codex else between_steps(t, fixed)
         if between:
             steps[n] = (False, between[:4])
         own = '\n'.join(line for line in t['shown'].splitlines() if norm(line) not in fixed)
@@ -77,4 +89,5 @@ def own_words(r):
         if wrong:
             steps[n] = (False, (steps.get(n, (False, []))[1] + wrong)[:4])
     bad = sorted({w for _, words in steps.values() for w in words})
-    return Result(r.shown_all.strip() and not bad, bad[:6] or 'ok', steps=steps)
+    evidence = bad[:6] or 'ok'
+    return Result(r.shown_all.strip() and not bad, f'{evidence}; {CODEX_PREAMBLE}' if codex else evidence, steps=steps)

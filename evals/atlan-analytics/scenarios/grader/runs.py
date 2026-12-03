@@ -115,7 +115,7 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
                 current['events'].append(('text', part['text']))
             elif part.get('type') == 'tool_use':
                 current['calls'].append(part)
-                current['events'].append(('call', part['name']))
+                current['events'].append(('call', (part.get('input') or {}).get('command') or part['name']))
                 if part['name'] == 'AskUserQuestion':
                     asks.add(part.get('id'))
                     current['text'].append(asked(part))
