@@ -226,6 +226,36 @@ class SharedWarehouseTableTest(unittest.TestCase):
         self.assertTrue(a2._related('customers', {'orders'}, rels))
         self.assertFalse(a2._related('customers', {'order summary'}, rels))
 
+    def test_a_disconnected_selector_reaches_the_measures_that_apply_its_values(self):
+        from tools.tests.test_page_scope import FACTS, FakeCtx, unit
+
+        selector = {'name': 'db.sch.selection', 'logical_name': 'Product Picker',
+                    'source_lineage': {'object': 'db.sch.selection'},
+                    'columns': [{'name': 'product', 'source_column': 'key'},
+                                {'name': 'category', 'source_column': 'family'}]}
+        selected = {'name': 'Picked Sales', 'formula_language': 'dax', 'home_table': 'sales',
+                    'formula': "CALCULATE([Total Sales], TREATAS(VALUES('Product Picker'[product]), sales[product]))"}
+        share = {**selected, 'name': 'Picked Share', 'formula': 'DIVIDE([Picked Sales], [Total Sales])'}
+        selection = {'scope': 'slicer', 'stage': 'dimension', 'column': 'category',
+                     'table': 'Product Picker', 'op': 'in', 'value': ['A', 'B'], 'evidence': 'saved selection'}
+        usage = [dict(unit('Shop', name, measures=(name,)), filters=[selection])
+                 for name in ('Picked Sales', 'Picked Share', 'Total Sales')]
+        facts = dict(FACTS, tables=[*FACTS['tables'], selector],
+                     measures=[*FACTS['measures'], selected, share], usage=usage)
+        with tempfile.TemporaryDirectory() as run:
+            ctx = FakeCtx(run, facts)
+            a2.body(ctx)
+        filters = {u['title']: u['filters'] for u in ctx.out['units']}
+        for name in ('Picked Sales', 'Picked Share'):
+            self.assertEqual(filters[name], [{**selection, 'column': 'family', 'table': 'db.sch.selection'}])
+        self.assertEqual(filters['Total Sales'], [])
+
+    def test_treatas_with_an_empty_table_name_does_not_supply_a_selector(self):
+        for src, dst in [("''[key]", "Sales[product]"), ("Selector[key]", "''[product]")]:
+            formula = f"CALCULATE([Total Sales], TREATAS(VALUES({src}), {dst}))"
+            self.assertEqual(bicompile.treatas_sources(formula, {}), set())
+            self.assertIsNone(bicompile._treatas_form(formula, {}, {'selector': 's', 'sales': 'f'}, []))
+
     def test_a_calculate_filter_reads_the_column_as_its_table_does(self):
         table = yaml.safe_load(bicompile.RULES.read_text())
         languages = {r['evidence'] for r in table['rules']} - set(evidence.CORE_SOURCES)

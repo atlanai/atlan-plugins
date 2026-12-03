@@ -185,6 +185,7 @@ from .statements import (  # noqa: F401
     _text_of,
     _treatas_form,
     _treatas_statement,
+    treatas_sources,
     _unique_aliases,
     _untransitioned_aggregate,
     _window_form,

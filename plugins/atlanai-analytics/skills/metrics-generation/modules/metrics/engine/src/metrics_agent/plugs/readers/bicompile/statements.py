@@ -1917,6 +1917,32 @@ def _statement_form(formula: str, measures: dict[str, str], table_of: dict[str, 
                 or _treatas_form(formula, measures, table_of, graph))
 
 
+def _treatas_columns(parts: list) -> tuple[str, str] | None:
+    """The source and target column tokens of TREATAS(VALUES(T[c]), F[x]) or DISTINCT."""
+    if len(parts) != 2 or len(parts[1]) != 1:
+        return None
+    head, values = _call_head(parts[0])
+    if head not in ("VALUES", "DISTINCT") or len(values) != 1:
+        return None
+    if any(kind not in ("qualified", "quoted_qualified") or not _table_ref(token)
+           for kind, token in (values[0], parts[1][0])):
+        return None
+    return values[0][1], parts[1][0][1]
+
+
+def treatas_sources(formula: str, measures: dict[str, str]) -> set[str]:
+    """Logical tables whose filtered members a TREATAS reads, including referenced measures."""
+    toks = _expanded_tokens(formula, measures)
+    sources = set()
+    for i, (kind, token) in enumerate(toks):
+        if kind == "func" and token.upper() == "TREATAS" and toks[i + 1:i + 2] == [("lparen", "(")]:
+            _, args = _call_args(toks, i + 1)
+            pair = _treatas_columns(args)
+            if pair:
+                sources.add(_table_ref(pair[0]).lower())
+    return sources
+
+
 def _treatas_form(formula: str, measures: dict[str, str], table_of: dict[str, str],
                   graph: list[dict], depth: int = 0) -> dict | None:
     """`CALCULATE(e, TREATAS(VALUES(T[c]), F[x]), ...)` where T is a table no relationship of
@@ -1947,21 +1973,16 @@ def _treatas_form(formula: str, measures: dict[str, str], table_of: dict[str, st
         if th != "TREATAS":
             keep.append(arg)
             continue
-        tparts = _split_top(tin)
-        if len(tparts) != 2:
+        pair = _treatas_columns(_split_top(tin))
+        if not pair:
             return None
-        vh, vin = _call_head(tparts[0])
-        if vh not in ("VALUES", "DISTINCT") or len(vin) != 1 \
-                or vin[0][0] not in ("qualified", "quoted_qualified") \
-                or len(tparts[1]) != 1 \
-                or tparts[1][0][0] not in ("qualified", "quoted_qualified"):
-            return None
-        t_phys = tmap.get(str(_table_ref(vin[0][1]) or "").lower())
-        f_phys = tmap.get(str(_table_ref(tparts[1][0][1]) or "").lower())
+        src, dst = pair
+        t_phys = tmap.get(_table_ref(src).lower())
+        f_phys = tmap.get(_table_ref(dst).lower())
         if not t_phys or not f_phys or _bare(t_phys) in touched \
                 or _bare(t_phys) == _bare(f_phys):
             return None
-        c, x = _column_ref(vin[0][1]), _column_ref(tparts[1][0][1])
+        c, x = _column_ref(src), _column_ref(dst)
         edges.append({"from_table": f_phys, "from_column": x, "to_table": t_phys,
                       "to_column": c, "cardinality": "M:M", "kind": "relationship",
                       "is_active": True, "join_type": "inner",
