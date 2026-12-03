@@ -437,7 +437,8 @@ def after_answer(run, widget=False, data=None, engine_dir=None, accuracy=False):
         parts += ['check how accurate it is'] if check else []
         parts += ["build a dashboard from your agent's answers"] if board else []
         return {'text': 'Next: ' + (', '.join(parts[:-1]) + ', or ' + parts[-1] if len(parts) > 1 else parts[0]) + '.'}
-    options = suggested[:1] + check + suggested[1:] + board + [done]
+    # Questions together, then what comes after asking: a check between two questions split them (Desktop, 2026-12-03).
+    options = suggested + check + board + [done]
     # `plain` is the question for plain chat, which has no Other entry to type in.
     return {'header': 'Next', 'question': 'What next? Pick one, or type another question in Other.',
             'plain': 'What next? Pick one, or type another question.', 'options': options}
@@ -496,7 +497,7 @@ def ready(run, widget=False, data=None, engine_dir=None, accuracy=False, recap=F
     own = [{'label': 'Answer my question', 'description': f.interaction['question']}] \
         if f.interaction.get('question') and not f.interaction.get('asked') else []
     suggested = own + _supported(made, limit=4 - 1 - len(check) - len(board) - len(own))
-    options = suggested[:1] + check + suggested[1:] + board
+    options = suggested + check + board   # questions together, then what comes after asking
     if options:
         options.append(done)
     # With nothing to pick, no native question: the text ends on the question and the person types.
