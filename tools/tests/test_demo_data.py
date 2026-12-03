@@ -581,6 +581,19 @@ class DemoFlow(unittest.TestCase):
         card = self.fixes_card()
         self.assertIn('demo.check.pick_fixes.<a>+<b>', card['next']['say'])
 
+    def test_done_after_the_score_finishes_the_demo(self):
+        # Validation of PR 270 at bfa8f098 (2026-12-03), r65-r66: "I'm done" after the score led to the card after an
+        # answer, which asked for a sentence on an answer nobody had just given.
+        self.set_card()
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.after_score'
+        kit.job.save_job(self.folder, job)
+        done = kit.questions.choose(self.folder, 'demo.check.after_score.done')
+        self.assertEqual(done['next'], {'kind': 'question', 'run': 'demo.wrap.close'})
+        with mock.patch.object(kit.questions, 'project', return_value={'text': 'Your agent is built and ready.'}):
+            closed = kit.questions.get_question(self.folder, 'demo.wrap.close')
+        self.assertEqual(closed['print'], 'Your agent is built and ready.')
+
     def test_a_composed_card_takes_its_commands_result_piped_whole(self):
         # Audit #4 (2026-12-03): the flow says to pipe `ACC fixes`'s output, which holds the card in `ask`; the toolkit
         # took only a bare ask and refused the result as it came.

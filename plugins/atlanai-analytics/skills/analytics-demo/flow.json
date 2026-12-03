@@ -575,10 +575,10 @@
     {
      "id": "done",
      "label": "I'm done",
-     "description": "Keep the score on this machine.",
+     "description": "Keep the score on this machine and finish the demo here.",
      "leads_to": {
       "kind": "question",
-      "run": "demo.ask.after_answer"
+      "run": "demo.wrap.close"
      }
     }
    ]
