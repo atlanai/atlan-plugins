@@ -189,9 +189,10 @@ CASES = [
          {'name': 'AskUserQuestion', 'input': {'questions': [{
              'question': 'All saved locally for you.\n\nWhat would you like to ask?', 'options': [{'label': 'A?'}]}]}}]},
      'turn 5: rule "as given": "Stored on this machine.'),
-    # Desktop session, PR 270 at f0845597, 2026-12-03: a composed card (then the set's) came back with an empty question,
-    # and the model asked it in words of its own; each line it asked was in some tool's result, so "from a card" passed
-    ('questions-from-cards-as-designed', 'card-handed-over-without-its-question', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03',
+    # Constructed on the fixes card: in the Desktop session (PR 270 at f0845597, 2026-12-03) the set's card, since removed,
+    # came back with an empty question and the model asked it in words of its own; that run never showed the fixes card
+    # fail. Each line it asked was in some tool's result, so "from a card" passed
+    ('questions-from-cards-as-designed', 'card-handed-over-without-its-question', {'reconstructed': True,
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'id': 'demo.check.pick_fixes', 'ask_native': {'header': 'Fixes', 'question': '',
@@ -201,6 +202,18 @@ CASES = [
                                                                          'options': [{'label': 'Fix 1: Net revenue (Recommended)',
                                                                                       'description': 'Change its rule.'}]}]}}]},
      'a card with no question'),
+    # Constructed (principles review of PR 270, 2026-12-03): the same card with its text and no question; the rule read
+    # only the block's first line, which the text filled
+    ('questions-from-cards-as-designed', 'card-with-text-and-no-question', {'reconstructed': True,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
+                    'result': json.dumps({'id': 'demo.check.pick_fixes', 'ask_native': {'header': 'Fixes',
+                                          'question': '1. Net revenue: count only closed orders.',
+                                          'options': [{'label': 'Fix 1: Net revenue (Recommended)', 'description': 'Change its rule.'}]}})},
+                   {'name': 'AskUserQuestion', 'input': {'questions': [{'question': '1. Net revenue: count only closed orders.\n\nWhich fixes should I apply?',
+                                                                         'options': [{'label': 'Fix 1: Net revenue (Recommended)',
+                                                                                      'description': 'Change its rule.'}]}]}}]},
+     'a card with no question: "1. Net revenue'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
     # score's, and its lead line too
     ('blocks-shown-unchanged', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',

@@ -495,7 +495,7 @@ class DemoFlow(unittest.TestCase):
         job['expect'] = 'demo.check.pick_fixes'
         kit.job.save_job(self.folder, job)
         composed = self.folder / 'ask.json'
-        composed.write_text(json.dumps({'text': 'Miss 3: the rule left out refunds.', 'options': [
+        composed.write_text(json.dumps({'question': 'Which fixes should I apply?', 'text': 'Miss 3: the rule left out refunds.', 'options': [
             {'label': 'Fix 1: Net revenue (Recommended)', 'description': 'I change Net revenue so refunds come off.'},
             {'label': 'Fix 2: Gross margin', 'description': 'I change Gross margin so cancelled jobs are out.'},
             {'label': 'Keep the score', 'description': 'Apply nothing.'}]}))
@@ -770,7 +770,13 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(card['ask_native']['question'].splitlines()[-1], 'Which fixes should I apply?')
         self.assertIn('Which fixes should I apply?\n', card['print'])
 
-    def fixes_card(self):
+    def test_a_composed_card_with_no_question_is_refused(self):
+        # Principles review of PR 270 (2026-12-03): a composed card whose flow and command both give no question was
+        # handed over with "question": "", which the model fills in its own words.
+        with self.assertRaisesRegex(kit.flow.FlowError, 'no question'):
+            self.fixes_card(question=None)
+
+    def fixes_card(self, question='Which fixes should I apply?'):
         """The fixes card, asked right after "Check how accurate it is" on the ready card, with ACC fixes's ask."""
         self.at(['sources', 'test', 'save'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
                                                 'demo.scope.build_from': 'dashboard', 'demo.save.where_to_keep': 'local'})
@@ -779,7 +785,7 @@ class DemoFlow(unittest.TestCase):
         kit.job.save_job(self.folder, job)
         kit.questions.choose(self.folder, 'demo.ask.ready.check')
         ask = self.folder / 'ask.json'
-        ask.write_text(json.dumps({'question': 'Which fixes should I apply?', 'text': '1. Net revenue: a rule.', 'options': [
+        ask.write_text(json.dumps({**({'question': question} if question else {}), 'text': '1. Net revenue: a rule.', 'options': [
             {'label': 'Fix 1: Net revenue (Recommended)', 'description': 'Change its rule.'},
             {'label': 'Keep the score', 'description': 'Leave the rules as they are.'}]}))
         return kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(ask))

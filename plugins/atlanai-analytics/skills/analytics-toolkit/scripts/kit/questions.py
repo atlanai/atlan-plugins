@@ -148,6 +148,10 @@ def get_question(folder, qid, free_text=None, options=None):
         save_job(folder, job)
         # The composing command's own text (the fixes, one block per miss) comes first; the flow's text follows.
         text = '\n\n'.join(x for x in (given_text, text_of(q.get('text', ''), ctx, sample)) if x)
+        if not (q.get('question') or given_question):
+            # A card with no question is asked in the model's own words (Desktop session, PR 270 at f0845597).
+            raise FlowError(f'{qid}: no question: neither the flow nor its composing command gave one. Pass the command\'s '
+                            'result whole, with its "question", on stdin.')
         result = card(qid, q.get('header', ''), text, q.get('question') or given_question, opts,
                       multiple=bool(q.get('multiple')))
         return asked(folder, job, qid, q, result)
