@@ -25,6 +25,10 @@ CASES = [
     # Fable review of this eval (2026-12-02): a swapped answer passed
     ('answer-from-a-query', 'wrong-answer', {'reconstructed': True, 'turn': 7, 'shown': ['**9,999** · Answer', 'Which venue sold the most tickets?']},
      "not in a query result: ['9999']"),
+    # Off-script review (2026-12-02): only the first answer was graded, so a follow-up the model worked out itself passed
+    ('answer-from-a-query', 'later-answer-not-from-a-query', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 12,
+         'shown': ['**4,321** · Answer', 'Weekend orders, month by month.']},
+     "step 12: numbers shown ['4321'], not in a query result: ['4321']"),
     # main, run ab2 run 1 (2026-12-02): a figure "without them" worked out by the model, not by a query (numbers neutral)
     ('answer-from-a-query', 'number-worked-out-by-the-model', {'run': 'ab2 run 1 (main, 2026-12-02)',
          'turn': 7,
