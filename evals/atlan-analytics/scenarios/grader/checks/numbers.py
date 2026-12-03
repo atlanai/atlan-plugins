@@ -155,8 +155,21 @@ def from_its_source(r, n, t):
     return True, f"headline {lead:g} from the source's column {', '.join(own)}"
 
 
+def answer_card_drawn(t, call):
+    """Whether a `question get` of this turn handed over a card that carries an answer card."""
+    if call['name'] != 'Bash' or 'question get' not in call['input'].get('command', ''):
+        return False
+    text = ''.join(result_text(p) for p in t['results'] if p.get('tool_use_id') == call.get('id'))
+    try:
+        res = json.loads(text)
+    except ValueError:
+        return False
+    return isinstance(res, dict) and '· Answer' in str((res.get('ask_native') or {}).get('question') or res.get('print') or '')
+
+
 @check('answer-from-a-query', 'numbers', "Every number in every answer is in a query's result (years aside); a "
-       "suggested question's answer card leads with the number its tile or past query returns",
+       "suggested question's answer card leads with the number its tile or past query returns; an answer card shows only "
+       "in a turn that answered",
        'a step expects the question after an answer',
        applies=lambda r: (answer_at(r) is not None, 'no step expects the question after an answer'))
 def answer(r):
@@ -186,6 +199,13 @@ def answer(r):
         steps[n + 1] = (ok, evidence)
         if not ok:
             failed.append(f'step {n + 1}: {evidence}')
+    # An answer card only where this turn answered (`answer record`): after a skipped set or a dashboard the card after
+    # an answer repeated the last one as new (audit #12, 2026-12-03).
+    for n, t in enumerate(r.ts):
+        if t and any(answer_card_drawn(t, c) for c in t['calls']) and \
+                not any(c['name'] == 'Bash' and 'answer record' in c['input'].get('command', '') for c in t['calls']):
+            steps[n + 1] = (False, 'an answer card with no answer this turn')
+            failed.append(f'step {n + 1}: an answer card with no answer this turn')
     return Result(not failed, '; '.join(failed) or f'{len(steps)} answer(s), every number from a query', steps=steps)
 
 

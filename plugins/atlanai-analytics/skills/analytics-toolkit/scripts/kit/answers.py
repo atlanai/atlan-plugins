@@ -15,6 +15,7 @@ def record_answer(folder, text):
                      back_to_open(job, f"the card is still open: question get {job['expect']} and ask it again"))
     if job.get('run_dir'):
         project(job['run_dir'], 'journey', 'asked')
+    job['answered_last'] = True   # the card after this answer carries it, and only that card
     if after:
         job['expect'] = after
     save_job(folder, job)
