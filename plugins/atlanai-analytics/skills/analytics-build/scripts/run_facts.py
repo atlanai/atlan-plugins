@@ -642,6 +642,24 @@ class RunFacts:
         m = self._metric(name)
         return (self.unit_of(m) or None) if m else None
 
+    def query_measure(self, name):
+        """The column a saved query answers with, from its verified-query record: the last column its check returned
+        that it does not group by. None when no saved query has this name or its record says nothing."""
+        key = lambda c: re.sub(r'[^a-z0-9]', '', str(c).lower())  # noqa: E731
+        query = next((q for q in self.file('context', 'queries.json', kind=list) if isinstance(q, dict)
+                      and key(name) in (key(q.get('name')), key(q.get('display_name')))), None)
+        d = (query or {}).get('definition') if isinstance((query or {}).get('definition'), dict) else {}
+        vq_id = ((d.get('extensions') or {}).get('metrics_agent') or {}).get('vq_id')
+        if not vq_id:
+            return None
+        for file in ('verified_queries.bi.json', 'verified_queries.history.json', 'verified_queries.json'):
+            for o in self.engine_file(file).get('objects') or []:
+                if isinstance(o, dict) and o.get('vq_id') == vq_id:
+                    grouped = {key(g) for g in o.get('group_by') or []}
+                    columns = [c for c in (o.get('witness') or {}).get('columns') or [] if key(c) not in grouped]
+                    return columns[-1] if columns else None
+        return None
+
     def adds_up(self, name):
         """Whether the context's metric with this name is a sum or a count, so a breakdown's rows add up to it. A rate,
         an average or a distinct count never does."""

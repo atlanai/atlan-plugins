@@ -92,7 +92,7 @@ def answer_from(given, result, facts=None, sql=None):
     columns = [c.get('name') if isinstance(c, dict) else str(c) for c in result.get('columns') or []]
     rows = [r for r in result.get('rows') or [] if isinstance(r, list) and r]
     try:
-        lead = _lead_column(given, names, columns, rows, num, key) if rows else None
+        lead = _lead_column(given, names, columns, rows, num, key, facts) if rows else None
     except AnswerColumnUnclear:
         if 'headline' not in data:   # a headline of the caller's own says what answers
             raise
@@ -134,11 +134,17 @@ class AnswerColumnUnclear(ValueError):
     """A result with several number columns and none the card can tell is the answer: the caller names it."""
 
 
-def _lead_column(given, names, columns, rows, num, key):
-    """The column that answers: the one the caller names (`column`), else the one named for the asked metric, else the
-    only number column. With several and none of these, the card refuses rather than lead with the first: a gross
+def _lead_column(given, names, columns, rows, num, key, facts=None):
+    """The column that answers: a saved query's own answer column, else the one the caller names (`column`), else the
+    one named for the asked metric, else the only number column. With several and none of these, the card refuses rather than lead with the first: a gross
     margin by job led with contract value, the first number column (Desktop session, PR 270 at f0845597, 2026-12-03)."""
     numeric = sorted({i for r in rows for i, v in enumerate(r) if num(v) and i < len(columns)})
+    # A saved query's answer leads with the column the saved query answers with, from its own record: the tool
+    # decides, not the caller.
+    measure = facts.query_measure(names[0]) if facts and names and hasattr(facts, 'query_measure') else None
+    own = [i for i in numeric if measure and key(columns[i]) == key(measure)]
+    if own:
+        return own[0]
     asked = given.get('column')
     if isinstance(asked, str) and asked.strip():
         found = [i for i, c in enumerate(columns) if key(c) == key(asked)]

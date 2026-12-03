@@ -94,7 +94,7 @@ def sources(r):
                     continue
                 words = str((said.get(o.get('vq_id')) or {}).get('question') or o.get('question') or '').strip()
                 first = re.match(r'(.+?\?)(?=\s|$)', words)
-                out.setdefault(norm(first.group(1) if first else words).lower(), o['witness'])
+                out.setdefault(norm(first.group(1) if first else words).lower(), {**o['witness'], 'group_by': o.get('group_by') or []})
     return out
 
 
@@ -129,9 +129,10 @@ def from_its_source(r, n, t):
     if lead is None:
         return False, 'no answer card with a number'
     key = lambda c: re.sub(r'[^a-z0-9]', '', str(c).lower())  # noqa: E731
-    sample = witness.get('sample') or [[]]
-    own = [c for i, c in enumerate(witness.get('columns') or []) if any(value(row[i]) is not None for row in sample
-                                                                         if isinstance(row, list) and i < len(row))]
+    # The source's one answer column: the last it returns that it does not group by (a breakdown's measure), never any
+    # other number it returns beside it.
+    grouped = {key(g) for g in witness.get('group_by') or []}
+    own = [c for c in witness.get('columns') or [] if key(c) not in grouped][-1:]
     found = []
     for part in t['results']:
         try:

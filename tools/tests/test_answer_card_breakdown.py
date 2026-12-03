@@ -92,6 +92,19 @@ class BreakdownAnswerCard(unittest.TestCase):
         self.assertEqual(data['rows'], [['Job A', 120.0], ['Job B', 80.0]])
         self.assertEqual(data['headline'], 'Net Fee Revenue: $200')
 
+    def test_a_saved_querys_answer_leads_with_its_own_answer_column(self):
+        # Principles review of PR 270 (2026-12-03): for a saved query the tool decides the column, from the saved
+        # query's verified-query record (the column it returns and does not group by), whatever `column` says.
+        write(self.run / 'context' / 'queries.json', [{'name': 'margin-by-job', 'definition': {
+            'sql': 'SELECT job, SUM(m) AS margin FROM t GROUP BY job', 'extensions': {'metrics_agent': {'vq_id': 'bi-a'}}}}])
+        write(self.facts.engine / 'verified_queries.bi.json', {'objects': [
+            {'vq_id': 'bi-a', 'group_by': ['job'], 'witness': {'columns': ['job', 'margin'], 'sample': [['Job A', '120.0']]}}]})
+        facts = run_facts.RunFacts(self.run)
+        result = {'columns': [{'name': 'job'}, {'name': 'contract_value'}, {'name': 'margin'}],
+                  'rows': [['Job A', 900.0, 120.0], ['Job B', 700.0, 80.0]], 'truncated': False}
+        data = visuals.answer_from({'question': QUESTION, 'metrics': ['margin-by-job'], 'column': 'contract_value'}, result, facts)
+        self.assertEqual(data['rows'], [['Job A', 120.0], ['Job B', 80.0]])
+
     def test_several_number_columns_and_none_named_refuses_naming_the_column_flag(self):
         result = {'columns': [{'name': 'job'}, {'name': 'contract_value'}, {'name': 'margin'}],
                   'rows': [['Job A', 900.0, 120.0], ['Job B', 700.0, 80.0]], 'truncated': False}
