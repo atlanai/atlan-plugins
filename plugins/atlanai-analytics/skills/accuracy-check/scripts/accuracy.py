@@ -291,20 +291,25 @@ def cmd_result(a) -> dict:
     runs = _runs(ev)
     if not runs:
         raise Blocked("This eval folder has no scored run yet.")
-    first, last = _score(ev, runs[0]), _score(ev, runs[-1])
+    # Before and after the fix, each as its own run's comparison has it, so the line beside "Accuracy" counts the same
+    # questions: a summary of the whole run left a question out on one side only (audit #7, 2026-12-03: "Up from 88%
+    # before the fix" beside "Accuracy: 86%."). The first run's is drawn first, so the latest run's card is the last.
+    before_fix = (_compare(ev, runs[0]).get("result") or {}) if len(runs) > 1 else None
     # Every check runs the raw-source pass, so every result is against column names only, on the latest run.
     compared = _compare(ev, runs[-1])
     res = compared.get("result") or {}
-    if not res:
+    if not res or (before_fix is not None and "accuracy" not in before_fix):
         raise Blocked("The comparison has no result numbers. Run the before-and-after again, then ask for the result.")
+    frm, to = (before_fix or res)["accuracy"], res["accuracy"]
     right = bool(res.get("all_right"))
     out = {"status": "ok", "banner": "\n".join(b.format(n=res["questions"]) for b in BANNER) if right else "",
            **{k: res[k] for k in ("accuracy", "baseline", "lift", "outcome", "questions", "small_set", "misses",
                                   "turned_around", "lost", "left_out", "lines")},
-           "all_right": right, "fixed": len(runs) > 1, "from": first["pct"], "to": last["pct"],
+           "all_right": right, "fixed": len(runs) > 1, "from": frm, "to": to,
            "source": SOURCE if a.generated else ""}
     if len(runs) > 1:
-        out["lines"] = {**out["lines"], "fixed": f"Up from {first['pct']}% before the fix."}
+        out["lines"] = {**out["lines"], "fixed": f"Up from {frm}% before the fix." if to > frm else
+                        f"Down from {frm}% before the fix." if to < frm else "The same as before the fix."}
     out["reply_line"] = reply_line(len(res.get("misses") or []))
     # The score's lines for the card that follows the result, as they are: the card draws the before and after.
     released = [f"{name} version {version} is released in {getattr(a, 'workspace', None)}." for name, _, version in

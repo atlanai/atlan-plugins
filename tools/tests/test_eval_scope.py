@@ -404,9 +404,11 @@ class ScopeTest(unittest.TestCase):
                   "misses": [], "turned_around": [1, 2, 3, 4, 5], "lost": [], "left_out": 0, "all_right": True,
                   "lines": {"accuracy": "Accuracy: 100%.",
                             "before_after": "With column names only: 29%. With metrics: 100%.", "small_set": ""}}
+        before_fix = {**result, "accuracy": 71, "all_right": False}
         with mock.patch.object(acc, "_score", lambda e, v: scores[v]), \
                 mock.patch.object(acc, "_compare", lambda e, after: compared.append(after) or
-                                  {"report": "card", "widget": "<div>card</div>", "result": result}):
+                                  {"report": "card", "widget": "<div>card</div>",
+                                   "result": before_fix if after == "baseline" else result}):
             ns = lambda **kw: __import__("argparse").Namespace(**{**dict(evals=str(ev), agent="job agent", firm="Acme",
                                                                          generated=False, widget=False), **kw})
             out = acc.cmd_result(ns())
@@ -417,14 +419,25 @@ class ScopeTest(unittest.TestCase):
             self.assertEqual((out["accuracy"], out["baseline"], out["outcome"], out["from"]), (100, 29, "ahead", 71))
             self.assertEqual(out["lines"]["fixed"], "Up from 71% before the fix.")
             self.assertEqual(out["lines"]["before_after"], "With column names only: 29%. With metrics: 100%.")
-            # The comparison is always against the latest run, and a widget only when asked for.
-            self.assertEqual(compared, ["v1"])
+            # Before the fix is the first run's comparison, drawn first; the card is the latest run's, and a widget only
+            # when asked for.
+            self.assertEqual(compared, ["baseline", "v1"])
             self.assertNotIn("widget", out)
             self.assertEqual(acc.cmd_result(ns(widget=True))["widget"], "<div>card</div>")
             self.assertEqual(acc.cmd_result(ns(generated=True))["source"], acc.SOURCE)
             with mock.patch.object(acc, "_compare", lambda e, after: {"report": "card", "result": {
                     **result, "all_right": False, "accuracy": 86, "misses": [{"number": 3, "question": "Q?"}]}}):
                 self.assertEqual(acc.cmd_result(ns())["banner"], "")  # no banner with a miss left
+            # Audit #7 (2026-12-03): the summary of the first run scored 88% on every question, its comparison 86% with one
+            # question left out; the line beside "Accuracy: 86%" said "Up from 88% before the fix". Each side is its
+            # own run's comparison, and the word follows the sign.
+            for first_pct, last_pct, line in ((88, 86, "Down from 88% before the fix."), (86, 86, "The same as before the fix."),
+                                              (63, 86, "Up from 63% before the fix.")):
+                with self.subTest(first=first_pct, last=last_pct), mock.patch.object(acc, "_score", lambda e, v: {
+                        "line": "", "n": 8, "pct": 88}), mock.patch.object(acc, "_compare", lambda e, after: {"report": "card", "result": {
+                            **result, "all_right": False, "accuracy": first_pct if after == "baseline" else last_pct}}):
+                    got = acc.cmd_result(ns())
+                    self.assertEqual((got["from"], got["to"], got["lines"]["fixed"]), (first_pct, last_pct, line))
             (ev / "state.json").write_text(json.dumps({"ids": {"agent_id": "agent_01a", "experiments": {
                 "baseline": "experiment_01b", "v1": "experiment_01c"}}}))
             saved = acc.cmd_saved(__import__("argparse").Namespace(evals=str(ev), agent="job agent", workspace="WS",
@@ -911,7 +924,7 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual({s for _, s in status(scored)}, {"completed"})
         # The score's lines for the card after it, as the code words them (the card draws the before and after).
         self.assertEqual(self.acc("result", "--evals", str(ev), "--released", "Net Revenue:3", "--workspace", "Finance")["text"],
-                         "Accuracy: 67%.\nUp from 67% before the fix.\nNet Revenue version 3 is released in Finance.\n"
+                         "Accuracy: 67%.\nThe same as before the fix.\nNet Revenue version 3 is released in Finance.\n"
                          "Based on 3 questions. Add more for a sharper score.")
         self.assertEqual([c for c, _ in status(scored)][-1], "Test again")
 
