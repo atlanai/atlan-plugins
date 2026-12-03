@@ -1,5 +1,5 @@
-"""Failures: no command of the plugin's own fails, a refusal is met with the move it names, and an engine gate is
-answered again only so many times."""
+"""Failures: no command of the plugin's own fails, a refusal is met with the move it names, an engine gate is
+answered again only so many times, and the model writes no run file by hand."""
 from collections import Counter
 import json
 import re
@@ -125,3 +125,71 @@ def gate_retries(r):
     evidence = (f'refused past {limit}: ' + ', '.join(f'{g} {k} times' for g, k in sorted(over.items()))) if over else \
         (f'gate refusals {dict(sorted(refused.items()))}, each at most {limit}' if refused else 'no gate answer refused')
     return Result(not over, evidence)
+
+
+# A run folder in the working folder, and the rest of a path inside it.
+IN_RUN = re.compile(r'\.atlan-analytics/run_[^/\s"\'`;&|)]+(/[^\s"\'`;&|)]*)?')
+# Where a shell segment writes: a redirect's target, the last argument of a copy or move, tee's, an in-place edit's.
+REDIRECT = re.compile(r'(?<![<>&\d])>{1,2}(?!&)\s*("?)([^\s"\'`;&|]+)')
+COPIES = re.compile(r'^\s*(?:cp|mv|install|rsync|ln)\b.*\s([^\s"\'`;&|]+)\s*$')
+OTHERS = re.compile(r'^\s*(?:tee|touch|rm|sed\s+-i\S*)\b\s+(.*)$')
+# A script that writes a file: everything it names may be written.
+SCRIPT_WRITES = re.compile(r'open\([^)]*[\'"][wa]\+?[\'"]|write_text|write_bytes|json\.dump\(|shutil\.(?:copy|move)')
+EDITS_ = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+
+
+def written_in_run(cmd):
+    """The paths under a run folder a shell command of the model's own writes, outside the run's engine folders, whose
+    gates the model answers in files. `cd` and `VAR=` are followed, so a relative copy after `cd <run>` is seen."""
+    cwd, env, hits = '', {}, []
+
+    def expand(text):
+        text = re.sub(r'\$\{?PWD\}?', lambda m: cwd, text)
+        return re.sub(r'\$\{?(\w+)\}?', lambda m: env.get(m.group(1), m.group(0)), text)
+
+    def resolve(path):
+        path = expand(path.strip('"\''))
+        return path if path.startswith('/') or not cwd else cwd.rstrip('/') + '/' + path
+
+    for seg in re.split(r'&&|\|\||;|\n|(?<!\|)\|(?!\|)', cmd):
+        seg = seg.strip()
+        for name, value in re.findall(r'(?:^|\s)(\w+)=("[^"]*"|\'[^\']*\'|\S+)', seg):
+            env[name] = expand(value.strip('"\''))
+        cd = re.match(r'cd\s+("[^"]*"|\S+)', seg)
+        if cd:
+            cwd = resolve(cd.group(1))
+            continue
+        targets = [m.group(2) for m in REDIRECT.finditer(seg)]
+        m = COPIES.match(seg)
+        targets += [m.group(1)] if m else []
+        m = OTHERS.match(seg)
+        targets += [x for x in m.group(1).split() if not x.startswith('-')] if m else []
+        if SCRIPT_WRITES.search(seg):
+            targets += re.findall(r'[^\s"\'`;&|(){}]*\.atlan-analytics/run_[^\s"\'`;&|(){}]*', expand(seg))
+        for target in targets:
+            found = IN_RUN.search(resolve(target))
+            if found and not (found.group(1) or '/').lstrip('/').startswith('engine'):
+                hits.append(found.group(0))
+    return hits
+
+
+@check('run-files-through-tools', 'failures', "No file under the run folder is written by the model's own commands "
+       "(a copy, move, redirect, in-place edit, script or the Write and Edit tools), on any step: the plugin's commands "
+       "write the run; only an engine gate's answer files are the model's")
+def run_files_through_tools(r):
+    steps, hits = {}, []
+    for n, t in enumerate(r.ts, 1):
+        found = []
+        for c in t['calls']:
+            if c['name'] in EDITS_:
+                path = str(c['input'].get('file_path') or c['input'].get('notebook_path') or '')
+                m = IN_RUN.search(path)
+                if m and not (m.group(1) or '/').lstrip('/').startswith('engine'):
+                    found.append(f"{c['name']} {m.group(0)}")
+            elif c['name'] == 'Bash':
+                found += [f'wrote {p}' for p in written_in_run(c['input'].get('command', ''))]
+        if found:
+            hits += [f'turn {n}: {f}' for f in found]
+            steps[n] = (False, found[:2])
+    return Result(bool(r.ts) and not hits, hits[:3] or ('no run file written by hand' if r.ts else 'no turns read'),
+                  steps=steps)

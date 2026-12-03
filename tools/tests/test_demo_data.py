@@ -278,6 +278,15 @@ if __name__ == '__main__':
     unittest.main()
 
 
+def exported(run_dir):
+    """A run whose engine exported its five files, as metrics-generation's exporter writes them."""
+    (run_dir / 'context').mkdir(parents=True, exist_ok=True)
+    for name in kit.metrics.EXPORTED:
+        f = run_dir / 'engine-export' / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps([{'name': name}]))
+
+
 class DemoFlow(unittest.TestCase):
     """The demo's flow.json, as the toolkit reads it: every name it uses is one the toolkit knows,
     and a pick the question does not offer is refused."""
@@ -513,7 +522,7 @@ class DemoFlow(unittest.TestCase):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         job = kit.job.load_job(self.folder)
         run_dir = self.folder / '.atlan-analytics' / 'run_x'
-        run_dir.mkdir(parents=True)
+        exported(run_dir)
         job.update(run_dir=str(run_dir), engine_config='cfg.json', engine_prepared=True, dataset='yard',
                    picks={'demo.setup.ready_to_build': 'start', 'demo.scope.build_from': 'dashboard'})
         kit.job.save_job(self.folder, job)
@@ -531,6 +540,62 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(out['checks']['passed'], 6)
         self.assertEqual(out['next'], {'kind': 'question', 'run': 'demo.save.where_to_keep'})
 
+    def test_the_build_installs_its_export_into_the_context_before_it_checks(self):
+        # Desktop session, PR 270 at 102baf7b (2026-12-03): metrics step exported, recorded the engine run and checked an
+        # empty context ("ran": 0, "ok"); the model then copied the five files into the context by hand.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        run_dir = self.folder / '.atlan-analytics' / 'run_x'
+        exported(run_dir)
+        (run_dir / 'context' / 'candidate-checks.json').write_text('{}')   # survey and history leave this empty
+        job.update(run_dir=str(run_dir), engine_config='cfg.json', engine_prepared=True, dataset='yard',
+                   picks={'demo.setup.ready_to_build': 'start', 'demo.scope.build_from': 'dashboard'})
+        kit.job.save_job(self.folder, job)
+        seen = {}
+
+        def project(run, *args, **kw):   # the run's helpers; the install itself is the toolkit's, and real
+            if args[:1] == ('check-all',):
+                seen['context'] = sorted(p.name for p in (run_dir / 'context').iterdir())
+                return {'status': 'ok', 'ran': 2, 'passed': 2, 'failed': []}
+            return {}
+        with mock.patch.object(kit.metrics, 'engine', return_value=(0, '', {'status': 'complete'}, '')), \
+                mock.patch.object(kit.metrics, 'project', side_effect=project), \
+                mock.patch.object(kit.job, 'state', return_value={'due': [], 'next_question': 'demo.save.where_to_keep'}):
+            out = kit.metrics.step_metrics(self.folder, 'm')
+            self.assertEqual(out['installed'], list(kit.metrics.EXPORTED))
+            for name in kit.metrics.EXPORTED:
+                self.assertEqual((run_dir / 'context' / name).read_bytes(), (run_dir / 'engine-export' / name).read_bytes())
+            self.assertTrue(set(kit.metrics.EXPORTED) <= set(seen['context']), 'checked before the install')
+            again = kit.metrics.step_metrics(self.folder, 'm')   # the same export again is already installed
+            self.assertEqual(again['installed'], list(kit.metrics.EXPORTED))
+
+    def test_an_export_over_an_earlier_build_is_refused_with_the_way_forward(self):
+        run_dir = self.folder / 'run_x'
+        exported(run_dir)
+        (run_dir / 'context' / 'metrics.json').write_text('[{"name": "Checked earlier"}]')
+        with self.assertRaisesRegex(kit.flow.FlowError, r'already holds an earlier build \(metrics.json\).*job state'):
+            kit.metrics.install_export(run_dir, run_dir / 'engine-export')
+        self.assertEqual((run_dir / 'context' / 'metrics.json').read_text(), '[{"name": "Checked earlier"}]')
+        (run_dir / 'context' / 'metrics.json').unlink()
+        (run_dir / 'run.json').write_text('{"publication": {"workspace_id": "w"}}')
+        with self.assertRaisesRegex(kit.flow.FlowError, 'a save to Atlan Trident'):
+            kit.metrics.install_export(run_dir, run_dir / 'engine-export')
+
+    def test_a_completed_build_that_checked_nothing_is_a_failure(self):
+        # The same session: "checks": {"status": "ok", "ran": 0} read as a finished build.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        run_dir = self.folder / '.atlan-analytics' / 'run_x'
+        exported(run_dir)
+        job.update(run_dir=str(run_dir), engine_config='cfg.json', engine_prepared=True, dataset='yard',
+                   picks={'demo.setup.ready_to_build': 'start', 'demo.scope.build_from': 'dashboard'})
+        kit.job.save_job(self.folder, job)
+        checked = lambda run, *args, **kw: {'status': 'ok', 'ran': 0, 'passed': 0, 'failed': []} if args[:1] == ('check-all',) else {}  # noqa: E731
+        with mock.patch.object(kit.metrics, 'engine', return_value=(0, '', {'status': 'complete'}, '')), \
+                mock.patch.object(kit.metrics, 'project', side_effect=checked), \
+                self.assertRaisesRegex(kit.flow.FlowError, 'none of its metrics or saved queries was checked'):
+            kit.metrics.step_metrics(self.folder, 'm')
+
     def test_the_metrics_commands_lead_on_from_their_own_stage_whatever_its_name(self):
         # The toolkit looked up a stage named "build", one skill's stage id; the stage the command runs in leads on.
         flow = json.loads((SKILL / 'flow.json').read_text())
@@ -540,7 +605,7 @@ class DemoFlow(unittest.TestCase):
         kit.job.start(self.folder, self.folder / 'flow.json', SKILL / 'assets')
         job = kit.job.load_job(self.folder)
         run_dir = self.folder / '.atlan-analytics' / 'run_x'
-        run_dir.mkdir(parents=True)
+        exported(run_dir)
         job.update(run_dir=str(run_dir), engine_config='cfg.json', engine_prepared=True, dataset='yard',
                    picks={'demo.setup.ready_to_build': 'start', 'demo.scope.build_from': 'dashboard'})
         kit.job.save_job(self.folder, job)
