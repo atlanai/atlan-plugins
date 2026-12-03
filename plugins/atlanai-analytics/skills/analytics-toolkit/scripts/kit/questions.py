@@ -204,14 +204,19 @@ def asked(folder, job, qid, q, result):
         result['print'] = lead + '\n\n' + result['print']
     job['expect'] = qid
     save_job(folder, job)
-    return reply(folder, job, result, wait_for(qid, q))
+    return reply(folder, job, result, wait_for(qid, q, result))
 
 
-def wait_for(qid, q):
-    if not any(not o.get('hidden') for o in options_of(q)) and q.get('typed'):
+def wait_for(qid, q, card=None):
+    # By the card handed over, not the flow's own options: a composed card (the ready card's suggested questions) has
+    # options the flow does not list, and got the printed card's say, --typed only (validation of PR 270 at bfa8f098).
+    offered = (card or {}).get('options') if card is not None else [o for o in options_of(q) if not o.get('hidden')]
+    if not offered and q.get('typed'):
         # A printed card: its words are the reply (a score's "fix" or "keep").
         return {'kind': 'wait', 'say': f'end the turn on it; on their reply, question choose {qid} --typed "<their words>"'}
     say = 'ask it; on their reply, question choose <option id>'
+    if q.get('multiple'):
+        say += f' (several picks together: question choose {qid}.<a>+<b>, in the order shown)'
     if q.get('typed'):
         say += (f'; when they type their own words instead, question choose {qid} --typed "<their words>"; a change or '
                 f'comment that is no reply to it, question aside {qid} --typed "<their words>"')
