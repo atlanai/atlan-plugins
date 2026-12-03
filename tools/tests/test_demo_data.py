@@ -425,6 +425,21 @@ class DemoFlow(unittest.TestCase):
         self.assertTrue(card['print'].startswith('**4** · Answer'))
         self.assertNotIn('show_first', card)
 
+    def test_a_chip_handed_over_before_a_question_opens_that_question(self):
+        # Codex final round, PR 270 at 1d64d777, 2026-12-03: `source add` handed over its chip with the next question,
+        # and the model wrote its own sentence and the card, without the chip.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
+        job = kit.job.load_job(self.folder)
+        added = kit.job.reply(self.folder, job, {'status': 'ok', 'show_first': '▤ 10 tables'},
+                              {'kind': 'question', 'run': 'demo.setup.ready_to_build'})
+        card = kit.questions.get_question(self.folder, 'demo.setup.ready_to_build')
+        self.assertTrue(card['print'].startswith('▤ 10 tables\n\n'))
+        self.assertTrue(card['ask_native']['question'].startswith('▤ 10 tables\n\n'))
+        self.assertNotIn('Open your message with show_first', added['relay'], 'shown twice: before the question and in it')
+        again = kit.questions.get_question(self.folder, 'demo.setup.ready_to_build')
+        self.assertFalse(again['print'].startswith('▤'), 'a chip opens one question once')
+
     def test_a_composed_card_prints_the_composing_tools_own_plain_words(self):
         # Review of #270 (finding 9): the toolkit edited analytics-build's question text for plain chat by string
         # replace. The composing tool now gives both forms; the toolkit prints its plain one and edits neither.

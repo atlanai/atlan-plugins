@@ -176,7 +176,13 @@ def get_question(folder, qid, free_text=None, options=None):
 
 
 def asked(folder, job, qid, q, result):
-    """A card handed over: it stays open in the job (`expect`) until a pick, whatever comes between."""
+    """A card handed over: it stays open in the job (`expect`) until a pick, whatever comes between. A chip the last
+    command handed over (`lead`) opens it, in either host."""
+    lead = job.pop('lead', None)
+    if lead and result.get('print'):
+        if 'ask_native' in result:
+            result['ask_native']['question'] = lead + '\n\n' + result['ask_native']['question']
+        result['print'] = lead + '\n\n' + result['print']
     job['expect'] = qid
     save_job(folder, job)
     return reply(folder, job, result, wait_for(qid, q))
