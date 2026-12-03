@@ -90,14 +90,31 @@ def questions_as_given(r):
         changed = [f'"{norm(block)[:50]}" changed' for kind, block in handed_over(t) if kind in ('question', 'print')
                    and norm(block) not in text]
         # A card handed over with no question can't be asked as given: the model writes its own (Desktop session, PR
-        # 270 at f0845597, 2026-12-03: demo.check.run_set's ask_native came back with "question": "").
-        changed += [f'a card with no question: "{norm(block)[:50]}"' for kind, block in handed_over(t)
-                    if kind in ('question', 'print') and not block.split('\n', 1)[0].strip()]
+        # 270 at f0845597, 2026-12-03: the set's card came back with "question": ""). Its question is the end of
+        # ask_native's text: a card with text and no question ends on its text.
+        changed = [f'a card with no question: "{norm(native.get("question", ""))[:50]}"' for native in natives(t)
+                   if '?' not in ([x for x in str(native.get('question') or '').splitlines() if x.strip()] or [''])[-1]] + changed
         total += sum(1 for kind, _ in handed_over(t) if kind in ('question', 'print'))
         if changed:
             steps[n] = (False, changed[:2])
     bad = [(n, e[0]) for n, (ok, e) in steps.items()]
     return 'as given', not bad, bad[:3], f'{total} handed over, each as given', steps
+
+
+def natives(t):
+    """Every card a tool handed over for a question tool in a turn (ask_native), as the result holds it."""
+    out = []
+    for part in t['results']:
+        text = result_text(part)
+        for line in [text] + text.splitlines()[-1:]:
+            try:
+                res = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(res, dict) and isinstance(res.get('ask_native'), dict):
+                out.append(res['ask_native'])
+            break
+    return out
 
 
 @check('blocks-shown-unchanged', 'delivery',
