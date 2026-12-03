@@ -599,7 +599,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
              'result': '{"rows": [[4321]]}'}],
             'shown': ['**4,321** · Answer', 'Saved to /tmp/abc-123/def/answer-5678.json, open http://127.0.0.1:49438/view']},
             'answer-from-a-query')['answer-from-a-query']
-        self.assertNotIn('step 13', row['evidence'])   # step 8, the first answer, has no turn in this reconstruction
+        self.assertTrue(row['pass'], row['evidence'])
 
     def test_a_change_that_returns_to_the_open_card_passes(self):
         # docs/analytics-plugin-design.md: a change goes through the toolkit and the reply ends on a flow card
