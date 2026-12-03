@@ -420,6 +420,24 @@ CASES = [
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}}],
          'shown': ["The questions are loaded and each known answer runs on Fixit's data."]},
      'turn 8: demo.check.run_set: EVAL todo ran before the pick'),
+    # Codex final round, PR 270 at 1d64d777 (2026-12-03), turn 6: "Check how accurate it is" on the ready card, then the
+    # set's card refused (the job was still at ask); the model ran the card the refusal named and asked in plain chat
+    ('expected-sequence-followed', 'expected-card-refused', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.run_set --options -'},
+                    'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask, which asks demo.ask.ready, '
+                                          'demo.ask.after_answer.', 'next': {'kind': 'question', 'run': 'demo.ask.after_answer'}})},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
+                    'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
+         'shown': ['Test your agent on these 3 questions?', 'Test them (Recommended): I test all 3, with metrics and with column names only.']},
+     'turn 6: demo.check.run_set: the toolkit refused the expected card'),
+    # the same turn: the card's words in plain chat, with its composing command refused, are no card
+    ('expected-sequence-followed', 'composed-card-only-in-chat', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.run_set --options -'},
+                    'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask.'})}],
+         'shown': ['Test your agent on these 3 questions?']},
+     'turn 6 (demo.check.run_set): no card composed'),
     # design rule (flow.json's moves): a command of a card's move runs only after that card is answered; here the
     # build's sources were added on the turn that should end on the card asking to start
     ('expected-sequence-followed', 'card-work-ran-before-the-pick', {'reconstructed': True,

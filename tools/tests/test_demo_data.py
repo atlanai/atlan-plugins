@@ -698,6 +698,64 @@ class DemoFlow(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def test_every_card_a_skill_move_names_is_askable_right_after_its_pick(self):
+        # PR 270 at 1d64d777 (2026-12-03, Desktop and Codex): "Check how accurate it is" on the ready card left the job at
+        # ask, so the card its say names ("CHECK show's ask as demo.check.run_set") was refused. Each option is picked
+        # where its question is first asked, and every card its move asks a skill's question as must then be askable.
+        flow = kit.flow.load_flow(SKILL / 'flow.json')
+        stages = flow['stages']['stages']
+        cases = []
+        for qid, q in flow['questions'].items():
+            if qid.startswith('_') or not isinstance(q, dict):
+                continue
+            for o in kit.flow.options_of(q):
+                move = o.get('leads_to') or {}
+                # A card the move hands the skill's own question to: "<the skill's ask> as <card>"
+                named = [c for c in re.findall(r'\bas ([a-z][\w-]*(?:\.[\w-]+)+)', move.get('say', '')) if c in flow['questions']]
+                if move.get('kind') == 'skill' and named:
+                    cases.append((qid, o['id'], named))
+        self.assertTrue(cases, 'no skill move names a card')
+        for qid, oid, named in cases:
+            at = next(i for i, st in enumerate(stages) if qid in st.get('questions', []))
+            conds = [c for st in stages[:at] for c in st.get('done_when', [])]
+            done = [c[5:] for c in conds if c.startswith('step:')]
+            picks = {}
+            for c in conds:
+                if c.startswith('picked:'):
+                    name = c[7:]
+                    q2, _, o2 = name.rpartition('.') if name.count('.') > 2 else (name, '', 'any')
+                    picks[q2] = o2
+            with self.subTest(option=f'{qid}.{oid}'):
+                self.at(done, **picks)
+                job = kit.job.load_job(self.folder)
+                job['run_dir'] = str(self.folder / 'no-run-yet')   # a job flag is set once there is a run
+                kit.job.save_job(self.folder, job)
+                kit.questions.choose(self.folder, f'{qid}.{oid}')
+                for card in named:
+                    try:
+                        kit.questions.get_question(self.folder, card)
+                    except kit.flow.FlowError as refused:
+                        self.assertNotIn('Not now', str(refused), f'{qid}.{oid} names {card}')
+                mock.patch.stopall()
+
+    def test_the_sets_card_opens_right_after_check_on_the_ready_card(self):
+        # Codex final round, PR 270 at 1d64d777 (2026-12-03), turn 6: question choose demo.ask.ready.check, then
+        # question get demo.check.run_set --options - was refused ("Not now: the job is at ask").
+        self.at(['sources', 'test', 'save'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
+                                                'demo.scope.build_from': 'dashboard', 'demo.save.where_to_keep': 'local'})
+        job = kit.job.load_job(self.folder)
+        job['run_dir'] = str(self.folder / 'no-run-yet')
+        kit.job.save_job(self.folder, job)
+        kit.questions.choose(self.folder, 'demo.ask.ready.check')
+        ask = self.folder / 'ask.json'
+        ask.write_text(json.dumps({'question': 'Test your agent on these 8 questions?', 'options': [
+            {'label': 'Test them (Recommended)', 'description': 'I test all 8.'},
+            {'label': 'Edit questions', 'description': 'Reword or leave some out.'},
+            {'label': 'Skip for now', 'description': 'Keep them on this machine.'}]}))
+        card = kit.questions.get_question(self.folder, 'demo.check.run_set', options=str(ask))
+        self.assertEqual(card['id'], 'demo.check.run_set')
+        self.assertEqual(kit.job.load_job(self.folder)['expect'], 'demo.check.run_set')
+
     def test_a_wait_names_where_the_flow_goes_after_it(self):
         # demo-off-script (2026-12-03), turn 11: "Your own change" waited with the way back in another option's say.
         flow = json.loads((SKILL / 'flow.json').read_text())
