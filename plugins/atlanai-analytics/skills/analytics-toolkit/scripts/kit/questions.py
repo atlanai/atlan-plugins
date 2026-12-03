@@ -248,6 +248,17 @@ def aside(folder, qid, typed):
                  back_to_open(job, f'after the detour, question get {qid} and ask it again'))
 
 
+def askable(job, qid):
+    """A pick is recorded only on the open card or one the current stage asks: a pick of a card never asked moved the
+    job on past the one open (audit #11, 2026-12-03)."""
+    stage = current_stage(job, steps(job, [])[0])
+    if qid != job.get('expect') and qid not in stage.get('questions', []):
+        open_card = job.get('expect')
+        raise FlowError(f'Not now: {qid} is not open; the job is at {stage["id"]}.'
+                        + (f' The open card is {open_card}: question get {open_card}, and ask it.' if open_card else ''),
+                        {'kind': 'question', 'run': open_card} if open_card else None)
+
+
 def choose(folder, option_id, evidence=None, typed=None):
     job = load_job(folder)
     job.pop('answered_last', None)   # a pick is the last step now: the answer card is not drawn again
@@ -257,6 +268,7 @@ def choose(folder, option_id, evidence=None, typed=None):
         q = questions.get(option_id)
         if q is None or not q.get('typed'):
             raise FlowError(f'{option_id} takes no typed reply; pick one of its options.')
+        askable(job, option_id)
         # A printed card's words are its options ("fix", "keep" after a score): the word typed is that pick.
         word = typed.strip().strip('."\'!').strip().lower()
         if not any(not o.get('hidden') for o in options_of(q)):
@@ -275,6 +287,7 @@ def choose(folder, option_id, evidence=None, typed=None):
     q = questions.get(qid)
     if q is None or qid.startswith('_'):
         raise FlowError(f'No question {qid}.')
+    askable(job, qid)
     known = {o['id']: o for o in options_of(q)}
     if q.get('options_from') == 'given':
         # The ids the composed card offered; one not on it is refused. A fix's own option leads where the flow says
