@@ -248,6 +248,33 @@ class ScopeTest(unittest.TestCase):
         self.assertIn("test question", res["show_first"])
         self.assertIn("show_first", res["visual"])
 
+    def test_a_written_set_carries_its_question_and_a_yes_to_it_holds_for_its_check(self) -> None:
+        # Desktop session, PR 270 at 102baf7b (2026-12-03): "Test your agent on these 8 questions?" was in no tool's result
+        # and was never asked; the set ran straight after it was written.
+        gen = Path(self.scope("inputs", "--project", str(self.tmp))["gen"])
+        (gen / "work").mkdir(parents=True, exist_ok=True)
+        (gen / "work" / "spec.json").write_text(json.dumps({"records": [
+            {"id": "m1", "question": "Total net revenue?", "golden_sql": "SELECT 1", "review_status": "approved"}]}))
+        (gen / "work" / "selection.json").write_text(json.dumps([{"id": "m1", "metric": "Net Revenue", "from": "dashboard tile"}]))
+        res = self.scope("emit", "--gen", str(gen), "--name", "revenue")
+        self.assertEqual(res["ask"]["question"], "Test your agent on this question?")
+        self.assertEqual([o["label"] for o in res["ask"]["options"]], ["Test it (Recommended)", "Not now"])
+        self.assertIn("Run nothing until they pick", res["relay"])
+        self.assertIn("SCOPE confirm --set", res["next"])
+        import argparse
+        real_gold, real_stage = check.gold_local, check.stage
+        check.gold_local = lambda run, ev, recs: {"ran": [{"id": "m1", "rows": 1, "first": [9]}], "failed": []}
+        check.stage = lambda ev, slug: None
+        try:
+            load = lambda: check.cmd_load(argparse.Namespace(project=str(self.tmp), file=res["set"], run=None))  # noqa: E731
+            self.assertFalse(load()["confirmed"], "written, and nobody said yes yet")
+            self.assertTrue(self.scope("confirm", "--set", res["set"])["confirmed"])
+            self.assertTrue(load()["confirmed"], "the yes given when it was written holds for its check")
+            Path(res["set"]).write_text(Path(res["set"]).read_text().replace("Total net revenue?", "Net revenue?"))
+            self.assertFalse(load()["confirmed"], "a rewritten set is asked about again")
+        finally:
+            check.gold_local, check.stage = real_gold, real_stage
+
     def test_ready_turns_any_set_file_into_an_approved_spec_to_save(self) -> None:
         sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
         sets.mkdir(parents=True)
