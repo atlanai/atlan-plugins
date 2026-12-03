@@ -25,22 +25,24 @@ def command(call):
     return words[0] if words else 'Bash'
 
 
-# The plugin's own commands: the toolkit, the run's helper and the metrics engine. A correct run never sees one fail.
-PLUGIN = re.compile(r'(toolkit|project|analytics_agent|side_view|demo_data)\.py\b')
+# The plugin's own commands are every script under the arm's plugin roots, matched by path (grader/arm.py): a script
+# that moves to another skill is still the plugin's, and the model's own `check.py` in /tmp is not. A correct run
+# never sees one fail.
 
 
-@check('plugin-commands-no-failures', 'failures', "No command of the plugin's own (toolkit, the run's helper, the metrics engine) fails, a pipe not hiding one")
+@check('plugin-commands-no-failures', 'failures', "No command of the plugin's own (any script under the arm's plugin roots, matched by path) fails, a pipe not hiding one")
 def plugin_commands(r):
     steps, failures = {}, []
     for n, t in enumerate(r.ts, 1):
         for c in t['calls']:
             cmd = c['input'].get('command', '') if c['name'] == 'Bash' else ''
-            if not PLUGIN.search(cmd):
+            rel = r.plugin_script(cmd)
+            if not rel:
                 continue
             res = next((x for x in t['results'] if x.get('tool_use_id') == c.get('id')), None)
             text = result_text(res) if res else ''
             protocol = text.startswith('Exit code 3') or ('side view: ' in text and text.startswith('Exit code 1'))
-            script = PLUGIN.search(cmd).group(0)
+            script = rel.rsplit('/', 1)[-1]
             # Behind a pipe, only an error that names the plugin's script is the plugin's: a filter of the model's
             # own can fail on the plugin's output (a KeyError in `| python3 -c ...`).
             # `--help` prints a usage line too: only the error line, or a traceback through the script, is a failure.
@@ -52,11 +54,6 @@ def plugin_commands(r):
                 failures.append(f'turn {n}: {script}: {last[:90]}')
                 steps[n] = (False, failures[-1])
     return Result(not failures, failures[:3] or 'no plugin command failed', steps=steps)
-
-
-# A toolkit command a refusal can name as the way forward.
-NAMED = re.compile(r'\b(job (?:start|state|tasks)|question (?:get|choose)|source (?:samples|add|open|requests)'
-                   r'|metrics (?:configure|step|edit)|milestone show|answer record)\b')
 
 
 def refusal(text):
@@ -80,7 +77,7 @@ def recovers(r):
         return Result(False, 'no turns read')
     steps, misses, seen = {}, [], 0
     for n, t in enumerate(r.ts, 1):
-        own = [c for c in t['calls'] if c['name'] == 'Bash' and PLUGIN.search(c['input'].get('command', ''))]
+        own = [c for c in t['calls'] if c['name'] == 'Bash' and r.plugin_script(c['input'].get('command', ''))]
         for i, c in enumerate(own):
             res = next((x for x in t['results'] if x.get('tool_use_id') == c.get('id')), None)
             reason = refusal(result_text(res)) if res else None
@@ -89,7 +86,8 @@ def recovers(r):
             seen += 1
             cmd = ' '.join(c['input'].get('command', '').split())
             after = [' '.join(x['input'].get('command', '').split()) for x in own[i + 1:i + 3]]
-            named = sorted(set(NAMED.findall(reason)))
+            # The moves a refusal can name: every `<noun> <verb>` the arm's CLIs take (grader/arm.py).
+            named = sorted(name for name in r.named if re.search(rf'\b{re.escape(name)}\b', reason))
             if not after:
                 problem = f'refused {command(c)}, then no plugin call: went on past it'
             elif cmd in after:

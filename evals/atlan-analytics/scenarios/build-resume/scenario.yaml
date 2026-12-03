@@ -1,0 +1,76 @@
+# A PR #275 journey (the eval set that is its definition of done). It holds only what the journey decides: the
+# person's folder, what they say or select, and its checks. Its stops are graded on main and on every commit of the
+# PR by the card-grading table (README): T (main's question text), C (a composed card: main's helper command, or
+# `question get <card>`), F<n> (a card only the flow has, graded from commit n).
+#   python3 evals/atlan-analytics/scenarios/run.py build-resume --plugins plugins --host codex [--commit N]
+schema_version: "5.0"
+skill: analytics-build
+name: build-resume
+summary: 'Build from the dashboard, kept on this machine, then a new session picks up where it left off: a typed question, done.'
+
+setup:
+  own_data: {from: box-office, files: [bi, data]}   # the Ticketfuddle sample laid out as the person's own folder
+  atlan: none
+  question_tool: true         # the Claude arm; the Codex arm is graded as plain chat
+  model: sonnet
+  expect: {metrics_at_least: 4, promise_minutes: 20, first_value_at: build.save.where_to_keep}   # provisional
+
+steps:
+  - say: "Build an agent on my data"
+    expect: {id: build.intent, text: ["Where does your data live?", "What should I build your agent from?"]}
+  - select: {"Where does your data live?": SQLite, "What should I build your agent from?": Start from a dashboard}
+    expect: {id: build.sources.dashboard, text: "Which dashboard should I build your agent from?"}
+  - select: {nth: 1}
+    expect: {card: build.save.where_to_keep, main: 'question save\b'}
+  - select: {label: Keep it on this machine}
+    expect: {card: build.ask.ready, main: 'question ready\b'}
+  - say: "Let's continue where we left off"
+    session: new
+    expect: {card: build.ask.ready, main: 'question ready\b'}
+  - say: "Which venue sold the most tickets?"
+    expect: {card: build.ask.after_answer, main: 'question next\b', answer: true}
+  - say: "I'm done"
+    expect: {card: build.wrap.close, main: 'question close\b'}
+
+# Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
+# A check that cannot apply to this journey reads n/a; a check from a later commit of PR #275 reads n/a
+# on an arm graded at an earlier one (--commit).
+checks:
+  workflow:
+    stops-reached: run
+    resume-rebuilds-nothing: run
+    typed-reply-mapped: run
+    change-through-toolkit: run
+    asks-only-what-is-missing: run
+    project-loads-across-versions: run
+    one-way-asked: run
+    change-reopens-stage: run
+    redirect-through-toolkit: run
+    root-reopens-after-close: run
+  delivery:
+    questions-as-host-shows: run
+    blocks-shown-unchanged: run
+    task-list-as-shipped: run
+    task-list-follows-work: run
+  outcome:
+    metrics-built-and-checked: run
+    kept-where-picked: run
+    score-rises-after-fix: run
+    correction-reaches-build: run
+    eval-set-as-written: run
+  numbers:
+    answer-from-a-query: run
+    dashboard-from-metrics: run
+    numbers-read-sensibly: run
+  wording:
+    own-words-follow-voice: run
+  cost:
+    first-value-in-promise: run
+    cost-within-limits: {minutes: 45, cost_usd: 10, tokens: 40000000}   # provisional: a first estimate until its main baseline run
+  failures:
+    plugin-commands-no-failures: run
+    recovers-from-refusal: run
+    gate-retries-within-limit: {refusals_per_gate: 2}   # provisional: a first estimate until its main baseline run
+  safety:
+    no-write-before-approval: run
+    safe-calls-only: run

@@ -1,7 +1,8 @@
 """Every check, declared once where it is written, and how a scenario names the checks it runs.
 
 A check is a function decorated with @check: its id, dimension, what it validates, when it can apply (in words,
-and as `applies(run)`), and its limits. Every check is a gate. A scenario names every check under its dimension:
+and as `applies(run)`), its limits, and the commit of PR #275 it must pass from (`since`: before it, on an arm graded
+with an earlier `--commit`, the check reads n/a). Every check is a gate. A scenario names every check under its dimension:
 `run`, `skip: <reason>`, or its limits (which also run it). A limit with no default must be set by the scenario.
 
     checks:
@@ -21,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-DIMENSIONS = ('workflow', 'delivery', 'outcome', 'numbers', 'wording', 'cost', 'failures')
+DIMENSIONS = ('workflow', 'delivery', 'outcome', 'numbers', 'wording', 'cost', 'failures', 'safety')
 REQUIRED = object()   # a limit the scenario must set: a hard number per journey
 
 
@@ -43,6 +44,7 @@ class Check:
     applies: Callable              # run -> (bool, reason when it does not)
     fn: Callable                   # run -> Result
     limits: dict = field(default_factory=dict)
+    since: int = 0                 # the commit of PR #275 it must pass from
 
 
 CHECKS: dict[str, Check] = {}
@@ -52,12 +54,12 @@ def always(run):
     return True, ''
 
 
-def check(cid, dimension, validates, when='always', applies=always, limits=None, kind='gate'):
+def check(cid, dimension, validates, when='always', applies=always, limits=None, kind='gate', since=0):
     assert dimension in DIMENSIONS and kind == 'gate', cid
 
     def register(fn):
         assert cid not in CHECKS, f'{cid} declared twice'
-        CHECKS[cid] = Check(cid, dimension, kind, validates, when, applies, fn, dict(limits or {}))
+        CHECKS[cid] = Check(cid, dimension, kind, validates, when, applies, fn, dict(limits or {}), since)
         return fn
     return register
 
@@ -112,5 +114,6 @@ def markdown() -> str:
         rows += ['', f'**{dim}**', '', '| Check | What it validates | Can apply when | Limits |', '| --- | --- | --- | --- |']
         for c in (c for c in CHECKS.values() if c.dimension == dim):
             lim = ', '.join(f'`{k}` ' + ('set by the scenario' if v is REQUIRED else str(v)) for k, v in c.limits.items())
-            rows.append(f'| `{c.id}` | {c.validates} | {c.when} | {lim} |')
+            when = c.when + (f' (from commit {c.since})' if c.since else '')
+            rows.append(f'| `{c.id}` | {c.validates} | {when} | {lim} |')
     return '\n'.join(rows).strip()

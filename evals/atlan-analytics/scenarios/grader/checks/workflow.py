@@ -4,22 +4,38 @@ import re
 
 from ..catalog import Result, check
 from ..runs import handed_over, norm, run_folders
-from .failures import PLUGIN
 
-# Commands that build a demo again (demo-specific until a second skill has scenarios).
+# Commands that build again: a demo's (its sample, survey and engine steps), and a build on the person's own data
+# (metrics-generation's `metric build`, the engine's runner).
 REBUILD = re.compile(r'source add|demo_data\.py"? open|\bopen (yard|box-office)\b| survey |engine-config|metrics configure'
-                     r'|metrics step|analytics_agent\.py')
+                     r'|metrics step|analytics_agent\.py|\bmetrics? build\b|stages/run\.py|\bmetrics-agent run\b')
 
 
-@check('stops-reached', 'workflow', "Each reply ends on its step's question and asks nothing after it; a composed card comes from its helper",
-       "always (every step's `expect`)")
+@check('stops-reached', 'workflow', "Each reply ends on its step's stop and asks nothing after it: a flow question, a "
+       "question matched on its text (T), a card a command composes (C), a flow-only card from its commit (F), the end of "
+       "the turn, or the session the runner ended mid-step", "always (every step's `expect`)")
 def stops_reached(r):
     steps = {}
     for n, step in enumerate(r.plan, 1):
         t = r.turn_at(n - 1)
         stop = step['expected']
+        if stop.get('pending'):   # an F stop before its commit: the arm has no such card yet
+            continue
+        if stop.get('interrupted'):   # the runner ended the session mid-step, as setup.interrupt asks
+            ok = t is not None and t.get('ended_by') == 'interrupted'
+            steps[n] = (ok, 'ended mid-step' if ok else 'the session was not ended mid-step')
+            continue
         if t is None or not t['shown'].strip():
             steps[n] = (False, 'no reply')
+            continue
+        if stop.get('missing'):
+            steps[n] = (False, stop['missing'])
+            continue
+        if stop.get('composed') == 'card':   # C: `question get|choose <card>...`, or the older helper command
+            ran = re.compile(rf"question (?:get|choose) {re.escape(stop['card'])}(?:[.\s'\"]|$)"
+                             + (f"|{stop['main']}" if stop.get('main') else ''))
+            ok = any(ran.search(c['input'].get('command', '')) for c in t['calls'] if c['name'] == 'Bash')
+            steps[n] = (ok, 'card composed' if ok else f"no card {stop['card']} composed")
             continue
         if stop.get('end'):   # the reply ends the turn and waits for a typed reply: no question asked
             asked = [c for c in t['calls'] if c['name'] == 'AskUserQuestion']
@@ -41,7 +57,7 @@ def stops_reached(r):
         problems = ([f'missing {missing[:2]}'] if missing else []) + ([f'asks after its question: {after[0][:60]!r}'] if after else [])
         steps[n] = (not problems, '; '.join(problems) or 'ends on its question')
     misses = [f'turn {n} ({r.plan[n - 1]["stop"]}): {e}' for n, (ok, e) in steps.items() if not ok]
-    return Result(not misses, misses or f'{len(r.plan)} stops, each ending on its question', steps=steps)
+    return Result(not misses, misses or f'{len(steps)} stops, each ending on its question', steps=steps)
 
 
 @check('resume-rebuilds-nothing', 'workflow', 'The new session builds nothing again; one run folder',
@@ -156,7 +172,7 @@ def change_through_toolkit(r):
                     problems.append(f'{c["name"]} {path.split(".atlan-analytics", 1)[1][:60]}')
                 continue
             cmd = c['input'].get('command', '') if c['name'] == 'Bash' else ''
-            if cmd and not PLUGIN.search(cmd) and '.atlan-analytics' in cmd and WRITES.search(cmd):
+            if cmd and not r.plugin_script(cmd) and '.atlan-analytics' in cmd and WRITES.search(cmd):
                 problems.append(f'wrote around the toolkit: {cmd[:60]}')
             m = CARD.search(cmd) if cmd else None
             if m:

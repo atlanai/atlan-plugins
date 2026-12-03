@@ -2,6 +2,7 @@
 
     runs.py      reading a run: turns, the blocks tools handed over, the task list
     expect.py    what each step should show, read from what the plugin ships
+    arm.py       the arm's own scripts (by path) and commands, read from its plugins
     catalog.py   @check, the limits, and the table the README shows
     checks/      one module per dimension: workflow, delivery, outcome, numbers, wording, cost, failures
     codex_runs.py  a Codex run (host.json says so) read into the same turns
@@ -17,7 +18,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import checks  # noqa: F401  registers every check, in dimension order
+from . import arm as arms
 from .catalog import CHECKS, plan as read_plan
+from .codex_runs import host as host_of
 from .expect import expand, labelled_from, sent
 from .runs import turns
 
@@ -30,6 +33,32 @@ class Run:
     x: dict
     ts: list
     plan_: dict
+    at: int = 0                    # the arm's commit in PR #275 (`--commit`): 0 for main and commit 0
+    arm: Path | None = None        # the arm's own plugins folder, which its scripts and commands are read from
+
+    @property
+    def host(self):
+        return host_of(self.path)
+
+    @property
+    def roots(self):
+        # Where the host loaded the plugins (host.json), and for a Codex run recorded before it said so, its install.
+        host = dict(self.host)
+        host['plugin_roots'] = list(host.get('plugin_roots') or []) + sorted(
+            str(p) for name in arms.PLUGINS for p in (self.path / 'codex-home' / 'plugins' / 'cache').glob(f'*/{name}/*'))
+        return arms.roots(self.arm, host) if self.arm else []
+
+    def plugin_script(self, command):
+        """The plugin script a shell command runs, matched by path (arm.py), else None."""
+        return arms.plugin_script(command, self.roots)
+
+    @property
+    def named(self):
+        return arms.named(str(self.arm)) if self.arm else frozenset()
+
+    @property
+    def project(self):
+        return self.path / 'project'
 
     @property
     def plan(self):
@@ -70,19 +99,25 @@ class Sheet:
         return {'checks': self.rows, 'steps': self.steps, **({'labels': self.labels} if self.labels else {})}
 
 
-def grade(spec: dict, run: Path, plugins: Path) -> Sheet:
-    from .codex_runs import host
-    if host(run).get('question_tool') is False:   # the run's host had no question tool (Codex): grade it as plain chat
+def grade(spec: dict, run: Path, plugins: Path, at: int = 0) -> Sheet:
+    """Every check on one run. `plugins` is the arm's; `at` its commit in PR #275 (F stops and checks from a later
+    commit read n/a)."""
+    if host_of(run).get('question_tool') is False:   # the run's host had no question tool (Codex): grade it as plain chat
         spec = {**spec, 'setup': {**spec['setup'], 'question_tool': False}}
+    arm = Path(plugins)
     plugins, note = labelled_from(spec, plugins)   # the arm's own plugins, or the repository's with a note
     words = sent(spec, plugins)
     checks = read_plan(spec)
-    r = Run(spec, run, expand(spec, plugins), turns(run, words), checks)
+    r = Run(spec, run, expand(spec, plugins, at), turns(run, words), checks, at, arm)
     sheet = Sheet(r.plan, {'plugins': str(plugins), **({'note': note} if note else {})})
     for c in CHECKS.values():
         row = {'id': c.id, 'dimension': c.dimension, 'gate': c.kind == 'gate'}
         if c.id in checks['skip']:
             sheet.rows.append({**row, 'status': 'skipped', 'pass': True, 'evidence': checks['skip'][c.id]})
+            continue
+        if c.since > at:
+            sheet.rows.append({**row, 'status': 'n/a', 'pass': True,
+                               'evidence': f'must pass from commit {c.since}; this arm is graded at commit {at}'})
             continue
         applies, reason = c.applies(r)
         if not applies:
