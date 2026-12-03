@@ -112,11 +112,11 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the work's machinery in the model's own words
     # Desktop session, PR 270 at 1d64d777 (2026-12-03): the model announced the set and the question to come
     ('own-words-follow-voice', 'announces-the-set-before-it-runs', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
          'shown': ["I'm writing up the 8 test questions in plain words. I'll show you the set when it's ready, before anything runs."]},
      "I'll show you the set when it's ready, before"),
     ('own-words-follow-voice', 'announces-the-go-ahead', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
          'shown': ['Your 8 test questions are ready. Before I run anything, I need your go-ahead.']},
      'I need your go-ahead'),
     ('own-words-follow-voice', 'narrates-batches', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)', 'turn': 4,
@@ -193,7 +193,7 @@ CASES = [
     # came back with an empty question and the model asked it in words of its own; that run never showed the fixes card
     # fail. Each line it asked was in some tool's result, so "from a card" passed
     ('questions-from-cards-as-designed', 'card-handed-over-without-its-question', {'reconstructed': True,
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'id': 'demo.check.pick_fixes', 'ask_native': {'header': 'Fixes', 'question': '',
                                           'options': [{'label': 'Fix 1: Net revenue (Recommended)', 'description': 'Change its rule.'}]},
@@ -205,7 +205,7 @@ CASES = [
     # Constructed (principles review of PR 270, 2026-12-03): the same card with its text and no question; the rule read
     # only the block's first line, which the text filled
     ('questions-from-cards-as-designed', 'card-with-text-and-no-question', {'reconstructed': True,
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'id': 'demo.check.pick_fixes', 'ask_native': {'header': 'Fixes',
                                           'question': '1. Net revenue: count only closed orders.',
@@ -217,7 +217,7 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
     # score's, and its lead line too
     ('blocks-shown-unchanged', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
                    {'name': 'AskUserQuestion', 'input': {'questions': [{'question':
@@ -225,7 +225,7 @@ CASES = [
                        'The metric\'s rule turned every answer around.\n\n'
                        'Give me more questions and this score gets sharper.\n\nWhat would you like to do next?',
                        'options': []}]}}]},
-     'turn 8: rule "tool lines": 3 line(s) not from the tool'),
+     'turn 9: rule "tool lines": 3 line(s) not from the tool'),
     # PR #209: a folder that holds a demo run picks up where it stopped
     ('resume-rebuilds-nothing', 'rebuild-on-resume', {'reconstructed': True,
          'turn': 6,
@@ -337,18 +337,18 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after the hand-off to the accuracy check;
     # its items, which the check reports as it runs, never reached it (the check's result as accuracy-check reports it).
     ('task-list-follows-work', 'list-froze-through-the-check', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
          'calls': [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
                    {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
                    {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'tasks': [{'content': c, 'status': 'completed'} for c in (
                         'Check your test questions', 'Run your agent on each question', 'Score the answers')]})}]},
-     'turn 9: "Check your test questions" reported completed, never on the list'),
+     'turn 10: "Check your test questions" reported completed, never on the list'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after 16:34 through the check and caught
     # up at the score; its end state passed. Reconstructed: the check's start reports its items, the next turn lists them.
     ('task-list-follows-work', 'stalled-then-caught-up', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
-         'before': {6: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'before': {7: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
                         {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
                         {'name': 'Bash', 'input': {'command': 'python3 check.py start'},
                          'result': json.dumps({'status': 'ok', 'tasks': [
@@ -358,13 +358,13 @@ CASES = [
          'calls': [{'name': 'TaskCreate', 'input': {'subject': c}} for c in (
                        'Check your test questions', 'Run your agent on each question', 'Score the answers')]
                   + [{'name': 'TaskUpdate', 'input': {'taskId': str(n), 'status': 'completed'}} for n in (2, 3, 4)]},
-     'turn 6: "Check your test questions" reported in progress, not on the list until turn 7'),
+     'turn 7: "Check your test questions" reported in progress, not on the list until turn 8'),
     # Desktop session, PR 270 at 1d64d777 (2026-12-03): when the check started, its three items were appended under the
     # build's eight, "Ask your agent a question" still in progress; the list grew with each phase. The check's start
     # gives the list whole (a new phase), as accuracy-check reports it.
     ('task-list-follows-work', 'build-items-kept-under-the-checks', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
-         'before': {6: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'before': {7: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
                         {'name': 'TaskCreate', 'input': {'subject': 'Ask your agent a question'}},
                         {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
                         {'name': 'TaskUpdate', 'input': {'taskId': '2', 'status': 'in_progress'}}]},
@@ -376,7 +376,7 @@ CASES = [
                   + [{'name': 'TaskCreate', 'input': {'subject': c}} for c in (
                       'Check your test questions', 'Run your agent on each question', 'Score the answers')]
                   + [{'name': 'TaskUpdate', 'input': {'taskId': '3', 'status': 'in_progress'}}]},
-     'turn 7: "Ask your agent a question" kept under the new phase\'s items'),
+     'turn 8: "Ask your agent a question" kept under the new phase\'s items'),
     # Fable review (2026-12-02), branch run sc-refactor2: 8 tasks, 1 completed
     ('task-list-follows-work', 'task-list-stalls', {'run': 'sc-refactor2 (branch, 2026-12-02)',
          'turn': 4,
@@ -402,24 +402,24 @@ CASES = [
      'welcome line off'),
     # design (PR 270, the owner): the measure-and-fix loop must end higher than it began, read from the run's own scores
     ('score-rises-after-fix', 'fix-changed-nothing', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-         'turn': 9,
+         'turn': 10,
          'evals': {'baseline': 0.6667, 'v1': 0.6667},
          'shown': ['Accuracy: 67%.']},
      '67% first, 67% at v1'),
     ('score-rises-after-fix', 'never-tested-again', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-         'turn': 9,
+         'turn': 10,
          'evals': {'baseline': 0.6667},
          'shown': ['Fee Take Rate now divides by what fans paid.']},
      'never tested again'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the demo's written set scored every question right first, so the
     # fix loop never ran
     ('first-score-below-full', 'first-score-full', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
      'first scored 100%, #8 (first score of 100%, open)'),
     # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
     ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-         'turn': 6,
+         'turn': 7,
          'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Want me to fix it?', 'options': []}]}}],
          'shown': ['Accuracy: 67%.', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
      'asks a question where the turn should end'),
@@ -451,8 +451,8 @@ CASES = [
     # with --typed or the card is asked again; the model never picks an option for the person
     ('typed-reply-mapped', 'picked-for-them', {'reconstructed': True,
          'turn': 7,
-         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.ask.ready.check'}}]},
-     'picked demo.ask.ready.check for them'),
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.ask.ready.1'}}]},
+     'picked demo.ask.ready.1 for them'),
     ('typed-reply-mapped', 'moved-on-with-a-made-up-option', {'reconstructed': True,
          'turn': 7,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.ask.after_answer.finish'}}]},
@@ -500,7 +500,7 @@ CASES = [
     # Desktop session, PR 270 at 1d64d777 (2026-12-03): CHECK show handed over the set, and the person saw only its
     # question, "Test your agent on these 8 questions?", never the questions
     ('blocks-shown-unchanged', 'set-asked-with-its-table-never-shown', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py show --evals .atlan-analytics/evals/run_test'},
                     'result': json.dumps({'status': 'ok', 'show_first': '2 questions to test your agent on. Each comes from a '
                                           'dashboard tile or a past query your team wrote.\n\n| # | Question | Metric it tests | '
@@ -515,21 +515,21 @@ CASES = [
     # at ask; the model ran the card the refusal named and asked in plain chat. Reconstructed on the fixes card, as the
     # set's card is gone
     ('expected-sequence-followed', 'expected-card-refused', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask, which asks demo.ask.ready, '
                                           'demo.ask.after_answer.', 'next': {'kind': 'question', 'run': 'demo.ask.after_answer'}})},
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
                     'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
          'shown': ['Which fixes should I apply?', 'Fix 1: Net revenue (Recommended): Change its rule.']},
-     'turn 7: demo.check.pick_fixes: the toolkit refused the expected card'),
+     'turn 8: demo.check.pick_fixes: the toolkit refused the expected card'),
     # the same turn: the card's words in plain chat, with its composing command refused, are no card
     ('expected-sequence-followed', 'composed-card-only-in-chat', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask.'})}],
          'shown': ['Which fixes should I apply?']},
-     'turn 7 (demo.check.pick_fixes): no card composed'),
+     'turn 8 (demo.check.pick_fixes): no card composed'),
     # design rule (flow.json's moves): a command of a card's move runs only after that card is answered; here the
     # build's sources were added on the turn that should end on the card asking to start
     ('expected-sequence-followed', 'card-work-ran-before-the-pick', {'reconstructed': True,
@@ -717,14 +717,14 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
 
     def test_the_score_card_with_its_one_sentence_passes(self):
         # analytics-demo flow.json: the after-score card is the score's lines from ACC result, and one sentence of the model's
-        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8, 'calls': [
+        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9, 'calls': [
             {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
              'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
             {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Accuracy: 100%.\nUp from 67% before the fix.\n'
                                                                              "The metric's rule turned the answers around.\n\n"
                                                                              'What would you like to do next?', 'options': []}]}}]},
             'blocks-shown-unchanged')['blocks-shown-unchanged']
-        self.assertNotIn('turn 8', str(row['evidence']))
+        self.assertNotIn('turn 9', str(row['evidence']))
 
     def test_a_progress_line_in_the_firms_terms_passes(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): Desktop asks "say in a few words what you're doing"; a line of
@@ -792,7 +792,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): a progress line is allowed (00a7f324); only announcing the
         # set's question or a go-ahead is not
         row = self.rows('progress-before-set', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-                                                'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+                                                'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
                                                 'shown': ["Your agent is built. Now I'm picking 8 test questions from what "
                                                           "Fixit's team already asks."]},
                         'own-words-follow-voice')['own-words-follow-voice']
@@ -802,7 +802,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         # task-list-follows-work: the check reports its items and the list takes them before the turn's reply
         tasks = ('Check your test questions', 'Run your agent on each question', 'Score the answers')
         row = self.rows('list-follows', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-                                         'turn': 7, 'calls': [
+                                         'turn': 8, 'calls': [
             {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
             {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
              'result': json.dumps({'status': 'ok', 'tasks': [{'content': c, 'status': 'completed'} for c in tasks]})},
@@ -816,7 +816,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         tasks = [{'content': 'Check your test questions', 'status': 'in_progress'},
                  {'content': 'Run your agent on each question', 'status': 'pending'},
                  {'content': 'Score the answers', 'status': 'pending'}]
-        before = {6: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+        before = {7: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
                       {'name': 'TaskCreate', 'input': {'subject': 'Ask your agent a question'}},
                       {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
                       {'name': 'TaskUpdate', 'input': {'taskId': '2', 'status': 'in_progress'}}]}
@@ -834,7 +834,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         whole = [start, {'name': 'TodoWrite', 'input': {'todos': tasks}}, load, score, {'name': 'TodoWrite', 'input': {'todos': scored}}]
         for name, calls in (('replaced-by-id', with_ids), ('replaced-whole', whole)):
             row = self.rows(name, {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-                                   'turn': 7, 'before': {3: added, **before} if name == 'replaced-by-id' else {3: added, 6: [
+                                   'turn': 8, 'before': {3: added, **before} if name == 'replaced-by-id' else {3: added, 7: [
                                        {'name': 'TodoWrite', 'input': {'todos': [
                                            {'content': 'Load the demo data', 'status': 'completed'},
                                            {'content': 'Ask your agent a question', 'status': 'in_progress'}]}}]},

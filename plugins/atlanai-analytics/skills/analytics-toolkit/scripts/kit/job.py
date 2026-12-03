@@ -180,7 +180,7 @@ def worded(job, item, warnings):
 def current_stage(job, done):
     stages = job['_flow']['stages']['stages']
     # A repeat stage is current once any of its enters_when holds, an earlier stage done or not: "Check how accurate it
-    # is" on the ready card leaves `ask` open, and the check's cards live in `next` (PR 270 at 1d64d777, 2026-12-03:
+    # is" picked while `ask` is open leaves it open, and the check's cards live in `next` (PR 270 at 1d64d777, 2026-12-03:
     # demo.check.run_set refused right after that pick).
     entered = next((st for st in stages if st.get('repeat') and any(holds(c, job, done) for c in entry(st))), None)
     if entered:

@@ -278,37 +278,13 @@
    "composed_by": {
     "helper": "question",
     "kind": "ready",
-    "facts": true,
-    "flags": [
-     "--accuracy"
-    ]
+    "facts": true
    },
    "leads_to": {
     "kind": "skill",
     "run": "analytics-ask",
     "say": "Answer the question they picked or typed, then answer record --question \"<it>\". The next question carries the answer card, so write nothing before it."
    },
-   "options": [
-    {
-     "id": "check",
-     "match": "Check how accurate it is",
-     "effect": "job.flag",
-     "flag": "check_started",
-     "leads_to": {
-      "kind": "skill",
-      "run": "accuracy-check",
-      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. This pick is the yes: CHECK load reads it from this job, and a set written for it runs with no question (the side page lists it). Ask its questions through this job's cards: ACC fixes's ask as demo.check.pick_fixes (question get <id> --options - with the ask on stdin), the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score, with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions: the chip says it."
-     }
-    },
-    {
-     "id": "done",
-     "match": "I'm done",
-     "leads_to": {
-      "kind": "question",
-      "run": "demo.wrap.close"
-     }
-    }
-   ],
    "typed": {
     "kind": "skill",
     "run": "analytics-ask",
@@ -337,7 +313,9 @@
      "effect": "job.flag",
      "flag": "check_started",
      "leads_to": {
-      "same_as": "demo.ask.ready.check"
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. This pick is the yes: CHECK load reads it from this job, and a set written for it runs with no question (the side page lists it). Ask its questions through this job's cards: ACC fixes's ask as demo.check.pick_fixes (question get <id> --options - with the ask on stdin), the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score, with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions: the chip says it."
      }
     },
     {

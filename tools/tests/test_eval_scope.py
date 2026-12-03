@@ -493,7 +493,7 @@ class ScopeTest(unittest.TestCase):
         # person had already picked "Check how accurate it is"; main asks once. CHECK load reads that pick from the
         # job's own record, not from a flag the model passes: the written set runs now, listed on the side page or,
         # with none open, in the chat, with no question.
-        self.job(check_started=True, check_picked="demo.ask.ready.check")
+        self.job(check_started=True, check_picked="demo.ask.after_answer.check")
         res = self.load_written()
         self.assertTrue(res["confirmed"])
         self.assertTrue(res["run_now"])
@@ -826,7 +826,7 @@ class ScopeTest(unittest.TestCase):
             if isinstance(t, dict) and str(t.get("done_by", "")).startswith("skill:accuracy-check "):
                 named.setdefault(t["done_by"].split(" ", 1)[1], []).append(t["text"])
         results = {"CHECK start": self.check("start", "--project", str(self.tmp))}
-        self.job(check_started=True, check_picked="demo.ask.ready.check")
+        self.job(check_started=True, check_picked="demo.ask.after_answer.check")
         results["CHECK load"] = self.load_written()
         (self.tmp / ".atlan-analytics" / "demo-job.json").unlink()   # a direct check confirms its own set
         ev = self.scored_check()

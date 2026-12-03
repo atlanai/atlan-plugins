@@ -668,10 +668,6 @@ class DemoFlow(unittest.TestCase):
 
     def test_a_shared_move_is_written_once_and_resolved_on_load(self):
         # PR 270 design review #7: the accuracy-check move was copied word for word into two options.
-        flow = kit.flow.load_flow(SKILL / 'flow.json')
-        ready = next(o for o in flow['questions']['demo.ask.ready']['options'] if o['id'] == 'check')
-        after = next(o for o in flow['questions']['demo.ask.after_answer']['options'] if o['id'] == 'check')
-        self.assertEqual(after['leads_to'], ready['leads_to'])
         self.assertEqual((SKILL / 'flow.json').read_text().count("Check this demo's run on 8 questions"), 1)
         raw = json.loads((SKILL / 'flow.json').read_text())
         next(o for o in raw['questions']['demo.ask.after_answer']['options'] if o['id'] == 'check')['leads_to'] = \
@@ -680,6 +676,16 @@ class DemoFlow(unittest.TestCase):
             (Path(d) / 'flow.json').write_text(json.dumps(raw))
             with self.assertRaisesRegex(kit.flow.FlowError, 'same_as demo.ask.ready.nothing names no option'):
                 kit.flow.load_flow(Path(d) / 'flow.json')
+
+    def test_the_ready_card_offers_questions_only_and_the_check_comes_after_an_answer(self):
+        # The owner's Desktop run, PR 270 at b2624d3c (2026-12-03): the ready card offered "Check how accurate it is" and
+        # "I'm done"; main's demo offers up to three suggested questions there, and the check after the first answer.
+        flow = kit.flow.load_flow(SKILL / 'flow.json')
+        ready = flow['questions']['demo.ask.ready']
+        self.assertEqual(kit.flow.options_of(ready), [], 'no flow option on the ready card: its options are questions')
+        self.assertNotIn('--accuracy', ready['composed_by'].get('flags', []))
+        after = {o['id'] for o in kit.flow.options_of(flow['questions']['demo.ask.after_answer'])}
+        self.assertTrue({'check', 'dashboard', 'done'} <= after, after)
 
     def test_the_rule_change_is_a_flow_question_that_ends_on_the_next_question(self):
         # PR 270 review: edit-metric.md held the rule-change options in prose; both branches end on after_answer.
@@ -756,15 +762,16 @@ class DemoFlow(unittest.TestCase):
                           if isinstance(v, dict) and 'CHECK show' in str(v.get('composed_from', ''))])
         self.fixes_card()
         job = kit.job.load_job(self.folder)
-        self.assertEqual(job['check_picked'], 'demo.ask.ready.check')
+        self.assertEqual(job['check_picked'], 'demo.ask.after_answer.check')
         job['given'] = {'demo.check.pick_fixes': ['1', 'keep']}
         kit.job.save_job(self.folder, job)
         kit.questions.choose(self.folder, 'demo.check.pick_fixes.keep')
         self.assertNotIn('check_picked', kit.job.load_job(self.folder))
 
-    def test_the_check_cards_open_right_after_check_on_the_ready_card(self):
+    def test_the_check_cards_open_right_after_check_on_the_after_answer_card(self):
         # Codex final round, PR 270 at 1d64d777 (2026-12-03), turn 6: question choose demo.ask.ready.check, then the
-        # check's own card (then demo.check.run_set) was refused ("Not now: the job is at ask").
+        # check's own card (then demo.check.run_set) was refused ("Not now: the job is at ask"). The check is now offered
+        # after the first answer only, with the job still at ask.
         card = self.fixes_card()
         self.assertEqual(card['id'], 'demo.check.pick_fixes')
         self.assertEqual(kit.job.load_job(self.folder)['expect'], 'demo.check.pick_fixes')
@@ -783,13 +790,15 @@ class DemoFlow(unittest.TestCase):
             self.fixes_card(question=None)
 
     def fixes_card(self, question='Which fixes should I apply?'):
-        """The fixes card, asked right after "Check how accurate it is" on the ready card, with ACC fixes's ask."""
+        """The fixes card, asked right after "Check how accurate it is" on the card after the first answer, with ACC
+        fixes's ask."""
         self.at(['sources', 'test', 'save'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
-                                                'demo.scope.build_from': 'dashboard', 'demo.save.where_to_keep': 'local'})
+                                                'demo.scope.build_from': 'dashboard', 'demo.save.where_to_keep': 'local',
+                                                'demo.ask.ready': '1'})
         job = kit.job.load_job(self.folder)
         job['run_dir'] = str(self.folder / 'no-run-yet')
         kit.job.save_job(self.folder, job)
-        kit.questions.choose(self.folder, 'demo.ask.ready.check')
+        kit.questions.choose(self.folder, 'demo.ask.after_answer.check')
         ask = self.folder / 'ask.json'
         ask.write_text(json.dumps({**({'question': question} if question else {}), 'text': '1. Net revenue: a rule.', 'options': [
             {'label': 'Fix 1: Net revenue (Recommended)', 'description': 'Change its rule.'},
@@ -991,7 +1000,7 @@ class DemoFlow(unittest.TestCase):
             st = kit.job.state(self.folder)
             self.assertEqual(st['phase'], 'build')
             self.assertEqual([t['id'] for t in st['tracker']], build)
-            picked = kit.questions.choose(self.folder, 'demo.ask.ready.check')
+            picked = kit.questions.choose(self.folder, 'demo.ask.after_answer.check')
             st = picked['state']
             self.assertEqual((st['phase'], st['tracker']), ('check', []), 'the build\'s items are not the check\'s')
             self.assertIn('now holds only the check\'s items', st['tasks'])

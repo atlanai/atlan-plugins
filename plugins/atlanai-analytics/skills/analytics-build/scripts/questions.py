@@ -493,12 +493,18 @@ def ready(run, widget=False, data=None, engine_dir=None, accuracy=False, recap=F
     # At most four options: questions first, then what comes after asking. The person's own question goes in the
     # host's free-text entry ("Other"), which the text names: an "Ask your own question" option led nowhere.
     check, board, done = _after_asking(f, accuracy)
+    # A demo's ready card offers up to three suggested questions only, as main's demo does: the check, the dashboard and
+    # done come on the card after an answer (the owner's Desktop run, PR 270 at b2624d3c: this card offered the check
+    # and I'm done).
+    questions_only = f.interaction.get('flow') == 'demo'
+    if questions_only:
+        check = []
     # A build started from the person's own question offers that question first, until it is answered.
     own = [{'label': 'Answer my question', 'description': f.interaction['question']}] \
         if f.interaction.get('question') and not f.interaction.get('asked') else []
     suggested = own + _supported(made, limit=4 - 1 - len(check) - len(board) - len(own))
     options = suggested + check + board   # questions together, then what comes after asking
-    if options:
+    if options and not questions_only:
         options.append(done)
     # With nothing to pick, no native question: the text ends on the question and the person types.
     # `plain` is the question for plain chat, which has no Other entry to type in.
