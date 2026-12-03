@@ -5,7 +5,7 @@ import sys
 
 from kit.flow import FlowError, fill, holds, options_of
 from kit.job import current_stage, facts_file, load_job, picked_sample, project, reply, save_job, steps
-from kit.source import manifest, on_offer
+from kit.source import on_offer
 
 
 def card(qid, header, text, question, options, default=None, native=None, tail=None, multiple=False):
@@ -85,9 +85,6 @@ def get_question(folder, qid, free_text=None, options=None):
         raise FlowError(f'Not now: the job is at {stage["id"]}, which asks {", ".join(stage.get("questions", [])) or "nothing"}.')
     demo = job.get('dataset')
     ctx = {}
-    if demo:
-        m = manifest(job.get('samples'), demo)
-        ctx.update(firm=(m.get('facts') or {}).get('firm'), dashboard_metrics=m.get('dashboard_metrics'))
     sample = picked_sample(job)
     # A fixed sentence the move here carried, in place of one the model writes.
     free_text = free_text or (job.get('free_text_for') or {}).get(qid)

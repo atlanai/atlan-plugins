@@ -46,8 +46,7 @@ def shipped(spec: dict, plugins: Path) -> dict:
                      key=lambda m: (m.get('picker') or {}).get('order', 99))
     sample = next(m for m in samples if m['_id'] == spec['setup']['sample'])
     return {'skill': skill, 'flow': flow, 'samples': samples, 'sample': sample,
-            'ctx': {'firm': (sample.get('facts') or {}).get('firm'), 'dashboard_metrics': sample.get('dashboard_metrics'),
-                    '_sample': sample}}
+            'ctx': {'_sample': sample}}
 
 
 def option(ship: dict, select) -> dict:
@@ -166,7 +165,7 @@ def expand(spec: dict, plugins: Path) -> dict:
         'tasks': [v.get('match') or v['text'].split(':')[0] for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')],
         'outcome': {'kept': ('local' if keeps[0].get('effect') else 'atlan') if keeps else None,
                     'metrics': sample.get('dashboard_metrics') or 1, 'fix_at': fixes[0] if fixes else None},
-        'copy': {'firm': ctx['firm'],
+        'copy': {'firm': (sample.get('facts') or {}).get('firm'),
                  'counts_agree': {'past_queries': int(count.group(1).replace(',', ''))} if count else {}},
     }
 
