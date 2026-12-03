@@ -136,7 +136,7 @@
   "demo.task.check_run": {
    "text": "Run your agent on each question",
    "phase": "check",
-   "done_by": "skill:accuracy-check EVAL collect"
+   "done_by": "skill:accuracy-check ACC result"
   },
   "demo.task.check_score": {
    "text": "Score the answers",

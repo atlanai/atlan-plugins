@@ -791,6 +791,52 @@ class ScopeTest(unittest.TestCase):
                          "Based on 3 questions. Add more for a sharper score.")
         self.assertEqual([c for c, _ in status(scored)][-1], "Test again")
 
+    def test_each_command_a_task_names_as_its_completer_reports_that_item(self) -> None:
+        # Principles review of PR 270 (2026-12-03): the toolkit listed `EVAL collect` as accuracy-check's and as what
+        # completes "Run your agent on each question"; it is analytics-build's and reports no task. Each command the
+        # toolkit knows (SKILL_COMMANDS) is a real subcommand whose result carries `tasks`, and each task the demo's
+        # flow says it completes is in them, completed.
+        sys.path.insert(0, str(check.BUILD))
+        sys.path.insert(0, str(ROOT / "plugins/atlanai-analytics/skills/analytics-toolkit/scripts"))
+        import argparse
+        import analytics_eval as harness
+        from kit.flow import SKILL_COMMANDS
+        flow = json.loads((ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json").read_text())
+        named = {}
+        for t in flow["tasks"].values():
+            if isinstance(t, dict) and str(t.get("done_by", "")).startswith("skill:accuracy-check "):
+                named.setdefault(t["done_by"].split(" ", 1)[1], []).append(t["text"])
+        results = {"CHECK start": self.check("start", "--project", str(self.tmp))}
+        sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
+        sets.mkdir(parents=True)
+        (sets / "revenue.jsonl").write_text('{"id": "m1", "question": "Total net revenue?", "sql": "SELECT 1", "generated": true}\n')
+        real = check.gold_local, check.stage, check.page_url
+        check.gold_local = lambda run, ev, recs: {"ran": [{"id": "m1", "rows": 1, "first": [9]}], "failed": []}
+        check.stage, check.page_url = (lambda ev, slug: None), (lambda run: None)
+        try:
+            results["CHECK load"] = check.cmd_load(argparse.Namespace(project=str(self.tmp), file=str(sets / "revenue.jsonl"),
+                                                                      run=None, yes=True))
+        finally:
+            check.gold_local, check.stage, check.page_url = real
+        ev = self.scored_check()
+        results["CHECK confirm"] = self.check("confirm", "--evals", str(ev))
+        (self.tmp / "f.json").write_text(json.dumps([{"misses": ["b"], "why": "Different filter", "metric": "M",
+                                                      "rule_now": "all", "rule_proposed": "closed",
+                                                      "changes": [{"path": "source.sql", "value": "x"}]}]))
+        results["ACC fixes"] = self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json"))
+        raw = harness.Proj(str(ev)).vdir("raw")
+        (raw / "results.jsonl").write_text("".join(json.dumps({
+            "prompt_id": i, "rep": 0, "prompt": f"Question {i}?", "tags": [], "grade": {"pass": 1, "exec_ok": 1},
+            "class": "pass", "ts": "2026-11-16T10:00:00+00:00", "isolation": "verified"}) + "\n" for i in "abc"))
+        results["ACC result"] = self.acc("result", "--evals", str(ev))
+        self.assertEqual(set(SKILL_COMMANDS["accuracy-check"]), set(results))
+        self.assertTrue(set(named) <= set(results), set(named) - set(results))
+        for command, res in results.items():
+            with self.subTest(command=command):
+                self.assertIsInstance(res.get("tasks"), list, command)
+                done = {x["content"] for x in res["tasks"] if x["status"] == "completed"}
+                self.assertTrue(set(named.get(command, [])) <= done, (command, named.get(command)))
+
     def test_the_run_question_reads_right_for_one_question(self) -> None:
         one, many = check.run_ask(1), check.run_ask(3)
         self.assertEqual(one["question"], "Test your agent on this question?")

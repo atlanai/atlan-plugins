@@ -27,7 +27,7 @@ COMMANDS = ('job start', 'job state', 'job tasks', 'question get', 'question cho
             'metrics configure', 'metrics step', 'metrics edit', 'milestone show', 'answer record')
 # Other skills' commands whose results move a flow's task list (each result carries `tasks`), by skill: what a task's
 # `done_by: skill:<skill> <COMMAND>` may name.
-SKILL_COMMANDS = {'accuracy-check': ('CHECK start', 'CHECK load', 'CHECK confirm', 'EVAL collect', 'ACC fixes', 'ACC result')}
+SKILL_COMMANDS = {'accuracy-check': ('CHECK start', 'CHECK load', 'CHECK confirm', 'ACC fixes', 'ACC result')}
 
 
 def load_flow(path):

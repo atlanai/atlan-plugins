@@ -301,6 +301,12 @@ CASES = [
                        {'content': 'Choose where to store your context', 'status': 'in_progress'}]}},
                    {'name': 'mcp__ccd_turn__update_plan', 'input': {'advance': True}}]},
      'advanced the list itself'),
+    # design (flow.json `done_by`, principles review of PR 270, 2026-12-03): an item is ticked only once what completes it
+    # has happened; here the data's item is ticked on the turn that asks to start, before any source was added
+    ('task-list-follows-work', 'ticked-before-its-completer', {'reconstructed': True, 'turn': 2,
+         'calls': [{'name': 'TodoWrite', 'input': {'todos': [{'content': 'Load the demo data', 'status': 'completed'},
+                                                             {'content': 'Choose what to build your agent from', 'status': 'pending'}]}}]},
+     'turn 2: "Load the demo data" completed before command:source add'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after the hand-off to the accuracy check;
     # its items, which the check reports as it runs, never reached it (the check's result as accuracy-check reports it).
     ('task-list-follows-work', 'list-froze-through-the-check', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
@@ -770,6 +776,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         tasks = ('Check your test questions', 'Run your agent on each question', 'Score the answers')
         row = self.rows('list-follows', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
                                          'turn': 7, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
             {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
              'result': json.dumps({'status': 'ok', 'tasks': [{'content': c, 'status': 'completed'} for c in tasks]})},
             {'name': 'TodoWrite', 'input': {'todos': [{'content': c, 'status': 'completed'} for c in tasks]}}]},
@@ -787,18 +794,20 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                       {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
                       {'name': 'TaskUpdate', 'input': {'taskId': '2', 'status': 'in_progress'}}]}
         start = {'name': 'Bash', 'input': {'command': 'python3 check.py start'}, 'result': json.dumps({'status': 'ok', 'tasks': tasks})}
+        load = {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}}
+        added = [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py source add --sample box-office'}}]
         scored = [{**x, 'status': 'completed'} for x in tasks]
         score = {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                  'result': json.dumps({'status': 'ok', 'tasks': scored})}
         with_ids = [start, {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'deleted'}},
                     {'name': 'TaskUpdate', 'input': {'taskId': '2', 'status': 'deleted'}}] + \
             [{'name': 'TaskCreate', 'input': {'subject': x['content']}} for x in tasks] + \
-            [{'name': 'TaskUpdate', 'input': {'taskId': '3', 'status': 'in_progress'}}, score] + \
+            [{'name': 'TaskUpdate', 'input': {'taskId': '3', 'status': 'in_progress'}}, load, score] + \
             [{'name': 'TaskUpdate', 'input': {'taskId': str(n), 'status': 'completed'}} for n in (3, 4, 5)]
-        whole = [start, {'name': 'TodoWrite', 'input': {'todos': tasks}}, score, {'name': 'TodoWrite', 'input': {'todos': scored}}]
+        whole = [start, {'name': 'TodoWrite', 'input': {'todos': tasks}}, load, score, {'name': 'TodoWrite', 'input': {'todos': scored}}]
         for name, calls in (('replaced-by-id', with_ids), ('replaced-whole', whole)):
             row = self.rows(name, {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-                                   'turn': 7, 'before': before if name == 'replaced-by-id' else {6: [
+                                   'turn': 7, 'before': {3: added, **before} if name == 'replaced-by-id' else {3: added, 6: [
                                        {'name': 'TodoWrite', 'input': {'todos': [
                                            {'content': 'Load the demo data', 'status': 'completed'},
                                            {'content': 'Ask your agent a question', 'status': 'in_progress'}]}}]},
