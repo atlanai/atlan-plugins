@@ -310,7 +310,10 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     run = pathlib.Path(plan["run"])
     # eval-generation marks each question it wrote; a set the person brought carries no mark.
     generated = all(r.get("generated") is True for r in rows)
-    if not generated:   # a set the person brought runs once they pick it: the pick is the yes
+    # A set the person brought runs once they pick it: the pick is the yes. A written set they said yes to when it was
+    # written (eval-generation's SCOPE confirm, beside the set) is not asked about again.
+    said_yes = load(pathlib.Path(plan["file"]).with_suffix(".confirmed.json"), {}) or {}
+    if not generated or said_yes.get("set_key") == set_key(plan["file"], rows):
         confirm(ev)
     out = {"status": "ok", "run": str(run), "evals": str(ev), "context_saved_to": saved_to(run), "set": name,
            "generated": generated, "execution": plan["execution"],

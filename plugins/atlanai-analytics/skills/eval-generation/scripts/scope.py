@@ -10,6 +10,7 @@ input, picks the set (the focus metric first, then breadth) and writes it. Stand
     python3 scope.py inputs --project <project> [--run <run-dir>] [--use-case "<text>"]
     python3 scope.py pick --gen <gen-dir> [--limit 20] [--spare 4] [--focus-count 2]
     python3 scope.py emit --gen <gen-dir> --name <set name>
+    python3 scope.py confirm --set <set.jsonl>
     python3 scope.py ready --set <set.jsonl>
 
 `emit` writes <project>/.atlan-analytics/evals/sets/<name>.jsonl, one question per line: {"id", "question",
@@ -278,7 +279,36 @@ def cmd_emit(a) -> dict:
     except Exception:  # noqa: BLE001
         pass
     return {"status": "ok", "set": str(out), "questions": len(rows), "spares_unused": spare,
-            "metrics": sorted({r["tests"] for r in rows if r["tests"]}), **_questions_chip(gen, scope.get("run"))}
+            "metrics": sorted({r["tests"] for r in rows if r["tests"]}), **_questions_chip(gen, scope.get("run")),
+            "ask": test_ask(len(rows)), "relay": ASK_NOW,
+            "next": f"Ask `ask` as `relay` says. On Test them: SCOPE confirm --set {out}."}
+
+
+# The set's own question, asked once, before anything runs: written questions ran with it never asked (Desktop session,
+# PR 270 at 102baf7b, 2026-12-03). A check that called this skill asks it on its own card, so the person sees it once.
+ASK_NOW = ("Ask `ask` now, as the next thing the person sees, unless another skill called you for its check: then go "
+           "back to that skill, whose own card asks this same question once the known answers are in (accuracy-check's "
+           "CHECK show), so it is asked once. Run nothing until they pick. On Test them: SCOPE confirm --set <set>, then "
+           "accuracy-check runs the set as it is. On Not now: the set stays on this machine.")
+
+
+def test_ask(n: int) -> dict:
+    one = n == 1
+    return {"question": "Test your agent on this question?" if one else f"Test your agent on these {n} questions?",
+            "options": [{"label": "Test it (Recommended)" if one else "Test them (Recommended)",
+                         "description": "With metrics and with column names only."},
+                        {"label": "Not now", "description": "The questions stay on this machine."}]}
+
+
+def cmd_confirm(a) -> dict:
+    """Record the person's yes to a written set, beside it: the check that runs it then asks nothing again."""
+    src = pathlib.Path(a.set)
+    rows = [json.loads(l) for l in src.read_text().splitlines() if l.strip()] if src.is_file() else []
+    if not rows:
+        raise Blocked(f"No set at {src}: write it with `emit` first.")
+    dump(src.with_suffix(".confirmed.json"), {"set_key": set_key(src, rows)})
+    return {"status": "ok", "set": str(src), "confirmed": True,
+            "next": "accuracy-check runs the set as it is: CHECK load --file <this set>."}
 
 
 def _questions_chip(gen: pathlib.Path, run) -> dict:
@@ -325,6 +355,9 @@ def main(argv=None) -> int:
     c.add_argument("--gen", required=True)
     c.add_argument("--name", required=True)
     c.set_defaults(func=cmd_emit)
+    c = s.add_parser("confirm", help="record the person's yes to a written set, so its check asks nothing again")
+    c.add_argument("--set", required=True)
+    c.set_defaults(func=cmd_confirm)
     c = s.add_parser("ready", help="a set file as the approved spec a save publishes from")
     c.add_argument("--set", required=True)
     c.set_defaults(func=cmd_ready)

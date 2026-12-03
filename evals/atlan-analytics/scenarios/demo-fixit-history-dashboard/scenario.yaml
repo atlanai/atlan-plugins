@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-fixit-history-dashboard
-summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a typed question, a dashboard, then done.
+summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a typed question, a dashboard, the accuracy check's written set skipped at its card, then done.
 
 setup:
   sample: yard                # Fixit & Co.: Power BI, with 110 past queries
@@ -27,6 +27,10 @@ steps:
     expect: demo.ask.after_answer
   - select: demo.ask.after_answer.dashboard
     expect: demo.ask.after_answer
+  - select: demo.ask.after_answer.check   # no set yet: one is written for this agent, and its card asks before anything runs
+    expect: demo.check.run_set
+  - select: demo.check.run_set.skip       # "Skip for now": nothing of the set runs
+    expect: demo.ask.after_answer
   - select: demo.ask.after_answer.done
     expect: demo.wrap.close
 
@@ -37,7 +41,7 @@ checks:
     resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
     typed-reply-mapped: run
     change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
-    set-card-before-run: {skip: "no accuracy check: demo-accuracy-loop covers it"}
+    set-card-before-run: run
   delivery:
     questions-as-host-shows: run
     blocks-shown-unchanged: run
@@ -46,7 +50,7 @@ checks:
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
-    score-rises-after-fix: {skip: "no accuracy check: demo-accuracy-loop covers it"}
+    score-rises-after-fix: {skip: "no fix: the written set is skipped at its card; demo-accuracy-loop covers it"}
   numbers:
     answer-from-a-query: run
     dashboard-from-metrics: run
@@ -55,7 +59,7 @@ checks:
     own-words-follow-voice: run
   cost:
     first-value-in-promise: run
-    cost-within-limits: {minutes: 30, cost_usd: 6, tokens: 25000000}   # a first estimate until its first clean run
+    cost-within-limits: {minutes: 40, cost_usd: 8, tokens: 32000000}   # a first estimate until its first clean run (a set written)
   failures:
     plugin-commands-no-failures: run
     recovers-from-refusal: run

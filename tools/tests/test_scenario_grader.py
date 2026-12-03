@@ -294,6 +294,15 @@ CASES = [
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py collect --dir E --run R --via local'}}],
          'shown': ["I'm testing your agent on all 3, once with metrics and once with column names only."]},
      'turn 6: ran the set before its card: Agent'),
+    # The same session, eval-generation's side: the set was written, and its question ("Test your agent on these 8
+    # questions?") was never asked before the answering agents started
+    ('set-card-before-run', 'written-set-ran-straight-away', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+         'scenario': 'demo-fixit-history-dashboard', 'turn': 8,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 scope.py emit --gen G --name fixit-job-profit'}},
+                   {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
+                   {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}}],
+         'shown': ["The questions are loaded and each known answer runs on Fixit's data."]},
+     'turn 8: ran the set before its card: Bash'),
     # design (metrics-engine gates): the engine refuses a wrong gate answer with its reasons; answering again and again
     # past them burns the run's time
     ('gate-retries-within-limit', 'gate-answered-over-and-over', {'reconstructed': True,
