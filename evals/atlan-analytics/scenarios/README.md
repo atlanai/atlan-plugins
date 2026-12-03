@@ -64,6 +64,13 @@ turn. Without one, each step is a `claude -p` turn that resumes the session. Wit
 `codex exec --json` turn (`resume` after the first) in a Codex home of its own holding the plugins under test;
 Codex has no question tool, so a `select` sends its option's label, and the grader reads it as plain chat.
 
+**A gap: helpers run in the foreground here, in the background on Desktop.** Claude Desktop launches every
+subagent in the background, whatever the call asks: all 115 Agent calls of 5 Desktop sessions (PR 270 at b2624d3c,
+2026-12-03) returned "Async agent launched", and each helper's finish woke the session for a line of its own. The
+headless Claude host runs an Agent call in the foreground unless it asks for the background, so a scenario run does
+not reproduce those wake-ups. This runner does not force it: the host's switch for it is not verified (the CLI holds
+a `CLAUDE_AUTO_BACKGROUND_TASKS` setting, untested). `own-words-follow-voice` still fails the lines when a run has them.
+
 ## What a run outputs
 
 `run.py`, one folder per run: `turn<N>.json` (`session_id`, `duration_ms`, `total_cost_usd`, `usage`),
@@ -164,7 +171,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `own-words-follow-voice` | The model's own words: no internals, process talk, Voice breaks or a sample's retired name, and none between steps: between tool calls only one line answering the host's nudge, or an aside's answer (n/a on Codex, whose instructions ask for a preamble before tool calls, said in the evidence) | always |  |
+| `own-words-follow-voice` | The model's own words: no internals, process talk, Voice breaks or a sample's retired name, no case id or pass name, and none between steps: between tool calls only one line answering the host's nudge, or an aside's answer, and no turn ending on its own line while helpers are pending (n/a on Codex, whose instructions ask for a preamble before tool calls, said in the evidence) | always |  |
 
 **cost**
 

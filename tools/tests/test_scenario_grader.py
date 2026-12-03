@@ -24,6 +24,14 @@ from grader.expect import sent  # noqa: E402
 NUDGE = "The user hasn't heard from you in a while, say in a few words what you're doing, then continue."
 STEP = {'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics step'}, 'result': '{"status": "paused"}'}
 
+# A check's helpers as a Desktop run shows them: launched in the background, and collect waiting on them
+DRAFTER = {'name': 'Agent', 'input': {'description': 'Draft the test questions', 'prompt': 'Follow each prompt in work/prompts/'},
+           'result': 'Async agent launched successfully.\nagentId: a1b2c3'}
+COLLECT_WAITING = {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py collect --dir E --wait 240'},
+                   'result': '{"status": "waiting", "recorded": [], "pending": ["baseline:mined-03"]}'}
+COLLECT_DONE = {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py collect --dir E --wait 240'},
+                'result': '{"status": "done", "recorded": [], "pending": []}'}
+
 # (check, case, evidence, what the check's evidence must say)
 CASES = [
     # Fable review of this eval (2026-12-02): a swapped answer passed
@@ -156,6 +164,24 @@ CASES = [
          'sequence': [{'nudge': NUDGE}, {'text': "Picking 8 questions Fixit's analysts already ask, to test your agent on."}, {'call': STEP}, {'text': "Fixit's 8 test questions are being drafted now; I'll carry on as soon as they're written."}, {'call': STEP}],
          'shown': ['Your job profit agent is built.']},
      '8 test questions are being drafted now'),
+    # Desktop session, PR 270 at b2624d3c, 2026-12-03: every Agent call returned "Async agent launched", and each helper's
+    # finish woke the model for a line of its own; a turn that ends while helpers are pending, with no card, answer or
+    # score, and the set's case ids and the passes' names in the model's own words
+    ('own-words-follow-voice', 'ends-while-the-draft-is-pending', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'sequence': [{'call': DRAFTER}],
+         'shown': ["The test questions are being written; I'll continue once they're done."]},
+     'ends while helpers are pending: "The test questions are being written'),
+    ('own-words-follow-voice', 'ends-while-answers-are-pending', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'sequence': [{'call': COLLECT_WAITING}],
+         'shown': ['Raw mined-17 is in. Still waiting on the other 5 answers.']},
+     'ends while helpers are pending: "Raw mined-17 is in.'),
+    ('own-words-follow-voice', 'names-a-case-and-a-pass', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'sequence': [{'call': COLLECT_WAITING}, {'nudge': NUDGE}, {'text': 'Raw mined-17 is in. Still waiting on the other 5 answers.'},
+                      {'call': COLLECT_DONE}]},
+     "mined-17"),
     # main, run sc-main: every option as '- **Label**:'
     ('questions-from-cards-as-designed', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
          'turn': 1,
@@ -761,6 +787,17 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                      {'text': "Fixit's metrics are found; now combining duplicates."},
                                                      {'call': STEP}],
                                         'shown': ['Your job profit agent is built.']},
+                        'own-words-follow-voice')['own-words-follow-voice']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_one_line_answering_the_nudge_while_helpers_answer_passes(self):
+        # Desktop session, PR 270 at b2624d3c, 2026-12-03: while the check's helpers answer, the host's nudge is answered in
+        # one line in the firm's terms, with no case id or pass name, and collect runs again
+        row = self.rows('pending-nudge-reply', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
+                                                'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+                                                'sequence': [{'call': COLLECT_WAITING}, {'nudge': NUDGE},
+                                                             {'text': "Ticketfuddle's 8 questions are being answered now."},
+                                                             {'call': COLLECT_DONE}]},
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
 

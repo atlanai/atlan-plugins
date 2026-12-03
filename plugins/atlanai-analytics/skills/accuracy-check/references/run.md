@@ -84,9 +84,11 @@ trusted results come from the warehouse, and no model copies a value:
 
 1. `EVAL todo --variant baseline --reps 1` lists the questions not yet run. A stopped run
    resumes here. It refuses a set the person has not said yes to (`CHECK confirm`), as `collect` does.
-2. Start the helpers 10 at a time, each 10 in one message: 5 questions with the context and the
-   same 5 with column names only ([before and after](#before-and-after)), so both passes finish
-   together. Write nothing between batches or while their answers are scored: the app shows each
+2. Start every helper at once, in one message, as `todo`'s `next` says: each question with the
+   context and the same question with column names only ([before and after](#before-and-after)), so
+   both passes finish together. On Desktop each helper runs in the background and its finish notice
+   wakes the session: that is no reason to write anything, only to run `collect` again. Write
+   nothing while their answers are scored: the app shows each
    helper by name, and the side page's test list fills as each is scored, as
    [when to talk](../../analytics-build/references/setup/progress.md#when-to-talk) says. For each:
    1. Spawn a subagent on the Haiku model (the Agent tool's `model: haiku`), which keeps a run's
@@ -119,7 +121,7 @@ trusted results come from the warehouse, and no model copies a value:
       Never name the eval folder in the prompt: an agent told to avoid it writes the name into
       its own search filters, and the audit then marks the run contaminated. Keep the Agent
       tool's `output_file`: it is the transcript.
-   2. In the same turn as the batch, run `EVAL collect --run <run> --via <execution.via> --wait 240` with one
+   2. In the same turn as the helpers, run `EVAL collect --run <run> --via <execution.via> --wait 240` with one
       `--agent <variant>:<id>=<output_file>` per helper started so far (`baseline` with the
       context, `raw` with column names only), in the foreground, and run it again, writing
       nothing, while it returns `waiting`. `--wait` (at most 540 seconds) is how it waits for helpers
@@ -127,8 +129,7 @@ trusted results come from the warehouse, and no model copies a value:
       each helper's final JSON as its answer, gets the result of its `sql` (run exactly as given
       through the run's runner on this machine; read from the helper's own run on a warehouse,
       or from the last read it ran when it states none) and records the row, so each is scored
-      the moment it finishes. Start the next batch once `pending` no longer names the last one.
-      Never write a script around these commands, and never edit an answer, a SQL statement or
+      the moment it finishes.       Never write a script around these commands, and never edit an answer, a SQL statement or
       a results file: `collect` writes them, and a query that fails as given is `agent_sql_error`.
    3. What `collect` hands back besides `recorded`:
       - `judge`: the exact comparison refused an answer that ran. Start one subagent per entry,
@@ -159,7 +160,7 @@ again, each to a fresh agent with only the source tables' schema and no addition
 `raw`. It shows what the context changed, on the same questions and the same trusted results.
 
 1. `EVAL todo --variant raw --reps 1` lists the questions. Run them as [run it](#run-it) does,
-   in the same batches as the context pass, with three differences:
+   in the same message as the context pass, with three differences:
    - The prompt, filled in, with `<tables>` from `execution.tables` and `<how to run SQL>` as above:
      ```
      <question>
