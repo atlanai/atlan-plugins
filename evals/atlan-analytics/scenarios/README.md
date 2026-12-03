@@ -164,7 +164,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `own-words-follow-voice` | The model's own words: no internals, process talk, Voice breaks or a sample's retired name | always |  |
+| `own-words-follow-voice` | The model's own words: no internals, process talk, Voice breaks or a sample's retired name, and none between steps: between tool calls only one line answering the host's nudge (Claude transcripts; Codex writes a line before its commands every turn and has no nudge, so the rule is not applied there) | always |  |
 
 **cost**
 
