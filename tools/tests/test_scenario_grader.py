@@ -516,7 +516,7 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
                        for b, block in zip(blocks, evidence.get('handed_over', []))]
             results += [{'type': 'tool_result', 'tool_use_id': e['id'], 'content': text, 'is_error': True}
                         for e, text in zip(failed, evidence.get('errors', []))]
-            results += [{'type': 'tool_result', 'tool_use_id': f'tu_{i}', 'content': c['result']}
+            results += [{'type': 'tool_result', 'tool_use_id': f'tu_{i}', 'content': c['result'], 'is_error': bool(c.get('is_error'))}
                         for i, c in enumerate(evidence.get('calls', [])) if 'result' in c]
             rs.append({'type': 'user', 'message': {'role': 'user', 'content': results}})
             if evidence.get('shown'):
@@ -707,6 +707,17 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                        'turn': 7, 'files': {'job-profit-dashboard.html': page}, 'calls': [
             {'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r execute q.json'}, 'result': '{"rows": [[48250]]}'}]},
             'dashboard-from-metrics')['dashboard-from-metrics']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_failure_in_the_models_own_script_is_not_the_plugins(self):
+        # Codex final round, PR 270 at 1d64d777, 2026-12-03 (demo-off-script step 12): the model's own dashboard script
+        # named project.py and failed with a SyntaxError in its own file; it was graded as project.py failing
+        cmd = ("python3 - <<'PY'\nproject='/p/skills/analytics-build/scripts/project.py'\nPath('/tmp/build.py').write_text(s)\nPY\n"
+               'python3 /tmp/build.py')
+        row = self.rows('own-script', {'reconstructed': True, 'turn': 4, 'calls': [
+            {'name': 'Bash', 'input': {'command': cmd}, 'is_error': True,
+             'result': "Exit code 1\n  File \"/tmp/build.py\", line 38\nSyntaxError: f-string: unmatched '('"}]},
+            'plugin-commands-no-failures')['plugin-commands-no-failures']
         self.assertTrue(row['pass'], row['evidence'])
 
     def test_every_gate_has_a_case(self):

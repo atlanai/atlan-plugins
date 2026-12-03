@@ -45,7 +45,10 @@ def plugin_commands(r):
             # own can fail on the plugin's output (a KeyError in `| python3 -c ...`).
             # `--help` prints a usage line too: only the error line, or a traceback through the script, is a failure.
             own = re.search(rf'{re.escape(script)}: error|Traceback \(most recent call last\)[\s\S]*File "[^"]*{re.escape(script)}"', text)
-            failed = res and not protocol and (
+            # A traceback through another file is that file's: a script of the model's own that runs the plugin's
+            # (Codex final round, PR 270 at 1d64d777, step 12: a SyntaxError in /tmp/build-...-dashboard.py).
+            foreign = re.search(r'File "[^"]+"', text) and not own
+            failed = res and not protocol and not foreign and (
                 (res.get('is_error') and '|' not in cmd) or (('|' in cmd or not res.get('is_error')) and own))
             if failed:
                 last = next((line for line in reversed(text.strip().splitlines()) if line.strip()), '')
