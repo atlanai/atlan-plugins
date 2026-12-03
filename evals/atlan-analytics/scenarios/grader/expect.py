@@ -18,8 +18,24 @@ from pathlib import Path
 END = 'end'   # an `expect` that is no question: the reply ends the turn without asking one
 
 
+# A question's text that holds the sample's welcome, as the skill's flow.json writes it.
+WELCOME = '{sample.welcome}'
+
+
 def fill(text, ctx):
-    return re.sub(r'\{(\w+)\}', lambda m: str(ctx.get(m.group(1), m.group(0))), text)
+    """{name} from ctx, and {sample.<field>} (dotted) from the scenario's sample, a list as its lines, as the toolkit
+    fills them."""
+    def value(m):
+        key = m.group(1)
+        if not key.startswith('sample.'):
+            return str(ctx.get(key, m.group(0)))
+        found = ctx.get('_sample')
+        for part in key.split('.')[1:]:
+            found = found.get(part) if isinstance(found, dict) else None
+        if found is None:
+            return m.group(0)
+        return '\n'.join(str(x) for x in found) if isinstance(found, list) else str(found)
+    return re.sub(r'\{(\w+(?:\.\w+)*)\}', value, text)
 
 
 def shipped(spec: dict, plugins: Path) -> dict:
@@ -30,7 +46,8 @@ def shipped(spec: dict, plugins: Path) -> dict:
                      key=lambda m: (m.get('picker') or {}).get('order', 99))
     sample = next(m for m in samples if m['_id'] == spec['setup']['sample'])
     return {'skill': skill, 'flow': flow, 'samples': samples, 'sample': sample,
-            'ctx': {'firm': (sample.get('facts') or {}).get('firm'), 'dashboard_metrics': sample.get('dashboard_metrics')}}
+            'ctx': {'firm': (sample.get('facts') or {}).get('firm'), 'dashboard_metrics': sample.get('dashboard_metrics'),
+                    '_sample': sample}}
 
 
 def option(ship: dict, select) -> dict:
@@ -126,9 +143,11 @@ def expand(spec: dict, plugins: Path) -> dict:
                 label += ' (Recommended)'
             options.append(f"{label}: {fill(o['description'], ctx)}")
         text = q.get('text', [])
-        text = [fill(line, ctx) for line in (text if isinstance(text, list) else [text]) if line and '{free_text}' not in line]
-        if q.get('text_from') == 'sample.welcome':
+        text = text if isinstance(text, list) else [text]
+        if any(WELCOME in line for line in text):
             text = welcome[:1]
+        else:
+            text = [fill(line, ctx) for line in text if line and '{free_text}' not in line]
         # Options a question tool leaves out when there are more than it shows (the flow's overflow).
         left_out = [fill(o['label'], ctx) for o in (q.get('options') or []) if isinstance(o, dict) and o['id'] in q.get('overflow', [])] \
             if q.get('max_native_options') and len(options) > q['max_native_options'] else []

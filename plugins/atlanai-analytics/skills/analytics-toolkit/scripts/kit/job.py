@@ -101,13 +101,20 @@ def adopt(folder, flow):
     return None
 
 
+def picked_sample(job):
+    """The picked sample's demo.json, or None before a pick (or in a job with no samples)."""
+    if not job.get('dataset') or not job.get('samples'):
+        return None
+    return json.loads((Path(job['samples']) / job['dataset'] / MANIFEST).read_text(encoding='utf-8'))
+
+
 def facts_file(folder, job):
     """The sample's facts, written beside the job for the helpers that read them from a file."""
-    demo = job.get('dataset')
-    if not demo or not job.get('samples'):
+    sample = picked_sample(job)
+    if sample is None:
         return None
-    p = jobs_dir(folder) / f'{demo}-facts.json'
-    facts = json.loads((Path(job['samples']) / demo / MANIFEST).read_text(encoding='utf-8')).get('facts') or {}
+    p = jobs_dir(folder) / f"{job['dataset']}-facts.json"
+    facts = sample.get('facts') or {}
     if not p.exists() or json.loads(p.read_text()) != facts:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(facts, indent=1))
@@ -163,13 +170,14 @@ def current_stage(job, done):
 
 
 def resolve(job, m):
-    """A move with its arguments filled in and a reference's path made absolute."""
+    """A move with its arguments and fixed line filled in and a reference's path made absolute."""
     if not m:
         return None
     m = dict(m)
     ctx = {'sample': job.get('dataset') or ''}
-    if m.get('run'):
-        m['run'] = fill(m['run'], ctx)
+    for key in ('run', 'print'):
+        if m.get(key):
+            m[key] = fill(m[key], ctx, picked_sample(job) if '{sample.' in m[key] else None)
     if m['kind'] == 'reference':
         path, _, anchor = m['run'].partition('#')
         m['run'] = str((Path(job['_flow']['_dir']) / path).resolve()) + ('#' + anchor if anchor else '')
@@ -246,6 +254,8 @@ def reply(folder, job, result, move=None):
     st = state(folder, job)
     result['state'] = st
     result['next'] = resolve(job, move) if move else next_move(job, st)
+    if (result['next'] or {}).get('print'):   # a move's fixed line, shown as the toolkit wrote it
+        result['print'] = result['next'].pop('print')
     relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
     relay += [RELAY_CHIP] if result.get('show_first') else []
     relay += [result.pop('relay_engine')] if result.get('relay_engine') else []

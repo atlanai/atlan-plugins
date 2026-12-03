@@ -13,7 +13,6 @@ class FlowError(Exception):
 CONDITIONS = ('step', 'picked', 'job')
 EFFECTS = ('storage.keep_local', 'dashboard.built')
 OPTION_SOURCES = ('samples', 'given')   # given: composed by a skill's own command, passed in with --options
-TEXT_SOURCES = ('sample.welcome',)
 # Where a move leads: a toolkit command, a question to ask, a skill to load by name, a reference to read
 # (a path the toolkit resolves, so no skill writes one), waiting for the person's reply, or the end of the job.
 NEXT_KINDS = ('command', 'question', 'skill', 'reference', 'wait', 'stop')
@@ -119,8 +118,6 @@ def check_flow(flow):
     for qid, q in questions.items():
         if q.get('options_from') and q['options_from'] not in OPTION_SOURCES:
             problems.append(f'{qid}: unknown options_from {q["options_from"]!r}')
-        if q.get('text_from') and q['text_from'] not in TEXT_SOURCES:
-            problems.append(f'{qid}: unknown text_from {q["text_from"]!r}')
         if 'composed_by' in q and not isinstance(q['composed_by'], dict):
             problems.append(f'{qid}: composed_by names a helper as {{"helper", "kind"}}')
         move(q.get('leads_to'), qid)
@@ -153,5 +150,19 @@ def holds(cond, job, done):
     return result != negate
 
 
-def fill(text, ctx):
-    return re.sub(r'\{(\w+)\}', lambda m: str(ctx.get(m.group(1), m.group(0))), text)
+def fill(text, ctx, sample=None):
+    """{name} from ctx, and {sample.<field>} (dotted for a nested one) from the picked sample's demo.json, a list as
+    its lines. The sample's own data stays in its demo.json; the toolkit names none of its fields."""
+    def value(m):
+        key = m.group(1)
+        if not key.startswith('sample.'):
+            return str(ctx.get(key, m.group(0)))
+        if sample is None:
+            raise FlowError('Pick a sample first, then ask this.')
+        found = sample
+        for part in key.split('.')[1:]:
+            found = found.get(part) if isinstance(found, dict) else None
+        if found in (None, '', []):
+            raise FlowError(f"The picked sample's demo.json has no {key[len('sample.'):]}, which {m.group(0)} reads.")
+        return '\n'.join(str(x) for x in found) if isinstance(found, list) else str(found)
+    return re.sub(r'\{(\w+(?:\.\w+)*)\}', value, text)

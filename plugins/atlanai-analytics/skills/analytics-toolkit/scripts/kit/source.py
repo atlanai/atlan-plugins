@@ -185,14 +185,6 @@ def on_offer(samples):
     return sorted(out, key=lambda d: d.get('order', 99))
 
 
-def welcome(samples, demo):
-    """The sample's welcome: the lines its demo.json ships, the text of its ready question."""
-    lines = manifest(samples, demo).get('welcome')
-    if not isinstance(lines, list) or not lines:
-        raise FlowError(f'No welcome for {demo}: its demo.json needs "welcome" as a list of lines.')
-    return '\n'.join(lines)
-
-
 def runtime_python(rt):
     for cand in sorted(Path(rt).glob('**/bin/python3')):
         return str(cand)
