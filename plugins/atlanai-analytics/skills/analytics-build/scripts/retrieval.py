@@ -3,6 +3,7 @@
 This module does not contact Atlan. The parent obtains readbacks with its own MCP
 connection and dispatches warehouse plans through an existing read-only tool.
 """
+import math
 import re
 import context_contracts as mine
 from context_state import digest
@@ -90,8 +91,96 @@ def query_plan(request, execution, receipt=None):
     marker = {'duckdb': '$', 'sqlite': ':'}.get(execution['kind'])
     native = ''.join(re.sub(template, marker + r'\1', text) if kind == 'code' else text
                      for kind, text in mine.scan(sql)) if marker else sql
+    used = {'used_release': {k: query[k] for k in ('id', 'name', 'kind', 'release_id', 'version_id', 'channel')},
+            'definition_hash': digest(definition), 'workspace_id': checked['workspace_id']}
+    style = {'duckdb': 'duckdb_named', 'sqlite': 'sqlite_named'}.get(execution['kind'], 'host_native')
+    mode = None
+    if execution['kind'] == 'warehouse':
+        # The recorded tool decides how the inputs travel: bound apart, written in as checked literals, or held.
+        bound = bind_plan(sql, parameters, execution)
+        mode = bound['mode']
+        if mode == 'held':
+            return {'status': 'held', 'retrieval_check': 'passed', 'binding_mode': mode, 'execution': execution,
+                    **{k: bound[k] for k in ('parameter', 'reason', 'say')}, **used}
+        native, parameters = bound['sql'], bound['parameters']
+        style = 'host_native' if mode == 'native' else 'literal'
     return {'status': 'ready', 'retrieval_check': 'passed', 'sql': native,
             'parameters': parameters, 'limit': limit, 'execution': execution,
-            'binding_style': {'duckdb': 'duckdb_named', 'sqlite': 'sqlite_named'}.get(execution['kind'], 'host_native'),
-            'used_release': {k: query[k] for k in ('id', 'name', 'kind', 'release_id', 'version_id', 'channel')},
-            'definition_hash': digest(definition), 'workspace_id': checked['workspace_id']}
+            'binding_style': style, **({'binding_mode': mode} if mode else {}), **used}
+
+# How a statement's inputs reach a warehouse tool: bound apart from the SQL, written in as a checked literal, or held.
+# A warehouse plan used to hand the host SQL with placeholders and its values apart, and say "bind natively", whatever
+# the recorded tool could take. A tool whose input is one `sql` string has no way to bind, so the checks wrote the values
+# in by hand while answers refused to (the Customer 360 end-to-end run, 2026-11-30): one definition, tested, then never
+# answered. `bind_plan` decides once, the same way for both, from what the warehouse record says the tool takes.
+#
+# - `native`: the tool binds inputs apart from the SQL (`binds: native`, or a record that predates `binds`). The SQL
+#   and its values are handed over apart, as before.
+# - `typed_literal`: the tool takes finished SQL only (`binds: none`) and every value passes `literal`: an integer, a
+#   finite number, or text of letters, digits, `_`, `.` and `-`. Nothing else ever reaches the SQL text.
+# - `held`: the tool takes finished SQL only and a value is missing or fails `literal`. Nothing is sent.
+#
+# Placeholders are replaced in SQL code only, never inside string literals or comments, in every style a released
+# definition can carry: `{{name}}`, `:name`, `$name` and `%(name)s`.
+BINDS = ('native', 'none')
+NAME = r'[A-Za-z_][A-Za-z_0-9]*'
+# Text that can sit between single quotes and never end them, start a comment or escape: no quote, no backslash,
+# no space, no semicolon. A Salesforce ID, a domain or an ISO date passes; free text does not.
+SAFE_TEXT = re.compile(r'[A-Za-z0-9_.\-]{1,128}')
+STYLES = (r'\{\{\s*(%s)\s*\}\}', r'(?<![:A-Za-z_0-9]):(%s)\b', r'(?<![$A-Za-z_0-9])\$(%s)\b', r'%%\((%s)\)s')
+
+
+def placeholders(sql):
+    """The input names a statement's SQL code uses, in any placeholder style."""
+    code = ''.join(text for kind, text in mine.scan(sql) if kind == 'code')
+    return {m for style in STYLES for m in re.findall(style % NAME, code)}
+
+
+def literal(value):
+    """The value as SQL text that cannot change the statement around it, or None when no such text exists."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return repr(value) if math.isfinite(value) else None
+    if isinstance(value, str) and SAFE_TEXT.fullmatch(value):
+        return "'" + value + "'"
+    return None
+
+
+def _substitute(sql, rendered):
+    def replace(text):
+        for style in STYLES:
+            text = re.sub(style % NAME, lambda m: rendered.get(m.group(1), m.group(0)), text)
+        return text
+    return ''.join(replace(text) if kind == 'code' else text for kind, text in mine.scan(sql))
+
+
+def bind_plan(sql, parameters, execution):
+    """The statement as the recorded warehouse tool takes it.
+
+    Returns `mode` (`native`, `typed_literal` or `held`), the `sql` and `parameters` to send, and for `held` the
+    `parameter` that stopped it, a `reason` for the session and a `say` line for the person.
+    """
+    parameters = parameters if isinstance(parameters, dict) else {}
+    names = placeholders(sql)
+    binds = (execution or {}).get('binds', 'native')
+    if binds != 'none' or not names:
+        return {'mode': 'native', 'sql': sql, 'parameters': parameters}
+    rendered = {}
+    for name in sorted(names):
+        value = parameters.get(name)
+        text = literal(value)
+        if text is None:
+            missing = value is None
+            return {'mode': 'held', 'parameter': name, 'sql': sql, 'parameters': parameters,
+                    'reason': ('No value for %s. The warehouse tool takes finished SQL only, so a value must be given '
+                               'before the statement can run.' % name) if missing else
+                              ('The value for %s is not an integer, a number, or text of letters, digits, _ . and -. '
+                               'The warehouse tool takes finished SQL only, so it cannot be passed safely.' % name),
+                    'say': ('This needs a value for %s before it can run.' % name) if missing else
+                           ("I haven't run this. Your warehouse tool takes finished SQL only, and I can't safely "
+                            'write the value for %s into the query.' % name)}
+        rendered[name] = text
+    return {'mode': 'typed_literal', 'sql': _substitute(sql, rendered), 'parameters': {}}

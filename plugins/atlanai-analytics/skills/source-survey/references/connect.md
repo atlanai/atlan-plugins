@@ -21,8 +21,11 @@ connector's own display name (`host`, such as "your Sales connector") or the <ki
 and return. If it fails, continue at step 1.
 
 A setup run does not require DuckDB. `PROJECT answer` reads this same warehouse record and
-returns a validated plan with `execute_in_host`. Use its SQL and separate native bindings
-with the recorded read-only tool; report results only after that call succeeds. A report
+returns a validated plan with `execute_in_host`, or `held` when an input cannot reach the tool
+safely. Send its SQL and `parameters` as its `binding_mode` says (`native`: values apart from
+the SQL; `typed_literal`: the SQL exactly as given), with the recorded read-only tool; report
+results only after that call succeeds. Never write a value into the SQL yourself. A record
+without `binds` predates it: read the tool's input schema and record `--binds` again. A report
 export's original connector does not override the data source the person selected.
 
 ## 1. Look through Atlan first
@@ -106,8 +109,11 @@ or an export instead. Return without a tool when it is chosen.
 1. Run the warehouse's check statement once. The read-only rules apply.
 2. Record it in the run, as soon as the run's folder is known and before any test: with the
    `analytics-build` helper, `PROJECT --run-dir <run-dir> warehouse --kind <kind> --via <via>
-   --tool <tool>`, adding `--server` and `--runner` through Atlan, `--profile` through a CLI,
-   `--dialect` for another warehouse and `--bulk-via` (section 6). It writes the run's
+   --tool <tool> --binds <native | none>`, adding `--server` and `--runner` through Atlan,
+   `--profile` through a CLI, `--dialect` for another warehouse and `--bulk-via` (section 6).
+   `--binds` says how a statement's inputs reach the tool. Read the tool's input schema
+   (`mcp__describe_tools` through Atlan, or the connector's own definition): `none` when the only
+   input is the SQL text, `native` when it also takes bound values. It writes the run's
    `state.json` record below, which the tests, answers, side page and ready block read; never
    write it by hand. Outside a setup run (metrics mode with no `PROJECT`), write the same record:
 
@@ -120,6 +126,7 @@ or an export instead. Return without a tool when it is chosen.
      "server": "<the Atlan server name, when via is atlan>",
      "runner": "<the runner its run_with names, when via is atlan>",
      "profile": "<the CLI connection or profile name, when via is cli>",
+     "binds": "native | none",
      "bulk": {"via": "cli | tool | file", "profile": "<when via is cli>"}
    }
    ```

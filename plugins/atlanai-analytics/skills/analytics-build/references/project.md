@@ -226,6 +226,7 @@ or the user's own question. Do not choose and run a sample silently. Continue th
 
 Follow [retrieval](../../analytics-ask/references/retrieval.md). Saved queries use fresh complete MCP release readbacks and
 one checked `PROJECT answer` operation. A local SQLite or DuckDB file executes locally; a warehouse returns
-`execute_in_host` with a validated query plan for the existing read-only tool. A plan is not
+`execute_in_host` with a validated query plan for the existing read-only tool, shaped by its
+`binding_mode`, or `held` when an input cannot reach that tool safely. A plan is not
 an executed answer. Existing Atlan users can follow the same retrieval rules without a
 local run or publication receipt.

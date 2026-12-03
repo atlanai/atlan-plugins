@@ -60,12 +60,18 @@ revision against the setup receipt, uses its SQL, checks parameter names and sel
 - **SQLite or DuckDB:** converts Trident placeholders outside literals/comments into native
   bindings (`:name` or `$name`), executes read-only against the recorded database and returns
   fresh results.
-- **Warehouse:** returns `status: execute_in_host`, the SQL, separate parameters, limit,
-  selected connection and release. This is a query plan, not an answer. Dispatch it through the
-  existing recorded read-only MCP/CLI tool. Convert placeholder syntax to that tool's native
-  bindings outside SQL literals/comments, never interpolate parameter values. If the tool
-  cannot safely bind the required parameters, hold execution and say "Your warehouse tool can't
-  pass this saved query's inputs safely, so I haven't sent it."
+- **Warehouse:** returns a query plan, not an answer, shaped by what the recorded tool takes
+  (its `binds`, from connecting) and named in `binding_mode`:
+
+  | `binding_mode` | When | Do |
+  |---|---|---|
+  | `native` | The tool takes values apart from the SQL, or the record predates `binds` | `status: execute_in_host` with the SQL and separate `parameters`. Send the values as the tool binds them, never written into the SQL. If the tool takes only a SQL string, record `--binds none` and ask again |
+  | `typed_literal` | The tool takes finished SQL only, and every value is a number or text of letters, digits, `_ . -` | `status: execute_in_host` with each value already written in. Send `sql` exactly as given. Under **Good to know**, once per conversation: "Your warehouse tool takes finished SQL only, so I wrote the inputs into the query after checking each one." |
+  | `held` | The tool takes finished SQL only, and a value is missing or cannot be written in safely | `status: held`. Send nothing, say its `say` line, and do not answer from an earlier check |
+
+  Never write a value into SQL yourself: only the helper does, and only for `typed_literal`.
+  A question that needs an input it does not name ("a given account") is asked about first:
+  "Which account? Give its name or ID." Never fill it from a run's sample.
 
 Do not rewrite the released formula or change its dialect to fit a different connection.
 A changed release requires source/check review and refreshed MCP receipts. Withdrawn,
@@ -73,7 +79,10 @@ rejected, incomplete or mismatched releases stop this path, with no head or loca
 
 For a metric without a suitable saved query, use `PROJECT retrieved "<readbacks.json>"`, construct
 SQL preserving the retrieved formula, joins, population, grain and mandatory filters, then
-use the recorded local or warehouse executor. Check denominators, join multiplication,
+use the recorded local or warehouse executor. On a warehouse, write each value the question
+supplies (an account, a region, a date) as a `{{name}}` placeholder with its value in
+`parameters`, and send `{"sql", "parameters"}` to `PROJECT warehouse-sql "<request.json>"`: it
+returns the same `binding_mode` plan as above. Check denominators, join multiplication,
 truncation and date basis before answering. Say what could not be measured.
 For explanations, exclusions or comparisons, apply [explanation checks](answer-checks.md)
 to both saved-query and metric answers. Check all formula components before claiming an
