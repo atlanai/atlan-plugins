@@ -107,6 +107,7 @@ class _JoinPlan:
         # Each joined alias -> the key columns it is joined on, so an expression over a
         # joined table's row can tell an unmatched row (all NULL) from a matched one.
         self.keys: dict[str, list[str]] = {}
+        self.ancestors: dict[str, tuple[str, ...]] = {}
         # (column, warehouse table) a MEASURE reads through a joined table -> its alias, and
         # why one could not be reached (a measure that needs it is refused, not the unit).
         self.measure_at: dict[tuple[str, str], str] = {}
@@ -746,6 +747,7 @@ def _plan_joins(unit: dict, source: str, alias: str, columns: dict[str, set[str]
         plan._at.setdefault((col, ""), prev)
 
     for a, step, prev in hops:
+        plan.ancestors[a] = (*plan.ancestors.get(prev, ()), prev)
         for sc, dc in step.pairs:
             _need(a, dc)
             # The key the hop leaves from: a table read as its distinct rows must carry it
@@ -953,6 +955,22 @@ def _relationship_spec(m: dict, measures: dict[str, str] | None, tmap: dict, src
                 if req not in extra:
                     extra.append(req)
         up = v.upper() if k == "func" else ""
+        if up == "CALCULATE" and i + 1 < len(toks) and toks[i + 1][0] == "lparen":
+            # A calculated filter column needs its owning row and its RELATED value.
+            # A calculated field elsewhere in the measure does not use this predicate rule.
+            _end, args = _call_args(toks, i + 1)
+            for arg in args[1:]:
+                for kind, token in arg:
+                    if kind not in ("qualified", "quoted_qualified"):
+                        continue
+                    key = f"{_table_ref(token)}[{_column_ref(token)}]".lower()
+                    formula = (measures or {}).get(key)
+                    ref = _related_projection(formula) if formula else None
+                    if ref:
+                        table = tmap.get(str(_table_ref(ref)).lower())
+                        req = (_column_ref(ref).lower(), table)
+                        if table and _bare(table) != src and req not in extra:
+                            extra.append(req)
         if up in ("USERELATIONSHIP", "CROSSFILTER") and i + 5 < len(toks) \
                 and toks[i + 1][0] == "lparen" and toks[i + 3][0] == "comma":
             ends = []
@@ -1957,9 +1975,11 @@ def _plan_filters(unit: dict, rules, alias: str, res: Result,
 from .parser import (  # noqa: E402
     _Parser,
     _column_ref,
+    _related_projection,
     _table_ref,
 )
 from .expressions import (  # noqa: E402
+    _call_args,
     _ISO_DAY,
     _apply,
     _emit_for,

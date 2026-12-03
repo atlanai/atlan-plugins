@@ -145,6 +145,17 @@ def _table_ref(token: str) -> str | None:
     return head or None
 
 
+def _related_projection(formula: str) -> str | None:
+    """A calculated column whose entire value is RELATED(Table[column])."""
+    try:
+        head, args = _call_head(_tokens(formula, "dax"))
+    except CompileError:
+        return None
+    if head == "RELATED" and len(args) == 1 and args[0][0] in ("qualified", "quoted_qualified"):
+        return args[0][1]
+    return None
+
+
 class _Parser:
     """Recursive descent over the subset above. Emits SQL text, not an AST.
 
@@ -1354,6 +1365,23 @@ class _Parser:
                 if col.lower() not in self.colmap:
                     raise _NotSimple
                 return f"{self.alias}.{_ident(self.colmap[col.lower()])}"
+            key = f"{_table_ref(v)}[{col}]".lower() if k != "col" else col.lower()
+            if self.ctx is not None and key in self.ctx.row_formulas:
+                # A filter on a calculated column replaces filters on that column (recorded
+                # above). Its SQL predicate reads the VALUE of that column on its own row.
+                ref = _related_projection(self.measures[key])
+                if not ref or self.ctx.relationships_used:
+                    raise CompileError(f"filter on calculated column {v}: its stored row "
+                                       "expression is not available on this relationship path")
+                target, physical = self._bind(ref, foreign=True)
+                if not self.ctx.plan or on not in self.ctx.plan.ancestors.get(target, ()):
+                    raise CompileError(f"RELATED in {v} does not read through the calculated "
+                                       "column's table")
+                col = _column_ref(ref)
+                if f"{_table_ref(ref)}[{col}]".lower() in self.ctx.row_formulas:
+                    raise CompileError(f"RELATED in {v} reads another calculated column")
+                on, table = target, physical
+                self.used.append("engine.dax_related_filter_column")
             if self.ctx is not None and self.ctx.renames:
                 # The column as its table reads it (a model column shown under another name,
                 # `Void Line Flag` read as `Void_Line_Flag`), as in a measure's own body.
