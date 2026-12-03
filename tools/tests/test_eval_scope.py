@@ -149,6 +149,10 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual((out["status"], out["recommended"]), ("ok", "Billable time and 1 more"))
         history = [json.loads(l) for l in (ev / "fixes-history.jsonl").read_text().splitlines()]
         self.assertEqual(history[-1]["fixes"], [dict(f, kind="metric") for f in first], "the earlier round's fixes are kept to compare a new miss with")
+        # Audit #14 (2026-12-03): the same fixes written again (a resumed session) are no new round.
+        self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json"))
+        self.assertEqual(len((ev / "fixes-history.jsonl").read_text().splitlines()), len(history))
+        self.assertEqual(json.loads((ev / "fixes-ask.json").read_text())["question"], "Which fixes should I apply?")
         for bad in ([{**shared[0], "metrics": shared[0]["metrics"][:1]}], [{**shared[0], "rule_proposed": ""}],
                     [{**shared[0], "metrics": [{"metric": "Billable time", "changes": []}, shared[0]["metrics"][1]]}]):
             (self.tmp / "f.json").write_text(json.dumps(bad))

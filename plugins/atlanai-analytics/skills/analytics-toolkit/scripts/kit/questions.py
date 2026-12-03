@@ -309,6 +309,7 @@ def choose(folder, option_id, evidence=None, typed=None):
         raise FlowError(f'{qid} has no option {opt!r}. Options: {", ".join(sorted(known))}.')
     picked = known.get(opt) or known.get(opt.split('+')[0], {})
     job['picks'][qid] = opt
+    job.setdefault('picked_at', {})[qid] = time.time()
     job.pop('expect', None)
     # The person's yes to the set a check shows (its card's Test), read by accuracy-check's CHECK confirm from this job
     # file, kept until the next pick. Picking the check is not it: the owner wants one question before the set runs.

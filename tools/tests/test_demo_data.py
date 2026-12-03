@@ -1145,6 +1145,38 @@ class DemoFlow(unittest.TestCase):
             (ev / 'hillclimb' / 'v1' / 'results.jsonl').write_text('{}\n')
             self.assertEqual({s for _, s in status()}, {'completed'})
 
+    def test_a_resumed_job_lands_where_the_check_stopped(self):
+        # Audit #14, the walk on Fixit (2026-12-03): a session resumed mid-check landed on the card after an answer; the
+        # set's run, or the fixes written and never picked, were lost. job start reads the check's folder.
+        run = self.folder / '.atlan-analytics' / 'run_x'
+        run.mkdir(parents=True)
+        self.set_card()
+        kit.questions.choose(self.folder, 'demo.check.run_set.test')
+        job = kit.job.load_job(self.folder)
+        job['run_dir'] = str(run)
+        kit.job.save_job(self.folder, job)
+        ev = self.folder / '.atlan-analytics' / 'evals' / 'run_x'
+        (ev / 'work').mkdir(parents=True)
+        (ev / 'work' / 'spec.json').write_text(json.dumps({'records': [{'id': 'a'}, {'id': 'b'}]}))
+        (ev / 'work' / 'confirmed.json').write_text('{}')
+        (ev / 'hillclimb' / 'baseline').mkdir(parents=True)
+        (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{"prompt_id": "a"}\n')
+        resumed = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        self.assertEqual((resumed['next']['kind'], resumed['next']['run']), ('skill', 'accuracy-check'))
+        self.assertIn('EVAL collect', resumed['next']['say'])
+        (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{"prompt_id": "a"}\n{"prompt_id": "b"}\n')
+        (ev / 'fixes-ask.json').write_text(json.dumps({'question': 'Which fixes should I apply?', 'text': 'Miss 2: a rule.',
+            'options': [{'label': 'Fix 1: Margin (Recommended)', 'description': 'x'}, {'label': 'Keep the score', 'description': 'y'}]}))
+        resumed = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        self.assertEqual((resumed['next']['run'], kit.job.load_job(self.folder)['expect']),
+                         ('demo.check.pick_fixes', 'demo.check.pick_fixes'))
+        self.assertIn(str(ev / 'fixes-ask.json'), resumed['next']['say'])
+        card = kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(ev / 'fixes-ask.json'))
+        self.assertTrue(card['ask_native']['question'].endswith('Which fixes should I apply?'))
+        kit.questions.choose(self.folder, 'demo.check.pick_fixes.keep')
+        self.assertNotEqual(kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')['next'].get('run'),
+                            'demo.check.pick_fixes', 'once picked, the fixes card is not asked again')
+
     def test_a_new_phase_replaces_the_task_list(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): the check's three items were appended under the build's eight,
         # "Ask your agent a question" still in progress. The owner's decision: a new phase replaces the list.
