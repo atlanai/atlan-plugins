@@ -11,10 +11,17 @@ NUMBER = re.compile(r'\d[\d,]*(?:\.\d+)?')
 IMPOSSIBLE = re.compile(r'\b\d{4,}(?:\.\d+)?%')
 
 
+# Where digits are no value: a URL (http://127.0.0.1:49438/...) or a file path (/tmp/abc-123/def, ~/x, ./x), which a
+# run showed and the answer check read as numbers (demo-off-script at 418aa5eb). A path starts at a slash no word
+# character comes before, so 3/4 stays.
+NOT_VALUES = re.compile(r'\b[a-z][\w+.-]*://[^\s)\]>"\'`]+|(?<![\w.])(?:~|\.\.?)?/[\w.@%+~-]+(?:/[\w.@%+~-]*)*', re.I)
+
+
 def numbers_in(text, least=1):
-    """Numbers as values: 4,512 and 4512.00 read as 4512; a full stop after a number is not a decimal point."""
+    """Numbers as values: 4,512 and 4512.00 read as 4512; a full stop after a number is not a decimal point. Digits in
+    a URL or a file path are not values."""
     out = set()
-    for raw in NUMBER.findall(text):
+    for raw in NUMBER.findall(NOT_VALUES.sub(' ', text)):
         n = raw.replace(',', '')
         n = n.rstrip('0').rstrip('.') if '.' in n else n
         if len(n.replace('.', '')) >= least:
