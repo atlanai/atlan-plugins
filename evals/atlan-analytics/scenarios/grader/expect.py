@@ -16,6 +16,17 @@ import re
 from pathlib import Path
 
 END = 'end'   # an `expect` that is no question: the reply ends the turn without asking one
+# This repository's plugins: an arm's labels fall back to them only when the arm ships no flow for the skill.
+REPO_PLUGINS = Path(__file__).resolve().parents[4] / 'plugins'
+
+
+def labelled_from(spec: dict, plugins: Path) -> tuple[Path, str | None]:
+    """Where an arm's labels and expectations are read: its own plugins, or, when they ship no flow.json for the skill
+    (a before arm from a commit that predates the flow), this repository's, with a note saying so."""
+    if (Path(plugins) / 'atlanai-analytics' / 'skills' / spec['skill'] / 'flow.json').is_file():
+        return Path(plugins), None
+    return REPO_PLUGINS, (f"the plugins under test ship no {spec['skill']}/flow.json: steps are labelled and graded from "
+                          "this repository's plugins")
 
 
 # A question's text that holds the sample's welcome, as the skill's flow.json writes it.

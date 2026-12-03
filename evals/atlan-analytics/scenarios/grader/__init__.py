@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import checks  # noqa: F401  registers every check, in dimension order
 from .catalog import CHECKS, plan as read_plan
-from .expect import expand, sent
+from .expect import expand, labelled_from, sent
 from .runs import turns
 
 
@@ -60,23 +60,25 @@ class Run:
 class Sheet:
     """A run's grades: one row per check, and each step's results."""
 
-    def __init__(self, plan):
+    def __init__(self, plan, labels=None):
         self.rows = []
+        self.labels = labels or {}
         self.steps = [{'step': n, **{k: s[k] for k in ('say', 'select', 'session') if k in s}, 'expect': s['stop'],
                        'checks': {}} for n, s in enumerate(plan, 1)]
 
     def as_json(self):
-        return {'checks': self.rows, 'steps': self.steps}
+        return {'checks': self.rows, 'steps': self.steps, **({'labels': self.labels} if self.labels else {})}
 
 
 def grade(spec: dict, run: Path, plugins: Path) -> Sheet:
     from .codex_runs import host
     if host(run).get('question_tool') is False:   # the run's host had no question tool (Codex): grade it as plain chat
         spec = {**spec, 'setup': {**spec['setup'], 'question_tool': False}}
+    plugins, note = labelled_from(spec, plugins)   # the arm's own plugins, or the repository's with a note
     words = sent(spec, plugins)
     checks = read_plan(spec)
     r = Run(spec, run, expand(spec, plugins), turns(run, words), checks)
-    sheet = Sheet(r.plan)
+    sheet = Sheet(r.plan, {'plugins': str(plugins), **({'note': note} if note else {})})
     for c in CHECKS.values():
         row = {'id': c.id, 'dimension': c.dimension, 'gate': c.kind == 'gate'}
         if c.id in checks['skip']:
