@@ -799,6 +799,25 @@ class DemoFlow(unittest.TestCase):
                          ['Fix 1: Net revenue (Recommended)', 'Reword question 5', 'Keep the score'])
         self.assertEqual(ask['question'], 'Which fixes should I apply?')
 
+    def test_the_score_workspace_card_takes_its_wording_from_the_flow_and_its_options_from_the_list(self):
+        # Desktop session, PR 270 at 102baf7b: the workspace question is a fixed card; CHECK workspaces gives its options
+        sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))
+        import check
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        import argparse
+        listed = {'items': [{'id': 'workspace_o', 'kind': 'default', 'display_name': 'All', 'org_wide': True},
+                            {'id': 'workspace_t', 'kind': 'default', 'display_name': 'Team space', 'can_manage': True},
+                            {'id': 'workspace_p', 'kind': 'user_default', 'display_name': 'Mine'}]}
+        old = sys.stdin
+        sys.stdin = io.StringIO(json.dumps(listed))
+        try:
+            got = check.cmd_workspaces(argparse.Namespace(source='-'))
+        finally:
+            sys.stdin = old
+        self.assertEqual(got['question'], flow['questions']['demo.check.score_workspace']['question'])
+        self.assertEqual([o['label'] for o in got['options']], ['Your personal workspace (Recommended)', 'Team space'])
+        self.assertEqual(got['workspaces'], ['workspace_p', 'workspace_t'])
+
     def test_the_score_and_the_set_carry_their_fixed_copy(self):
         # PR 270 review: the reply line and the set's chat message were prose in the demo's accuracy.md.
         sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))

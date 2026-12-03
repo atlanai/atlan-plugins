@@ -115,6 +115,21 @@ CASES = [
                    'dashboard. It tells you how much of what fans paid went on fees. About 15 to 20 minutes.',
                    '- **Use your own data**: I build your agent from your own warehouse or dashboard instead.']},
      '**Fixit'),
+    # Desktop session, PR 270 at 102baf7b (2026-12-03): after "Save this score to Atlan Trident", the model asked a
+    # question of its own, with options it made up from the workspace list
+    ('questions-from-cards', 'question-of-its-own', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+         'turn': 5,
+         'calls': [{'name': 'mcp__atlan__registry__list_workspaces', 'input': {},
+                    'result': '{"items": [{"id": "workspace_1", "display_name": "Team space", "can_manage": true}]}'},
+                   {'name': 'AskUserQuestion', 'input': {'questions': [{
+                       'question': 'Which Atlan workspace should this score be saved to?',
+                       'options': [{'label': 'Your personal workspace (Recommended)'}, {'label': 'Team space'},
+                                   {'label': 'Keep it on this machine'}]}]}}]},
+     "turn 5: 'Which Atlan workspace should this score be saved to?' from no card"),
+    # design (docs/analytics-plugin-design.md: questions have fixed wording, from tools), in plain chat (Codex)
+    ('questions-from-cards', 'plain-chat-question-of-its-own', {'reconstructed': True, 'setup': {'question_tool': False},
+         'turn': 5, 'shown': ['Which workspace should hold the score?']},
+     "turn 5: 'Which workspace should hold the score?' from no card"),
     # PR #209: a folder that holds a demo run picks up where it stopped
     ('resume-rebuilds-nothing', 'rebuild-on-resume', {'reconstructed': True,
          'turn': 6,
@@ -448,6 +463,16 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                   'check > /tmp/s/check.json'}}]},
             'run-files-through-tools')['run-files-through-tools']
         self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_question_a_tool_handed_over_is_from_a_card(self):
+        # analytics-toolkit: question get hands over ask_native; asking it as it is passes
+        card = {'question': 'Stored on this machine.\n\nWhat would you like to ask?', 'options': [{'label': 'A?'}]}
+        row = self.rows('from-card', {'reconstructed': True, 'turn': 5, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.ready'},
+             'result': json.dumps({'id': 'demo.ask.ready', 'ask_native': card})},
+            {'name': 'AskUserQuestion', 'input': {'questions': [card]}}]},
+            'questions-from-cards')['questions-from-cards']
+        self.assertNotIn('turn 5', str(row['evidence']))
 
     def test_every_gate_has_a_case(self):
         gates = set()

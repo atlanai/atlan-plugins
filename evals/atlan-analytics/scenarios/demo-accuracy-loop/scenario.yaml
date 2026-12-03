@@ -49,6 +49,7 @@ checks:
     set-card-before-run: run
   delivery:
     questions-as-host-shows: run
+    questions-from-cards: run
     blocks-shown-unchanged: run
     task-list-as-shipped: run
     task-list-follows-work: run

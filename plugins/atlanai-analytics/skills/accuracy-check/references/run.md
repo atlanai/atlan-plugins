@@ -361,7 +361,9 @@ demo) asks that instead, as its flow says.
 
 Offered in [ask for more](#ask-for-more) when the set holds 5 questions or more, as "Save this
 score to Atlan Trident", "Save this score to Atlan Trident, so your team can see it." Never explain how the
-SQL is kept. The caller gives the workspace; this skill registers nothing, and no agent is needed. Atlan
+SQL is kept. The caller gives the workspace; with none given, `CHECK workspaces --from -`, with
+`registry__list_workspaces`'s result on stdin, gives the question and its options to ask (through the
+caller's card when it has one), never a question of your own. This skill registers nothing, and no agent is needed. Atlan
 holds a run without a subject: the set, each run and its scored answers are saved, and only the
 per-question sessions, which Atlan ties to an agent, are left out.
 
