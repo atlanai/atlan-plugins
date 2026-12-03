@@ -181,16 +181,6 @@
           "$ref": "#/$defs/condition",
           "description": "Offer the option only while this holds."
         },
-        "description_when": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          },
-          "propertyNames": {
-            "$ref": "#/$defs/condition"
-          },
-          "description": "Another description while a condition holds, keyed by the condition."
-        },
         "hidden": {
           "type": "boolean",
           "description": "Never shown; picked by a move (e.g. dashboard_built after a dashboard is made)."
@@ -328,12 +318,12 @@
               "type": "boolean",
               "description": "Pass the sample's facts file."
             },
-            "flags_when": {
-              "type": "object",
-              "additionalProperties": {
-                "$ref": "#/$defs/condition"
+            "flags": {
+              "type": "array",
+              "items": {
+                "type": "string"
               },
-              "description": "Helper flags, each added while its condition holds."
+              "description": "Flags passed to the helper."
             }
           }
         },
