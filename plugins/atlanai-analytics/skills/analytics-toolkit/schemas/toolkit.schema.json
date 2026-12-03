@@ -403,6 +403,10 @@
           "type": "string",
           "description": "The command whose result's `text` fills {given} in the card's text, passed in with `question get --options`: lines a tool computed, never the model's."
         },
+        "text_key": {
+          "type": "string",
+          "description": "With text_from: the field of the command's result that fills {given}, when it is not `text`."
+        },
         "multiple": {
           "type": "boolean",
           "description": "The person may pick several options; `question choose <q>.<a>+<b>` records them together."

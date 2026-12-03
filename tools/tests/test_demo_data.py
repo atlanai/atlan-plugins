@@ -511,6 +511,27 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(picked['next']['kind'], 'skill')
         self.assertEqual(picked['next']['run'], 'accuracy-check')
 
+    def test_a_score_with_misses_is_a_printed_card_whose_words_are_fix_or_keep(self):
+        # Audit #5 (2026-12-03): a score with misses ended the turn on the model's own assembly of ACC result, and a
+        # resumed session found no open card. It is a flow card: ACC result's lines, misses and reply line, printed;
+        # "fix" leads to the fixes, "keep" to the card after the score.
+        self.set_card()
+        kit.questions.choose(self.folder, 'demo.check.run_set.test')
+        result = self.folder / 'result.json'
+        result.write_text(json.dumps({'status': 'ok', 'text': 'Accuracy: 67%.', 'score_text':
+                                      'Accuracy: 67%.\n\n  3. Question c?\n\n1 still wrong. Reply "fix" and I\'ll find it.'}))
+        card = kit.questions.get_question(self.folder, 'demo.check.score', options=str(result))
+        self.assertNotIn('ask_native', card, 'a printed card: no question tool holds it')
+        self.assertTrue(card['print'].endswith('Reply "fix" and I\'ll find it.'))
+        self.assertIn('End your message with print exactly', card['relay'])
+        self.assertEqual(kit.job.state(self.folder)['next_question'], 'demo.check.score', 'a resumed session lands on it')
+        fix = kit.questions.choose(self.folder, 'demo.check.score', typed='fix')
+        self.assertEqual((fix['next']['kind'], fix['next']['run']), ('skill', 'accuracy-check'))
+        self.assertIn('ACC fixes', fix['next']['say'])
+        kit.questions.get_question(self.folder, 'demo.check.score', options=str(result))
+        keep = kit.questions.choose(self.folder, 'demo.check.score', typed='Keep.')
+        self.assertEqual((keep['next']['kind'], keep['next']['run']), ('question', 'demo.check.after_score'))
+
     def test_a_composed_card_takes_its_commands_result_piped_whole(self):
         # Audit #4 (2026-12-03): the flow says to pipe `ACC fixes`'s output, which holds the card in `ask`; the toolkit
         # took only a bare ask and refused the result as it came.

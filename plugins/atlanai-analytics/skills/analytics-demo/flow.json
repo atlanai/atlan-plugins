@@ -65,6 +65,7 @@
     "questions": [
      "demo.ask.after_answer",
      "demo.check.run_set",
+     "demo.check.score",
      "demo.check.pick_fixes",
      "demo.check.studio_approval",
      "demo.check.after_score",
@@ -316,7 +317,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards (question get <id> --options - with the command's result on stdin): CHECK show's ask as demo.check.run_set, which asks before anything runs, ACC fixes's ask as demo.check.pick_fixes, the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score, with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions or the question to come: the card says it."
+      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards (question get <id> --options - with the command's result on stdin): CHECK show's ask as demo.check.run_set, which asks before anything runs, ACC fixes's ask as demo.check.pick_fixes, the Metric Studio question as demo.check.studio_approval, and after the result the card ACC result's next names (demo.check.score with misses, else demo.check.after_score), with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions or the question to come: the card says it."
      }
     },
     {
@@ -433,6 +434,44 @@
      }
     }
    ]
+  },
+  "demo.check.score": {
+   "header": "Score",
+   "text": [
+    "{given}"
+   ],
+   "text_from": "accuracy-check's ACC result (its score_text: the score's lines, the misses and the reply line)",
+   "text_key": "score_text",
+   "question": "",
+   "options": [
+    {
+     "id": "fix",
+     "label": "fix",
+     "description": "",
+     "hidden": true,
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "find the fix behind each miss with ACC fixes, then ask its ask as demo.check.pick_fixes (question get demo.check.pick_fixes --options - with ACC fixes's output on stdin)"
+     }
+    },
+    {
+     "id": "keep",
+     "label": "keep",
+     "description": "",
+     "hidden": true,
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.check.after_score",
+      "say": "question get demo.check.after_score with ACC result's output on stdin (--options -)"
+     }
+    }
+   ],
+   "typed": {
+    "kind": "skill",
+    "run": "accuracy-check",
+    "say": "\"{typed}\" is no fix or keep: a reply that asks to improve the score is fix (question choose demo.check.score --typed fix), one that accepts it keep; anything else, question aside demo.check.score --typed \"{typed}\""
+   }
   },
   "demo.check.pick_fixes": {
    "header": "Fixes",
