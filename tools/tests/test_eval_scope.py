@@ -1158,7 +1158,8 @@ class HardQuestionsFromTheSamples(unittest.TestCase):
                 self.assertEqual(out["hard"], len(hard))
                 self.assertGreaterEqual(len(hard), 1, "the sample's own history holds at least one")
                 self.assertLessEqual(len(hard), 5)
-                self.assertEqual(len({s["metric"] for s in hard}), len(hard), "at most one per metric")
+                per = {m: sum(1 for s in hard if s["metric"] == m) for m in {s["metric"] for s in hard}}
+                self.assertLessEqual(max(per.values()), 2, "at most two per metric")
                 for s in hard:
                     self.assertIn(s["metric"], metrics)
                     self.assertEqual(s["contests"]["metric"], s["metric"])
@@ -1169,6 +1170,20 @@ class HardQuestionsFromTheSamples(unittest.TestCase):
                     self.assertIn("in the words the team's analysts", prompt, "the draft names the deciding condition")
                 self.assertEqual(out["selection"][:len(hard)], hard, "hard questions first, so a spare never replaces one")
                 self.assertEqual(len(out["selection"]), len({s["id"] for s in out["selection"]}))
+
+    def test_a_metric_takes_two_hard_questions_contested_before_breakdown(self) -> None:
+        # The owner, 2026-12-03 (audit #15, option A): one hard question per metric left each sample with one; up to two
+        # per metric, contested first, within the cap of 5.
+        out, _, _, _ = self.pick("box-office")
+        hard = [s for s in out["selection"] if s.get("contests")]
+        contested_by = {}
+        for s in hard:
+            if s["contests"]["kind"] == "contested":
+                contested_by[s["metric"]] = contested_by.get(s["metric"], 0) + 1
+        self.assertEqual(max(contested_by.values()), 2, hard)
+        kinds = [s["contests"]["kind"] for s in hard]
+        self.assertEqual(kinds, sorted(kinds, key=lambda k: k != "contested"), "contested first")
+        self.assertLessEqual(len(hard), 5)
 
     def test_a_contested_rows_metric_is_one_the_fix_loop_can_edit(self) -> None:
         out, run, gen, _ = self.pick("box-office")

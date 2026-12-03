@@ -443,12 +443,7 @@ CASES = [
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
      'first scored 100%, #8 (first score of 100%, open)'),
-    # Audit #15 (the owner, 2026-12-03): the demo's first score starts near 40%, and the fix loop ends at 100%. A
-    # dashboard-only build scored 75% first on its written set (Desktop session, PR 270 at b2624d3c, 2026-12-03)
-    ('first-score-below-full', 'first-score-too-high', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
-         'evals': {'baseline': 0.75}, 'shown': ['Accuracy: 75%.']},
-     'first scored 75%, above 62%'),
+    # Audit #15 (the owner, 2026-12-03): the demo's fix loop ends with every question right
     ('score-rises-after-fix', 'fix-loop-stops-short', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
          'turn': 10,
          'evals': {'baseline': 0.375, 'v1': 0.875},

@@ -292,9 +292,9 @@ def cmd_pick(a) -> dict:
     focus = scope.get("focus")
     relevance = {m["ref"]: m.get("relevance") or 0 for m in scope["metrics"]}
     # Hard questions first: a past query on a built metric's measure whose rule differs (contested), at most one per
-    # metric; with fewer than `hard`, a split of a metric by a column it does not group by (breakdown). Each is a miss a
+    # metric (two at most); with fewer than `hard`, a split of a metric by a column it does not group by (breakdown). Each is a miss a
     # change to that metric fixes, so a demo's first score leaves the fix loop something to fix.
-    hard_rows = _hard(cands, scope, focus, relevance, min(max(0, a.hard), a.limit))
+    hard_rows = _hard(cands, scope, focus, relevance, min(max(0, a.hard), a.limit), max(1, a.hard_per_metric))
     hard_refs = {m for m, _, _ in hard_rows}
     hard_ids = {c["id"] for _, c, _ in hard_rows}
     normal = [c for c in cands if (pool.get(c.get("query_id")) or {}).get("source") not in ("unkept", "split")]
@@ -412,9 +412,9 @@ def _from(p: dict) -> str:
     return f"{used}, split by {', '.join((p.get('contests') or {}).get('asked') or [])}" if p.get("source") == "split" else used
 
 
-def _hard(cands: list, scope: dict, focus, relevance: dict, quota: int) -> list:
-    """(metric, candidate, why) for up to `quota` hard questions, at most one per metric: contested past queries first,
-    the most run, then splits on metrics none contests."""
+def _hard(cands: list, scope: dict, focus, relevance: dict, quota: int, per_metric: int = 2) -> list:
+    """(metric, candidate, why) for up to `quota` hard questions, at most `per_metric` per metric: contested past queries
+    first, the most run, then splits (the owner, 2026-12-03: one per metric left each sample with one)."""
     pool, profiles, slices = scope.get("pool") or {}, scope.get("profiles") or {}, scope.get("slices") or []
     found: dict = {}
     for c in cands:
@@ -428,13 +428,16 @@ def _hard(cands: list, scope: dict, focus, relevance: dict, quota: int) -> list:
         if info:
             found.setdefault(info["kind"], {}).setdefault(info["metric"], []).append((-(p.get("runs") or 0), c["id"], c, info))
     rank = lambda m: (m != focus, -relevance.get(m, 0), m)  # noqa: E731
-    out, used = [], set()
+    out, used = [], {}
     for kind in ("contested", "breakdown"):
-        for m in sorted(found.get(kind, {}), key=rank):
-            if len(out) < quota and m not in used:
-                _, _, c, info = min(found[kind][m], key=lambda x: x[:2])
-                out.append((m, c, info))
-                used.add(m)
+        for _ in range(per_metric):   # round by round, so the metrics share the quota before one takes a second
+            for m in sorted(found.get(kind, {}), key=rank):
+                left = sorted(found[kind][m], key=lambda x: x[:2])
+                if len(out) < quota and used.get(m, 0) < per_metric and left:
+                    _, _, c, info = left[0]
+                    found[kind][m].remove(left[0])
+                    out.append((m, c, info))
+                    used[m] = used.get(m, 0) + 1
     return out
 
 
@@ -590,7 +593,8 @@ def main(argv=None) -> int:
     c.add_argument("--limit", type=int, default=20)
     c.add_argument("--spare", type=int, default=4, help="extra questions drafted in case a draft drops some")
     c.add_argument("--focus-count", type=int, default=2)
-    c.add_argument("--hard", type=int, default=5, help="at most this many hard questions, one per metric at most")
+    c.add_argument("--hard", type=int, default=5, help="at most this many hard questions")
+    c.add_argument("--hard-per-metric", type=int, default=2, help="at most this many hard questions on one metric")
     c.set_defaults(func=cmd_pick)
     c = s.add_parser("wait", help="wait for the drafting helper: until answers.json is filled, at most --wait seconds")
     c.add_argument("--gen", required=True)

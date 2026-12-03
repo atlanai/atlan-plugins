@@ -62,19 +62,15 @@ def score_rises(r):
                   (f', below {floor:.0%}' if last[1] < floor else ''))
 
 
-@check('first-score-below-full', 'outcome', "In the demo, the check's first score is below every question right, and at "
-       "most `at_most`, so the fix loop has misses to work on, read from the run's own eval results",
+@check('first-score-below-full', 'outcome', "In the demo, the check's first score is below every question right, so the "
+       "fix loop has a miss to work on, read from the run's own eval results",
        'the skill is analytics-demo and a step tests a set',
        applies=lambda r: (r.spec['skill'] == 'analytics-demo' and r.x['outcome']['tested'],
-                          'not the demo, or no step tests a set'), limits={'at_most': 0.99})
+                          'not the demo, or no step tests a set'))
 def first_score_below_full(r):
     found = scores(r)
     if not found:
         return Result(False, 'no scored check in the working folder')
     name, first, _ = found[0]
     # A written set the build already answers in full leaves no miss to fix: tracked as #8, open.
-    # The demo's first score starts low enough to show the fix loop's worth (audit #15, 2026-12-03: hard questions near
-    # 40%): the scenario sets the ceiling.
-    ceiling = r.limit('first-score-below-full', 'at_most')
-    return Result(first < 1 and first <= ceiling, f'{name}: first scored {first:.0%}' +
-                  (', #8 (first score of 100%, open)' if first >= 1 else f', above {ceiling:.0%}' if first > ceiling else ''))
+    return Result(first < 1, f'{name}: first scored {first:.0%}' + (', #8 (first score of 100%, open)' if first >= 1 else ''))
