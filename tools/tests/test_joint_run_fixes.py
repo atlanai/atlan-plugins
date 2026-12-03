@@ -238,6 +238,20 @@ class AfterAnAnswer(unittest.TestCase):
         after = [o['label'] for o in questions.after_answer(self.run)['options']]
         self.assertNotIn(first['label'], after)
 
+    def test_a_demo_s_ready_question_offers_its_suggested_questions_only(self):
+        # The owner's Desktop run, PR 270 at b2624d3c (2026-12-03): the demo's ready card offered two questions, "Check
+        # how accurate it is" and "I'm done"; main's demo offers up to three questions, the check after the first answer.
+        demo = make_run(self.root / 'demo', local=True, demo=True)
+        for accuracy in (False, True):
+            with self.subTest(accuracy=accuracy):
+                options = questions.ready(demo, accuracy=accuracy)['options']
+                self.assertTrue(options, 'the fixture offers a question')
+                self.assertLessEqual(len(options), 3)
+                self.assertTrue(all(o['label'].endswith('?') for o in options), [o['label'] for o in options])
+        own = [o['label'] for o in questions.ready(self.run, accuracy=True)['options']]
+        self.assertIn('Check how accurate it is', own, 'own data keeps its ready card')
+        self.assertEqual(own[-1], "I'm done")
+
     def test_the_check_option_reads_the_same_after_an_answer_as_at_the_ready_question(self):
         ready = next(o for o in questions.ready(self.run, accuracy=True)['options'] if o['label'] == 'Check how accurate it is')
         after = next(o for o in questions.after_answer(self.run, accuracy=True)['options'] if o['label'] == 'Check how accurate it is')

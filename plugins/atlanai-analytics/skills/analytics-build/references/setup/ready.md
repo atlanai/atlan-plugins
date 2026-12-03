@@ -22,8 +22,8 @@ check, and adds its result to the ready block once it has run.
 
 Run `PROJECT question ready`, adding `--data` with the demo's facts file for a demo
 (the `facts` path in the toolkit's `job state`), and nothing for own data.
-On own data, add `--accuracy` when [check accuracy](accuracy.md) says the check is available; on a
-demo, add it until the check has run, so the demo's ready question offers it too.
+On own data, add `--accuracy` when [check accuracy](accuracy.md) says the check is available. A
+demo's ready question offers its suggested questions only: the check comes after the first answer.
 Add `--recap` on a resumed run, where the save question was not asked in this chat: only then
 does the text say again what was built.
 With `show_widget`, add `--widget` here. After a save to Atlan Trident, the saved card came with
