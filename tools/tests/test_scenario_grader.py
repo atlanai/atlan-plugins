@@ -106,6 +106,15 @@ CASES = [
          'shown': ["A setup run is kept locally, so I'm following the retrieval reference."]},
      'the retrieval reference'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the work's machinery in the model's own words
+    # Desktop session, PR 270 at 1d64d777 (2026-12-03): the model announced the set and the question to come
+    ('own-words-follow-voice', 'announces-the-set-before-it-runs', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'shown': ["I'm writing up the 8 test questions in plain words. I'll show you the set when it's ready, before anything runs."]},
+     "I'll show you the set when it's ready, before"),
+    ('own-words-follow-voice', 'announces-the-go-ahead', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'shown': ['Your 8 test questions are ready. Before I run anything, I need your go-ahead.']},
+     'I need your go-ahead'),
     ('own-words-follow-voice', 'narrates-batches', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)', 'turn': 4,
          'shown': ["Thirty statements to judge: 6 from the dashboard and 24 distinct past queries. I'm judging them in "
                    'batches of about five, writing each batch as its own file.']},
@@ -637,6 +646,16 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         row = self.rows('progress-line', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)', 'turn': 3,
                                           'shown': ["All 10 metrics now have their details. Next I'm linking the ones "
                                                     'that relate to each other, like gross margin and the costs it subtracts.']},
+                        'own-words-follow-voice')['own-words-follow-voice']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_progress_line_before_the_test_questions_passes(self):
+        # Desktop session, PR 270 at 1d64d777 (2026-12-03): a progress line is allowed (00a7f324); only announcing the
+        # set's question or a go-ahead is not
+        row = self.rows('progress-before-set', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
+                                                'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+                                                'shown': ["Your agent is built. Now I'm picking 8 test questions from what "
+                                                          "Fixit's team already asks."]},
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
 

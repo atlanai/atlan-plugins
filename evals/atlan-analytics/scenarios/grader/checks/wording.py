@@ -13,7 +13,11 @@ from eval_graders import PLAIN  # noqa: E402  the repo's Voice rules 1, 3, 4 and
 VOICE = re.compile(re.search(r"\(\?:(—.*?\\b)\)\)", PLAIN).group(1).replace('\\\\', '\\'))
 # Narrating its own mechanics to the person: retries, request files, the plugin's own files.
 # Announcing the next question instead of asking it (analytics-toolkit SKILL.md; a Desktop test, 2026-12-02: "Next I'm asking ...").
-ANNOUNCE = r"|\b(?:next|now),? I['’]?m (?:going to )?ask(?:ing)?\b|\bnext,? I['’]?ll ask\b"
+# Announcing a coming question or go-ahead the same way (Desktop session, PR 270 at 1d64d777, 2026-12-03: "I'll show you
+# the set when it's ready, before anything runs.", "Before I run anything, I need your go-ahead.").
+ANNOUNCE = (r"|\b(?:next|now),? I['’]?m (?:going to )?ask(?:ing)?\b|\bnext,? I['’]?ll ask\b"
+            r"|\bI['’]?ll show you\b[^.?!\n]*\bbefore\b|\bbefore (?:anything (?:runs|is run)|I (?:run|test|start)\b)"
+            r"|\b(?:I need|I['’]?ll need|waiting for|wait for) your (?:go-ahead|approval|ok(?:ay)?)\b")
 # The work's machinery (analytics-toolkit SKILL.md; Desktop session, PR 270 at 102baf7b, 2026-12-03: "I'm judging them in
 # batches", "the engine rejected", "anything the compiler refused"). A progress line ("Next I'm checking every metric against
 # Fixit's data") is not machinery: Desktop asks for one when the person hasn't heard from the model in a while.

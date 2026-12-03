@@ -286,10 +286,13 @@ def cmd_emit(a) -> dict:
 
 # The set's own question, asked once, before anything runs: written questions ran with it never asked (Desktop session,
 # PR 270 at 102baf7b, 2026-12-03). A check that called this skill asks it on its own card, so the person sees it once.
+# No line of the model's own announces it ("I'll show you the set when it's ready, before anything runs.": Desktop
+# session, PR 270 at 1d64d777, 2026-12-03).
 ASK_NOW = ("Ask `ask` now, as the next thing the person sees, unless another skill called you for its check: then go "
            "back to that skill, whose own card asks this same question once the known answers are in (accuracy-check's "
            "CHECK show), so it is asked once. Run nothing until they pick. On Test them: SCOPE confirm --set <set>, then "
-           "accuracy-check runs the set as it is. On Not now: the set stays on this machine.")
+           "accuracy-check runs the set as it is. On Not now: the set stays on this machine. Write no line of your own "
+           "about the questions or the question to come: the chip says it, and the question asks it.")
 
 
 def test_ask(n: int) -> dict:

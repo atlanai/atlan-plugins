@@ -325,7 +325,7 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
            # Not again when writing the set just showed it.
            **show_questions(run, since=0, ev=ev)}
     if not out["confirmed"]:
-        out["next"] = "show: CHECK show --evals <evals>, and ask its question before anything runs."
+        out["next"] = "show: CHECK show --evals <evals>, and ask its question before anything runs. " + NO_ANNOUNCE
     return out
 
 
@@ -409,13 +409,19 @@ def cmd_show(a) -> dict:
             "relay": ASK_NOW, "next": f"Show show_first, then ask `ask`. On Test, CHECK confirm --evals {ev}, then run the set."}
 
 
+# The model's own lines around the set's question: "I'll show you the set when it's ready, before anything runs." and
+# "Before I run anything, I need your go-ahead." (Desktop session, PR 270 at 1d64d777, 2026-12-03). Main: "add no line
+# of your own about the questions or the page".
+NO_ANNOUNCE = ("Write no line of your own about the questions or the question to come, before or after them: the chip "
+               "and the table say it, and the question asks it.")
+
 # How the set and its question reach the person, said with them: a check ran its set with this question never asked,
 # and a Desktop run (PR 270 at 1d64d777, 2026-12-03) asked it with the questions never shown.
 ASK_NOW = ("Show `show_first` as it is, as its own chat message: the same words, the table exactly as printed, nothing "
            "before it. Then ask `ask`, with nothing of your own between: through the caller's card when it has one (its "
            "options passed to that card as they are), else as one native question with its options unchanged. Run "
            "nothing until they pick: no answering agent, no collect. On Test, record it with CHECK confirm; on Edit, "
-           "change the set (CHECK edit, CHECK drop) and show it again; on Skip, stop the check.")
+           "change the set (CHECK edit, CHECK drop) and show it again; on Skip, stop the check. " + NO_ANNOUNCE)
 
 
 def cmd_confirm(a) -> dict:

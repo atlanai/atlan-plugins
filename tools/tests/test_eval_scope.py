@@ -504,6 +504,7 @@ class ScopeTest(unittest.TestCase):
         self.assertIn("Show `show_first` as it is", shown["relay"])
         self.assertLess(shown["relay"].index("show_first"), shown["relay"].index("ask `ask`"))
         self.assertNotIn("next thing the person sees", shown["relay"])
+        self.assertIn("Write no line of your own about the questions", shown["relay"])
         self.check("confirm", "--evals", str(ev))
         self.assertNotIn("show_first", self.check("show", "--evals", str(ev)), "a set they said yes to is not shown again")
 
