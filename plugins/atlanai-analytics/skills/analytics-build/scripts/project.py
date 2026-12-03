@@ -1198,7 +1198,7 @@ def main():
             # refuses) or cut them apart with a script, three live runs in a row (2026-11-23). One call prints both.
             # Each moment ends at its own `side view:` line, so what comes before it is that moment, whole: no heading.
             if args.input:
-                raise ProjectError('A moment read from stdin is drawn on its own: run `visual <kind> --input -` alone.')
+                raise ProjectError('A moment read from stdin is drawn on its own: run `PROJECT visual <kind> --input -` alone.')
             flags = (['--widget'] if args.widget else []) + [x for d in args.data for x in ('--data', str(d))] + (
                 ['--engine-dir', str(args.engine_dir)] if args.engine_dir else [])
             import subprocess
@@ -1247,7 +1247,7 @@ def main():
                 args.kind = ahead[0]
             if args.kind == 'connect' and not side_page.has_output(visuals.RunFacts(run, args.engine_dir)):
                 print('side view: ' + json.dumps({'next': 'Nothing to show on the side page yet: carry on. It opens once '
-                                                          'the first saved queries are drafted, when `visual next` names it.'}))
+                                                          'the first saved queries are drafted, when `PROJECT visual next` names it.'}))
                 return 0
             if args.kind == 'connect':
                 # A demo's title and firm name the page; only a run the journey records as a demo takes them.
@@ -1258,7 +1258,7 @@ def main():
                         side_view._write(run / 'view' / 'facts.json', json.dumps(facts, ensure_ascii=False, indent=1))
                 opened = side_page.open_page(run)
                 side_view.note(run, 'connect', widget=args.widget)
-                more = ' Then run `visual next` again: more is due.' if following and side_view.due(run, args.engine_dir) else ''
+                more = ' Then run `PROJECT visual next` again: more is due.' if following and side_view.due(run, args.engine_dir) else ''
                 print('side view: ' + json.dumps({**{k: opened[k] for k in ('url', 'error') if k in opened},
                                                   'next': side_page.instruction(opened, args.widget, run) + more}, ensure_ascii=False))
                 return 0
@@ -1273,7 +1273,7 @@ def main():
                     say = ''
                 if side_view._shows(args.kind, run, args.engine_dir):
                     side_view.note(run, args.kind, engine_dir=args.engine_dir)
-                more = ' Then run `visual next` again, with the same flags: more is due.' if following and side_view.due(run, args.engine_dir) else ''
+                more = ' Then run `PROJECT visual next` again, with the same flags: more is due.' if following and side_view.due(run, args.engine_dir) else ''
                 # What to do comes last: a session that reads the result through a filter keeps its tail (d7).
                 print('side view: ' + json.dumps({'task_list': drafts.task_list(run, args.engine_dir), 'say': say,
                                                   'next': visuals.ON_PAGE_NEXT + more}, ensure_ascii=False))
@@ -1350,7 +1350,7 @@ def main():
                 except Exception:  # noqa: BLE001 - the moment's own result still shows
                     pass
             if following and (shown or held) and side_view.due(run, args.engine_dir):
-                steps.append('More is due: run `visual next` again, with the same flags.')
+                steps.append('More is due: run `PROJECT visual next` again, with the same flags.')
             if reminder:
                 steps.append(reminder)
             if shown and args.kind == 'questions' and not side_page.running(run):

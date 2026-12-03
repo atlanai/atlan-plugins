@@ -468,7 +468,7 @@ class Due(unittest.TestCase):
             side_view.note(self.run, kind)
         first = self.project('visual', 'next')
         self.assertTrue(first.startswith('» **2 things your team asks about**'), first)
-        self.assertIn('`visual next` again', first, 'more is due')
+        self.assertIn('`PROJECT visual next` again', first, 'more is due')
         second = self.project('visual', 'next')
         self.assertTrue(second.startswith('▦ **2 tiles read**'), second)
         for _ in range(5):  # described, drafted, metrics, rules, links
@@ -489,7 +489,7 @@ class Due(unittest.TestCase):
 
     def test_opening_the_page_first_still_says_more_is_due(self):
         out = self.project('visual', 'next')
-        self.assertIn('`visual next` again', out, 'the build chips are due too')
+        self.assertIn('`PROJECT visual next` again', out, 'the build chips are due too')
 
     def test_a_chip_in_a_terminal_opens_the_next_message(self):
         # A live terminal run printed each build chip, then wrote its own words instead: a command's output is folded

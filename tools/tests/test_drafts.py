@@ -71,7 +71,7 @@ class Drafts(unittest.TestCase):
         self.run.write(self.engine / 'manifest.json', {'stages': [{'stage': 'x1_ingest', 'verdict': 'ok'}]})
         ended = self.wait()
         self.assertEqual(ended['event'], 'step')
-        self.assertIn('`visual next`', ended['next'])
+        self.assertIn('`PROJECT visual next`', ended['next'])
         self.assertEqual(self.wait()['event'], 'quiet', 'a step end is reported once')
 
     def test_a_step_whose_answers_are_all_saved_wakes_the_session_to_advance(self):
@@ -203,7 +203,7 @@ class Drafts(unittest.TestCase):
         # A watched run, told "a step ended" when the side page came due, wrote "Possible metrics are in; combining
         # duplicates next" minutes before that step ended. Something to show is not a step's end.
         self.assertEqual(first['event'], 'due')
-        self.assertIn('`visual next`', first['next'])
+        self.assertIn('`PROJECT visual next`', first['next'])
         self.assertIn('no step has ended', first['next'])
         self.assertEqual(self.wait(due=['tiles'])['event'], 'quiet', 'named once')
         self.assertEqual(self.wait(due=['tiles', 'connect'])['event'], 'due', 'the side page is ready to open')
@@ -216,7 +216,7 @@ class Drafts(unittest.TestCase):
         said = self.wait()['next']
         self.assertIn("Only a step that no chip names gets a start line", said)
         # h18t set the next subagent up first, wrote its own line meanwhile, and dropped the step's chip.
-        self.assertLess(said.index('`visual next`'), said.index('subagent'), 'the chip first')
+        self.assertLess(said.index('`PROJECT visual next`'), said.index('subagent'), 'the chip first')
 
     def test_a_step_end_says_to_wait_again_in_the_same_turn(self):
         # The dry run, 2026-11-25: a step end with no helper to start was the one result that never said to wait again,
@@ -226,7 +226,7 @@ class Drafts(unittest.TestCase):
         said = self.wait()['next']
         self.assertIn('run `PROJECT drafts --wait` again', said)
         self.assertIn('never end the turn', said)
-        self.assertLess(said.index('`visual next`'), said.index('drafts --wait'), 'the chip, then the wait')
+        self.assertLess(said.index('`PROJECT visual next`'), said.index('drafts --wait'), 'the chip, then the wait')
 
     def test_a_step_under_way_shows_its_count_and_a_time_left_from_its_own_pace(self):
         # The time left follows the step's pace since its prompt was written, so it moves as the work does.
@@ -291,6 +291,14 @@ class Drafts(unittest.TestCase):
         # The one exception: after about 3 quiet minutes, the line the helper composes, word for word, or nothing.
         self.assertIn('When `say` is given, write it word for word', drafts.WAITED['quiet'])
         self.assertIn('when it is null, write nothing', drafts.WAITED['quiet'])
+
+    def test_every_command_a_wait_names_says_whose_it_is(self):
+        # Codex final round, PR 270 at 1d64d777, 2026-12-03 (demo-off-script step 4): told to run `visual next`, the model
+        # ran it on the toolkit (`toolkit.py visual next`: invalid choice). It is the run helper's verb.
+        sys.path.insert(0, str(fixtures.SCRIPTS))
+        import drafts
+        for event, said in drafts.WAITED.items():
+            self.assertNotRegex(said, r'`visual ', event)
 
     def test_a_quiet_spell_hands_over_the_step_and_its_count_once(self):
         # A session wrote its own line after a quiet spell ("Run split now."): the helper composes it from the list's count.
