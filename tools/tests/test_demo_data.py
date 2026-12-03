@@ -380,7 +380,7 @@ class DemoFlow(unittest.TestCase):
     def test_a_flag_effect_sets_the_job_flag_and_journey_step_the_flow_names(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         job = kit.job.load_job(self.folder)
-        job.update(dataset='yard', run_dir=str(self.folder / 'run'))
+        job.update(dataset='yard', run_dir=str(self.folder / 'run'), expect='demo.ask.after_answer')
         kit.job.save_job(self.folder, job)
         calls = []
         with mock.patch.object(kit.questions, 'project', side_effect=lambda *a, **k: calls.append(a) or {}):
@@ -399,6 +399,7 @@ class DemoFlow(unittest.TestCase):
             kit.questions.choose(self.folder, 'demo.setup.pick_demo', typed='the fast one')
         job = kit.job.load_job(self.folder)
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
+        job['expect'] = 'demo.ask.ready'
         kit.job.save_job(self.folder, job)
         typed = kit.questions.choose(self.folder, 'demo.ask.ready', typed='Which job lost the most?')
         self.assertEqual(typed['next']['kind'], 'skill')
@@ -1069,8 +1070,28 @@ class DemoFlow(unittest.TestCase):
         finally:
             sys.stdin = old
         self.assertEqual(got['question'], flow['questions']['demo.check.score_workspace']['question'])
-        self.assertEqual([o['label'] for o in got['options']], ['Your personal workspace (Recommended)', 'Team space'])
+        self.assertEqual([o['label'] for o in got['options']], ['Your personal workspace (Recommended)', 'Team space',
+                                                                'Keep it on this machine'])
         self.assertEqual(got['workspaces'], ['workspace_p', 'workspace_t'])
+
+    def test_the_workspace_card_keeps_a_way_back_and_a_pick_needs_its_card_open(self):
+        # Audit #11 (2026-12-03): the workspace card offered only workspaces, so "Save this score" could not be undone;
+        # and `question choose` recorded a pick of a card that was never asked, moving the job past the open one.
+        self.set_card()
+        with self.assertRaisesRegex(kit.flow.FlowError, 'Not now: demo.save.where_to_keep is not open'):
+            kit.questions.choose(self.folder, 'demo.save.where_to_keep.local')
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.score_workspace'
+        kit.job.save_job(self.folder, job)
+        listed = self.folder / 'ws.json'
+        listed.write_text(json.dumps({'question': 'Which Atlan workspace should this score be saved to?', 'options': [
+            {'label': 'Your personal workspace (Recommended)', 'description': 'Only you see the score.'},
+            {'label': 'Keep it on this machine', 'description': 'Save nothing.'}]}))
+        card = kit.questions.get_question(self.folder, 'demo.check.score_workspace', options=str(listed))
+        self.assertEqual([o['id'] for o in card['options']],
+                         ['demo.check.score_workspace.personal', 'demo.check.score_workspace.keep_local'])
+        kept = kit.questions.choose(self.folder, 'demo.check.score_workspace.keep_local')
+        self.assertEqual((kept['next']['kind'], kept['next']['run']), ('question', 'demo.ask.after_answer'))
 
     def test_the_score_and_the_set_carry_their_fixed_copy(self):
         # PR 270 review: the reply line and the set's chat message were prose in the demo's accuracy.md.
@@ -1105,6 +1126,7 @@ class DemoFlow(unittest.TestCase):
         job = kit.job.load_job(self.folder)
         job.update(dataset='yard', run_dir=str(self.folder / 'run'), tasks_kept_recorded=True, tasks_kept=True)
         job['picks']['demo.setup.ready_to_build'] = 'start'
+        job['expect'] = 'demo.ask.after_answer'
         kit.job.save_job(self.folder, job)
         with mock.patch.object(kit.job, 'project', return_value=listed), \
                 mock.patch.object(kit.questions, 'project', return_value={}):

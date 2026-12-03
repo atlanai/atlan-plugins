@@ -755,9 +755,12 @@ def cmd_workspaces(a) -> dict:
     shared = [w for w in items if w.get("kind") != "user_default" and w.get("can_manage")][:3]
     if not own + shared:
         raise Blocked("No workspace in the list can hold this score: the person needs their own workspace or one they manage.")
+    # A way back without saving: the card offered only workspaces, so the person who picked save could not change their
+    # mind (audit #11, 2026-12-03).
     options = [{"label": "Your personal workspace (Recommended)", "description": "Only you see the score."} for _ in own] + \
               [{"label": w.get("display_name") or w.get("name") or w["id"], "description": "Everyone in it sees the score."}
-               for w in shared]
+               for w in shared] + \
+              [{"label": "Keep it on this machine", "description": "Save nothing to Atlan Trident; the score stays here."}]
     return {"status": "ok", "question": "Which Atlan workspace should this score be saved to?", "options": options,
             "workspaces": [w["id"] for w in own + shared]}
 

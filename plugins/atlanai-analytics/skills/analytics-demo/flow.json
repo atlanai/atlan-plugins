@@ -582,6 +582,15 @@
     {
      "id": "personal",
      "match": "Your personal workspace"
+    },
+    {
+     "id": "keep_local",
+     "match": "Keep it on this machine",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer",
+      "free_text": "The score stays on this machine."
+     }
     }
    ],
    "leads_to": {
