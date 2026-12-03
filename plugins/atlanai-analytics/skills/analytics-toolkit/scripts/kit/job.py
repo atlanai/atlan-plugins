@@ -1,4 +1,4 @@
-"""The `job` noun: a skill's job record (start, adopt, resume), its state and tasks, the move to make next, the
+"""The `job` noun: a skill's job record (start, adopt, resume) and its run's runtime, its state and tasks, the move to make next, the
 reply every flow command ends with, and the guard on commands a flow says need a pick first."""
 import json
 import os
@@ -13,6 +13,8 @@ from kit.flow import FlowError, holds, fill, load_flow
 SKILLS = Path(__file__).resolve().parents[3]
 BUILD = SKILLS / 'analytics-build' / 'scripts'
 sys.path.insert(0, str(BUILD))
+# A call into metrics-generation: its metrics engine, whose runtime the run is set up with.
+ENGINE = SKILLS / 'metrics-generation' / 'scripts' / 'analytics_agent.py'
 # The file in a sample's folder that names it: the job reads the picked sample's facts from it.
 MANIFEST = 'demo.json'
 
@@ -39,6 +41,11 @@ def run(cmd, python=sys.executable):
 def project(run_dir, *args, python=sys.executable):
     pre = ['--run-dir', run_dir] if run_dir else []
     return run([BUILD / 'project.py', *pre, *args], python)
+
+
+def setup_runtime(runtime):
+    """Set up the run's runtime in this folder (`source add` does, before the run exists)."""
+    run([ENGINE, 'metrics', '--runtime', runtime, 'setup'])
 
 
 # ---------- the job record: the flow, the picks and the run, in the working folder ----------
