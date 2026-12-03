@@ -4,7 +4,8 @@ run.py --host codex saves each step's `codex exec --json` events as turn<N>.even
 saw; a `command_execution` is a shell call (its output the result, a non-zero exit an error); a `file_change` is
 an Edit of each file it changed; a `todo_list` is the task
 list, read as a host's plan tool: exec starts it at the first update_plan call, updates it at each later one and
-completes it with the last at the turn's end, so each started or updated list is one call. Codex reports tokens but no cost.
+completes it with the last at the turn's end, so each started or updated list is one call. Codex reports tokens but no cost, and a thread's tokens as
+its running total (turn.completed carries total_token_usage), so a resumed turn's tokens are the difference.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ def host(run: Path) -> dict:
 
 
 def turns(run: Path, sent: list[str]) -> list[dict]:
-    out = []
+    out, totals = [], {}
     for n in range(1, len(sent) + 1):
         events = run / f'turn{n}.events.jsonl'
         if not events.exists():
@@ -58,8 +59,12 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
         t['wall'] = int(seconds.read_text()) if seconds.exists() else 0
         t['seconds'] = round(meta['duration_ms'] / 1000) if meta.get('duration_ms') else t['wall']
         u = meta.get('usage') or {}
-        t['tokens'] = sum(u.get(k) or 0 for k in ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'))
+        total = sum(u.get(k) or 0 for k in ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'))
         t['cost'], t['session'] = 0, meta.get('session_id')
+        # A resumed thread reports its running total: the turn's own tokens are what it added.
+        t['tokens'] = max(0, total - totals.get(t['session'], 0))
+        if total:
+            totals[t['session']] = total
         t['shown'] = '\n\n'.join(t['text'])
         out.append(t)
     return out
