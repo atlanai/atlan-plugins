@@ -108,9 +108,6 @@
     },
     "move": {
       "type": "object",
-      "required": [
-        "kind"
-      ],
       "additionalProperties": false,
       "description": "Where a pick or a stage leads. The toolkit returns it as a result's `next`, with {placeholders} filled in and a reference's path made absolute.",
       "properties": {
@@ -132,8 +129,24 @@
         "say": {
           "type": "string",
           "description": "What to do there, in a sentence, when the move alone does not say it."
+        },
+        "same_as": {
+          "type": "string",
+          "description": "<question id>.<option id>: take that option's move, so a move two options share is written once. Nothing else goes beside it."
         }
-      }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "required": [
+            "same_as"
+          ]
+        }
+      ]
     },
     "option": {
       "type": "object",

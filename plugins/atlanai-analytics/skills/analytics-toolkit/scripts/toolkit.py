@@ -259,6 +259,24 @@ def load_flow(path):
     return flow
 
 
+def same_as(flow):
+    """An option whose move is {"same_as": "<question>.<option>"} takes that option's move, so one move is written once."""
+    problems = []
+    for qid, q in (flow.get('questions') or {}).items():
+        for o in (q.get('options') or []) if isinstance(q, dict) else []:
+            ref = isinstance(o, dict) and (o.get('leads_to') or {}).get('same_as')
+            if not ref:
+                continue
+            tq, _, to = ref.rpartition('.')
+            target = next((x.get('leads_to') for x in (flow['questions'].get(tq) or {}).get('options') or []
+                           if isinstance(x, dict) and x.get('id') == to), None)
+            if not target or 'same_as' in target:
+                problems.append(f'{qid}.{o.get("id")}: same_as {ref} names no option with its own move')
+            else:
+                o['leads_to'] = dict(target)
+    return problems
+
+
 def outside_skill(path):
     """Whether a reference path leaves the flow's own skill folder: another skill's files are reached through that
     skill by name, so a change inside it cannot break this flow."""
@@ -272,11 +290,13 @@ def outside_skill(path):
 
 
 def check_flow(flow):
-    """Every condition, question, move, effect and source a flow names must be one the toolkit knows."""
+    """Every condition, question, move, effect and source a flow names must be one the toolkit knows. A same_as move
+    is resolved here first, in place."""
     problems = []
     for key in ('job', 'stages', 'questions'):
         if key not in flow:
             problems.append(f'no {key}')
+    problems += [] if problems else same_as(flow)
     if problems:
         return problems
     questions = {k: q for k, q in flow['questions'].items() if not k.startswith('_')}
