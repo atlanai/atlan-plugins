@@ -44,15 +44,12 @@ import zipfile
 
 sys.dont_write_bytecode = True
 from kit.flow import FlowError, fill, holds, options_of  # noqa: E402
+from kit.milestone import chip, chip_marks, due_chip, show_milestone  # noqa: E402
 from kit.job import (SKILLS, MANIFEST, current_stage, facts_file, guard, jobs_dir, load_job, project,  # noqa: E402
                      record_tasks, reply, run, save_job, start, steps)
 ENGINE = SKILLS / 'metrics-generation' / 'scripts' / 'analytics_agent.py'
 
 
-def chip_marks():
-    """The marks a chip opens with, from the run's renderer that draws them (visuals.MARKS), never a copy."""
-    import visuals  # noqa: E402
-    return ''.join(sorted(set(visuals.MARKS.values())))
 from project import Project, ProjectError  # noqa: E402
 import layout  # noqa: E402
 
@@ -439,22 +436,6 @@ def runtime_python(rt):
     return sys.executable
 
 
-def chip(folder, job, kind):
-    """A chip's lines, split from the renderer's side-view instruction."""
-    facts = facts_file(folder, job)
-    res = project(job['run_dir'], 'visual', kind, *(['--data', facts] if facts else []))
-    if 'text' in res:
-        lines, _, side = ('\n' + res.pop('text')).partition('\nside view: ')
-        if lines.strip():
-            res['show_first'] = lines.strip()
-        if side:
-            try:
-                res['side_view'] = json.loads(side)
-            except ValueError:
-                res['side_view'] = side
-    return res
-
-
 def add_sample(folder, demo):
     """Open a sample source, set up the engine runtime, survey, load and bind it, and record its intent."""
     folder = Path(folder).resolve()
@@ -541,26 +522,6 @@ def engine(job, *args):
     return proc.returncode, chip, data, (proc.stderr or out).strip()[-600:]
 
 
-def due_chip(run_dir, edir):
-    """The chip the run has made due and not yet shown, drawn by the run's own renderer. The engine's step result
-    does not always carry it, and its instructions then say to run `visual next`, a command of the run's helper,
-    not of this toolkit: a Desktop session ran `toolkit.py visual next`, failed, and showed no chip."""
-    try:
-        drawn = project(str(run_dir), 'visual', 'next', '--engine-dir', str(edir))
-    except FlowError:
-        return ''
-    raw = drawn.get('text') or drawn.get('show_first') or ''
-    chip = raw.split('side view: ')[0].strip()
-    if chip and chip[0] in chip_marks():
-        return chip
-    # A step the side page shows in full comes with one line for the chat, to be shown word for word.
-    try:
-        view = json.loads(raw.split('side view: ', 1)[1]) if 'side view: ' in raw else drawn
-    except ValueError:
-        return ''
-    return str(view.get('say') or '').strip()
-
-
 def step_metrics(folder, model):
     """Prepare the engine run on first use, then advance it one gate: the gate to answer, or the export when done."""
     folder = Path(folder).resolve()
@@ -604,13 +565,6 @@ def step_metrics(folder, model):
         result['checks'] = {'status': 'error', 'message': str(error)}
     stage = next((s for s in job['_flow']['stages']['stages'] if s['id'] == 'build'), {})
     return reply(folder, job, result, stage.get('after') or None)
-
-
-def show_milestone(folder, kind=None):
-    job = load_job(folder)
-    if not job.get('run_dir'):
-        raise FlowError('Nothing has run yet, so there is no chip to show.')
-    return reply(folder, job, chip(folder, job, kind or 'next'))
 
 
 def record_answer(folder, text):

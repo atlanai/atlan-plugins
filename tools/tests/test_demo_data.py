@@ -21,6 +21,7 @@ sys.path.insert(0, str(TOOLKIT / 'scripts'))
 import toolkit  # noqa: E402
 import kit.flow  # noqa: E402
 import kit.job  # noqa: E402
+import kit.milestone  # noqa: E402
 SAMPLES = SKILL / 'assets'
 
 
@@ -361,13 +362,13 @@ class DemoFlow(unittest.TestCase):
         # Desktop test (2026-12-02): the merge step's result had no chip; its instructions said to run `visual next`,
         # which the demo ran on the toolkit and failed. The toolkit now draws the due chip itself.
         drawn = {'text': '▦ **7 metrics** · merged from 10\nside view: {"next": "..."}'}
-        with mock.patch.object(toolkit, 'project', return_value=drawn):
-            self.assertEqual(toolkit.due_chip('/run', '/run/engine'), '▦ **7 metrics** · merged from 10')
+        with mock.patch.object(kit.milestone, 'project', return_value=drawn):
+            self.assertEqual(kit.milestone.due_chip('/run', '/run/engine'), '▦ **7 metrics** · merged from 10')
         line = {'text': 'side view: {"say": "4 metrics · no duplicates to merge", "next": "The side page shows this step."}'}
-        with mock.patch.object(toolkit, 'project', return_value=line):
-            self.assertEqual(toolkit.due_chip('/run', '/run/engine'), '4 metrics · no duplicates to merge')
-        with mock.patch.object(toolkit, 'project', return_value={'next': 'Nothing new to show yet: carry on.'}):
-            self.assertEqual(toolkit.due_chip('/run', '/run/engine'), '')
+        with mock.patch.object(kit.milestone, 'project', return_value=line):
+            self.assertEqual(kit.milestone.due_chip('/run', '/run/engine'), '4 metrics · no duplicates to merge')
+        with mock.patch.object(kit.milestone, 'project', return_value={'next': 'Nothing new to show yet: carry on.'}):
+            self.assertEqual(kit.milestone.due_chip('/run', '/run/engine'), '')
 
     def test_a_composed_card_takes_the_flow_ids_and_refuses_what_it_did_not_offer(self):
         # Decision 1 (2026-12-02): the accuracy check's questions live in flow.json; a command composes their options.
@@ -423,6 +424,7 @@ class DemoFlow(unittest.TestCase):
             return {'status': 'ok', 'ran': 6, 'passed': 6, 'failed': []} if args[:1] == ('check-all',) else {}
         with mock.patch.object(toolkit, 'engine', return_value=(0, '', {'status': 'complete'}, '')), \
                 mock.patch.object(toolkit, 'project', side_effect=project), \
+                mock.patch.object(kit.milestone, 'project', side_effect=project), \
                 mock.patch.object(kit.job, 'state', return_value={'due': [], 'next_question': 'demo.save.where_to_keep'}):
             out = toolkit.step_metrics(self.folder, 'm')
         self.assertIn(('check-all',), calls)
