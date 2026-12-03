@@ -52,7 +52,8 @@ def parser():
     job = verbs('job', "A skill's job: its flow, picks and run")
     s = job.add_parser('start', help="Start or resume the job from a skill's flow.json")
     s.add_argument('--flow', required=True); s.add_argument('--samples')
-    job.add_parser('state', help='Stage, what is open, the next question, due chips, the tracker')
+    # `status` too: a Codex run asked for `job status` and was refused (final round 3, PR 270 at b2624d3c).
+    job.add_parser('state', aliases=['status'], help='Stage, what is open, the next question, due chips, the tracker')
     t = job.add_parser('tasks', help='Record whether this session keeps a task list')
     t.add_argument('--kept', required=True, choices=('yes', 'no'))
     question = verbs('question', 'Questions as cards, and the picks')
@@ -108,7 +109,7 @@ def main(argv=None):
         if cmd == ('metrics', 'edit'):   # prints its own result: the edit card, or blocked with the reason
             return edit(args.run_dir, args.request, f)
         if cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
-        elif cmd == ('job', 'state'):
+        elif cmd in (('job', 'state'), ('job', 'status')):
             job = load_job(f)
             result = reply(f, job, {})
         elif cmd == ('job', 'tasks'): result = record_tasks(f, args.kept)

@@ -314,6 +314,17 @@ class DemoFlow(unittest.TestCase):
         picked = kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         self.assertEqual(picked['state']['next_question'], 'demo.setup.ready_to_build')
 
+    def test_job_status_reads_as_job_state(self):
+        # Codex final round 3, PR 270 at b2624d3c (2026-12-03): the model ran `toolkit.py job status`, which argparse
+        # refused as an invalid verb.
+        import subprocess
+        tool = TOOLKIT / 'scripts' / 'toolkit.py'
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        got = [json.loads(subprocess.run([sys.executable, str(tool), '--folder', str(self.folder), 'job', verb],
+                                         capture_output=True, text=True).stdout) for verb in ('state', 'status')]
+        self.assertEqual(got[0]['state']['next_question'], 'demo.setup.pick_demo')
+        self.assertEqual(got[1]['state'], got[0]['state'])
+
     def test_without_a_job_every_command_says_how_to_start_one(self):
         with self.assertRaisesRegex(kit.flow.FlowError, 'job start --flow'):
             kit.job.state(self.folder)
