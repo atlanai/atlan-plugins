@@ -35,6 +35,23 @@ FIXED = re.compile(r"\b(?:19|20)\d{2}-\d{2}(?:-\d{2})?\b|\bQ[1-4]\s*(?:FY)?\s*'?
 
 FIX_KINDS = ("metric", "shared", "redraft", "new_metric")
 
+# The check's own task-list items, worded as a caller's flow words them (the demo's check_* and fix_* tasks). The result
+# that moves one says so, where it applies: a session's list froze for the whole check while the rule to add them was
+# read once at its start (Desktop session, PR 270 at 102baf7b, 2026-12-03).
+CHECK_TASKS = ("Check your test questions", "Run your agent on each question", "Score the answers")
+FIX_TASKS = ("Find what to fix", "Apply the fix", "Test again")
+TASKS_RELAY = ("Before anything else, where you keep a task list: set each item in `tasks` to its status there, worded "
+               "exactly so, adding any not on the list yet, with your task-list tool (TaskCreate and TaskUpdate, loading "
+               "them first if they are deferred, or the host's plan tool). Never tick an item yourself.")
+
+
+def with_tasks(result: dict, statuses: list) -> dict:
+    """A result that moves the check's task list: `tasks`, each item with its status, and the relay that says to show
+    them, ahead of any other relay."""
+    result["tasks"] = [{"content": c, "status": s} for c, s in statuses]
+    result["relay"] = " ".join(x for x in (TASKS_RELAY, result.get("relay")) if x)
+    return result
+
 
 class Blocked(Exception):
     pass
@@ -100,8 +117,9 @@ def cmd_fixes(a) -> dict:
     first = fixes[0]
     named = first.get("metric") or (f"{first['metrics'][0]['metric']} and {len(first['metrics']) - 1} more"
                                     if first.get("kind") == "shared" else first["kind"])
-    return {"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json"),
-            "ask": fixes_ask(fixes, getattr(a, "workspace", None))}
+    return with_tasks({"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json"),
+                       "ask": fixes_ask(fixes, getattr(a, "workspace", None))},
+                      list(zip(FIX_TASKS, ("completed", "pending", "pending"))))
 
 
 def fixes_ask(fixes: list, workspace=None) -> dict:
@@ -256,7 +274,7 @@ def cmd_result(a) -> dict:
     out.update({k: compared[k] for k in ("show_first", "visual") if k in compared})
     if a.widget:
         out["widget"] = compared.get("widget") or ""
-    return out
+    return with_tasks(out, [(c, "completed") for c in CHECK_TASKS + (FIX_TASKS if len(runs) > 1 else ())])
 
 
 def reply_line(misses: int) -> str:

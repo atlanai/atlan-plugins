@@ -169,13 +169,17 @@ def expand(spec: dict, plugins: Path) -> dict:
     fixes = [n for n, step in enumerate(spec['steps']) if 'select' in step and not option(ship, step['select']).get('match')
              and questions[option(ship, step['select'])['question']].get('multiple')]
     keeps = [o for o in picked if o.get('effect') == 'storage.keep_local'] or [o for o in picked if o['id'] == 'atlan']
+    # A pick of Test on the card that asks to test a set (a card composed from CHECK show): the check runs.
+    tested = any('CHECK show' in str(questions[o['question']].get('composed_from', '')) and
+                 str(o.get('match') or o.get('label', '')).startswith('Test') for o in picked)
     count = re.search(r'(\d[\d,]*) past queries', ' '.join(welcome))
     return {
         'turns': plan, 'stops': stops, 'welcome': welcome, 'flow': flow,
         'first_value_at': first_value_at(flow), 'promise_minutes': promise_minutes(sample),
         'tasks': [v.get('match') or v['text'].split(':')[0] for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')],
         'outcome': {'kept': ('local' if keeps[0].get('effect') else 'atlan') if keeps else None,
-                    'metrics': sample.get('dashboard_metrics') or 1, 'fix_at': fixes[0] if fixes else None},
+                    'metrics': sample.get('dashboard_metrics') or 1, 'fix_at': fixes[0] if fixes else None,
+                 'tested': tested},
         'copy': {'firm': (sample.get('facts') or {}).get('firm'),
                  'counts_agree': {'past_queries': int(count.group(1).replace(',', ''))} if count else {}},
     }

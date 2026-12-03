@@ -36,9 +36,9 @@ command as separate argv entries; zsh does not split a string holding one.
 
 A helper result with `show_first` carries a chip or card the run has reached: show it before
 any other words or call. Between calls, write nothing of your own: no working notes, no line about a card before or after it,
-and never a file path or a step's, gate's or helper's own name. Where the host keeps a task list, add
-**Check your test questions**, **Run your agent on each question** and **Score the answers** as the
-check starts, and mark each done as it finishes.
+and never a file path or a step's, gate's or helper's own name. A result that moves the check's task list
+(`CHECK start`, `CHECK confirm`, `ACC fixes`, `ACC result`) carries `tasks` and says in `relay` how to
+show them: do exactly that, where the host keeps a task list.
 
 1. **Find the run.** `CHECK start --project <project>` returns the built run, `context_saved_to`
    (where the context lives; `null` means this machine only), `execution` (where its SQL runs)
