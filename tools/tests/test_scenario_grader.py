@@ -402,6 +402,15 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
         self.assertEqual(live_labels(ship, 'demo.check.pick_fixes.keep', fixes), 'Keep the score')
         self.assertEqual(live_labels(ship, 'demo.setup.ready_to_build.start', []), 'Start building')
 
+    def test_every_scenario_plans_its_checks_and_reads_its_steps_from_the_flow(self):
+        from grader.catalog import plan
+        from grader.expect import expand
+        for path in SCENARIOS.glob('*/scenario.yaml'):
+            spec = yaml.safe_load(path.read_text())
+            with self.subTest(scenario=path.parent.name):
+                plan(spec)
+                self.assertEqual(len(expand(spec, ROOT / 'plugins')['turns']), len(spec['steps']))
+
     def test_every_seed_is_a_folder_beside_its_scenario(self):
         for path in SCENARIOS.glob('*/scenario.yaml'):
             seed = yaml.safe_load(path.read_text())['setup'].get('seed')

@@ -17,6 +17,13 @@ python3 evals/atlan-analytics/scenarios/run.py <name> --plugins <plugins dir> [-
 python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 ```
 
+| Scenario | The journey |
+| --- | --- |
+| `demo-ticketfuddle-resume` | Ticketfuddle from its dashboard, kept on this machine, resumed in a new session, a typed question, done |
+| `demo-fixit-history-dashboard` | Fixit from its dashboard and past queries, kept on this machine, a typed question, a dashboard, done |
+| `demo-accuracy-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, its fix and a test again |
+| `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a rule change in their own words, a follow-up the metrics only partly cover |
+
 ## The scenario
 
 It holds only what the journey decides. Wording, options and the time promise are read from what the plugin
