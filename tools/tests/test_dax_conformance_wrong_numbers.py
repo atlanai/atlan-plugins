@@ -252,5 +252,28 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         self.assertNotIn('LEFT JOIN shop.sales.orders', sql)
 
 
+    @unittest.skipUnless(DUCKDB, 'needs DuckDB')
+    def test_rank_uses_the_source_column_of_the_grouped_member(self):
+        import duckdb
+
+        measures = {'value': 'SUM(Reading[amount])'}
+        ranked = ('IF(ISINSCOPE(Reading[Sample Label]), '
+                  'RANKX(ALLSELECTED(Reading[Sample Label]), [Value], , DESC, DENSE), BLANK())')
+        unit = {'warehouse_tables': ['samples'], 'group_by': ['batch', 'source tag'],
+                'group_by_tables': ['samples', 'samples'], 'filters': [], 'join_graph': [],
+                'measures': [{'name': 'place', 'formula_language': 'dax', 'formula': ranked}]}
+        got = bicompile.compile_unit(
+            unit, self.rules, 'duckdb', columns={'samples': {'batch', 'source tag', 'amount'}},
+            table_of={'reading': 'samples'}, renames={('samples', 'sample label'): 'source tag'},
+            measures=measures)
+        self.assertEqual(got.coverage, 'translated', got.reason)
+        with duckdb.connect() as db:
+            db.execute('CREATE TABLE samples(batch VARCHAR, "source tag" VARCHAR, amount INT)')
+            db.execute("INSERT INTO samples VALUES ('p', 'a', 2), ('p', 'b', 8), "
+                       "('p', 'c', 8), ('q', 'a', 9), ('q', 'b', 1)")
+            self.assertCountEqual(db.execute(got.sql).fetchall(), [
+                ('p', 'a', 2), ('p', 'b', 1), ('p', 'c', 1), ('q', 'a', 1), ('q', 'b', 2)])
+
+
 if __name__ == '__main__':
     unittest.main()

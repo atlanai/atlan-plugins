@@ -3332,8 +3332,10 @@ class _Parser:
         if table is None and self.home is not None:
             table = _bare(self.home[1])
 
+        physical = self.ctx.renames.get((_bare(table or self.ctx.source), col), col)
+
         def same(c: str, t: str | None) -> bool:
-            return c == col and (t is None or table is None or _bare(t) == _bare(table))
+            return c == physical.lower() and (t is None or table is None or _bare(t) == _bare(table))
         grouped = any(same(c, t) for c, t, _s in self.ctx.groups)
         self.i = end + 1
         self.used.append(f"engine.dax_{kind}")
@@ -3361,6 +3363,7 @@ class _Parser:
             if same(c, t) and op in ("in", "eq", "=") and (
                     not isinstance(value, list) or len(value) == 1):
                 return "TRUE"
+        col = _legal(physical)
         x = (f"{self.alias}.{col}" if table is None or _bare(table) == self.ctx.source
              else None)
         if x is not None and self.empty:

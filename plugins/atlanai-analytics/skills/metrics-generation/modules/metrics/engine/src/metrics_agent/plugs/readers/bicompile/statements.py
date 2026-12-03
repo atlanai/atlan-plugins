@@ -437,7 +437,7 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                         unit, m, ranks[m["name"]], rules, dialect, again, measures)))
                 elif m["name"] in ranks:
                     parts.append((dict(unit, measures=[m]), _rank_statement(
-                        unit, m, ranks[m["name"]], rules, dialect, again)))
+                        unit, m, ranks[m["name"]], rules, dialect, again, renames)))
                 elif m["name"] in treatas:
                     parts.append((dict(unit, measures=[m]), _treatas_statement(
                         unit, m, treatas[m["name"]], again)))
@@ -1734,7 +1734,7 @@ def _leaf_names(res: Result, unit: dict) -> tuple[list[str], list[str]]:
     """The output names of a compiled unit's grouping columns and of the measures it holds."""
     sql = res.sql or ""
     groups = [(_measure_alias(g) if re.search(rf"\bAS {re.escape(_measure_alias(g))}\b", sql)
-               else str(g)) for g in unit.get("group_by") or []]
+               else _legal(str(g))) for g in unit.get("group_by") or []]
     vals = [_measure_alias(m["name"]) for m in unit.get("measures") or []
             if re.search(rf"\bAS {re.escape(_measure_alias(m['name']))}\b", sql)]
     return groups, vals
@@ -3592,7 +3592,7 @@ def _window_statement(unit: dict, m: dict, win: dict, rules, dialect: str, again
     return res
 
 
-def _rank_statement(unit: dict, m: dict, rank: dict, rules, dialect: str, again) -> Result:
+def _rank_statement(unit: dict, m: dict, rank: dict, rules, dialect: str, again, renames) -> Result:
     """RANKX over the members of a column (`_rank_form`), seen live: the row's value is
     compared with the expression evaluated for every member of ALL(column) (ignoring the
     visual's filters on it) or ALLSELECTED(column) (under them), the visual's other grouping
@@ -3614,6 +3614,8 @@ def _rank_statement(unit: dict, m: dict, rank: dict, rules, dialect: str, again)
     col, phys = rank["column"], rank["table"]
 
     wide = bool(rank.get("table_wide"))
+    if not wide:
+        col = (renames or {}).get((_bare(phys), col.lower()), col)
 
     def is_c(g: str, t: str | None) -> bool:
         # ALL(T) of a whole table: every column of T is ranked over, none kept.
