@@ -402,19 +402,20 @@ def cmd_show(a) -> dict:
     lines = ["| # | Question | Metric it tests | Known answer |", "| ---: | --- | --- | --- |"]
     lines += [f"| {r['n']} | {clean(r['question'])} | {clean(r['metric']) or 'No metric yet'} | {clean(r['known'])} |"
               for r in asked["rows"]]
-    out = {"status": "ok", "questions": asked["total"], "table": "\n".join(lines),
-           "message": show_message(asked["total"], "\n".join(lines)), "confirmed": confirmed(ev)}
+    out = {"status": "ok", "questions": asked["total"], "table": "\n".join(lines), "confirmed": confirmed(ev)}
     if out["confirmed"]:
         return {**out, "next": "The person said yes to these questions: run them."}
-    return {**out, "ask": run_ask(asked["total"]), "relay": ASK_NOW,
-            "next": f"Ask `ask` now. On Test, CHECK confirm --evals {ev}, then run the set."}
+    return {**out, "show_first": show_message(asked["total"], "\n".join(lines)), "ask": run_ask(asked["total"]),
+            "relay": ASK_NOW, "next": f"Show show_first, then ask `ask`. On Test, CHECK confirm --evals {ev}, then run the set."}
 
 
-# How the set's question reaches the person, said with it: a check ran its set with this question never asked.
-ASK_NOW = ("Ask `ask` now, as the next thing the person sees: through the caller's card when it has one (its options "
-           "passed to that card as they are), else as one native question with its options unchanged. Run nothing "
-           "until they pick: no answering agent, no collect. On Test, record it with CHECK confirm; on Edit, change the "
-           "set (CHECK edit, CHECK drop) and show it again; on Skip, stop the check.")
+# How the set and its question reach the person, said with them: a check ran its set with this question never asked,
+# and a Desktop run (PR 270 at 1d64d777, 2026-12-03) asked it with the questions never shown.
+ASK_NOW = ("Show `show_first` as it is, as its own chat message: the same words, the table exactly as printed, nothing "
+           "before it. Then ask `ask`, with nothing of your own between: through the caller's card when it has one (its "
+           "options passed to that card as they are), else as one native question with its options unchanged. Run "
+           "nothing until they pick: no answering agent, no collect. On Test, record it with CHECK confirm; on Edit, "
+           "change the set (CHECK edit, CHECK drop) and show it again; on Skip, stop the check.")
 
 
 def cmd_confirm(a) -> dict:
