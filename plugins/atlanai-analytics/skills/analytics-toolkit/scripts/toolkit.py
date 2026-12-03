@@ -43,10 +43,10 @@ import sys
 import zipfile
 
 sys.dont_write_bytecode = True
-SKILLS = Path(__file__).resolve().parents[2]
-BUILD = SKILLS / 'analytics-build' / 'scripts'
+from kit.flow import FlowError, fill, holds, options_of  # noqa: E402
+from kit.job import (SKILLS, MANIFEST, current_stage, facts_file, guard, jobs_dir, load_job, project,  # noqa: E402
+                     record_tasks, reply, run, save_job, start, steps)
 ENGINE = SKILLS / 'metrics-generation' / 'scripts' / 'analytics_agent.py'
-sys.path.insert(0, str(BUILD))
 
 
 def chip_marks():
@@ -55,46 +55,43 @@ def chip_marks():
     return ''.join(sorted(set(visuals.MARKS.values())))
 from project import Project, ProjectError  # noqa: E402
 import layout  # noqa: E402
-from kit.flow import FlowError, fill, holds, load_flow, options_of  # noqa: E402
 
-MANIFEST = 'demo.json'
 FIELDS = ('bi', 'database', 'schema')
 PART = re.compile(r'(?P<name>.+)\.part(?P<n>[1-9][0-9]*)')
 TEMPLATE_PARTS = '.pbit.parts'
 # Power BI writes a template's entries in this order, each but [Content_Types].xml as UTF-16-LE.
 TEMPLATE_ORDER = ('[Content_Types].xml', 'Version', 'DataModelSchema', 'Report/Layout', 'Settings', 'Metadata')
 UTF8_ENTRIES = ('[Content_Types].xml',)
-# The folder of sample sources this call works with: set from --samples or the job.
-SAMPLES = None
 
 
 class DemoError(ValueError):
     pass
 
 
-def samples_dir():
-    if SAMPLES is None:
+def samples_dir(samples):
+    """The folder of sample sources a call works with: --samples, or the job's own."""
+    if samples is None:
         raise DemoError('No sample folder: pass --samples <dir>, or start the job with it.')
-    return Path(SAMPLES)
+    return Path(samples)
 
 
-def demos():
-    return sorted(p.name for p in samples_dir().iterdir() if (p / MANIFEST).is_file())
+def demos(samples):
+    return sorted(p.name for p in samples_dir(samples).iterdir() if (p / MANIFEST).is_file())
 
 
-def manifest(demo):
-    if demo not in demos():
-        raise DemoError(f'No demo named {demo!r}. Choose one of: {", ".join(demos())}.')
-    facts = json.loads((samples_dir() / demo / MANIFEST).read_text(encoding='utf-8'))
+def manifest(samples, demo):
+    if demo not in demos(samples):
+        raise DemoError(f'No demo named {demo!r}. Choose one of: {", ".join(demos(samples))}.')
+    facts = json.loads((samples_dir(samples) / demo / MANIFEST).read_text(encoding='utf-8'))
     missing = [f for f in FIELDS if not facts.get(f)]
     if missing:
         raise DemoError(f'{demo}/{MANIFEST} is missing {", ".join(missing)}.')
     return facts
 
 
-def files(demo):
+def files(samples, demo):
     """The demo's files as its working folder holds them: {path: what the skill ships for it}."""
-    source = samples_dir() / demo
+    source = samples_dir(samples) / demo
     shipped = {}
     for path in source.rglob('*'):
         if not path.is_file() or path == source / MANIFEST:
@@ -132,11 +129,11 @@ def content(relative, shipped):
     return b''.join(shipped[n].read_bytes() for n in numbers)
 
 
-def open_demo(demo, folder):
+def open_demo(samples, demo, folder):
     """Set up the demo's working folder, or bring an earlier one up to date with this skill: files
     the skill no longer ships are removed, and a database prepared from older CSVs is removed since
     its rows no longer match. Files the person added are never touched."""
-    facts = manifest(demo)
+    facts = manifest(samples, demo)
     folder = Path(folder).expanduser().resolve()
     if not folder.is_dir():
         raise DemoError(f'{folder} is not a folder. Choose an existing working folder.')
@@ -145,7 +142,7 @@ def open_demo(demo, folder):
     # The files placed last time, kept beside the working folder so its survey never reads them.
     ledger = target.parent / f'.{demo}-files.json'
     existed = target.is_dir()
-    shipped = files(demo)
+    shipped = files(samples, demo)
     wanted = list(shipped)
     try:
         placed = set(json.loads(ledger.read_text(encoding='utf-8'))) if ledger.is_file() else set()
@@ -176,11 +173,11 @@ def open_demo(demo, folder):
             'bytes': total, 'database_exists': database.exists()}
 
 
-def requests(demo, run_dir):
+def requests(samples, demo, run_dir):
     """Write the setup run's prepare and scope requests from its survey of the working folder, so the
     demo's fixed choices (its own CSVs as `schema.<file>`, the whole dashboard) are never worked out
     again. With the database already prepared, there is no prepare request: bind it."""
-    facts = manifest(demo)
+    facts = manifest(samples, demo)
     run = layout.follow(Path(run_dir).expanduser()).resolve()
     try:
         if not (run / 'run.json').is_file():
@@ -193,7 +190,7 @@ def requests(demo, run_dir):
     if root.parts[-3:] != (layout.ROOT, layout.DEMO, demo):
         raise DemoError(f'This run surveyed {root}, not the {demo} working folder. Open the demo and survey it.')
     surveyed = {s['path']: s for s in state['sources']}
-    csvs = [r for r in files(demo) if r.startswith('data/') and r.endswith('.csv')]
+    csvs = [r for r in files(samples, demo) if r.startswith('data/') and r.endswith('.csv')]
     missing = [p for p in csvs + [facts['bi']]
                if p not in surveyed or (p in csvs and surveyed[p]['status'] != 'available')]
     if missing:
@@ -211,278 +208,21 @@ def requests(demo, run_dir):
     return result
 
 
-# ---------- running the run's helpers ----------
-
-def run(cmd, python=sys.executable):
-    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}
-    proc = subprocess.run([python] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
-    out = proc.stdout.strip()
-    if proc.returncode != 0:
-        raise FlowError((proc.stderr or out).strip()[-600:] or f'{cmd[0]} failed')
-    try:
-        return json.loads(out.splitlines()[-1]) if out else {}
-    except (json.JSONDecodeError, IndexError):
-        return {'text': out}
-
-
-def project(run_dir, *args, python=sys.executable):
-    pre = ['--run-dir', run_dir] if run_dir else []
-    return run([BUILD / 'project.py', *pre, *args], python)
-
-
-# ---------- the job record: the flow, the picks and the run, in the working folder ----------
-
-def jobs_dir(folder):
-    return Path(folder).resolve() / '.atlan-analytics'
-
-
-def job_path(folder, name):
-    return jobs_dir(folder) / f'{name}-job.json'
-
-
-def save_job(folder, job):
-    p = job_path(folder, job['name'])
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({k: v for k, v in job.items() if k != '_flow'}, indent=1))
-
-
-def load_job(folder):
-    """The one job in this folder, its flow loaded and its samples folder in force."""
-    global SAMPLES
-    found = sorted(jobs_dir(folder).glob('*-job.json')) if jobs_dir(folder).is_dir() else []
-    found = [p for p in found if 'flow' in json.loads(p.read_text())]
-    if not found:
-        raise FlowError("No job here yet. Start it with your skill's flow: job start --flow <skill-dir>/flow.json.")
-    if len(found) > 1:
-        raise FlowError(f'More than one job in this folder: {", ".join(p.name for p in found)}. Work in one folder per job.')
-    job = json.loads(found[0].read_text())
-    if job.get('samples'):
-        SAMPLES = job['samples']
-    job['_flow'] = load_flow(job['flow'])
-    return job
-
-
-def start(folder, flow_path, samples=None):
-    global SAMPLES
-    flow = load_flow(flow_path)
-    p = job_path(folder, flow['job'])
-    job = json.loads(p.read_text()) if p.exists() else None
-    if job is None:
-        job = adopt(folder, flow) or {'picks': {}, 'answers': []}
-    job.update(name=flow['job'], flow=str(Path(flow_path).expanduser().resolve()))
-    if samples:
-        job['samples'] = str(Path(samples).expanduser().resolve())
-        SAMPLES = job['samples']
-    job['_flow'] = flow
-    save_job(folder, job)
-    return reply(folder, job, {'status': 'resumed' if job['picks'] else 'started', 'job': job['name']})
-
-
-def adopt(folder, flow):
-    """A run made before this job file existed: carry on from it, never rebuild."""
-    root = jobs_dir(folder)
-    for inter in sorted(root.glob('*/interaction.json')):
-        try:
-            if json.loads(inter.read_text()).get('flow') != flow['job']:
-                continue
-        except (OSError, json.JSONDecodeError):
-            continue
-        here = [d.name for d in (root / 'demo').glob('*') if d.is_dir()] if (root / 'demo').is_dir() else []
-        picker = next((k for k, q in flow['questions'].items() if q.get('sets') == 'sample'), None)
-        picks = {picker: here[0]} if picker and here else {}
-        return {'picks': picks, 'answers': [], 'run_dir': str(inter.parent), 'dataset': here[0] if here else None,
-                'adopted': True}
-    return None
-
-
-def facts_file(folder, job):
-    """The sample's facts, written beside the job for the helpers that read them from a file."""
-    demo = job.get('dataset')
-    if not demo or SAMPLES is None:
-        return None
-    p = jobs_dir(folder) / f'{demo}-facts.json'
-    facts = manifest(demo).get('facts') or {}
-    if not p.exists() or json.loads(p.read_text()) != facts:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(facts, indent=1))
-    return p
-
-
-def on_offer():
+def on_offer(samples):
     out = []
-    for demo in demos():
-        d = manifest(demo)
+    for demo in demos(samples):
+        d = manifest(samples, demo)
         if 'picker' in d:
             out.append({'id': demo, **d['picker']})
     return sorted(out, key=lambda d: d.get('order', 99))
 
 
-def welcome(demo):
+def welcome(samples, demo):
     """The sample's welcome: the lines its demo.json ships, the text of its ready question."""
-    lines = manifest(demo).get('welcome')
+    lines = manifest(samples, demo).get('welcome')
     if not isinstance(lines, list) or not lines:
         raise FlowError(f'No welcome for {demo}: its demo.json needs "welcome" as a list of lines.')
     return '\n'.join(lines)
-
-
-# ---------- state, and the move to make next ----------
-
-def steps(job, warnings):
-    """The task list's steps with their status: the run's, or the flow's first list before a run exists."""
-    run_dir = job.get('run_dir')
-    if run_dir and not Path(run_dir).is_dir():
-        warnings.append(f'The run folder {run_dir} is gone; start the job again to rebuild it.')
-        run_dir = None
-    try:
-        listed = project(run_dir, 'checklist', '--flow', job['name'])
-    except FlowError as error:
-        warnings.append(f'The task list could not be read: {error}')
-        return {}, {}
-    items = listed.get('checklist') or listed.get('steps') or []
-    items = [i for i in items if isinstance(i, dict)]
-    return {i.get('id'): i.get('status') for i in items}, {i.get('id'): worded(job, i, warnings) for i in items}
-
-
-def task_wording(flow):
-    """The flow's task list: id → (its wording, the start every shown wording keeps)."""
-    tasks = {k: v for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')}
-    return {k.rpartition('.')[2]: (v['text'], v.get('match') or v['text'].split(':')[0]) for k, v in tasks.items()}
-
-
-def worded(job, item, warnings):
-    """An item in the skill's own words: the run's wording when it keeps the skill's start (it adds a count or a
-    time), else the skill's wording. Desktop showed a list the model made up (2026-12-02); the words are the skill's."""
-    wording = task_wording(job['_flow'])
-    content = item.get('content') or ''
-    if not wording:
-        return content
-    if item.get('id') not in wording:
-        warnings.append(f'The run lists a task the flow does not name: {item.get("id")}')
-        return content
-    text, keep = wording[item['id']]
-    return content if content.startswith(keep) else text
-
-
-def current_stage(job, done):
-    stages = job['_flow']['stages']['stages']
-    for st in stages:
-        if st.get('repeat'):
-            return st if holds(st['enters_when'], job, done) else stages[-1]
-        if not all(holds(c, job, done) for c in st.get('done_when', [])):
-            return st
-    return stages[-1]
-
-
-def resolve(job, m):
-    """A move with its arguments filled in and a reference's path made absolute."""
-    if not m:
-        return None
-    m = dict(m)
-    ctx = {'sample': job.get('dataset') or ''}
-    if m.get('run'):
-        m['run'] = fill(m['run'], ctx)
-    if m['kind'] == 'reference':
-        path, _, anchor = m['run'].partition('#')
-        m['run'] = str((Path(job['_flow']['_dir']) / path).resolve()) + ('#' + anchor if anchor else '')
-    return m
-
-
-# The list moves only with the work: a Desktop session advanced its plan on its own when the person picked a save, and
-# the save then ran for minutes under a list that said it was done (2026-12-02).
-TRACKER_ONLY = ("Set each item's status exactly as the tracker has it, and only when it says so: never advance the list "
-                "or tick an item yourself.")
-
-
-def state(folder, job=None):
-    job = job or load_job(folder)
-    warnings = []
-    done, labels = steps(job, warnings)
-    current = current_stage(job, done)
-    asked = job.get('expect')
-    nxt = asked or next((q for q in current.get('questions', []) if q not in job['picks'] or current.get('repeat')), None)
-    due = []
-    if job.get('run_dir') and Path(job['run_dir']).is_dir():
-        try:
-            import side_view  # noqa: E402
-            due = [k for k in side_view.due(Path(job['run_dir'])) if k in side_view.STEPS]
-        except Exception as error:  # a chip that cannot be worked out is reported, not dropped
-            warnings.append(f'Due chips could not be read: {error}')
-    tracker = [{'id': k, 'content': labels.get(k), 'status': v} for k, v in done.items()]
-    out = {'stage': current['id'], 'open': [c for c in current.get('done_when', []) if not holds(c, job, done)],
-           'next_question': nxt, 'due': due, 'tracker': tracker,
-           'run_dir': job.get('run_dir'), 'sample': job.get('dataset')}
-    facts = facts_file(folder, job)
-    if facts:
-        out['facts'] = str(facts)
-    shown_when = job['_flow']['stages'].get('tasks_when')
-    if shown_when and not holds(shown_when, job, done):
-        tracker = []
-    if tracker and not job.get('tasks_kept_recorded'):
-        out['tasks'] = ('Put the tracker in your task list now, each item worded exactly as the tracker has it, with your task-list tool '
-                        '(TaskCreate and TaskUpdate, loading them first if they are deferred, or the host\'s plan tool), '
-                        'then record once whether you keep one: job tasks --kept yes|no. ' + TRACKER_ONLY)
-    elif not tracker:
-        out['tasks'] = 'No task list yet: the toolkit hands one over once building starts. Keep none of your own.'
-    elif tracker and job.get('tasks_kept') and job.get('tracker_shown') != done:
-        changed = [t['id'] for t in tracker if (job.get('tracker_shown') or {}).get(t['id']) != t['status']]
-        out['tasks'] = f'Update your task list to the tracker: {", ".join(changed)} changed. ' + TRACKER_ONLY
-    if job.get('tasks_kept'):
-        job['tracker_shown'] = done
-        save_job(folder, job)
-    if warnings:
-        out['warnings'] = warnings
-    return out
-
-
-def next_move(job, st):
-    """What to do after this result: a due chip, the next question, or the stage's own move."""
-    if st['due']:
-        return {'kind': 'command', 'run': f"milestone show {st['due'][0]}"}
-    if st['next_question']:
-        return {'kind': 'question', 'run': st['next_question']}
-    stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == st['stage'])
-    return resolve(job, stage.get('next')) or {'kind': 'stop'}
-
-
-# How a block reaches the person, said with the block: a rule read once, earlier, does not hold.
-RELAY_CHIP = ('Open your message with show_first exactly as it is: the same words, symbols and line breaks, '
-              'never reworded into a sentence, and nothing before it.')
-RELAY_CARD = ('With a question tool, pass ask_native to it as it is. With none, end your message with print exactly '
-              'as it is: the same words and line breaks, keeping its indents, with no bullets, bold, numbers or table '
-              'and no line of yours after it; then stop for their reply.')
-
-
-def reply(folder, job, result, move=None):
-    """Every result ends with `state`, the move to make next and, with a block, how to relay it."""
-    st = state(folder, job)
-    result['state'] = st
-    result['next'] = resolve(job, move) if move else next_move(job, st)
-    relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
-    relay += [RELAY_CHIP] if result.get('show_first') else []
-    relay += [result.pop('relay_engine')] if result.get('relay_engine') else []
-    if result.get('print') and 'ask_native' in result:
-        relay.append(RELAY_CARD)
-    elif result.get('print'):
-        relay.append('End your message with print exactly as it is: the same words and line breaks, nothing added.')
-    if relay:
-        result['relay'] = ' '.join(relay)
-    return result
-
-
-def record_tasks(folder, kept):
-    job = load_job(folder)
-    job.update(tasks_kept_recorded=True, tasks_kept=kept == 'yes')
-    if job.get('run_dir'):
-        project(job['run_dir'], 'journey', 'tasks', '--answer', kept)
-    save_job(folder, job)
-    return reply(folder, job, {'recorded': kept})
-
-
-def guard(job, command):
-    """A command the flow says needs a pick first is refused, naming the pick."""
-    need = job['_flow']['stages'].get('requires', {}).get(command)
-    if need and not holds(need, job, steps(job, [])[0]):
-        raise FlowError(f'Not yet: {command} needs {need.lstrip("!")} first. Run job state for where the job stands.')
 
 
 # ---------- questions: one card shape ----------
@@ -558,7 +298,7 @@ def get_question(folder, qid, free_text=None, options=None):
     demo = job.get('dataset')
     ctx = {}
     if demo:
-        m = manifest(demo)
+        m = manifest(job.get('samples'), demo)
         ctx.update(firm=(m.get('facts') or {}).get('firm'), dashboard_metrics=m.get('dashboard_metrics'))
     if q.get('free_text'):
         if not free_text:
@@ -596,12 +336,12 @@ def get_question(folder, qid, free_text=None, options=None):
         return reply(folder, job, result, wait_for(qid, q))
     opts = []
     if q.get('options_from') == 'samples':
-        opts += [{'id': f'{qid}.{d["id"]}', 'label': d['label'], 'description': d['description']} for d in on_offer()]
+        opts += [{'id': f'{qid}.{d["id"]}', 'label': d['label'], 'description': d['description']} for d in on_offer(job.get('samples'))]
     text = q.get('text', '')
     if q.get('text_from') == 'sample.welcome':
         if not demo:
             raise FlowError('Pick a sample first, then ask this.')
-        text = welcome(demo)
+        text = welcome(job.get('samples'), demo)
     if isinstance(text, list):
         text = '\n'.join(text)
     for o in options_of(q):
@@ -668,7 +408,7 @@ def choose(folder, option_id, evidence=None, typed=None):
                       for p in picks})
         known[opt] = known[picks[0]]   # several picks lead where the first does: apply the fixes picked, in order
     if q.get('options_from') == 'samples':
-        known.update({d['id']: {'id': d['id'], 'leads_to': q.get('leads_to'), 'sets': 'sample'} for d in on_offer()})
+        known.update({d['id']: {'id': d['id'], 'leads_to': q.get('leads_to'), 'sets': 'sample'} for d in on_offer(job.get('samples'))})
     if known and opt not in known and not ('composed_by' in q and opt.isdigit()):
         raise FlowError(f'{qid} has no option {opt!r}. Options: {", ".join(sorted(known))}.')
     picked = known.get(opt) or known.get(opt.split('+')[0], {})
@@ -720,12 +460,13 @@ def add_sample(folder, demo):
     folder = Path(folder).resolve()
     job = load_job(folder)
     guard(job, 'source add')
-    if demo not in demos():
-        raise FlowError(f'No sample {demo!r}. Samples: {", ".join(demos())}.')
+    root = job.get('samples')
+    if demo not in demos(root):
+        raise FlowError(f'No sample {demo!r}. Samples: {", ".join(demos(root))}.')
     if job.get('run_dir') and Path(job['run_dir']).is_dir() and job.get('dataset') == demo:
         return reply(folder, job, {'status': 'resumed', 'run_dir': job['run_dir']})
-    m = manifest(demo)
-    opened = open_demo(demo, folder)
+    m = manifest(root, demo)
+    opened = open_demo(root, demo, folder)
     working = opened['working_folder']
     rt = folder / '.atlan-analytics' / 'runtime'
     run([ENGINE, 'metrics', '--runtime', rt, 'setup'])
@@ -735,7 +476,7 @@ def add_sample(folder, demo):
     project(run_dir, 'journey', job['name'])
     if job.get('tasks_kept_recorded'):
         project(run_dir, 'journey', 'tasks', '--answer', 'yes' if job.get('tasks_kept') else 'no')
-    req = requests(demo, run_dir)
+    req = requests(root, demo, run_dir)
     if req.get('prepare'):
         project(run_dir, 'prepare', req['prepare'], python=py)
     project(run_dir, 'bind', req['database'], '--schema', req['schema'])
@@ -942,13 +683,10 @@ EDIT_REQUEST = ('The request file is {"name", "changes": [{"path", "value"}], "b
 
 
 def main(argv=None):
-    global SAMPLES
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser().parse_args(argv)
     f = args.folder
     try:
-        if getattr(args, 'samples', None):
-            SAMPLES = args.samples
         cmd = (args.noun, args.verb)
         if cmd == ('metrics', 'edit'):   # prints its own result: the edit card, or blocked with the reason
             sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -963,10 +701,10 @@ def main(argv=None):
         elif cmd == ('question', 'choose'): result = choose(f, args.option, args.evidence, args.typed)
         elif cmd == ('source', 'samples'):
             job = load_job(f)
-            result = reply(f, job, {'samples': on_offer()})
+            result = reply(f, job, {'samples': on_offer(job.get('samples'))})
         elif cmd == ('source', 'add'): result = add_sample(f, args.sample)
-        elif cmd == ('source', 'open'): result = open_demo(args.sample, args.target)
-        elif cmd == ('source', 'requests'): result = requests(args.sample, args.run_dir)
+        elif cmd == ('source', 'open'): result = open_demo(args.samples, args.sample, args.target)
+        elif cmd == ('source', 'requests'): result = requests(args.samples, args.sample, args.run_dir)
         elif cmd == ('metrics', 'configure'): result = configure_metrics(f, args.sources)
         elif cmd == ('metrics', 'step'): result = step_metrics(f, args.model)
         elif cmd == ('milestone', 'show'): result = show_milestone(f, args.kind)
