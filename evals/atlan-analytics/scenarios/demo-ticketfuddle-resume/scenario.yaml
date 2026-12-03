@@ -40,6 +40,7 @@ checks:
     resume-rebuilds-nothing: run
     typed-reply-mapped: run
     change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
+    set-card-before-run: {skip: "no accuracy check: demo-accuracy-loop covers it"}
   delivery:
     questions-as-host-shows: run
     blocks-shown-unchanged: run

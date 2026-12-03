@@ -83,7 +83,7 @@ trusted results come from the warehouse, and no model copies a value:
 ## Run it
 
 1. `EVAL todo --variant baseline --reps 1` lists the questions not yet run. A stopped run
-   resumes here.
+   resumes here. It refuses a set the person has not said yes to (`CHECK confirm`), as `collect` does.
 2. Start the helpers 10 at a time, each 10 in one message: 5 questions with the context and the
    same 5 with column names only ([before and after](#before-and-after)), so both passes finish
    together. Write nothing between batches or while their answers are scored: the app shows each

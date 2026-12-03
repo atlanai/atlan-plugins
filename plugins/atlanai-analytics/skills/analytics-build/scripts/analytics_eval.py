@@ -876,8 +876,20 @@ def _done(res_path) -> set:
             if r.get("class") not in RETRYABLE or tries[(r["prompt_id"], int(r["rep"]))] >= MAX_ATTEMPTS}
 
 
+def asked_first(pr: "Proj") -> None:
+    """A set accuracy-check loaded (`work/selection.json`) runs only once the person said yes to it (`work/confirmed.json`,
+    `check.py confirm`), unless it already has a score. Written questions ran with their question never asked (Desktop
+    session, PR 270 at 102baf7b, 2026-12-03)."""
+    if pr.p("work", "selection.json").is_file() and not pr.p("work", "confirmed.json").is_file() and \
+            not any(pr.p("hillclimb").glob("*/results.jsonl")):
+        raise Blocked("The person has not said yes to these questions yet, so nothing runs.",
+                      "Ask the set's question first (check.py show's ask, through the caller's card when it has one). "
+                      "On Test, run check.py confirm --evals <this folder>, then this command again.")
+
+
 def cmd_todo(a) -> dict:
     pr = Proj(a.dir)
+    asked_first(pr)
     cases = {c["case_id"]: c for c in pr.cases()}
     if a.ids == "all":  # every case but the holdout, which runs only with --ids holdout
         ids = sorted(set(cases) - set(split_sets(pr.split())[2]) if pr.p("eval", "split.json").exists() else cases)
@@ -1329,6 +1341,7 @@ def cmd_collect(a) -> dict:
     after `wait` seconds, saying which are still answering."""
     import time
     pr = Proj(a.dir)
+    asked_first(pr)
     answers, judges = _helpers(a.agent), {(v, c): p for v, c, p in _helpers(a.judge)}
     deadline = time.monotonic() + max(0, int(a.wait or 0))
     out = {"recorded": [], "judge": [], "no_json": [], "replay": [], "refused": []}

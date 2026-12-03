@@ -133,6 +133,7 @@ kept equal to it by a test.
 | `resume-rebuilds-nothing` | The new session builds nothing again; one run folder | a step with `session: new` |  |
 | `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or `question aside <card>`, or answered and the same card asked again; nothing moves on before, and no option id is made up | a step types its own words at a card |  |
 | `change-through-toolkit` | A change to an earlier choice goes through the toolkit: the model's own commands write nothing under the run folder, and the reply ends on a flow card (the open one or the card that records the choice) | a step marked `change: true` |  |
+| `set-card-before-run` | The turn that ends on the card asking to test a set runs nothing of the set first: no answering agent, no `todo` or `collect` before the person says yes | a step expects the card that asks to test a set |  |
 
 **delivery**
 

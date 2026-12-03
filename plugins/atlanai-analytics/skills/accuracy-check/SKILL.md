@@ -63,8 +63,9 @@ check starts, and mark each done as it finishes.
    then one native question, worded as `CHECK show`'s `ask` gives it ("Test your agent on these <N> questions?",
    or "Test your agent on this question?" for one), with its options unchanged. The questions never go in the question's text. `CHECK edit` rewords a question
    and `CHECK drop` takes questions out. This holds when a person calls this skill directly too.
-   When `CHECK load` (or `CHECK gold`) returns `run_now` true, the side page lists the questions:
-   show its chip and run them, with no question. A set the person brought and picked runs as it is.
+   `CHECK show`'s `relay` says how to ask it; on Test, `CHECK confirm --evals <evals-run>` records
+   the yes, and nothing runs before it (`EVAL todo` and `EVAL collect` refuse). When `CHECK load`
+   returns `confirmed` true (a set the person brought and picked), it runs as it is.
 4. **Run and score it** as [run it](references/run.md#run-it) describes, with the raw-source
    pass of [before and after](references/run.md#before-and-after) on every check, started with
    the context pass, whatever the size of the set and whoever started the check,

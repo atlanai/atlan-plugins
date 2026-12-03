@@ -551,7 +551,7 @@ CROSS_SKILL_ALLOWED: dict[str, dict[str, int]] = {
         "accuracy-check/SKILL.md": 1,
         "accuracy-check/references/run.md": 4,
         "accuracy-check/scripts/accuracy.py": 1,
-        "accuracy-check/scripts/check.py": 12,
+        "accuracy-check/scripts/check.py": 11,
         "analytics-ask/SKILL.md": 4,
         "analytics-ask/references/ask-followups.md": 1,
         "analytics-ask/references/dashboard.md": 4,
