@@ -47,6 +47,7 @@ checks:
     blocks-shown-unchanged: run
     task-list-as-shipped: run
     task-list-follows-work: run
+    task-list-through-the-check: {skip: "no set tested: the written set is skipped at its card"}
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run

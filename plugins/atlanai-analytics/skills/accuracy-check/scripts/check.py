@@ -46,6 +46,7 @@ python_version.require()
 from eval_runs import Blocked, execution, find_run, load, questions, questions_chip, questions_folder, set_key, use_case  # noqa: E402
 from run_facts import report_name  # noqa: E402
 import layout  # noqa: E402
+from accuracy import CHECK_TASKS, with_tasks  # noqa: E402  (this skill's own task-list items)
 
 
 def dump(path: pathlib.Path, obj) -> None:
@@ -143,6 +144,7 @@ def cmd_start(a) -> dict:
                         "when the person asks to compare with an earlier run.",
            # A check that starts on an agent built earlier opens with what it holds.
            **show_agent(run)}
+    with_tasks(out, list(zip(CHECK_TASKS, ("in_progress", "pending", "pending"))))
     if not found:
         out["next"] = "generate"
         return out
@@ -420,8 +422,9 @@ def cmd_confirm(a) -> dict:
     if not (ev / "work" / "spec.json").is_file():
         raise Blocked(f"No loaded set in {ev}: run `check.py load` (and `gold` on a warehouse run) first.")
     confirm(ev)
-    return {"status": "ok", "evals": str(ev), "confirmed": True,
-            "next": "Run the set and score it: EVAL todo, then the answering agents and EVAL collect."}
+    return with_tasks({"status": "ok", "evals": str(ev), "confirmed": True,
+                       "next": "Run the set and score it: EVAL todo, then the answering agents and EVAL collect."},
+                      list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))))
 
 
 def show_message(n: int, table: str) -> str:

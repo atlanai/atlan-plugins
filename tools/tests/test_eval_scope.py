@@ -715,6 +715,31 @@ class ScopeTest(unittest.TestCase):
                          "What was net revenue in June 2026?")
         self.assertIn("What was net revenue in June 2026?", self.check("show", "--evals", str(ev))["table"])
 
+    def test_each_result_that_moves_the_checks_task_list_carries_it(self) -> None:
+        # Desktop session, PR 270 at 102baf7b (2026-12-03): the task list froze for the whole check; the rule to add its
+        # items was read once, at its start, and the toolkit's tracker relay never reaches accuracy-check's results.
+        sys.path.insert(0, str(check.BUILD))
+        import analytics_eval as harness
+        status = lambda res: [(x["content"], x["status"]) for x in res["tasks"]]  # noqa: E731
+        started = self.check("start", "--project", str(self.tmp))
+        self.assertEqual(status(started)[0], ("Check your test questions", "in_progress"))
+        self.assertIn("never tick an item yourself", started["relay"].lower())
+        ev = self.scored_check()
+        self.assertEqual(status(self.check("confirm", "--evals", str(ev)))[:2],
+                         [("Check your test questions", "completed"), ("Run your agent on each question", "in_progress")])
+        (self.tmp / "f.json").write_text(json.dumps([{"misses": ["b"], "why": "Different filter", "metric": "M",
+                                                      "rule_now": "all", "rule_proposed": "closed",
+                                                      "changes": [{"path": "source.sql", "value": "x"}]}]))
+        self.assertEqual(status(self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json")))[0],
+                         ("Find what to fix", "completed"))
+        raw = harness.Proj(str(ev)).vdir("raw")
+        (raw / "results.jsonl").write_text("".join(json.dumps({
+            "prompt_id": i, "rep": 0, "prompt": f"Question {i}?", "tags": [], "grade": {"pass": 1, "exec_ok": 1},
+            "class": "pass", "ts": "2026-11-16T10:00:00+00:00", "isolation": "verified"}) + "\n" for i in "abc"))
+        scored = self.acc("result", "--evals", str(ev))   # a baseline and a test again: the fix's items are done too
+        self.assertEqual({s for _, s in status(scored)}, {"completed"})
+        self.assertEqual([c for c, _ in status(scored)][-1], "Test again")
+
     def test_the_run_question_reads_right_for_one_question(self) -> None:
         one, many = check.run_ask(1), check.run_ask(3)
         self.assertEqual(one["question"], "Test your agent on this question?")

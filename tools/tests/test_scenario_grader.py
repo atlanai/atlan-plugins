@@ -182,6 +182,13 @@ CASES = [
                        {'content': 'Choose where to store your context', 'status': 'in_progress'}]}},
                    {'name': 'mcp__ccd_turn__update_plan', 'input': {'advance': True}}]},
      'advanced the list itself'),
+    # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after the hand-off to the accuracy check;
+    # its items, added by the check as it runs, never reached it. Graded meaningfully only on a host with a task list.
+    ('task-list-through-the-check', 'list-froze-through-the-check', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+         'scenario': 'demo-accuracy-loop', 'turn': 9,
+         'calls': [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+                   {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}}]},
+     'Check your test questions: never on the list'),
     # Fable review (2026-12-02), branch run sc-refactor2: 8 tasks, 1 completed
     ('task-list-follows-work', 'task-list-stalls', {'run': 'sc-refactor2 (branch, 2026-12-02)',
          'turn': 4,

@@ -4,9 +4,8 @@ Read when a score with misses ends on `ACC result`'s `reply_line` and the person
 any reply that asks to improve the score. "keep", or any reply that accepts it, ends the check as
 [show the score](run.md#show-the-score) and [ask for more](run.md#ask-for-more) say. `ACC` and
 `CHECK` are as [run and score a set](run.md) names them; `EDIT` is `TOOLKIT metrics edit
---run-dir "<run>"`, the `analytics-toolkit` skill's command. Where the host keeps a task list, add
-**Find what to fix**, **Apply the fix** and **Test again** before diagnosing, and mark each done
-as it finishes.
+--run-dir "<run>"`, the `analytics-toolkit` skill's command. `ACC fixes` and `ACC result` carry the
+task list's **Find what to fix**, **Apply the fix** and **Test again** in `tasks`, as their `relay` says.
 
 ## Find what to fix
 
