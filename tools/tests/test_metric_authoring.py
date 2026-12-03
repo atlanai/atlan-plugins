@@ -81,10 +81,12 @@ class CardExecution(unittest.TestCase):
         import json, subprocess
         self.save(self.card())
         out = subprocess.run([sys.executable, str(SCRIPTS / 'project.py'), '--run-dir', str(self.run.root), 'execute', '-'],
-                             input=json.dumps({'sql': 'SELECT nope FROM nowhere'}), capture_output=True, text=True)
+                             input=json.dumps({'sql': 'SELECT COUNT(*) AS n FROM site.work'}), capture_output=True, text=True)
         result = json.loads(out.stdout)
-        self.assertNotIn('symlinks', json.dumps(result))
-        self.assertIn(result['status'], ('blocked', 'ok', 'failed'), result)
+        # Final evals (2026-12-02): `-` was compared as a Path to the string '-', so every stdin request fell through to
+        # a file named "-" and came back blocked; this test accepted blocked and could not fail.
+        self.assertEqual(result['status'], 'ok', result)
+        self.assertEqual(len(result['rows']), 1, result)
 
     def test_edit_metric_reaches_the_embedded_card_notes(self):
         card = self.card()
