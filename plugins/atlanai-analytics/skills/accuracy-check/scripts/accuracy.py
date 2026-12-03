@@ -107,7 +107,7 @@ def cmd_fixes(a) -> dict:
 def fixes_ask(fixes: list, workspace=None) -> dict:
     """The "Which fixes should I apply?" card, composed from the checked fixes: one option per fix, never one that
     applies them all, Recommended on the first unless it carries a caution, and Keep the score. It is asked as it is
-    (the demo passes it through its own card, demo.check.pick_fixes), so its wording is this code's, not the model's."""
+    (a caller with its own card passes it through it), so its wording is this code's, not the model's."""
     lines, options = [], []
     for n, f in enumerate(fixes, 1):
         misses = ", ".join(str(m) for m in f.get("misses") or [])

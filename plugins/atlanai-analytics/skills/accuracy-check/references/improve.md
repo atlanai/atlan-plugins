@@ -36,7 +36,7 @@ failed and, when the set gave a note, the question's `question_spec` in
   shape), the one that turns the most misses first. It checks them, writes
   `<evals-run>/fixes.json` and returns `ask`, "Which fixes should I apply?": ask it as one
   multiple-choice native question, as it is, with nothing after its options. A caller with its own
-  card for it (the demo's `demo.check.pick_fixes`) passes the `ask` through that card.
+  card passes `ask` through it.
 
 ## Apply the picked fixes
 
