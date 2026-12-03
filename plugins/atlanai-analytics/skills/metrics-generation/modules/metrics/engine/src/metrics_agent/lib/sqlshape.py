@@ -209,7 +209,7 @@ def _folded_column(e: exp.Expression) -> exp.Column | None:
 
 
 def key_displays(select: exp.Select | None) -> set[int]:
-    """The projections that SHOW a grouping column rather than compute a number: `MIN(col) AS
+    """The projections that SHOW a grouping column rather than compute a number: `MIN(RTRIM(col)) AS
     c` beside `GROUP BY UPPER(RTRIM(col))` (one spelling of a folded text key), and
     `MIN(col) OVER (PARTITION BY UPPER(col))` beside `GROUP BY col` (one spelling per value
     equal without case). By id()."""
@@ -224,9 +224,13 @@ def key_displays(select: exp.Select | None) -> set[int]:
     out: set[int] = set()
     for p in select.expressions:
         inner = p.this if isinstance(p, exp.Alias) else p
-        if isinstance(inner, exp.Min) and isinstance(inner.this, exp.Column) \
-                and inner.this.sql().lower() in folded:
-            out.add(id(p))
+        if isinstance(inner, exp.Min):
+            label = inner.this
+            if (isinstance(label, exp.Trim) and label.args.get("position") == "TRAILING"
+                    and label.expression is None):
+                label = label.this
+            if isinstance(label, exp.Column) and label.sql().lower() in folded:
+                out.add(id(p))
         elif isinstance(inner, exp.Window) and isinstance(inner.this, exp.Min) \
                 and isinstance(inner.this.this, exp.Column) \
                 and inner.this.this.sql().lower() in plain:
