@@ -493,8 +493,9 @@ class CardsCarried(unittest.TestCase):
         card = authoring.CardExecution.card(self)
         self.run.write(self.run.context / 'metrics.json', [card])
         self.run.write(self.run.context / 'queries.json', [])
-        edit = SCRIPTS.parent.parent / 'analytics-toolkit' / 'scripts' / 'edit_metric.py'
-        result = self.call([str(edit), '--run-dir', str(self.run.root)], {
+        # Through the toolkit, as every skill reaches it (PR 270 design review #11), with the job folder first.
+        toolkit = SCRIPTS.parent.parent / 'analytics-toolkit' / 'scripts' / 'toolkit.py'
+        result = self.call([str(toolkit), '--folder', str(self.run.root), 'metrics', 'edit', '--run-dir', str(self.run.root)], {
             'name': 'cost', 'before': 'Rework only', 'after': 'Everything but rework',
             'changes': [{'path': 'source.sql', 'value': "(SELECT cost FROM site.work WHERE kind <> 'rework')"},
                         {'path': 'examples', 'value': [{'source': 'declared:example',

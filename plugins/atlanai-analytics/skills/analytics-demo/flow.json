@@ -525,9 +525,9 @@
      "label": "Make the proposed change",
      "description": "I change the rule, test it on the data and ask an earlier question again.",
      "leads_to": {
-      "kind": "skill",
-      "run": "metrics-generation",
-      "say": "edit: change that metric's rule. A failed check keeps the old rule: say so in one line and ask this again with another change. Then re-ask, through analytics-ask, one question the person already asked that uses this metric (with none, the first one offered), and write one sentence with the new answer beside the old. Context on this machine: question get demo.ask.after_answer with that sentence as --free-text. Context saved to Atlan Trident: question get demo.rule.save_to_trident with the edit card's lines and that sentence as --free-text."
+      "kind": "command",
+      "run": "metrics edit --run-dir <run> <request.json>",
+      "say": "Write the change as `metrics edit --help` says, to a file outside the run, and run it: it re-checks the rule and hands over the edit card. A failed check keeps the old rule: say so in one line and ask this again with another change. Then re-ask, through analytics-ask, one question the person already asked that uses this metric (with none, the first one offered), and write one sentence with the new answer beside the old. Context on this machine: question get demo.ask.after_answer with that sentence as --free-text. Context saved to Atlan Trident: question get demo.rule.save_to_trident with the edit card's lines and that sentence as --free-text."
      }
     },
     {

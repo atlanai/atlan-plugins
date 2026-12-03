@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """edit_metric.py: change one metric or saved query in a run, by definition field.
 
-    python3 edit_metric.py --run-dir <run> <request.json>
+    TOOLKIT metrics edit --run-dir <run> <request.json>   (toolkit.py; this module is its implementation)
 
 The request is {"name", "changes": [{"path": "<definition field, dotted>", "value"}]}, with each rule in plain words as
 "before" and "after" for the card the result hands over ("note", "added" and "removed" as the card takes them). The old
