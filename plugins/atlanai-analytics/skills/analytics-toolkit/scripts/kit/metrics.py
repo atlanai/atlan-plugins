@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 
 from kit.flow import FlowError
-from kit.job import ENGINE, call, current_stage, guard, jobs_dir, load_job, project, reply, save_job, steps
+from kit.job import ENGINE, back_to_open, call, current_stage, guard, jobs_dir, load_job, project, reply, save_job, steps
 from kit.milestone import chip_marks, due_chip
 # Calls into analytics-build: the run's own files, read and written through its modules.
 from project import Project, ProjectError, query_value  # noqa: E402
@@ -115,11 +115,22 @@ def step_metrics(folder, model):
 # definition is kept beside the run. A passing check updates the engine's copies and a failing check restores the old
 # rule.
 
-def edit(run_dir, request):
-    """`metrics edit`: prints one JSON object, the edit card or blocked with the reason (exit 2)."""
+def edit(run_dir, request, folder=None):
+    """`metrics edit`: prints one JSON object, the edit card or blocked with the reason (exit 2). In a job with an open
+    card, a finished change leads back to it (demo-off-script turn 11: a string `next` ended the turn on the model's
+    own summary)."""
     try:
         run = Project(layout.follow(run_dir))
-        print(json.dumps(edit_metric(run, json.loads(Path(request).read_text()))))
+        result = edit_metric(run, json.loads(Path(request).read_text()))
+        if result.get('status') == 'ok' and folder is not None:
+            try:
+                job = load_job(folder)
+            except FlowError:
+                job = {}
+            back = back_to_open(job, DONE + ' Then finish what the move that led here says, and question get '
+                                f"{job.get('expect')} as it says.")
+            result['next'] = back or result['next']
+        print(json.dumps(result))
         return 0
     except (ProjectError, ValueError, OSError) as exc:
         print(json.dumps({"status": "blocked", "message": str(exc)}))

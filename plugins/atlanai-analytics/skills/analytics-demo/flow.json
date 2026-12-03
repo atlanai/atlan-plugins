@@ -397,7 +397,12 @@
      "match": "Edit",
      "leads_to": {
       "kind": "wait",
-      "say": "ask in plain chat which questions to change and how, as accuracy-check says, then ask this again"
+      "say": "ask in plain chat which questions to change and how, as accuracy-check says",
+      "then": {
+       "kind": "question",
+       "run": "demo.check.run_set",
+       "say": "the changed set's card"
+      }
      }
     },
     {
@@ -527,7 +532,18 @@
      "leads_to": {
       "kind": "command",
       "run": "metrics edit --run-dir <run> <request.json>",
-      "say": "Write the change as `metrics edit --help` says, to a file outside the run, and run it: it re-checks the rule and hands over the edit card. A failed check keeps the old rule: say so in one line and ask this again with another change. Then re-ask, through analytics-ask, one question the person already asked that uses this metric (with none, the first one offered), and write one sentence with the new answer beside the old. Context on this machine: question get demo.ask.after_answer with that sentence as --free-text. Context saved to Atlan Trident: question get demo.rule.save_to_trident with the edit card's lines and that sentence as --free-text."
+      "say": "Write the change as `metrics edit --help` says, to a file outside the run, and run it: it re-checks the rule and hands over the edit card. A failed check keeps the old rule: say so in one line and ask this again with another change. Then re-ask, through analytics-ask, one question the person already asked that uses this metric (with none, the first one offered), and write one sentence with the new answer beside the old. Then question get the question in then, with that sentence as --free-text (for demo.rule.save_to_trident, the edit card's lines before it).",
+      "then": [
+       {
+        "kind": "question",
+        "run": "demo.rule.save_to_trident",
+        "when": "picked:demo.save.where_to_keep.atlan"
+       },
+       {
+        "kind": "question",
+        "run": "demo.ask.after_answer"
+       }
+      ]
      }
     },
     {
@@ -536,7 +552,10 @@
      "description": "Type the change you want.",
      "leads_to": {
       "kind": "wait",
-      "say": "wait for the change they type, then make it as Make the proposed change says"
+      "say": "wait for the change they type",
+      "then": {
+       "same_as": "demo.rule.pick_change.proposed"
+      }
      }
     },
     {

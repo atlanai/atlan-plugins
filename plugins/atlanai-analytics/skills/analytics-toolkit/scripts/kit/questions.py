@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 import sys
 
-from kit.flow import FlowError, fill, holds, options_of
-from kit.job import current_stage, facts_file, load_job, picked_sample, project, reply, save_job, steps
+from kit.flow import FlowError, fill, holds, options_of, then_of
+from kit.job import back_to_open, current_stage, facts_file, load_job, picked_sample, project, reply, save_job, steps
 from kit.source import on_offer
 
 
@@ -108,7 +108,7 @@ def get_question(folder, qid, free_text=None, options=None):
         opts = with_ids(qid, q, made['options'])
         result = card(qid, made.get('header', ''), text_of(q.get('text', ''), ctx, sample), made['question'], opts,
                       plain=made.get('plain'))
-        return reply(folder, job, result, wait_for(qid, q))
+        return asked(folder, job, qid, q, result)
     if q.get('options_from') == 'given':
         if not options:
             return reply(folder, job, {'id': qid, 'needs_options': q.get('composed_from', 'its composing command')},
@@ -120,7 +120,7 @@ def get_question(folder, qid, free_text=None, options=None):
         # The composing command's own text (the fixes, one block per miss) comes first; the flow's text follows.
         text = '\n\n'.join(x for x in (given_text, text_of(q.get('text', ''), ctx, sample)) if x)
         result = card(qid, q.get('header', ''), text, q.get('question', ''), opts, multiple=bool(q.get('multiple')))
-        return reply(folder, job, result, wait_for(qid, q))
+        return asked(folder, job, qid, q, result)
     opts = []
     if q.get('options_from') == 'samples':
         opts += [{'id': f'{qid}.{d["id"]}', 'label': d['label'], 'description': d['description']} for d in on_offer(job.get('samples'))]
@@ -146,6 +146,13 @@ def get_question(folder, qid, free_text=None, options=None):
         # branch showed the question without the card (scenario run ab10). Plain chat opens with it, as print does.
         result['ask_native']['question'] = answer + '\n\n' + result['ask_native']['question']
         result['print'] = answer + '\n\n' + result['print']
+    return asked(folder, job, qid, q, result)
+
+
+def asked(folder, job, qid, q, result):
+    """A card handed over: it stays open in the job (`expect`) until a pick, whatever comes between."""
+    job['expect'] = qid
+    save_job(folder, job)
     return reply(folder, job, result, wait_for(qid, q))
 
 
@@ -153,7 +160,34 @@ def wait_for(qid, q):
     say = 'ask it; on their reply, question choose <option id>'
     if q.get('typed'):
         say += f'; when they type their own words instead, question choose {qid} --typed "<their words>"'
+    else:
+        say += f'; when they reply with anything else (a question, a request), question aside {qid} --typed "<their words>"'
     return {'kind': 'wait', 'say': say}
+
+
+# An off-script reply at a card: the person's turn is a detour, handled, and the card is asked again.
+DETOUR = ('Their reply is a detour from this card: handle it as you would outside the flow (a data question answered '
+          'from the tools, never from memory), then question get the card in next. It stays open: nothing moves on '
+          'until they pick.')
+
+
+def aside(folder, qid, typed):
+    """`question aside`: record an off-script reply at the open card without picking for them. A card that takes typed
+    words takes it as its typed reply; any other card stays open, and every result until the pick leads back to it."""
+    job = load_job(folder)
+    q = job['_flow']['questions'].get(qid)
+    if q is None or qid.startswith('_'):
+        raise FlowError(f'No question {qid}.')
+    stage = current_stage(job, steps(job, [])[0])
+    if qid != job.get('expect') and qid not in stage.get('questions', []):
+        raise FlowError(f'Not now: {qid} is not the open card. Run job state for where the job stands.')
+    if q.get('typed'):
+        return choose(folder, qid, typed=typed)
+    job.setdefault('asides', []).append({'question': qid, 'typed': typed})
+    job['expect'] = qid
+    save_job(folder, job)
+    return reply(folder, job, {'recorded': qid, 'aside': typed, 'detour': DETOUR},
+                 back_to_open(job, f'after the detour, question get {qid} and ask it again'))
 
 
 def choose(folder, option_id, evidence=None, typed=None):
@@ -208,6 +242,13 @@ def choose(folder, option_id, evidence=None, typed=None):
         if picked.get('journey'):   # the run's journey records the step too, as the flow names it
             project(job['run_dir'], 'journey', picked['journey']['step'], '--answer', picked['journey']['answer'])
     move = picked.get('leads_to') or q.get('leads_to')
+    if move and move.get('then'):   # where the flow goes after this move: its first question is the open card
+        move = {**move, 'then': then_of(move, job, steps(job, [])[0])}
+        back = move['then']
+        while back and back.get('kind') != 'question':
+            back = back.get('then')
+        if back:
+            job['expect'] = back['run']
     if move and move.get('kind') == 'question':
         job['expect'] = move['run']
         if move.get('free_text'):
