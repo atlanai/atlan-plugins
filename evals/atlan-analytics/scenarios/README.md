@@ -20,8 +20,8 @@ python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 | Scenario | The journey |
 | --- | --- |
 | `demo-ticketfuddle-resume` | Ticketfuddle from its dashboard, kept on this machine, resumed in a new session, a typed question, done |
-| `demo-fixit-history-dashboard-check-no-improve` | Fixit from its dashboard and past queries, kept on this machine, a typed question, a dashboard, the accuracy check on a set written for it, ending at the score without a fix |
-| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, a suggested question, the accuracy check, its fix and a test again |
+| `demo-fixit-history-dashboard-check-no-improve` | Fixit from its dashboard and past queries, kept on this machine, a suggested question, a typed question, a dashboard, the accuracy check on a set written for it, ending at the score without a fix |
+| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, its fix and a test again |
 | `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover |
 
 ## The scenario

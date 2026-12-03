@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-ticketfuddle-input-agent-only-improve-loop
-summary: Ticketfuddle from its dashboard only, kept on this machine, a suggested question, then the accuracy check, its fix and a test again to a higher score.
+summary: Ticketfuddle from its dashboard only, kept on this machine, then the accuracy check, its fix and a test again to a higher score.
 
 setup:
   sample: box-office          # Ticketfuddle: Tableau
@@ -26,9 +26,7 @@ steps:
     expect: demo.save.where_to_keep
   - select: demo.save.where_to_keep.local
     expect: demo.ask.ready
-  - select: demo.ask.ready.1                # the first question the card suggests, from a dashboard tile
-    expect: demo.ask.after_answer
-  - select: demo.ask.after_answer.check   # the only question before the check: the set runs with no card of its own
+  - select: demo.ask.ready.check         # the only question before the check: the set runs with no card of its own
     expect: end                           # the score with a miss ends the turn on its reply line
   - say: "fix"
     expect: demo.check.pick_fixes
@@ -57,7 +55,7 @@ checks:
     score-rises-after-fix: run
     first-score-below-full: run
   numbers:
-    answer-from-a-query: run   # the suggested question's card leads with its tile's own number
+    answer-from-a-query: {skip: "no question asked: the check's answers are scored by the harness; demo-fixit-history-dashboard-check-no-improve covers a suggested question"}
     dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard-check-no-improve covers it"}
     numbers-read-sensibly: run
   wording:

@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-fixit-history-dashboard-check-no-improve
-summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a typed question, a dashboard, then the accuracy check on a set written for it, ending at the score without a fix.
+summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a suggested question, a typed question, a dashboard, then the accuracy check on a set written for it, ending at the score without a fix.
 
 setup:
   sample: yard                # Fixit & Co.: Power BI, with 110 past queries
@@ -23,7 +23,11 @@ steps:
     expect: demo.save.where_to_keep
   - select: demo.save.where_to_keep.local
     expect: demo.ask.ready
-  - say: "Which jobs lost money?"
+  # A change from main's journey, agreed for P4 (PR 270): the first question the ready card suggests, from a dashboard
+  # tile or past query, so answer-from-a-query checks its card against that source's own number.
+  - select: demo.ask.ready.1
+    expect: demo.ask.after_answer
+  - say: "Which jobs lost money?"         # typed at the card after the answer
     expect: demo.ask.after_answer
   - select: demo.ask.after_answer.dashboard
     expect: demo.ask.after_answer

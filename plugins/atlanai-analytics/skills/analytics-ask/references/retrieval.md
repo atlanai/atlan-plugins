@@ -53,7 +53,10 @@ For a saved-query answer, run `PROJECT answer "<request.json>"`:
 
 With `answer` and a selected run, the result hands over the answer card, as `PROJECT execute`
 does; a plan for the warehouse names, in its `next`, the `visual answer` call that draws it once
-its rows are back.
+its rows are back. A saved query's card leads with the column that query answers with, from its
+own record. For an answer to a typed question whose result has several number columns, none named
+for the metric, add `"column": "<the column that answers>"` to `answer`; without it the card is
+not drawn and the result says so.
 
 Replace the illustrative array with actual complete objects. The helper checks the released
 revision against the setup receipt, uses its SQL, checks parameter names and selects execution:
