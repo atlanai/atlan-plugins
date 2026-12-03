@@ -431,10 +431,15 @@ def cmd_load(a) -> dict:
     run = find_run(project, a.run)
     src = pathlib.Path(a.file)
     rows = read_set(src)
+    gone = dropped_before(project, run, src.stem)
     ev = evals_dir(project, run)
     records = [{"id": str(r.get("id") or f"q{i}"), "question": r["question"], "question_spec": r.get("note") or "",
                 "golden_sql": r["sql"], "review_status": "approved", "provenance": {"source": f"eval set {src.stem}"},
                 "modes": []} for i, r in enumerate(rows, 1)]
+    if gone and len(gone) < len(records):
+        # The person took these out of this set before it was scored: loading it again keeps them out (audit #9).
+        records = [r for r in records if r["id"] not in gone]
+        dump(ev / "work" / "dropped-by-person.json", sorted(gone))
     how = execution(run)
     plan = {"set": src.stem, "file": str(src.resolve()), "run": str(run), "execution": how, "rows": rows, "records": records}
     if how["via"] == "local":
@@ -452,6 +457,18 @@ def cmd_load(a) -> dict:
             "next": "Run each sql_file exactly as written with the warehouse query tool, then `check.py gold "
                     "--evals <evals>` with the transcript of the agent that ran them, or with each raw result "
                     "saved to its result_file."}
+
+
+def dropped_before(project: pathlib.Path, run: pathlib.Path, name: str) -> set:
+    """The questions the person took out of this set in its newest load for this run that was never scored."""
+    found = [ev for ev in layout.evals(project).glob(run.name + "*") if (ev / "work" / "spec.json").is_file()
+             and (load(ev / "work" / "spec.json", {}) or {}).get("name") == name]
+    if not found:
+        return set()
+    ev = max(found, key=lambda e: (e / "work" / "spec.json").stat().st_mtime)
+    if any((d / "results.jsonl").is_file() for d in (ev / "hillclimb").glob("*")):
+        return set()
+    return set(load(ev / "work" / "dropped-by-person.json", []) or [])
 
 
 def cmd_gold(a) -> dict:
