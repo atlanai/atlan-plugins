@@ -3,7 +3,8 @@ import json
 import re
 
 from ..catalog import Result, check
-from ..runs import handed_over, result_text
+from ..expect import SUGGESTED
+from ..runs import handed_over, norm, result_text, run_folders
 
 # A year read as a number would match any dated query result.
 YEAR = re.compile(r'^(19|20)\d\d$')
@@ -73,12 +74,94 @@ def answers_at(r):
     return steps[:1] + later
 
 
-@check('answer-from-a-query', 'numbers', "Every number in every answer is in a query's result (years aside)",
+def sources(r):
+    """Each dashboard tile and past query the run's build verified, by its question as a suggestion words it (the first
+    question of its description, else of its own): {question: the columns it returns, with a sample of its rows}."""
+    out = {}
+    for run in run_folders(r.path):
+        engine = run / 'engine'
+        try:
+            said = json.loads((engine / 'sql_descriptions.json').read_text()).get('descriptions') or {}
+        except (OSError, ValueError):
+            said = {}
+        for name in ('verified_queries.bi.json', 'verified_queries.history.json', 'verified_queries.json'):
+            try:
+                objects = json.loads((engine / name).read_text()).get('objects') or []
+            except (OSError, ValueError):
+                continue
+            for o in objects:
+                if not isinstance(o, dict) or not isinstance(o.get('witness'), dict):
+                    continue
+                words = str((said.get(o.get('vq_id')) or {}).get('question') or o.get('question') or '').strip()
+                first = re.match(r'(.+?\?)(?=\s|$)', words)
+                out.setdefault(norm(first.group(1) if first else words).lower(), o['witness'])
+    return out
+
+
+def value(text):
+    try:
+        return float(str(text).replace(',', ''))
+    except ValueError:
+        return None
+
+
+def headline(t):
+    """The answer card's lead number, as the turn handed it over."""
+    for kind, block in handed_over(t):
+        plain = re.sub(r'<[^>]+>', ' ', block)
+        line = next((x for x in plain.splitlines() if '· Answer' in x or '\u00b7 Answer' in x), None)
+        if kind == 'show_first' and line:
+            found = numbers_in(line.split('·')[0])
+            return (value(sorted(found, key=len)[-1]) if found else None), norm(plain.split('Answer', 1)[-1]).split('?')[0] + '?'
+    return None, ''
+
+
+def from_its_source(r, n, t):
+    """A suggested question (built from a tile or a saved query) is answered with the number that source returns: the
+    card's headline is read from the answering result's column the source returns, a value or their total. The card
+    led a margin breakdown with contract value, another column of the same result (Desktop session, PR 270 at
+    f0845597, 2026-12-03)."""
+    lead, carded = headline(t)
+    asked = t['say'] if not t['say'].startswith(SUGGESTED) else carded
+    witness = sources(r).get(norm(asked).lower())
+    if witness is None:
+        return False, f'no tile or past query asks "{asked[:60]}"'
+    if lead is None:
+        return False, 'no answer card with a number'
+    key = lambda c: re.sub(r'[^a-z0-9]', '', str(c).lower())  # noqa: E731
+    sample = witness.get('sample') or [[]]
+    own = [c for i, c in enumerate(witness.get('columns') or []) if any(value(row[i]) is not None for row in sample
+                                                                         if isinstance(row, list) and i < len(row))]
+    found = []
+    for part in t['results']:
+        try:
+            res = json.loads(result_text(part))
+        except ValueError:
+            continue
+        if not isinstance(res, dict) or not isinstance(res.get('rows'), list):
+            continue
+        names = [c.get('name') if isinstance(c, dict) else c for c in res.get('columns') or []]
+        for i, c in enumerate(names):
+            if key(c) in {key(x) for x in own}:
+                col = [value(row[i]) for row in res['rows'] if isinstance(row, list) and i < len(row)]
+                col = [v for v in col if v is not None]
+                found += col + [sum(col)]
+    close = lambda v: abs(abs(v) - lead) <= max(0.5, abs(lead) * 0.005) or abs(abs(v) * 100 - lead) <= 0.05  # noqa: E731
+    if not found:
+        return False, f"headline {lead:g}: no answering result holds the source's column ({', '.join(own) or 'none'})"
+    if not any(close(v) for v in found):
+        return False, f"headline {lead:g} is not what the source's column {', '.join(own)} gives"
+    return True, f"headline {lead:g} from the source's column {', '.join(own)}"
+
+
+@check('answer-from-a-query', 'numbers', "Every number in every answer is in a query's result (years aside); a "
+       "suggested question's answer card leads with the number its tile or past query returns",
        'a step expects the question after an answer',
        applies=lambda r: (answer_at(r) is not None, 'no step expects the question after an answer'))
 def answer(r):
     steps, failed = {}, []
-    for n in answers_at(r):
+    picked = {i for i, s in enumerate(r.plan) if str(s.get('say', '')).startswith(SUGGESTED)}
+    for n in sorted(set(answers_at(r)) | {i for i in picked if r.plan[i]['stop'] == r.x['flow']['stages'].get('after_answer')}):
         t = r.turn_at(n)
         if t is None:
             steps[n + 1] = (False, 'no answer turn')
@@ -96,6 +179,9 @@ def answer(r):
         said = {x for x in numbers_in(t['shown'], least=3) if not YEAR.match(x)}
         ok = bool(said) and said & numbers == said
         evidence = f'numbers shown {sorted(said)[:4]}, not in a query result: {sorted(said - numbers)[:4]}'
+        if n in picked:
+            sourced, why = from_its_source(r, n, t)
+            ok, evidence = ok and sourced, (evidence + '; ' if not ok else '') + why
         steps[n + 1] = (ok, evidence)
         if not ok:
             failed.append(f'step {n + 1}: {evidence}')

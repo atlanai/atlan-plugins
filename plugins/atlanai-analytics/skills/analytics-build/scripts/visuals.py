@@ -91,10 +91,13 @@ def answer_from(given, result, facts=None, sql=None):
     key = lambda s: re.sub(r'[^a-z0-9]', '', str(s).lower())  # noqa: E731
     columns = [c.get('name') if isinstance(c, dict) else str(c) for c in result.get('columns') or []]
     rows = [r for r in result.get('rows') or [] if isinstance(r, list) and r]
+    try:
+        lead = _lead_column(given, names, columns, rows, num, key) if rows else None
+    except AnswerColumnUnclear:
+        if 'headline' not in data:   # a headline of the caller's own says what answers
+            raise
+        lead = None
     if len(rows) == 1:
-        at = [i for i, v in enumerate(rows[0]) if num(v)]
-        named = [i for i in at if names and i < len(columns) and key(columns[i]) == key(names[0])]
-        lead = named[0] if named else at[0] if len(at) == 1 else None
         if lead is not None and 'headline' not in data:
             data['headline'] = '%s: %s' % (names[0] if names else sentence(columns[lead].replace('_', ' ')), number(rows[0][lead], unit))
         elif 'headline' not in data and len(rows[0]) == 1 and isinstance(rows[0][0], str) and rows[0][0].strip():
@@ -104,7 +107,7 @@ def answer_from(given, result, facts=None, sql=None):
             data['parts'] = parts
     elif len(rows) > 1:
         # Columns read from every row: a NULL in the first row (a job with no rework logged) dropped the card.
-        value = min((i for r in rows for i, v in enumerate(r) if num(v)), default=None)
+        value = lead if lead is not None else min((i for r in rows for i, v in enumerate(r) if num(v)), default=None)
         label = min((i for r in rows for i, v in enumerate(r) if v is not None and not num(v)), default=None)
         if value is not None and label is not None:
             kept = [r for r in rows if len(r) > max(value, label) and num(r[value])]
@@ -125,6 +128,34 @@ def answer_from(given, result, facts=None, sql=None):
                     data['headline'] = '%s: %s' % (data['rows'][0][0], number(data['rows'][0][1], unit))
                     data.setdefault('highlight', data['rows'][0][0])
     return data if data.get('headline') else None
+
+
+class AnswerColumnUnclear(ValueError):
+    """A result with several number columns and none the card can tell is the answer: the caller names it."""
+
+
+def _lead_column(given, names, columns, rows, num, key):
+    """The column that answers: the one the caller names (`column`), else the one named for the asked metric, else the
+    only number column. With several and none of these, the card refuses rather than lead with the first: a gross
+    margin by job led with contract value, the first number column (Desktop session, PR 270 at f0845597, 2026-12-03)."""
+    numeric = sorted({i for r in rows for i, v in enumerate(r) if num(v) and i < len(columns)})
+    asked = given.get('column')
+    if isinstance(asked, str) and asked.strip():
+        found = [i for i, c in enumerate(columns) if key(c) == key(asked)]
+        if not found:
+            raise AnswerColumnUnclear('No column %r in the result; its columns are %s. Name one of them in the answer\'s '
+                                      '"column".' % (asked, ', '.join(columns)))
+        return found[0]
+    named = [i for i in numeric if names and key(columns[i]) == key(names[0])]
+    if named:
+        return named[0]
+    if len(numeric) == 1:
+        return numeric[0]
+    if len(numeric) > 1:
+        raise AnswerColumnUnclear('The result has several number columns (%s) and none is named for %s: run it again with '
+                                  'the answer\'s "column" naming the one that answers the question, or select only that '
+                                  'number.' % (', '.join(columns[i] for i in numeric), names[0] if names else 'a metric'))
+    return None
 
 
 # A query that keeps only some of its rows: its rows never add up to the metric's total.

@@ -192,7 +192,7 @@ CASES = [
     # Desktop session, PR 270 at f0845597, 2026-12-03: a composed card (then the set's) came back with an empty question,
     # and the model asked it in words of its own; each line it asked was in some tool's result, so "from a card" passed
     ('questions-from-cards-as-designed', 'card-handed-over-without-its-question', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'id': 'demo.check.pick_fixes', 'ask_native': {'header': 'Fixes', 'question': '',
                                           'options': [{'label': 'Fix 1: Net revenue (Recommended)', 'description': 'Change its rule.'}]},
@@ -204,7 +204,7 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
     # score's, and its lead line too
     ('blocks-shown-unchanged', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
                    {'name': 'AskUserQuestion', 'input': {'questions': [{'question':
@@ -212,7 +212,7 @@ CASES = [
                        'The metric\'s rule turned every answer around.\n\n'
                        'Give me more questions and this score gets sharper.\n\nWhat would you like to do next?',
                        'options': []}]}}]},
-     'turn 8: rule "tool lines": 3 line(s) not from the tool'),
+     'turn 9: rule "tool lines": 3 line(s) not from the tool'),
     # PR #209: a folder that holds a demo run picks up where it stopped
     ('resume-rebuilds-nothing', 'rebuild-on-resume', {'reconstructed': True,
          'turn': 6,
@@ -226,6 +226,18 @@ CASES = [
     # PR #240: Ticketfuddle never reached its first question
     ('expected-sequence-followed', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
      'turn 5 (demo.ask.ready): no reply'),
+    # Desktop session, PR 270 at f0845597, 2026-12-03, 20:53: a suggested question from a tile, answered by a query that
+    # returned the contract value beside the margin; the card led with the contract value, a number of the same result
+    ('answer-from-a-query', 'suggested-answer-leads-with-another-column', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+         'engine_files': {'verified_queries.bi.json': {'objects': [{'vq_id': 'bi-a', 'question': 'What margin did each job make?',
+                                                                     'witness': {'columns': ['job', 'margin'], 'sample': [['Job A', '120.0']]}}]}},
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r execute -'},
+                    'result': json.dumps({'show_first': '**1,600** · Answer\n  What margin did each job make?',
+                                          'columns': [{'name': 'job'}, {'name': 'contract_value'}, {'name': 'margin'}],
+                                          'rows': [['Job A', 900.0, 120.0], ['Job B', 700.0, 80.0]]})}],
+         'shown': ['**1,600** · Answer\n  What margin did each job make?']},
+     "headline 1600 is not what the source's column margin gives"),
     # design (analytics-ask/references/dashboard.md): a dashboard's numbers come from queries, never typed in by hand
     ('dashboard-from-metrics', 'number-typed-in', {'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'reconstructed': True,
          'turn': 7,
@@ -374,7 +386,7 @@ CASES = [
      'first scored 100%'),
     # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
     ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-         'turn': 6,
+         'turn': 7,
          'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Want me to fix it?', 'options': []}]}}],
          'shown': ['Accuracy: 67%.', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
      'asks a question where the turn should end'),
@@ -470,21 +482,21 @@ CASES = [
     # at ask; the model ran the card the refusal named and asked in plain chat. Reconstructed on the fixes card, as the
     # set's card is gone
     ('expected-sequence-followed', 'expected-card-refused', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask, which asks demo.ask.ready, '
                                           'demo.ask.after_answer.', 'next': {'kind': 'question', 'run': 'demo.ask.after_answer'}})},
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
                     'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
          'shown': ['Which fixes should I apply?', 'Fix 1: Net revenue (Recommended): Change its rule.']},
-     'turn 7: demo.check.pick_fixes: the toolkit refused the expected card'),
+     'turn 8: demo.check.pick_fixes: the toolkit refused the expected card'),
     # the same turn: the card's words in plain chat, with its composing command refused, are no card
     ('expected-sequence-followed', 'composed-card-only-in-chat', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask.'})}],
          'shown': ['Which fixes should I apply?']},
-     'turn 7 (demo.check.pick_fixes): no card composed'),
+     'turn 8 (demo.check.pick_fixes): no card composed'),
     # design rule (flow.json's moves): a command of a card's move runs only after that card is answered; here the
     # build's sources were added on the turn that should end on the card asking to start
     ('expected-sequence-followed', 'card-work-ran-before-the-pick', {'reconstructed': True,
@@ -574,6 +586,11 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
         log = run / 'project' / '.atlan-analytics' / 'run_test' / 'engine' / 'engine.log'
         log.parent.mkdir(parents=True, exist_ok=True)
         log.write_text(evidence['engine_log'])
+    for name, data in evidence.get('engine_files', {}).items():   # the build's own files, as its engine wrote them
+        engine = run / 'project' / '.atlan-analytics' / 'run_test' / 'engine'
+        engine.mkdir(parents=True, exist_ok=True)
+        (engine.parent / 'run.json').write_text('{}')
+        (engine / name).write_text(json.dumps(data))
     folder = evidence.get('run_folder')
     if folder:
         ctx = run / 'project' / '.atlan-analytics' / 'run_test' / 'context'
@@ -667,14 +684,14 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
 
     def test_the_score_card_with_its_one_sentence_passes(self):
         # analytics-demo flow.json: the after-score card is the score's lines from ACC result, and one sentence of the model's
-        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8, 'calls': [
+        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9, 'calls': [
             {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
              'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
             {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Accuracy: 100%.\nUp from 67% before the fix.\n'
                                                                              "The metric's rule turned the answers around.\n\n"
                                                                              'What would you like to do next?', 'options': []}]}}]},
             'blocks-shown-unchanged')['blocks-shown-unchanged']
-        self.assertNotIn('turn 8', str(row['evidence']))
+        self.assertNotIn('turn 9', str(row['evidence']))
 
     def test_a_progress_line_in_the_firms_terms_passes(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): Desktop asks "say in a few words what you're doing"; a line of
@@ -693,6 +710,19 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                      {'call': STEP}],
                                         'shown': ['Your job profit agent is built.']},
                         'own-words-follow-voice')['own-words-follow-voice']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_suggested_answer_led_by_its_sources_column_passes(self):
+        # answer-from-a-query: the suggested question's card leads with the total of the column its tile returns
+        row = self.rows('suggested-ok', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
+            'engine_files': {'verified_queries.bi.json': {'objects': [{'vq_id': 'bi-a', 'question': 'What margin did each job make?',
+                                                                        'witness': {'columns': ['job', 'margin'], 'sample': [['Job A', '120.0']]}}]}},
+            'calls': [{'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r execute -'},
+                       'result': json.dumps({'show_first': '**200** · Answer\n  What margin did each job make?',
+                                             'columns': [{'name': 'job'}, {'name': 'contract_value'}, {'name': 'margin'}],
+                                             'rows': [['Job A', 900.0, 120.0], ['Job B', 700.0, 80.0]]})}],
+            'shown': ['**200** · Answer\n  What margin did each job make?']},
+            'answer-from-a-query')['answer-from-a-query']
         self.assertTrue(row['pass'], row['evidence'])
 
     def test_a_progress_line_before_the_test_questions_passes(self):

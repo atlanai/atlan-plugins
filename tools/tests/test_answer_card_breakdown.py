@@ -82,5 +82,24 @@ class BreakdownAnswerCard(unittest.TestCase):
         self.assertEqual(data['rows'], [['P02', 30084.0], ['P03', 3716.0]])
 
 
+
+    def test_a_breakdown_leads_with_the_column_named_for_the_metric(self):
+        # Desktop session, PR 270 at f0845597, 2026-12-03: gross margin by job returned contract value, labour,
+        # materials and the margin, and the card led with contract value, the first number column.
+        result = {'columns': [{'name': 'job'}, {'name': 'contract_value'}, {'name': 'net_fee_revenue'}],
+                  'rows': [['Job A', 900.0, 120.0], ['Job B', 700.0, 80.0]], 'truncated': False}
+        data = self.answer(result)
+        self.assertEqual(data['rows'], [['Job A', 120.0], ['Job B', 80.0]])
+        self.assertEqual(data['headline'], 'Net Fee Revenue: $200')
+
+    def test_several_number_columns_and_none_named_refuses_naming_the_column_flag(self):
+        result = {'columns': [{'name': 'job'}, {'name': 'contract_value'}, {'name': 'margin'}],
+                  'rows': [['Job A', 900.0, 120.0], ['Job B', 700.0, 80.0]], 'truncated': False}
+        with self.assertRaisesRegex(visuals.AnswerColumnUnclear, '"column"'):
+            self.answer(result)
+        named = visuals.answer_from({'question': QUESTION, 'metrics': ['Net Fee Revenue'], 'column': 'margin'},
+                                    result, self.facts)
+        self.assertEqual(named['rows'], [['Job A', 120.0], ['Job B', 80.0]])
+
 if __name__ == '__main__':
     unittest.main()

@@ -56,8 +56,15 @@ def answered(content, expected: list[str], asks: set):
     Any result returned to a question-tool call is the person's answer, whatever the host words around it."""
     if not isinstance(content, list) or not expected:
         return None
+    from .expect import SUGGESTED
     for part in content:
-        if part.get('type') == 'tool_result' and part.get('tool_use_id') in asks and f'="{expected[0]}' in result_text(part):
+        if part.get('type') != 'tool_result' or part.get('tool_use_id') not in asks:
+            continue
+        if expected[0].startswith(SUGGESTED):   # a suggested question: the words picked, read off the answer
+            picked = re.findall(r'="(.+?)"(?:\.|,|$)', result_text(part))
+            if picked:
+                return picked[-1]
+        elif f'="{expected[0]}' in result_text(part):
             return expected[0]
     return None
 
