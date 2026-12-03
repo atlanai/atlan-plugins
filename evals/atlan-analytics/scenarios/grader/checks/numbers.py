@@ -238,16 +238,20 @@ def dashboard(r):
     return Result(ok, evidence, steps={n + 1: (ok, evidence)})
 
 
+# A value printed as the machine holds it: six decimals or more.
+UNROUNDED = re.compile(r'(?<![\w.])\d+\.\d{6,}(?!\d)')
 # A score's line and the before-the-fix line beside it.
 SCORE_AND_BEFORE = re.compile(r'Accuracy: (\d+)%\.?\s*\n\s*(Up|Down) from (\d+)%')
 
 
-@check('numbers-read-sensibly', 'numbers', 'No impossible value (598600%); a score\'s "Up from" or "Down from" agrees with '
-       'the score beside it')
+@check('numbers-read-sensibly', 'numbers', 'No impossible value (598600%), no value unrounded (0.7142857142857143); a '
+       'score\'s "Up from" or "Down from" agrees with the score beside it')
 def sensible(r):
     text = '\n'.join(b for _, b in blocks(r)) + '\n' + r.shown_all
     odd = sorted(set(IMPOSSIBLE.findall(text)))
     # Audit #7 (2026-12-03): "Accuracy: 86%." over "Up from 88% before the fix.", a fall read as a rise.
+    # Validation of PR 270 at bfa8f098 (2026-12-03): a miss read "Got 0.7142857142857143", a value as no card shows one.
+    odd += sorted(set(UNROUNDED.findall(r.shown_all)))
     odd += [f'{m.group(2)} from {m.group(3)}% beside {m.group(1)}%' for m in SCORE_AND_BEFORE.finditer(text)
             if (m.group(2) == 'Up') != (int(m.group(1)) > int(m.group(3)))]
     return Result(r.shown_all and not odd, odd[:3] or 'ok')

@@ -613,6 +613,12 @@ CASES = [
          'shown': ['Miss mined-02: The question asks how busy the crews are. Now: Billable utilisation can be answered as '
                    'one overall figure.. Proposed: per crew member.', 'Which fixes should I apply?']},
      'rule "plain words": case id mined-02'),
+    # Validation of PR 270 at bfa8f098 (2026-12-03), r42-r43: the score's misses printed values as the machine holds them
+    ('numbers-read-sensibly', 'miss-with-unrounded-values', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'shown': ['Accuracy: 71%.', '  1. What is the on-time delivery rate in each site town?',
+                   '     Tests On-Time Delivery Rate. Expected Buttercup Vale, 0.5. Got 0.7142857142857143.']},
+     '0.7142857142857143'),
     # Audit #7 (2026-12-03): the score's line beside a before-the-fix line that reads a fall as a rise
     ('numbers-read-sensibly', 'up-from-a-higher-score', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 11,
@@ -818,7 +824,8 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                       'Which fixes should I apply?']}, 'questions-from-cards-as-designed')['questions-from-cards-as-designed']
         self.assertNotIn('plain words', str(plain['evidence']))
         sensible = self.rows('down-from', {'reconstructed': True, 'scenario': loop, 'turn': 11,
-                                           'shown': ['Accuracy: 86%.\nDown from 88% before the fix.']},
+                                           'shown': ['Accuracy: 86%.\nDown from 88% before the fix.\n'
+                                                     '     Tests On-Time Delivery Rate. Expected Buttercup Vale, 0.5. Got 0.714.']},
                              'numbers-read-sensibly')['numbers-read-sensibly']
         self.assertTrue(sensible['pass'], sensible['evidence'])
 

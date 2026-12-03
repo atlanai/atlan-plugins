@@ -2332,8 +2332,10 @@ def _report_runs(pr: Proj, skip=()) -> list:
 
 
 def _short(cells, width: int = 60) -> str:
-    """A result's first row as a person reads it: a few values, never a table."""
-    text = ", ".join("none" if c is None else str(c) for c in list(cells or [])[:4])
+    """A result's first row as a person reads it: a few values, never a table, each as the answer card reads it (a miss
+    printed "Got 0.7142857142857143", validation of PR 270 at bfa8f098, 2026-12-03)."""
+    from eval_runs import cell
+    text = ", ".join(cell(c) for c in list(cells or [])[:4])
     return text if len(text) <= width else text[:width - 1].rstrip() + "…"
 
 

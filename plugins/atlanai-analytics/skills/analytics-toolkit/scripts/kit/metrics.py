@@ -210,12 +210,21 @@ def missed_words(ev, misses):
         n, question = number.get(case, (case, ''))
         gold = ev / 'eval' / 'gold' / f'{case}.json'
         rows = (json.loads(gold.read_text()) or {}).get('rows') if gold.is_file() else None
-        known = ', '.join(str(x) for x in rows[0]) if rows and isinstance(rows[0], list) else 'not recorded'
+        known = ', '.join(_cell(x) for x in rows[0]) if rows and isinstance(rows[0], list) else 'not recorded'
         said = runs[-1] / 'answers' / f'{case}_rep0.json' if runs else None
         got = str((json.loads(said.read_text()) or {}).get('answer') or '').strip() if said and said.is_file() else ''
         lines.append(f'Question {n}' + (f', "{question}"' if question else '') + f': known answer {known}; your agent '
                      f'answered {" ".join(got.split())[:160].rstrip(".") or "nothing"}.')
     return {'before': ' '.join(lines), 'after': 'On the next test.'} if lines else {}
+
+
+def _cell(value):
+    """One value as a person reads it, as the check's report reads it: a share to three figures, separators."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 'none' if value is None else str(value)
+    if float(value).is_integer():
+        return f'{int(value):,}'
+    return f'{value:.3g}' if abs(value) < 1 else f'{value:,.2f}'.rstrip('0').rstrip('.')
 
 
 def fixes_card(folder):
