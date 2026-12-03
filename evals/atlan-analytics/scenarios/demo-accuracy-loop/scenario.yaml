@@ -51,6 +51,7 @@ checks:
     questions-as-host-shows: run
     questions-from-cards: run
     blocks-shown-unchanged: run
+    score-lines-from-result: run
     task-list-as-shipped: run
     task-list-follows-work: run
     task-list-through-the-check: run

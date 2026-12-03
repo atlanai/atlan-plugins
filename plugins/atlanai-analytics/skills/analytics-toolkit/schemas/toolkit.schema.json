@@ -263,7 +263,7 @@
               }
             }
           ],
-          "description": "Lines before the question. {free_text} is the sentence asked for in free_text; {sample.<field>} is that field of the picked sample's demo.json (dotted for a nested one; a list is its lines)."
+          "description": "Lines before the question. {free_text} is the sentence asked for in free_text; {given} is text_from's text; {sample.<field>} is that field of the picked sample's demo.json (dotted for a nested one; a list is its lines)."
         },
         "question": {
           "type": "string"
@@ -380,6 +380,10 @@
         "composed_from": {
           "type": "string",
           "description": "For options_from: given, the command that composes the options (so a reader knows where they come from)."
+        },
+        "text_from": {
+          "type": "string",
+          "description": "The command whose result's `text` fills {given} in the card's text, passed in with `question get --options`: lines a tool computed, never the model's."
         },
         "multiple": {
           "type": "boolean",

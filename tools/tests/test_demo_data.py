@@ -502,6 +502,25 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(picked['next']['kind'], 'skill')
         self.assertEqual(picked['next']['run'], 'accuracy-check')
 
+    def test_the_score_card_takes_its_lines_from_the_result_and_one_sentence_from_the_model(self):
+        # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's free text.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.after_score'
+        kit.job.save_job(self.folder, job)
+        result = self.folder / 'result.json'
+        result.write_text(json.dumps({'status': 'ok', 'text': 'Accuracy: 88%.\nUp from 63% before the fix.'}))
+        get = lambda **kw: kit.questions.get_question(self.folder, 'demo.check.after_score', **kw)  # noqa: E731
+        self.assertIn('needs_free_text', get())
+        self.assertEqual(get(free_text='One rule turned the answers around.')['needs_options'],
+                         "accuracy-check's ACC result (its text: the score's lines)")
+        card = get(free_text='One rule turned the answers around.', options=str(result))
+        self.assertTrue(card['ask_native']['question'].startswith(
+            'Accuracy: 88%.\nUp from 63% before the fix.\nOne rule turned the answers around.\n\nWhat would you like'))
+        result.write_text(json.dumps({'status': 'ok'}))
+        with self.assertRaisesRegex(kit.flow.FlowError, 'whose `text` holds its lines'):
+            get(free_text='x', options=str(result))
+
     def test_a_flow_never_reads_another_skills_files(self):
         # The owner, 2026-12-02: a flow hands off to another skill by name, never to its references.
         flow = json.loads((SKILL / 'flow.json').read_text())

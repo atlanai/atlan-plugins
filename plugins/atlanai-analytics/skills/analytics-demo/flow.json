@@ -262,7 +262,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards: CHECK show's ask as demo.check.run_set and ACC fixes's ask as demo.check.pick_fixes (question get <id> --options - with the ask on stdin), the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score instead of its ask for more."
+      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards: CHECK show's ask as demo.check.run_set and ACC fixes's ask as demo.check.pick_fixes (question get <id> --options - with the ask on stdin), the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score, with ACC result's output on stdin (--options -), instead of its ask for more."
      }
     },
     {
@@ -438,7 +438,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "write the result, then ask demo.check.after_score"
+      "say": "question get demo.check.after_score with ACC result's output on stdin (--options -)"
      }
     }
    ]
@@ -465,21 +465,25 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "write the result, then ask demo.check.after_score"
+      "say": "question get demo.check.after_score with ACC result's output on stdin (--options -)"
      }
     }
    ]
   },
   "demo.check.after_score": {
    "header": "Next",
-   "text": "{free_text}",
+   "text": [
+    "{given}",
+    "{free_text}"
+   ],
+   "text_from": "accuracy-check's ACC result (its text: the score's lines)",
    "question": "What would you like to do next?",
    "default": "add_questions",
    "mark_default": false,
    "free_text": {
-    "slot": "the result's released lines, if any, a blank line, then its lead, as `CHECK next` gives them",
+    "slot": "one sentence on what made the difference, in the firm's terms: the metric or rule that turned answers around, or below every question right, what to sharpen; no number and nothing on how the check ran",
     "examples": [
-     "Your agent got 18 of 20 right."
+     "<Metric>'s rule, after <the rule>, turned the answers around."
     ]
    },
    "options": [
