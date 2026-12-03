@@ -812,5 +812,45 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(self.check("load", "--project", str(self.tmp), "--file", str(bad))["status"], "BLOCKED")
 
 
+class CodexHelperTranscripts(unittest.TestCase):
+    """Codex final round, PR 270 at 1d64d777, 2026-12-03: a check on Codex scored 0% with every answer right. Each
+    helper's rollout read as contaminated (its tool list, its task and each code-mode `exec` call as unknown writes)
+    and never finished (no `stop_reason`), so the model rewrote the transcripts and then the harness itself."""
+
+    def rollout(self, *calls: str) -> Path:
+        rows = [{"type": "session_meta", "payload": {"id": "t2", "parent_thread_id": "t1"}},
+                {"type": "response_item", "payload": {"type": "additional_tools", "role": "developer",
+                                                      "tools": [{"type": "custom", "name": "exec"}]}},
+                {"type": "response_item", "payload": {"type": "agent_message", "author": "/root", "recipient": "/root/q1",
+                                                      "content": [{"type": "input_text", "text": "Message Type: NEW_TASK"}]}}]
+        for n, code in enumerate(calls):
+            rows += [{"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "call_id": f"c{n}", "input": code}},
+                     {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": f"c{n}",
+                                                           "output": [{"type": "input_text", "text": "[{\"total\": 12}]"}]}}]
+        rows += [{"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [
+                     {"type": "output_text", "text": '{"answer": "12", "sql": "SELECT 12 AS total", "used_context_ids": []}'}]}},
+                 {"type": "event_msg", "payload": {"type": "task_complete", "last_agent_message": "{}"}}]
+        path = Path(tempfile.mkdtemp()) / "rollout.jsonl"
+        path.write_text("\n".join(json.dumps(r) for r in rows))
+        return path
+
+    def setUp(self) -> None:
+        sys.path.insert(0, str(ROOT / "plugins/atlanai-analytics/skills/analytics-build/scripts"))
+        import analytics_eval
+        self.ev = analytics_eval
+
+    def test_a_helper_that_ran_its_sql_through_the_runner_is_clean_and_finished(self) -> None:
+        path = self.rollout('text(await tools.exec_command({cmd:"python3 project.py --run-dir run_1 execute q.json"}))')
+        self.assertEqual(self.ev.parse_transcript(path)["contaminated"], [])
+        self.assertTrue(self.ev._finished(path))
+        self.assertEqual(self.ev._last_json(path, lambda o: isinstance(o.get("answer"), str))["answer"], "12")
+
+    def test_a_helper_that_reads_eval_files_or_patches_files_is_still_contaminated(self) -> None:
+        read = self.rollout('text(await tools.exec_command({cmd:"cat .atlan-analytics/evals/run_1/eval/answers.jsonl"}))')
+        patch = self.rollout('await tools.apply_patch("*** Begin Patch")')
+        self.assertTrue(self.ev.parse_transcript(read)["contaminated"])
+        self.assertTrue(self.ev.parse_transcript(patch)["contaminated"])
+
+
 if __name__ == "__main__":
     unittest.main()
