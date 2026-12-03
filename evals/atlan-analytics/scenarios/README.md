@@ -1,6 +1,7 @@
 # Scenarios
 
-A scenario is one journey through a skill, run end to end in headless Claude Code and graded in code. It
+A scenario is one journey through a skill, run end to end in a headless host (Claude Code, or Codex with
+`--host codex`) and graded in code. It
 shows a change keeps the journey and its outcome: run it on `main` (before) and on the branch (after), grade
 both with the same grader, and compare them check by check.
 
@@ -51,13 +52,16 @@ and the scenario left out is refused: a new check makes every scenario decide ab
 **How the runner plays the person.** With a question tool, one Claude Code process per session talks
 stream-json, and the runner answers its permission prompts: every tool is allowed, and the question tool is
 answered with the step's option label or words. A step ends when the agent asks its next question or ends its
-turn. Without one, each step is a `claude -p` turn that resumes the session.
+turn. Without one, each step is a `claude -p` turn that resumes the session. With `--host codex`, each step is a
+`codex exec --json` turn (`resume` after the first) in a Codex home of its own holding the plugins under test;
+Codex has no question tool, so a `select` sends its option's label, and the grader reads it as plain chat.
 
 ## What a run outputs
 
 `run.py`, one folder per run: `turn<N>.json` (`session_id`, `duration_ms`, `total_cost_usd`, `usage`),
 `turn<N>.seconds`, `turn<N>.err`, `sessions.json`, `DONE` or `FAILED`, and `project/`, the person's
-folder as the run left it.
+folder as the run left it. A Codex run adds `host.json` and each step's events as `turn<N>.events.jsonl`; Codex
+reports tokens, not cost.
 
 `grades.json`, per run: a row per check, and each step with the checks that looked at it.
 

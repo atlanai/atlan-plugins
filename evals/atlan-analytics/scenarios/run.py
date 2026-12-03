@@ -304,7 +304,7 @@ def main() -> int:
     parser.add_argument('scenario')
     parser.add_argument('--plugins', type=Path, required=True)
     parser.add_argument('--out', type=Path)
-    parser.add_argument('--runs', type=int, default=1, help='how many runs; the design asks for 5')
+    parser.add_argument('--runs', type=int, default=1, help='how many runs; the design asks for 2 per arm')
     parser.add_argument('--host', choices=sorted(HARNESSES), default='claude', help='the harness the steps run in')
     parser.add_argument('--model', help=f"the model (default: the scenario's for Claude Code, {CODEX_MODEL} for Codex)")
     args = parser.parse_args()
