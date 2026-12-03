@@ -27,7 +27,7 @@ def query(vq: str, lane: str, runs: int | None = None) -> dict:
 
 class ScopeTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp()).resolve()  # macOS: /var is a symlink, which safe_path refuses
         run = self.tmp / ".atlan-analytics" / "run_0000000000000001"
         (run / "context").mkdir(parents=True)
         (run / "engine").mkdir()
