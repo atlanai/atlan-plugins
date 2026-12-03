@@ -754,6 +754,13 @@ class CodexRunsReadAsTurns(unittest.TestCase):
         self.assertEqual(t['calls'][1]['input']['items'][0], {'content': 'Load the demo data', 'status': 'completed'})
         self.assertEqual((t['seconds'], t['tokens']), (9, 105))
 
+    def test_the_codex_run_offers_the_plan_tool(self):
+        # Codex final round, PR 270 at 1d64d777, 2026-12-03: the model looked for a task-list tool, found none and
+        # recorded `job tasks --kept no`; Codex 0.172 offers update_plan only with tools.update_plan.enabled.
+        import tomllib
+        config = tomllib.loads(scenario_runner().codex_config('m', Path('/p/plugins'), Path('/p/project')))
+        self.assertIs(config['tools']['update_plan']['enabled'], True)
+
 class AcrossRuns(unittest.TestCase):
     """aggregate(): gates in every run, a measured check on its median, a failure with its run's evidence."""
 

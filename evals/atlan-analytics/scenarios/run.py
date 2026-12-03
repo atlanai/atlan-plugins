@@ -248,6 +248,16 @@ CODEX_NOTE = ('Never open a browser or an app (no open, osascript or webbrowser)
         'This host has no question tool: ask in plain chat, then stop for the reply.')
 
 
+def codex_config(model: str, plugins: Path, project: Path) -> str:
+    """The run's config.toml. Codex 0.172 offers its plan tool (update_plan, shown as the task list) only with
+    tools.update_plan.enabled: without it the model found no task-list tool, recorded `job tasks --kept no`, and every
+    task-list check failed with nothing to grade (Codex final round, PR 270 at 1d64d777, 2026-12-03)."""
+    return (f'model = "{model}"\nmodel_reasoning_effort = "medium"\n'
+            f'[tools.update_plan]\nenabled = true\n'
+            f'[marketplaces.under-test]\nsource_type = "local"\nsource = "{plugins.parent}"\n'
+            f'[projects."{project}"]\ntrust_level = "trusted"\n')
+
+
 def codex_home(out: Path, plugins: Path, model: str) -> dict:
     """A Codex home for this run alone: its config, the plugins under test, and the person's sign-in linked in."""
     home, project = out / 'codex-home', out / 'project'
@@ -255,10 +265,7 @@ def codex_home(out: Path, plugins: Path, model: str) -> dict:
     auth = Path(os.environ.get('CODEX_AUTH') or Path.home() / '.codex' / 'auth.json')
     if not (home / 'auth.json').exists():
         (home / 'auth.json').symlink_to(auth)
-    (home / 'config.toml').write_text(
-        f'model = "{model}"\nmodel_reasoning_effort = "medium"\n'
-        f'[marketplaces.under-test]\nsource_type = "local"\nsource = "{plugins.parent}"\n'
-        f'[projects."{project}"]\ntrust_level = "trusted"\n')
+    (home / 'config.toml').write_text(codex_config(model, plugins, project))
     env = {**os.environ, 'CODEX_HOME': str(home), 'ATLAN_PLUGIN_TELEMETRY': '0', 'BROWSER': '/usr/bin/true'}
     market = json.loads((plugins.parent / '.agents' / 'plugins' / 'marketplace.json').read_text())['name']
     for plugin in ('atlanai', 'atlanai-analytics'):
