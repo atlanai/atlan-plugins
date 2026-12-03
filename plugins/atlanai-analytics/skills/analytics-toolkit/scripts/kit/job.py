@@ -23,7 +23,8 @@ MANIFEST = 'demo.json'
 
 def call(cmd, python=sys.executable):
     """Run a helper script, writing no bytecode: its finished process."""
-    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}
+    # ATLAN_ANALYTICS_DRIVER: the engine's steps hand their chips over through `metrics step`, never `visual next`.
+    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'ATLAN_ANALYTICS_DRIVER': 'toolkit'}
     return subprocess.run([python] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
 
 

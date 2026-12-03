@@ -86,6 +86,19 @@ class InputStagingTests(unittest.TestCase):
         self.assertIn('side page', say)
         self.assertNotIn('exactly as printed', say)
 
+    def test_where_the_toolkit_drives_the_build_a_gate_names_no_visual_command(self):
+        # Validation of PR 270 at bfa8f098 (2026-12-03): the gate's say said "run `visual next`" while the toolkit's relay
+        # said to skip it, and a Codex run called `toolkit.py visual next`, which no toolkit noun takes.
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'ATLAN_ANALYTICS_DRIVER': 'toolkit'}):
+            run = Path(tmp) / 'run'
+            (run / 'engine').mkdir(parents=True)
+            (run / 'run.json').write_text('{}')
+            for gate in ('x1', 'm2', 'x3'):
+                say = self.worker().batch_progress(run / 'engine', gate)['say']
+                self.assertNotIn('visual next', say, gate)
+                self.assertIn("`metrics step` hands over its chip", say)
+
     def test_each_gate_gets_a_fresh_subagent_and_the_card_gate_shares_its_metrics_first(self):
         # Measured: a fresh subagent per gate matched one carrying every earlier step, and above 20 metrics shares of 12
         # or more matched one subagent number for number in about two-thirds of the time.
