@@ -284,14 +284,42 @@ def show_questions(run: pathlib.Path, since: float = None, ev: pathlib.Path = No
     spec = questions_chip(ev) if ev else {}
     if not spec or since is not None and side_view.shown_since(run, ("questions",), since, key=spec["set_key"]):
         return {}
-    return side_view.handed(side_view.show_card(run, "questions", questions_dir=ev))
+    return side_view.handed(chip(side_view.show_card(run, "questions", questions_dir=ev)))
 
 
 def show_agent(run: pathlib.Path) -> dict:
     """What a check works on, as it starts: the agent this folder holds. Not when this sitting already showed it or the
     build's own card."""
     import side_view
-    return side_view.handed(side_view.welcome(run))
+    return side_view.handed(chip(side_view.welcome(run)))
+
+
+# A chip's side-view line says to run "this" again with `--widget`; no command of this skill takes it (audit #2,
+# 2026-12-03: `CHECK load`'s chip said so). The command draws the widget itself where the host shows one.
+RERUN = (" If you have a `show_widget` tool, run this again with `--widget`, pass the HTML to it instead, and add "
+         "`--widget` to every later `visual` call.")
+
+
+def chip(shown: str) -> str:
+    """A chip handed over by this skill's commands: its side-view lines without the advice to run it again with a flag."""
+    out = []
+    for line in str(shown or "").split("\n"):
+        if line.startswith("side view: "):
+            try:
+                said = json.loads(line[len("side view: "):])
+            except ValueError:
+                said = None
+            if isinstance(said, dict) and isinstance(said.get("next"), str):
+                said["next"] = said["next"].replace(RERUN, "")
+                line = "side view: " + json.dumps(said, ensure_ascii=False)
+        out.append(line)
+    return "\n".join(out)
+
+
+def chip_lines(shown: str) -> str:
+    """A plain chip's own lines, without its side-view line, for a question's text; empty for a widget (HTML)."""
+    lines = str(shown or "").split("\n\nside view: ")[0].strip()
+    return "" if lines.startswith("<") else lines
 
 
 def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
@@ -329,6 +357,13 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     if out["confirmed"]:
         out["next"] = "Run the set and score it: EVAL todo, then the answering agents and EVAL collect. " + NO_ANNOUNCE
         return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))))
+    # The chip's lines go in the set's question, which CHECK show composes: its side-view line said to put them in "the
+    # next native question's text", which a card composed by a tool cannot take (audit #2, 2026-12-03).
+    lines = chip_lines(out.get("show_first"))
+    if lines:
+        (ev / "work" / CHIP).write_text(lines)
+        out.pop("show_first", None)
+        out.pop("visual", None)
     out["next"] = f"CHECK show --evals {ev}, then its card{card_hint(ev)}, before anything runs. " + NO_ANNOUNCE
     return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "pending", "pending"))))
 
@@ -378,6 +413,8 @@ def page_url(run: pathlib.Path):
 # The person's yes to a set, before anything runs: the run's answers and scores refuse to start without it. Written
 # questions ran with no question asked (Desktop session, PR 270 at 102baf7b, 2026-12-03).
 CONFIRMED = "confirmed.json"
+# The set's chip lines, kept by `load` for the question `show` composes.
+CHIP = "questions-chip.txt"
 
 
 def confirm(ev: pathlib.Path) -> None:
@@ -447,7 +484,8 @@ def cmd_show(a) -> dict:
     out = {"status": "ok", "questions": asked["total"], "table": table(asked), "confirmed": confirmed(ev)}
     if out["confirmed"]:
         return {**out, "next": "The person said yes to these questions: run them."}
-    return {**out, "show_first": show_message(asked["total"], table(asked)), "ask": run_ask(asked["total"]),
+    chip_text = (ev / "work" / CHIP).read_text() if (ev / "work" / CHIP).is_file() else ""
+    return {**out, "show_first": show_message(asked["total"], table(asked)), "ask": run_ask(asked["total"], chip_text),
             "relay": ASK_NOW, "next": f"Show show_first, then ask `ask`{card_hint(ev)}. On Test, CHECK confirm --evals {ev}, "
                                       "then run the set."}
 
@@ -470,8 +508,9 @@ NO_ANNOUNCE = ("Write no line of your own about the questions or the question to
 # How the set and its question reach the person, said with them: a check ran its set with this question never asked,
 # and a Desktop run (PR 270 at 1d64d777, 2026-12-03) asked it with the questions never shown.
 ASK_NOW = ("Show `show_first` as it is, as its own chat message: the same words, the table exactly as printed, nothing "
-           "before it. Then ask `ask`, with nothing of your own between: through the caller's card when it has one (its "
-           "options passed to that card as they are), else as one native question with its options unchanged. Run "
+           "before it. Then ask `ask`, with nothing of your own between: through the caller's card when it has one (`ask` "
+           "passed to that card as it is), else as one native question, its `text` first in the question's text, with "
+           "its options unchanged. Run "
            "nothing until they pick: no answering agent, no collect. On Test, record it with CHECK confirm; on Edit, "
            "change the set (CHECK edit, CHECK drop) and show it again; on Skip, stop the check. " + NO_ANNOUNCE)
 
@@ -519,10 +558,11 @@ def cmd_question(a) -> dict:
     return {"status": "ok", "question": row, **({"page": f"{url}#l=tests&t={row['n']}"} if url else {})}
 
 
-def run_ask(n: int) -> dict:
-    """The question that asks to run a shown set, worded for one question or for several."""
+def run_ask(n: int, text: str = "") -> dict:
+    """The question that asks to run a shown set, worded for one question or for several, with `text` (the set's chip
+    lines) first in its text."""
     one = n == 1
-    return {"question": "Test your agent on this question?" if one else f"Test your agent on these {n} questions?",
+    return {**({"text": text} if text else {}), "question": "Test your agent on this question?" if one else f"Test your agent on these {n} questions?",
             "options": [{"label": "Test it (Recommended)" if one else "Test them (Recommended)",
                          "description": "I test it with metrics and with column names only." if one else
                          f"I test all {n}, with metrics and with column names only."},
@@ -597,6 +637,7 @@ def cmd_drop(a) -> dict:
     dump(ev / "work" / "selection.json",
          [s for s in load(ev / "work" / "selection.json", []) or [] if s.get("id") not in ids])
     dump(ev / "work" / "dropped-by-person.json", sorted(ids))
+    (ev / "work" / CHIP).unlink(missing_ok=True)   # its count was the set's before the drop
     for i in ids:
         (ev / "eval" / "gold" / f"{i}.json").unlink(missing_ok=True)
     stage(ev, re.sub(r"[^a-z0-9]+", "-", str(spec.get("name") or "eval-set").lower()).strip("-") or "eval-set")
