@@ -140,6 +140,21 @@ class CollectedInTheForeground(unittest.TestCase):
         self.assertEqual(waited['status'], 'waiting')
         self.assertLessEqual(slept.call_count, analytics_eval.COLLECT_MAX_WAIT_S // 100 + 1, 'the wait is bounded')
 
+    def test_todo_says_to_start_every_helper_at_once_and_wait_in_the_same_turn(self):
+        # Desktop session, PR 270 at b2624d3c (2026-12-03): every Agent call returned "Async agent launched", and each
+        # helper's finish woke the model for a line ("Raw mined-17 is in. Still waiting on the other 5 answers."). The
+        # move is in the result: every helper of both passes in one message, then collect in the same turn, again while
+        # it waits, and a finish notice is only a reason to run collect again.
+        out = analytics_eval.cmd_todo(argparse.Namespace(dir=str(self.ev), variant='baseline', ids='all',
+                                                         questions=None, reps=1))
+        self.assertEqual(out['remaining'], 2)
+        nxt = out['next']
+        for words in ('ONE message', 'EVAL todo --variant raw', 'collect', '--wait 240', 'waiting',
+                      'finish notice', 'write nothing'):
+            self.assertIn(words, nxt)
+        self.assertLess(240, analytics_eval.COLLECT_MAX_WAIT_S)
+        self.assertLess(analytics_eval.COLLECT_MAX_WAIT_S, 600, "under a host's ten-minute tool limit")
+
     def test_a_helper_that_ends_without_its_json_is_named_for_one_more_ask(self):
         a = handed_back(self.root / 't' / 'a.output', 'Gross sales are about $1.55 million.')
         with self.runner({}):

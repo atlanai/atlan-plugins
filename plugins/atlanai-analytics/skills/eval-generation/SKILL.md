@@ -64,14 +64,15 @@ words or call. Your own words follow `analytics-toolkit`'s rule: speak at cards,
    that finds a question unanswerable, and keeps only those prompts. When it picked
    fewer than 20, say "I found <N> questions your team asks that fit, fewer than 20. The set holds
    those <N>."
-4. **Draft, in a subagent.** Give one subagent, in the foreground, the paths of `work/prompts/` and
+4. **Draft, in a subagent.** Give one subagent the paths of `work/prompts/` and
    `work/answers.json` and this instruction: follow each prompt and fill its key in
    `answers.json` with the JSON it asks for, and ask for what the SQL measures, in its direction:
    SQL that returns a share approved gets a question about the share approved, never one about
    the share rejected. Name what the SQL fixes, in a person's words: the event, program, list
    or tag it filters on, each measure it returns, and its dates when they are fixed ("the first
    week of October", never "recently"). A period the SQL takes from today's date stays
-   relative ("this quarter"). Then reply `done`. It never sees the run.
+   relative ("this quarter"). Then reply `done`. It never sees the run. Then run
+   `SCOPE wait --gen <gen>`, as `SCOPE pick`'s `next` says.
 5. **Write the set.** `EVALGEN review --name <slug>`, then `SCOPE emit --gen <gen> --name <slug>`.
    It keeps the first 20 drafted questions in pick order, so a spare fills in for one the draft
    dropped, and writes `<project>/.atlan-analytics/evals/sets/<slug>.jsonl`, one question per line: `{"id",

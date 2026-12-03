@@ -917,8 +917,24 @@ def cmd_todo(a) -> dict:
             for i in ids for k in range(a.reps) if (i, k) not in done]
     unresolved = sorted(f"{i}_rep{k}" for (i, k), r in latest.items()
                         if r.get("class") in RETRYABLE and (i, k) in done)
+    other = {"baseline": "raw", "raw": "baseline"}.get(a.variant)
     return {"status": "ok", "variant": a.variant, "remaining": len(todo), "done": len(done), "todo": todo,
-            "retries": sum(1 for t in todo if "retry" in t), "unresolved": unresolved}
+            "retries": sum(1 for t in todo if "retry" in t), "unresolved": unresolved,
+            **({"next": todo_next(other)} if todo else {})}
+
+
+# On Desktop every helper is launched in the background, whatever the call asks ("Async agent launched" for all 115 Agent
+# calls of 5 sessions), and each one's finish woke the model for a line of its own ("Raw mined-17 is in. Still waiting on
+# the other 5 answers.": Desktop session, PR 270 at b2624d3c, 2026-12-03). The move comes with the list, every time.
+COLLECT_WAIT_S = 240
+
+
+def todo_next(other) -> str:
+    both = f" and every one EVAL todo --variant {other} lists (the other pass, when this check runs it)" if other else ""
+    return (f"Start one helper per entry in `todo`{both}, all in ONE message. Then, in the same turn, run EVAL collect "
+            f"--wait {COLLECT_WAIT_S} with every helper started (--agent <variant>:<case>=<its output_file>), and run it "
+            "again, at once, while it returns `waiting`. A helper's finish notice is no reason to write anything: write "
+            "nothing, run collect again.")
 
 
 def _read_answer(path) -> dict:
@@ -1414,7 +1430,8 @@ def cmd_collect(a) -> dict:
     if out["pending"]:
         out["status"], out["next"] = "waiting", (
             "Run this same command again now, in this turn, and write nothing: it waits for the helpers named in "
-            "`pending` itself (--wait), and scores each the moment it finishes. Never sleep instead.")
+            "`pending` itself (--wait), and scores each the moment it finishes. Never sleep instead. A helper's finish "
+            "notice is no reason to write anything: run collect again.")
     elif out["judge"]:
         out["status"], out["next"] = "judge", (
             "Start one subagent per entry in `judge`, all in one message, each on its `model` with its `prompt` as the "

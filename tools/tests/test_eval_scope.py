@@ -213,6 +213,37 @@ class ScopeTest(unittest.TestCase):
         (work / "answers.json").write_text(json.dumps({"m0": {}}))
         self.assertEqual(self.scope("pick", "--gen", str(self.ev), "--limit", "2", "--spare", "0")["status"], "BLOCKED")
 
+    def test_the_draft_is_waited_for_by_a_command_not_by_the_model(self) -> None:
+        # Desktop session, PR 270 at b2624d3c (2026-12-03): the drafting helper ran in the background whatever the skill
+        # said ("in the foreground"), and its finish woke the model for a line ("The test questions are being written;
+        # I'll continue once they're done."). Pick names a blocking wait; wait polls answers.json until it is filled.
+        self.ev = Path(self.scope("inputs", "--project", str(self.tmp))["gen"])
+        work = self.ev / "work"
+        work.mkdir(parents=True, exist_ok=True)
+        cands = [{"id": "m0", "query_id": "h-rev", "scores": {}}, {"id": "m1", "query_id": "h-refund", "scores": {}}]
+        (work / "candidates.json").write_text(json.dumps(cands))
+        blank = {"question_natural": "", "question_spec": "", "decisions": [], "as_of": None, "answerable": True}
+        (work / "answers.json").write_text(json.dumps({"m0": blank, "m1": blank}))
+        picked = self.scope("pick", "--gen", str(self.ev), "--spare", "0")
+        self.assertIn(f"SCOPE wait --gen {self.ev} --wait 240", picked["next"])
+        self.assertIn("ONE message", picked["next"])
+        waiting = self.scope("wait", "--gen", str(self.ev), "--wait", "0")
+        self.assertEqual((waiting["status"], waiting["drafted"], waiting["of"]), ("waiting", 0, 2))
+        self.assertIn("finish notice", waiting["next"])
+        (work / "answers.json").write_text(json.dumps({"m0": {**blank, "question_natural": "Total net revenue?"},
+                                                       "m1": {**blank, "answerable": False}}))
+        done = self.scope("wait", "--gen", str(self.ev), "--wait", "0")
+        self.assertEqual((done["status"], done["drafted"]), ("done", 2))
+        self.assertIn("EVALGEN review", done["next"])
+        sys.path.insert(0, str(SCOPE.parent))
+        import scope
+        self.assertLess(scope.WAIT_MAX_S, 600, "under a host's ten-minute tool limit")
+
+    def test_eval_generation_never_asks_for_a_foreground_helper(self) -> None:
+        skill = (SCOPE.parents[1] / "SKILL.md").read_text()
+        self.assertNotIn("foreground", skill)
+        self.assertIn("SCOPE wait", skill)
+
     def test_a_generated_set_asks_for_twenty_questions(self) -> None:
         sys.path.insert(0, str(ROOT / "plugins/atlanai-analytics/skills/eval-generation/scripts"))
         import scope

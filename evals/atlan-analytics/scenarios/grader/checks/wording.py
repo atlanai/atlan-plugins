@@ -1,11 +1,12 @@
 """Wording: the model's own words follow the Voice rules, name nothing internal and use no retired name."""
+import json
 import re
 import sys
 from pathlib import Path
 
 from ..catalog import Result, check
 from ..codex_runs import host
-from ..runs import handed_over, norm
+from ..runs import handed_over, norm, result_text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[5] / 'tools'))
 from eval_graders import PLAIN  # noqa: E402  the repo's Voice rules 1, 3, 4 and 5, as one pattern
@@ -31,6 +32,62 @@ INTERNAL = ['PROJECT', 'toolkit', 'helper', 'subagent', 'flow.json', 'job state'
 RETIRED = ['TicketMonster']
 
 
+# A check's machinery in the model's own words: the set's case ids and the passes' and judges' names (Desktop session, PR
+# 270 at b2624d3c, 2026-12-03: "Raw mined-17 is in. Still waiting on the other 5 answers.").
+PASSES = re.compile(r'\b(?:raw|baseline|judges?|with-context)\b', re.I)
+CASE_ID = re.compile(r'\b[a-z]+-\d{2}\b')
+# Helpers still answering, as the turn's results show it: on Desktop every helper is launched in the background ("Async
+# agent launched"), and EVAL collect or SCOPE wait reports the ones not back yet.
+LAUNCHED = re.compile(r'\bAsync agent launched\b')
+WAITS = re.compile(r'\banalytics_eval\.py\b.*\bcollect\b|\bscope\.py\b.*\bwait\b|\b(?:EVAL collect|SCOPE wait)\b')
+
+
+def case_ids(r) -> set:
+    """The ids of the sets this run's folder holds, when it holds any."""
+    folder = r.path / 'project' / '.atlan-analytics' / 'evals'
+    ids = set()
+    for f in list(folder.glob('sets/*.jsonl')) + list(folder.glob('*/eval/cases.jsonl')) if folder.is_dir() else []:
+        for line in f.read_text().splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            ids.add(str(row.get('case_id') or row.get('id') or ''))
+    return {i for i in ids if i}
+
+
+def machinery_words(own: str, ids: set) -> list:
+    found = [m.group(0) for m in PASSES.finditer(own)]
+    found += [i for i in sorted(ids) if re.search(r'(?<![\w-])' + re.escape(i) + r'(?![\w-])', own)] if ids else \
+        [m.group(0) for m in CASE_ID.finditer(own)]
+    return found
+
+
+def pending_at(t) -> list:
+    """For each event of the turn, whether helpers were still answering then: an Agent call launched in the background and
+    no later collect or wait saying all are back, or the last collect or wait saying `waiting`."""
+    results = {p.get('tool_use_id'): result_text(p) for p in t['results']}
+    calls, k, pending, out = t['calls'], 0, False, []
+    for kind, _ in t.get('events') or []:
+        if kind == 'call' and k < len(calls):
+            c = calls[k]
+            k += 1
+            text = results.get(c.get('id'), '')
+            command = (c.get('input') or {}).get('command') or ''
+            if c['name'] == 'AskUserQuestion':
+                pending = False
+            elif LAUNCHED.search(text):
+                pending = True
+            elif WAITS.search(command):
+                try:
+                    res = json.loads(text)
+                except ValueError:
+                    res = {}
+                pending = isinstance(res, dict) and (res.get('status') in ('waiting', 'judge') or bool(res.get('pending')))
+        out.append(pending)
+    return out
+
+
 def blocks(r):
     return [b for t in r.ts for b in handed_over(t)]
 
@@ -50,6 +107,7 @@ def between_steps(t, fixed):
     before the card is got again) are outside the rule."""
     events = t.get('events') or []
     last_call = max((i for i, (kind, _) in enumerate(events) if kind == 'call'), default=-1)
+    pending = pending_at(t)
     bad, nudged, aside = [], False, False
     for i, (kind, text) in enumerate(events):
         if kind == 'nudge':
@@ -60,6 +118,11 @@ def between_steps(t, fixed):
             continue
         own = [line for line in text.splitlines() if line.strip() and norm(line) not in fixed]
         answers, nudged = nudged, False
+        if i > last_call and own and pending[i] and len(own) == len([x for x in text.splitlines() if x.strip()]):
+            # The turn ends with helpers still answering, on no card, answer or score: on Desktop each one's finish wakes
+            # the model for a line of its own (Desktop session, PR 270 at b2624d3c, 2026-12-03).
+            bad.append(f'ends while helpers are pending: "{norm(own[0])[:60]}"')
+            continue
         if i > last_call or not own or aside:
             continue
         if not answers:
@@ -70,19 +133,22 @@ def between_steps(t, fixed):
 
 
 @check('own-words-follow-voice', 'wording', "The model's own words: no internals, process talk, Voice breaks or a sample's "
-       "retired name, and none between steps: between tool calls only one line answering the host's nudge, or an aside's "
-       "answer (n/a on Codex, whose instructions ask for a preamble before tool calls, said in the evidence)")
+       "retired name, no case id or pass name, and none between steps: between tool calls only one line answering the host's "
+       "nudge, or an aside's answer, and no turn ending on its own line while helpers are pending (n/a on Codex, whose "
+       "instructions ask for a preamble before tool calls, said in the evidence)")
 def own_words(r):
     fixed = {norm(line) for _, b in blocks(r) for line in b.splitlines()} | {norm(line) for line in r.x['welcome']}
     steps = {}
     codex = host(r.path).get('host') == 'codex'
+    ids = case_ids(r)
     for n, t in enumerate(r.ts, 1):
         between = [] if codex else between_steps(t, fixed)
         if between:
             steps[n] = (False, between[:4])
         own = '\n'.join(line for line in t['shown'].splitlines() if norm(line) not in fixed)
         found = sorted({w for w in INTERNAL if re.search(r'(?<![\w-])' + re.escape(w) + r'(?![\w-])', own)}) + \
-            [m.group(0) for m in VOICE.finditer(own)] + sorted({m.group(0) for m in PROCESS.finditer(own)})
+            [m.group(0) for m in VOICE.finditer(own)] + sorted({m.group(0) for m in PROCESS.finditer(own)}) + \
+            machinery_words(own, ids)
         if found:
             steps[n] = (False, (steps.get(n, (False, []))[1] + found)[:4])
         wrong = [w for w in RETIRED if w in t['shown']]

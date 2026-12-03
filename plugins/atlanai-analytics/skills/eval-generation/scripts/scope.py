@@ -9,6 +9,7 @@ input, picks the set (the focus metric first, then breadth) and writes it. Stand
 
     python3 scope.py inputs --project <project> [--run <run-dir>] [--use-case "<text>"]
     python3 scope.py pick --gen <gen-dir> [--limit 20] [--spare 4] [--focus-count 2]
+    python3 scope.py wait --gen <gen-dir> [--wait 240]
     python3 scope.py emit --gen <gen-dir> --name <set name>
     python3 scope.py confirm --set <set.jsonl>
     python3 scope.py ready --set <set.jsonl>
@@ -239,7 +240,48 @@ def cmd_pick(a) -> dict:
     dump(work / "pick.json", {"limit": a.limit})
     return {"status": "ok", "picked": len(selection), "limit": a.limit, "of": len(cands), "skipped": skipped,
             "metrics_covered": len({s["metric"] for s in selection if s["metric"]}),
-            "no_metric": sum(1 for s in selection if not s["metric"]), "selection": selection}
+            "no_metric": sum(1 for s in selection if not s["metric"]), "selection": selection,
+            "next": f"Start the drafting helper (step 4), in ONE message. Then, in the same turn, run SCOPE wait --gen "
+                    f"{ev} --wait {WAIT_S}, and again, at once, while it returns `waiting`. " + NO_WORDS}
+
+
+# On Desktop every helper runs in the background, whatever the call asks ("Async agent launched" for all 115 Agent calls
+# of 5 sessions), and the drafting helper's finish woke the model for a line ("The test questions are being written; I'll
+# continue once they're done.": Desktop session, PR 270 at b2624d3c, 2026-12-03). A command waits for it instead.
+WAIT_S = 240
+WAIT_MAX_S = 540   # under a host's ten-minute tool limit, so no session improvises a `sleep`
+WAIT_POLL_S = 2
+NO_WORDS = "A helper's finish notice is no reason to write anything: write nothing, run SCOPE wait again."
+
+
+def _drafted(entry) -> bool:
+    """A draft slot the helper filled: a question, or its finding that none can be asked."""
+    return isinstance(entry, dict) and (bool(str(entry.get("question_natural") or "").strip())
+                                        or entry.get("answerable") is False)
+
+
+def cmd_wait(a) -> dict:
+    """Wait for the drafting helper: poll work/answers.json until every picked question is drafted, at most `wait` seconds."""
+    import time
+    work = pathlib.Path(a.gen) / "work"
+    if not (work / "selection.json").is_file():
+        raise Blocked("Run `pick` before `wait`.")
+    ids = [s["id"] for s in load(work / "selection.json", []) or []]
+    deadline = time.monotonic() + min(max(0, int(a.wait or 0)), WAIT_MAX_S)
+    while True:
+        try:
+            answers = load(work / "answers.json", {}) or {}
+        except json.JSONDecodeError:  # the helper is writing it
+            answers = {}
+        drafted = sum(1 for i in ids if _drafted(answers.get(i)))
+        if drafted == len(ids) or time.monotonic() >= deadline:
+            break
+        time.sleep(WAIT_POLL_S)
+    if drafted < len(ids):
+        return {"status": "waiting", "drafted": drafted, "of": len(ids),
+                "next": f"Run SCOPE wait --gen {a.gen} --wait {WAIT_S} again now, in this turn. " + NO_WORDS}
+    return {"status": "done", "drafted": drafted, "of": len(ids),
+            "next": "Every question is drafted: EVALGEN review --name <slug>, then SCOPE emit (step 5)."}
 
 
 def cmd_emit(a) -> dict:
@@ -354,6 +396,10 @@ def main(argv=None) -> int:
     c.add_argument("--spare", type=int, default=4, help="extra questions drafted in case a draft drops some")
     c.add_argument("--focus-count", type=int, default=2)
     c.set_defaults(func=cmd_pick)
+    c = s.add_parser("wait", help="wait for the drafting helper: until answers.json is filled, at most --wait seconds")
+    c.add_argument("--gen", required=True)
+    c.add_argument("--wait", type=int, default=WAIT_S)
+    c.set_defaults(func=cmd_wait)
     c = s.add_parser("emit", help="write the drafted set to .atlan-analytics/evals/sets/<name>.jsonl")
     c.add_argument("--gen", required=True)
     c.add_argument("--name", required=True)

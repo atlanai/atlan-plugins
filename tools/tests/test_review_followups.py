@@ -309,7 +309,7 @@ class QuietWork(unittest.TestCase):
 
     def test_scoring_the_answers_adds_no_words(self):
         run = self.text('accuracy-check/references/run.md')
-        self.assertIn('Write nothing between batches or while their answers are scored', run)
+        self.assertIn('Write nothing while their answers are scored', run)
 
 
 class ColumnNamesOnly(unittest.TestCase):
