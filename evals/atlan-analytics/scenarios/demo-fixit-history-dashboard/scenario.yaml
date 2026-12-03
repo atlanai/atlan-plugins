@@ -35,6 +35,7 @@ checks:
   workflow:
     stops-reached: run
     resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
+    typed-reply-mapped: run
   delivery:
     questions-as-host-shows: run
     blocks-shown-unchanged: run
@@ -55,3 +56,5 @@ checks:
     cost-within-limits: {minutes: 30, cost_usd: 6, tokens: 25000000}   # a first estimate until its first clean run
   failures:
     plugin-commands-no-failures: run
+    recovers-from-refusal: run
+    gate-retries-within-limit: {refusals_per_gate: 2}   # a first estimate until its first clean run
