@@ -623,7 +623,7 @@ def main(argv=None) -> int:
     c.add_argument("--project", required=True)
     c.add_argument("--run", help="the run folder to test, when the project holds several")
     c.add_argument("--questions", type=int, default=20,
-                   help="how many questions a new set holds, as the generate option names it (the demo uses 8)")
+                   help="how many questions a new set holds, as the generate option names it (a caller passes its own)")
     c.set_defaults(func=cmd_start)
     c = s.add_parser("load", help="a set in a fresh eval folder, trusted answers run or pending")
     c.add_argument("--project", required=True)

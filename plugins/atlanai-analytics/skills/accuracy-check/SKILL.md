@@ -49,7 +49,7 @@ check starts, and mark each done as it finishes.
    With no set in the project, or the person asking for new questions, generate one: run
    `eval-generation` `generate` with its default of 20 questions, then load the set it wrote. A
    caller that wants another size passes `--questions <n>` here and `--limit <n>` to its
-   `SCOPE pick` (the demo passes 8).
+   `SCOPE pick`.
 2. **Load the set.** `CHECK load --project <project> --file <set>` puts it in a fresh eval folder
    in `.atlan-analytics/evals/`. On a local run it runs each trusted SQL on the run's data, drops a question
    whose trusted SQL fails or returns nothing (`dropped`), and sets the rest up for scoring. On a
