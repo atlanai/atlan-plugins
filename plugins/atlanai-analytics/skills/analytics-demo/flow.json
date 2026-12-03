@@ -345,7 +345,12 @@
     {
      "id": "dashboard_built",
      "hidden": true,
-     "effect": "dashboard.built",
+     "effect": "job.flag",
+     "flag": "dashboard_built",
+     "journey": {
+      "step": "dashboard",
+      "answer": "built"
+     },
      "label": "Dashboard built",
      "description": "",
      "leads_to": {

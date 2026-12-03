@@ -359,6 +359,22 @@ class DemoFlow(unittest.TestCase):
         for module in sorted((TOOLKIT / 'scripts').rglob('*.py')):
             self.assertEqual(re.findall(r'\bfirm\b|dashboard_metrics', module.read_text()), [], module.name)
 
+    def test_a_flag_effect_sets_the_job_flag_and_journey_step_the_flow_names(self):
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job.update(dataset='yard', run_dir=str(self.folder / 'run'))
+        kit.job.save_job(self.folder, job)
+        calls = []
+        with mock.patch.object(kit.questions, 'project', side_effect=lambda *a, **k: calls.append(a) or {}):
+            kit.questions.choose(self.folder, 'demo.ask.after_answer.dashboard_built')
+        self.assertTrue(kit.job.load_job(self.folder)['dashboard_built'])
+        self.assertEqual(calls, [(str(self.folder / 'run'), 'journey', 'dashboard', '--answer', 'built')])
+        for module in sorted((TOOLKIT / 'scripts').rglob('*.py')):
+            self.assertEqual(re.findall(r'dashboard[._]built', module.read_text()), [], module.name)
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        del flow['questions']['demo.ask.after_answer']['options'][-1]['flag']
+        self.assertIn('a job.flag effect names its flag', ' '.join(kit.flow.check_flow(flow)))
+
     def test_a_typed_reply_is_recorded_where_the_question_takes_one(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, 'takes no typed reply'):

@@ -181,9 +181,30 @@
         "effect": {
           "enum": [
             "storage.keep_local",
-            "dashboard.built"
+            "job.flag"
           ],
-          "description": "What the toolkit records when this is picked."
+          "description": "What the toolkit records when this is picked. job.flag: the job flag named in `flag`, which a job: condition reads."
+        },
+        "flag": {
+          "type": "string",
+          "description": "The job flag a job.flag effect sets."
+        },
+        "journey": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step",
+            "answer"
+          ],
+          "properties": {
+            "step": {
+              "type": "string"
+            },
+            "answer": {
+              "type": "string"
+            }
+          },
+          "description": "With a job.flag effect: the step and answer the run's journey records."
         },
         "show_when": {
           "$ref": "#/$defs/condition",

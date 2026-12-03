@@ -200,9 +200,10 @@ def choose(folder, option_id, evidence=None, typed=None):
     effect = picked.get('effect')
     if effect == 'storage.keep_local' and job.get('run_dir'):
         project(job['run_dir'], 'journey', 'keep-local')
-    if effect == 'dashboard.built' and job.get('run_dir'):
-        job['dashboard_built'] = True
-        project(job['run_dir'], 'journey', 'dashboard', '--answer', 'built')
+    if effect == 'job.flag' and job.get('run_dir'):
+        job[picked['flag']] = True
+        if picked.get('journey'):   # the run's journey records the step too, as the flow names it
+            project(job['run_dir'], 'journey', picked['journey']['step'], '--answer', picked['journey']['answer'])
     move = picked.get('leads_to') or q.get('leads_to')
     if move and move.get('kind') == 'question':
         job['expect'] = move['run']
