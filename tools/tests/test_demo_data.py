@@ -647,11 +647,27 @@ class DemoFlow(unittest.TestCase):
         job = kit.job.load_job(self.folder)
         job['expect'] = 'demo.ask.after_answer'
         kit.job.save_job(self.folder, job)
-        aside = kit.questions.aside(self.folder, 'demo.ask.after_answer', 'How does that split by month?')
-        self.assertEqual(aside['next']['kind'], 'skill', 'a card that takes their words takes the aside as its typed reply')
-        self.assertIn('answer record --question "How does that split by month?"', aside['next']['say'])
+        typed = kit.questions.choose(self.folder, 'demo.ask.after_answer', typed='How does that split by month?')
+        self.assertEqual(typed['next']['kind'], 'skill', 'their question at a card that takes it is its typed reply')
+        self.assertIn('answer record --question "How does that split by month?"', typed['next']['say'])
         answered = kit.answers.record_answer(self.folder, 'How does that split by month?')
         self.assertEqual(answered['next'], {'kind': 'question', 'run': 'demo.ask.after_answer'})
+
+    def test_an_aside_at_a_card_that_takes_typed_words_leaves_it_open(self):
+        # demo-off-script at fc1e83f6 (2026-12-03), turn 7: "Can you use the past queries too?" (a change) went through
+        # question aside at demo.ask.ready, was recorded as its typed reply, and the job moved on to after_answer.
+        self.at(['sources', 'test', 'save'], **{'demo.setup.pick_demo': 'yard', 'demo.save.where_to_keep': 'local'})
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.ask.ready'
+        kit.job.save_job(self.folder, job)
+        self.assertTrue(kit.flow.load_flow(SKILL / 'flow.json')['questions']['demo.ask.ready'].get('typed'))
+        aside = kit.questions.aside(self.folder, 'demo.ask.ready', 'Can you use the past queries too?')
+        self.assertEqual((aside['next']['kind'], aside['next']['run']), ('question', 'demo.ask.ready'))
+        job = kit.job.load_job(self.folder)
+        self.assertNotIn('demo.ask.ready', job['picks'], 'an aside is never a pick or a typed reply')
+        self.assertNotIn('demo.ask.ready', job.get('typed', {}))
+        self.assertEqual(job['expect'], 'demo.ask.ready', 'the card stays open: the job does not move on')
+        self.assertEqual(kit.job.state(self.folder)['next_question'], 'demo.ask.ready')
 
     def test_a_rule_change_in_their_words_ends_on_the_next_question(self):
         # demo-off-script (2026-12-03), turn 11: the edits' string `next` ended the turn on the model's own summary.
