@@ -917,6 +917,13 @@ class ScopeTest(unittest.TestCase):
         out = subprocess.run([sys.executable, str(check.HARNESS), *args], capture_output=True, text=True)
         return json.loads(out.stdout)
 
+    def test_a_miss_reads_its_values_as_the_answer_card_does(self) -> None:
+        # Validation of PR 270 at bfa8f098 (2026-12-03), r42: "Expected Sprout, 0.56797583081571. Got 0.7777777777777778."
+        sys.path.insert(0, str(check.BUILD))
+        import analytics_eval as harness
+        self.assertEqual(harness._short(["Sprout", 0.56797583081571]), "Sprout, 0.568")
+        self.assertEqual(harness._short([0.7777777777777778, 1234567, None]), "0.778, 1,234,567, none")
+
     def test_every_run_gets_the_same_report_naming_the_run_it_is_compared_with(self) -> None:
         sys.path.insert(0, str(check.BUILD))
         ev = self.scored_check()
