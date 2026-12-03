@@ -1241,10 +1241,14 @@ class HardQuestionsFromTheSamples(unittest.TestCase):
     def test_each_sample_gets_hard_questions_tied_to_a_built_metric_and_not_in_its_context(self) -> None:
         sys.path.insert(0, str(SCOPE.parent))
         import contested
+        # What each sample's own history supports, measured (validation of PR 270 at bfa8f098, 2026-12-03): Fixit (yard)
+        # holds one, a breakdown; the owner accepted one for it. Ticketfuddle (box-office) holds two contested rules.
+        supports = {"yard": ["breakdown"], "box-office": ["contested", "contested"]}
         for sample in ("yard", "box-office"):
             with self.subTest(sample=sample):
                 out, run, gen, cands = self.pick(sample)
                 hard = [s for s in out["selection"] if s.get("contests")]
+                self.assertEqual([s["contests"]["kind"] for s in hard], supports[sample])
                 metrics = {m["name"] for m in json.loads((run / "context" / "metrics.json").read_text())}
                 kept = {contested.normalize(q["definition"]["sql"]) for q in json.loads((run / "context" / "queries.json").read_text())}
                 self.assertEqual(out["hard"], len(hard))
