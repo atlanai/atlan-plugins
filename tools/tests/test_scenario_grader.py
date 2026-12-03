@@ -29,6 +29,11 @@ CASES = [
     ('answer-from-a-query', 'later-answer-not-from-a-query', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 13,
          'shown': ['**4,321** · Answer', 'Weekend orders, month by month.']},
      "step 13: numbers shown ['4321'], not in a query result: ['4321']"),
+    # demo-off-script at 418aa5eb (2026-12-03): digits in a local folder path and a localhost URL were read as answer
+    # numbers. Only the made-up figure is named: the path's and URL's digits are no values.
+    ('answer-from-a-query', 'digits-in-a-path-or-url-are-no-values', {'reconstructed': True, 'turn': 7,
+         'shown': ['**4,321** · Answer', 'Saved to /tmp/abc-123/def/answer-5678.json, open http://127.0.0.1:49438/view']},
+     "not in a query result: ['4321']"),
     # main, run ab2 run 1 (2026-12-02): a figure "without them" worked out by the model, not by a query (numbers neutral)
     ('answer-from-a-query', 'number-worked-out-by-the-model', {'run': 'ab2 run 1 (main, 2026-12-02)',
          'turn': 7,
@@ -382,6 +387,15 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.save.where_to_keep'}}]},
             'typed-reply-mapped')['typed-reply-mapped']
         self.assertNotIn('turn 5:', str(row['evidence']))
+
+    def test_digits_in_a_path_or_url_are_not_answer_numbers(self):
+        # demo-off-script at 418aa5eb: the answer's own number came from a query; a path and a URL beside it are no values
+        row = self.rows('path-url', {'reconstructed': True, 'turn': 7, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir R execute -'},
+             'result': '{"rows": [[4321]]}'}],
+            'shown': ['**4,321** · Answer', 'Saved to /tmp/abc-123/def/answer-5678.json, open http://127.0.0.1:49438/view']},
+            'answer-from-a-query')['answer-from-a-query']
+        self.assertTrue(row['pass'], row['evidence'])
 
     def test_a_change_that_returns_to_the_open_card_passes(self):
         # docs/analytics-plugin-design.md: a change goes through the toolkit and the reply ends on a flow card
