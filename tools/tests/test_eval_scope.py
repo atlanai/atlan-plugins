@@ -107,6 +107,28 @@ class ScopeTest(unittest.TestCase):
             (self.tmp / "f.json").write_text(json.dumps(bad))
             self.assertEqual(self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json"))["status"], "BLOCKED")
 
+    def test_the_fixes_card_names_each_miss_by_its_number_and_question(self):
+        # Audit #4, the walk on Fixit (2026-12-03): the card read "Miss mined-02: ... Now: Billable utilisation can be
+        # answered as one overall figure.. Proposed: ..." and "I change Billable Utilisation so When the question ...".
+        ev = self.tmp / "ev"
+        (ev / "eval").mkdir(parents=True)
+        (ev / "work").mkdir()
+        (ev / "eval" / "cases.jsonl").write_text("".join(json.dumps({"case_id": c}) + "\n" for c in ("mined-01", "mined-02")))
+        (ev / "work" / "spec.json").write_text(json.dumps({"records": [
+            {"id": "mined-01", "question": "What did labour cost?"}, {"id": "mined-02", "question": "How busy were the crews?"}]}))
+        (self.tmp / "f.json").write_text(json.dumps([{
+            "misses": ["mined-02"], "why": "The question asks per crew member.", "metric": "Billable Utilisation",
+            "rule_now": "Answered as one overall figure.", "rule_proposed": "When the question is about crews, answer per crew member.",
+            "changes": [{"path": "description", "value": "x"}]}]))
+        ask = self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json"))["ask"]
+        self.assertEqual(ask["text"], 'Miss 2, "How busy were the crews?": The question asks per crew member. '
+                                      "Now: Answered as one overall figure. Proposed: When the question is about crews, "
+                                      "answer per crew member.")
+        self.assertEqual(ask["options"][0]["description"],
+                         "I change Billable Utilisation so when the question is about crews, answer per crew member.")
+        self.assertNotIn("..", json.dumps(ask))
+        self.assertNotIn("mined-02", json.dumps(ask))
+
     def test_a_miss_that_repeats_gets_one_fix_for_every_metric_it_touches(self):
         # A desktop run fixed waste rate's total row, and billable time missed the same way in the retest.
         ev = self.tmp / "ev"

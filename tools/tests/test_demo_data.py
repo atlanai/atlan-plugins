@@ -511,6 +511,23 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(picked['next']['kind'], 'skill')
         self.assertEqual(picked['next']['run'], 'accuracy-check')
 
+    def test_a_composed_card_takes_its_commands_result_piped_whole(self):
+        # Audit #4 (2026-12-03): the flow says to pipe `ACC fixes`'s output, which holds the card in `ask`; the toolkit
+        # took only a bare ask and refused the result as it came.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.pick_fixes'
+        kit.job.save_job(self.folder, job)
+        result = self.folder / 'fixes.json'
+        result.write_text(json.dumps({'status': 'ok', 'fixes': 1, 'ask': {
+            'question': 'Which fixes should I apply?', 'text': 'Miss 2, "How busy were the crews?": a rule.', 'options': [
+                {'label': 'Fix 1: Utilisation (Recommended)', 'description': 'I change Utilisation so it is per crew.'},
+                {'label': 'Keep the score', 'description': 'Apply nothing.'}]}}))
+        card = kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(result))
+        self.assertEqual([o['id'] for o in card['options']], ['demo.check.pick_fixes.1', 'demo.check.pick_fixes.keep'])
+        self.assertTrue(card['ask_native']['question'].startswith('Miss 2, "How busy were the crews?"'))
+        self.assertTrue(card['ask_native']['question'].endswith('Which fixes should I apply?'))
+
     def test_the_score_card_takes_its_lines_from_the_result_and_one_sentence_from_the_model(self):
         # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's free text.
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')

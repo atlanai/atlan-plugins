@@ -56,6 +56,10 @@ def given_options(qid, q, raw):
         given = json.loads(sys.stdin.read() if raw == '-' else Path(raw).read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
         raise FlowError(f'{qid}: the options are not readable JSON: {error}') from None
+    # The composing command's whole result, as its flow move says to pipe it (`ACC fixes`, `CHECK show`): its `ask`
+    # (audit #4, 2026-12-03: `ACC fixes` piped as it is was refused).
+    if isinstance(given, dict) and 'options' not in given and isinstance(given.get('ask'), dict):
+        given = given['ask']
     text = given.get('text', '') if isinstance(given, dict) else ''
     # The composing command's own question ("Test your agent on these 8 questions?"): a flow question that names none
     # asked it empty, and the model typed its own (Desktop session, PR 270 at f0845597, 2026-12-03).
