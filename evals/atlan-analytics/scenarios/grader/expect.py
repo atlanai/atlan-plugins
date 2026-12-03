@@ -145,6 +145,10 @@ def expand(spec: dict, plugins: Path) -> dict:
             stops[qid] = plan[-1]['expected'] = {'end': True}
             continue
         q = questions[qid]
+        if q.get('typed') and q.get('text_from') and not any(not o.get('hidden') for o in q.get('options') or []):
+            # A printed card that takes their words (the score with its misses): the toolkit hands it over, no question
+            stops[qid] = plan[-1]['expected'] = {'printed': True}
+            continue
         if 'composed_by' in q or q.get('options_from') == 'given':   # its options come from a command, not the flow
             stops[qid] = plan[-1]['expected'] = {'composed': (q.get('composed_by') or {}).get('kind') or 'given'}
             continue

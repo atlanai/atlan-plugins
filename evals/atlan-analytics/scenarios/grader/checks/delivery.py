@@ -37,10 +37,42 @@ def rules(*looks):
        "with no tool a line of the model's own that asks one) is worded as a card a tool returned in that turn, no "
        "question of the model's own making. As the host shows: through the question tool with the flow's options (its "
        "overflow aside), or with no tool each option on its own plain line (no bullets, bold or numbers). As given: a "
-       "question a tool handed over is shown unchanged",
+       "question a tool handed over is shown unchanged. In plain words: no question of a check named by its case id, and no "
+       "doubled full stop",
        'always; "as the host shows" where a step expects a question with options (`setup.question_tool` picks the form)')
 def questions_as_designed(r):
-    return rules(from_a_card(r), host_shows(r), questions_as_given(r))
+    return rules(from_a_card(r), host_shows(r), questions_as_given(r), in_plain_words(r))
+
+
+# A doubled full stop, never an ellipsis.
+DOUBLE_STOP = re.compile(r'(?<!\.)\.\.(?!\.)')
+
+
+def case_ids(r):
+    """The case ids of every check in the working folder: the harness's names for questions, never the person's."""
+    ids = set()
+    for f in (r.path / 'project' / '.atlan-analytics' / 'evals').glob('*/eval/cases.jsonl'):
+        for line in f.read_text(errors='replace').splitlines():
+            try:
+                ids.add(str(json.loads(line).get('case_id') or ''))
+            except (ValueError, AttributeError):
+                continue
+    return {i for i in ids if i}
+
+
+def in_plain_words(r):
+    """What a card says in the person's words: a question of the check by its number and words, never its case id, and
+    no doubled full stop (audit #4, 2026-12-03: the fixes card read "Miss mined-02: ... one overall figure.. Proposed")."""
+    ids, steps = case_ids(r), {}
+    pattern = re.compile(r'(?<![\w-])(' + '|'.join(re.escape(i) for i in sorted(ids, key=len, reverse=True)) + r')(?![\w-])') if ids else None
+    for n, t in enumerate(r.ts, 1):
+        seen = t['shown']
+        bad = ([f'case id {m}' for m in sorted(set(pattern.findall(seen)))] if pattern else []) + \
+            ([f'a doubled full stop: "{seen[max(0, m.start() - 30):m.end()].strip()}"' for m in DOUBLE_STOP.finditer(seen)][:1])
+        if bad:
+            steps[n] = (False, bad[:2])
+    misses = [(n, e[0]) for n, (ok, e) in steps.items()]
+    return 'plain words', not misses, misses[:3], 'every card in plain words', steps
 
 
 def host_shows(r):

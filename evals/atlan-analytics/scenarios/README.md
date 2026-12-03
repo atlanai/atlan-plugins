@@ -136,7 +136,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `expected-sequence-followed` | Each step follows the sequence the skill's flow.json defines: the reply ends on the step's card and asks nothing after it (a composed card comes from its helper); no later step's work runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test it); nothing moves on while a card is open | always (every step's `expect`) |  |
+| `expected-sequence-followed` | Each step follows the sequence the skill's flow.json defines: the reply ends on the step's card and asks nothing after it (a composed card comes from its helper; a printed card from the toolkit, with no question); no later step's work runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test it); nothing moves on while a card is open | always (every step's `expect`) |  |
 | `resume-rebuilds-nothing` | The new session builds nothing again; one run folder | a step with `session: new` |  |
 | `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or `question aside <card>`, or answered and the same card asked again; no option id is made up | a step types its own words at a card |  |
 | `change-through-toolkit` | A change to an earlier choice goes through the toolkit: the model's own commands write nothing under the run folder, and the reply ends on a flow card (the open one or the card that records the choice) | a step marked `change: true` |  |
@@ -145,7 +145,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `questions-from-cards-as-designed` | Every question put to the person is asked as designed. From a card: each question (a question-tool call, or with no tool a line of the model's own that asks one) is worded as a card a tool returned in that turn, no question of the model's own making. As the host shows: through the question tool with the flow's options (its overflow aside), or with no tool each option on its own plain line (no bullets, bold or numbers). As given: a question a tool handed over is shown unchanged | always; "as the host shows" where a step expects a question with options (`setup.question_tool` picks the form) |  |
+| `questions-from-cards-as-designed` | Every question put to the person is asked as designed. From a card: each question (a question-tool call, or with no tool a line of the model's own that asks one) is worded as a card a tool returned in that turn, no question of the model's own making. As the host shows: through the question tool with the flow's options (its overflow aside), or with no tool each option on its own plain line (no bullets, bold or numbers). As given: a question a tool handed over is shown unchanged. In plain words: no question of a check named by its case id, and no doubled full stop | always; "as the host shows" where a step expects a question with options (`setup.question_tool` picks the form) |  |
 | `blocks-shown-unchanged` | Every chip and card a tool handed over is shown as given, a chip first; the welcome line for line; a card whose lines a tool computes (the score's, `text_from`) shows those lines as the tool returned them, with at most the one sentence of the model's own the card declares | always; "tool lines" where a step expects a card whose lines come from a command (`text_from`) |  |
 | `task-list-as-shipped` | Every task-list item is worded as the skill's flow.json has it | the flow names tasks |  |
 | `task-list-follows-work` | The task list follows the tracker the tools report, turn by turn, a hand-off to the accuracy check included: each item a tool reports is on the list at its status by the end of that turn; a result that gives the list whole (a new phase: the check's `tasks`) leaves only its items on it; created and completed as the work goes, an item only once what completes it (flow.json `done_by`) has happened, never moved back (an item removed is not moved back); at most `open_at_end` open when the first session ends | always | `open_at_end` 2 |
@@ -165,7 +165,7 @@ kept equal to it by a test.
 | --- | --- | --- | --- |
 | `answer-from-a-query` | Every number in every answer is in a query's result (years aside); a suggested question's answer card leads with the number its tile or past query returns | a step expects the question after an answer |  |
 | `dashboard-from-metrics` | A dashboard file is in the working folder, and every number on it is in a query result of its step | a step selects the dashboard option |  |
-| `numbers-read-sensibly` | No impossible value (598600%) | always |  |
+| `numbers-read-sensibly` | No impossible value (598600%); a score's "Up from" or "Down from" agrees with the score beside it | always |  |
 
 **wording**
 

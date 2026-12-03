@@ -218,8 +218,16 @@ def dashboard(r):
     return Result(ok, evidence, steps={n + 1: (ok, evidence)})
 
 
-@check('numbers-read-sensibly', 'numbers', 'No impossible value (598600%)')
+# A score's line and the before-the-fix line beside it.
+SCORE_AND_BEFORE = re.compile(r'Accuracy: (\d+)%\.?\s*\n\s*(Up|Down) from (\d+)%')
+
+
+@check('numbers-read-sensibly', 'numbers', 'No impossible value (598600%); a score\'s "Up from" or "Down from" agrees with '
+       'the score beside it')
 def sensible(r):
     text = '\n'.join(b for _, b in blocks(r)) + '\n' + r.shown_all
     odd = sorted(set(IMPOSSIBLE.findall(text)))
+    # Audit #7 (2026-12-03): "Accuracy: 86%." over "Up from 88% before the fix.", a fall read as a rise.
+    odd += [f'{m.group(2)} from {m.group(3)}% beside {m.group(1)}%' for m in SCORE_AND_BEFORE.finditer(text)
+            if (m.group(2) == 'Up') != (int(m.group(1)) > int(m.group(3)))]
     return Result(r.shown_all and not odd, odd[:3] or 'ok')
