@@ -194,7 +194,11 @@ def aside(folder, qid, typed):
     job.setdefault('asides', []).append({'question': qid, 'typed': typed})
     job['expect'] = qid
     save_job(folder, job)
-    return reply(folder, job, {'recorded': qid, 'aside': typed, 'detour': DETOUR},
+    detour = DETOUR
+    if q.get('typed'):   # their reply to this card belongs in choose --typed (demo-off-script at 418aa5eb, turn 8: a data question sent as an aside)
+        detour += (f' This card takes their own words: if this is their reply to the card, use question choose {qid} '
+                   f'--typed instead.')
+    return reply(folder, job, {'recorded': qid, 'aside': typed, 'detour': detour},
                  back_to_open(job, f'after the detour, question get {qid} and ask it again'))
 
 
