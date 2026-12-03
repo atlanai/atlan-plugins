@@ -1158,7 +1158,9 @@ def _parts(kind, s):
                 'more': None if s.get('standalone') else ['How this was worked out', s.get('page')]}
     if kind == 'edit' and s.get('values'):
         name, before, after = (s['values'][0] + ['', '', ''])[:3]
-        return {'icon': 'edit', 'title': 'Definition changed', 'pre': name, 'value': '%s → %s' % (before, after),
+        # No arrow where no computed value moved (a description or an example changed): only the words before and after.
+        return {'icon': 'edit', 'title': 'Definition changed', 'pre': name,
+                'value': '%s → %s' % (before, after) if before or after else '',
                 'ba': [['Before', before, s.get('before') or ''], ['After', after, s.get('after') or '']],
                 'chips': ([('+ Now counted: ' + ', '.join(s['added']))] if s.get('added') else [])
                 + ([('- No longer counted: ' + ', '.join(s['removed']))] if s.get('removed') else []),
