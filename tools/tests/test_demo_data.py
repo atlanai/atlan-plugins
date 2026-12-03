@@ -1116,6 +1116,35 @@ class DemoFlow(unittest.TestCase):
         flow['tasks']['demo.task.oops'] = {'text': 'Merge', 'match': 'Split'}
         self.assertIn('match must be the start of its text', ' '.join(kit.flow.check_flow(flow)))
 
+    def test_the_checks_items_come_from_the_flow_with_statuses_from_its_folder(self):
+        # Audit #13 (2026-12-03): in the check the toolkit's tracker listed nothing (the run's checklist holds the build's
+        # items only), and accuracy-check carried its own copy of the wording. The items are the flow's, each status
+        # from what completes it: a pick, or its command's mark in the check's folder.
+        run = self.folder / '.atlan-analytics' / 'run_x'
+        run.mkdir(parents=True)
+        self.set_card()
+        job = kit.job.load_job(self.folder)
+        job['run_dir'] = str(run)
+        kit.job.save_job(self.folder, job)
+        listed = {'checklist': [{'id': 'ask', 'content': '', 'status': 'completed'}]}
+        status = lambda: [(x['content'], x['status']) for x in kit.job.state(self.folder)['tracker']]  # noqa: E731
+        ev = self.folder / '.atlan-analytics' / 'evals' / 'run_x'
+        with mock.patch.object(kit.job, 'project', return_value=listed):
+            self.assertEqual(status(), [('Check your test questions', 'in_progress'),
+                                        ('Run your agent on each question', 'pending'), ('Score the answers', 'pending')])
+            (ev / 'work').mkdir(parents=True)
+            (ev / 'work' / 'spec.json').write_text('{}')
+            self.assertEqual([s for _, s in status()], ['completed', 'in_progress', 'pending'])
+            (ev / 'hillclimb' / 'baseline').mkdir(parents=True)
+            (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{}\n')
+            self.assertEqual([s for _, s in status()], ['completed', 'completed', 'completed'])
+            (ev / 'fixes.json').write_text('[]')
+            self.assertEqual(status()[3:], [('Find what to fix', 'completed'), ('Apply the fix', 'in_progress'),
+                                            ('Test again', 'pending')])
+            (ev / 'hillclimb' / 'v1').mkdir()
+            (ev / 'hillclimb' / 'v1' / 'results.jsonl').write_text('{}\n')
+            self.assertEqual({s for _, s in status()}, {'completed'})
+
     def test_a_new_phase_replaces_the_task_list(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): the check's three items were appended under the build's eight,
         # "Ask your agent a question" still in progress. The owner's decision: a new phase replaces the list.
@@ -1135,14 +1164,16 @@ class DemoFlow(unittest.TestCase):
             self.assertEqual([t['id'] for t in st['tracker']], build)
             picked = kit.questions.choose(self.folder, 'demo.ask.after_answer.check')
             st = picked['state']
-            self.assertEqual((st['phase'], st['tracker']), ('check', []), 'the build\'s items are not the check\'s')
-            self.assertIn('now holds only the check\'s items', st['tasks'])
+            check_items = ['check_questions', 'check_run', 'check_score']
+            self.assertEqual((st['phase'], [x['id'] for x in st['tracker']]), ('check', check_items),
+                             'the build\'s items are not the check\'s')
+            self.assertIn('now holds only the tracker\'s items', st['tasks'])
             self.assertIn('remove every other item', st['tasks'])
             self.assertIn(kit.job.TRACKER_ONLY, st['tasks'])
             self.assertTrue(picked['relay'].startswith('Before anything else: The task list now holds only'))
             # Back at the demo's cards after the check: the build's items are never handed over again.
             back = kit.job.state(self.folder)
-            self.assertEqual((back['phase'], back['tracker']), ('check', []))
+            self.assertEqual((back['phase'], [x['id'] for x in back['tracker']]), ('check', check_items))
             self.assertNotIn('tasks', back)
         flow = json.loads((SKILL / 'flow.json').read_text())
         flow['tasks']['demo.task.ask']['phase'] = 'wrap'

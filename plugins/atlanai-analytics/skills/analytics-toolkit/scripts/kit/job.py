@@ -177,6 +177,65 @@ def worded(job, item, warnings):
     return content if content.startswith(keep) else text
 
 
+def check_folder(job):
+    """The newest accuracy check of the job's run started since the check was picked: its eval folder, read as data
+    (`<working folder>/.atlan-analytics/evals/<run name>`, or -2, -3 for a later one), or None."""
+    run = Path(job.get('run_dir') or '')
+    since = job.get('check_started_at') or 0
+    root = run.parent / 'evals'
+    found = [ev for ev in (root.glob(run.name + '*') if run.name and root.is_dir() else [])
+             if (ev / 'work' / 'spec.json').is_file() and (ev / 'work' / 'spec.json').stat().st_mtime >= since
+             and (ev.name == run.name or ev.name[len(run.name):].lstrip('-').isdigit())]
+    return max(found, key=lambda ev: (ev / 'work' / 'spec.json').stat().st_mtime, default=None)
+
+
+def skill_done(ev, command, runs_needed):
+    """Whether another skill's command a task names has left its mark in the check's folder."""
+    if ev is None:
+        return False
+    if command == 'CHECK load':
+        return (ev / 'work' / 'spec.json').is_file()
+    if command == 'CHECK confirm':
+        return (ev / 'work' / 'confirmed.json').is_file()
+    if command == 'ACC fixes':
+        return (ev / 'fixes.json').is_file()
+    if command == 'ACC result':
+        scored = [d for d in (ev / 'hillclimb').glob('*') if d.name != 'raw' and (d / 'results.jsonl').is_file()]
+        return len(scored) >= runs_needed
+    return False
+
+
+def flow_items(job, phase, done):
+    """The phase's items the run's checklist does not list (the accuracy check's), each with its status worked out from
+    what completes it (`done_by`): a pick, or the mark its command leaves in the check's folder. Items after the first
+    one `ACC fixes` completes show once fixes are written; one `ACC result` completes after a fix needs the test again.
+    The check's list was the accuracy skill's own copy, and the toolkit's tracker showed nothing in the check (audit
+    #13, 2026-12-03)."""
+    tasks = [(k.rpartition('.')[2], v) for k, v in (job['_flow'].get('tasks') or {}).items()
+             if not k.startswith('_') and isinstance(v, dict) and v.get('phase') == phase]
+    tasks = [(k, v) for k, v in tasks if k not in done]
+    if not tasks:
+        return []
+    ev = check_folder(job)
+    items, fixes_seen = [], 0
+    for k, v in tasks:
+        kind, _, what = str(v.get('done_by') or '').partition(':')
+        command = what.partition(' ')[2] if kind == 'skill' else ''
+        if command == 'ACC fixes':
+            fixes_seen += 1
+            if not skill_done(ev, 'ACC fixes', 0):
+                break
+        if kind == 'question':
+            ok = what in job['picks'] and ev is not None
+        else:
+            ok = skill_done(ev, command, 1 + fixes_seen)
+        items.append({'id': k, 'content': v['text'], 'status': 'completed' if ok else 'pending'})
+    first = next((i for i in items if i['status'] != 'completed'), None)
+    if first:
+        first['status'] = 'in_progress'
+    return items
+
+
 def current_stage(job, done):
     stages = job['_flow']['stages']['stages']
     # A repeat stage is current once any of its enters_when holds, an earlier stage done or not: "Check how accurate it
@@ -243,6 +302,10 @@ def state(folder, job=None):
     ours = task_phases(job['_flow'])
     shown = {k: v for k, v in done.items() if not phase or ours.get(k) == phase}   # only the current phase's items
     tracker = [{'id': k, 'content': labels.get(k), 'status': v} for k, v in shown.items()]
+    if phase:
+        extra = flow_items(job, phase, done)
+        tracker += extra
+        shown = {**shown, **{i['id']: i['status'] for i in extra}}
     out = {'stage': current['id'], 'open': [c for c in current.get('done_when', []) if not holds(c, job, done)],
            'next_question': nxt, 'due': due, 'phase': phase, 'tracker': tracker,
            'run_dir': job.get('run_dir'), 'sample': job.get('dataset')}

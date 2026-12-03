@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+import time
 
 from kit.flow import FlowError, fill, holds, options_of, then_of
 from kit.job import back_to_open, current_stage, facts_file, load_job, picked_sample, project, reply, save_job, steps
@@ -324,6 +325,7 @@ def choose(folder, option_id, evidence=None, typed=None):
         project(job['run_dir'], 'journey', 'keep-local')
     if effect == 'job.flag' and job.get('run_dir'):
         job[picked['flag']] = True
+        job[picked['flag'] + '_at'] = time.time()   # what the flag starts is read from files written since
         if picked.get('journey'):   # the run's journey records the step too, as the flow names it
             project(job['run_dir'], 'journey', picked['journey']['step'], '--answer', picked['journey']['answer'])
     move = picked.get('leads_to') or q.get('leads_to')

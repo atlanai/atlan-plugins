@@ -370,6 +370,18 @@ CASES = [
                     'result': json.dumps({'status': 'ok', 'tasks': [{'content': c, 'status': 'completed'} for c in (
                         'Check your test questions', 'Run your agent on each question', 'Score the answers')]})}]},
      'turn 10: "Check your test questions" reported completed, never on the list'),
+    # Audit #13 (2026-12-03): in a job's folder the check's items come from the toolkit's tracker (`job state`), and a
+    # list that never took them fails the same way
+    ('task-list-follows-work', 'list-ignored-the-jobs-check-tracker', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
+         'calls': [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+                   {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'},
+                    'result': json.dumps({'state': {'phase': 'check', 'tracker': [
+                        {'id': k, 'content': c, 'status': 'completed'} for k, c in (
+                            ('check_questions', 'Check your test questions'), ('check_run', 'Run your agent on each question'),
+                            ('check_score', 'Score the answers'))]}})}]},
+     'turn 10: "Check your test questions" reported completed, never on the list'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after 16:34 through the check and caught
     # up at the score; its end state passed. Reconstructed: the check's start reports its items, the next turn lists them.
     ('task-list-follows-work', 'stalled-then-caught-up', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
