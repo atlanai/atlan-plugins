@@ -20,8 +20,8 @@ python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 | Scenario | The journey |
 | --- | --- |
 | `demo-ticketfuddle-resume` | Ticketfuddle from its dashboard, kept on this machine, resumed in a new session, a typed question, done |
-| `demo-fixit-history-dashboard` | Fixit from its dashboard and past queries, kept on this machine, a typed question, a dashboard, the accuracy check's written set skipped at its card, done |
-| `demo-accuracy-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, its fix and a test again |
+| `demo-fixit-history-dashboard-check-no-improve` | Fixit from its dashboard and past queries, kept on this machine, a typed question, a dashboard, the accuracy check's written set skipped at its card, done |
+| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, its fix and a test again |
 | `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover |
 
 ## The scenario
@@ -79,7 +79,7 @@ step's events as `turn<N>.events.jsonl`; Codex reports tokens, not cost.
             {"id": "cost-within-limits", "dimension": "cost", "status": "pass", "pass": true,
              "evidence": "5.6 min, $2.25, 8,298,079 tokens", "value": {"minutes": 5.6, "cost_usd": 2.25, "tokens": 8298079}},
             {"id": "dashboard-from-metrics", "dimension": "numbers", "status": "skipped", "pass": true,
-             "evidence": "no dashboard step: demo-fixit-history-dashboard covers it"}],
+             "evidence": "no dashboard step: demo-fixit-history-dashboard-check-no-improve covers it"}],
  "steps": [{"step": 1, "say": "Give me the Atlan Analytics demo.", "expect": "demo.setup.pick_demo",
             "checks": {"expected-sequence-followed": {"pass": true, "evidence": "ends on its question"}}}]}
 ```

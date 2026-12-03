@@ -1,10 +1,10 @@
 # A scenario holds only what this journey decides: who the person is (the setup cell), what they say or
 # select, and which checks it runs. What each step should show is read from what the plugin ships
 # (see ../README.md).
-#   python3 evals/atlan-analytics/scenarios/run.py demo-fixit-history-dashboard --plugins plugins
+#   python3 evals/atlan-analytics/scenarios/run.py demo-fixit-history-dashboard-check-no-improve --plugins plugins
 schema_version: "5.0"
 skill: analytics-demo
-name: demo-fixit-history-dashboard
+name: demo-fixit-history-dashboard-check-no-improve
 summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a typed question, a dashboard, the accuracy check's written set skipped at its card, then done.
 
 setup:
@@ -52,7 +52,7 @@ checks:
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
-    score-rises-after-fix: {skip: "no fix: the written set is skipped at its card; demo-accuracy-loop covers it"}
+    score-rises-after-fix: {skip: "no fix: the written set is skipped at its card; demo-ticketfuddle-input-agent-only-improve-loop covers it"}
     first-score-below-full: {skip: "no score: the written set is skipped at its card"}
   numbers:
     answer-from-a-query: run

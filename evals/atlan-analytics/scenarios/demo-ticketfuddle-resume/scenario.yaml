@@ -44,18 +44,18 @@ checks:
     questions-as-host-shows: run
     questions-from-cards: run
     blocks-shown-unchanged: run
-    score-lines-from-result: {skip: "no accuracy check: demo-accuracy-loop covers it"}
+    score-lines-from-result: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
     task-list-as-shipped: run
     task-list-follows-work: run
-    task-list-through-the-check: {skip: "no accuracy check: demo-accuracy-loop covers it"}
+    task-list-through-the-check: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
-    score-rises-after-fix: {skip: "no accuracy check: demo-accuracy-loop covers it"}
-    first-score-below-full: {skip: "no accuracy check: demo-accuracy-loop covers it"}
+    score-rises-after-fix: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
+    first-score-below-full: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
   numbers:
     answer-from-a-query: run
-    dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard covers it"}
+    dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard-check-no-improve covers it"}
     numbers-read-sensibly: run
   wording:
     own-words-follow-voice: run
