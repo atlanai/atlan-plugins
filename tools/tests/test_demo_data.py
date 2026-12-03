@@ -1,6 +1,5 @@
 """The bundled demos: each opens in a working folder, surveys and loads as its manifest says, and
 the engine configuration a local setup run writes for itself."""
-import importlib.util
 import json
 import sys
 import re
@@ -18,10 +17,10 @@ import local_data
 
 SKILL = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-demo'
 TOOLKIT = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-toolkit'
-spec = importlib.util.spec_from_file_location('toolkit', TOOLKIT / 'scripts/toolkit.py')
-demo_data = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(demo_data)
-demo_data.SAMPLES = SKILL / 'assets'
+sys.path.insert(0, str(TOOLKIT / 'scripts'))
+import toolkit  # noqa: E402
+import kit.flow  # noqa: E402
+toolkit.SAMPLES = SKILL / 'assets'
 
 
 class BundledDemos(unittest.TestCase):
@@ -32,7 +31,7 @@ class BundledDemos(unittest.TestCase):
 
     def surveyed(self, demo):
         """Open the demo and survey it into a run placed as the skill places it."""
-        placed = demo_data.open_demo(demo, self.folder)
+        placed = toolkit.open_demo(demo, self.folder)
         run_dir = resolve_run(self.folder)
         run = Project(run_dir)
         run.survey(placed['working_folder'])
@@ -40,7 +39,7 @@ class BundledDemos(unittest.TestCase):
 
     def loaded(self, demo):
         placed, run_dir, run = self.surveyed(demo)
-        asked = demo_data.requests(demo, run_dir)
+        asked = toolkit.requests(demo, run_dir)
         run.prepare(json.loads(Path(asked['prepare']).read_text()))
         run.bind(asked['database'], schema=asked['schema'])
         return placed, run_dir, run, asked
@@ -55,10 +54,10 @@ class BundledDemos(unittest.TestCase):
         self.assertNotIn('analytics-demo/', skill)
 
     def test_every_demo_has_facts_and_a_manifest(self):
-        self.assertEqual(demo_data.demos(), ['box-office', 'yard'])
-        for demo in demo_data.demos():
-            facts = demo_data.manifest(demo)
-            self.assertIn(facts['bi'], demo_data.files(demo), demo)
+        self.assertEqual(toolkit.demos(), ['box-office', 'yard'])
+        for demo in toolkit.demos():
+            facts = toolkit.manifest(demo)
+            self.assertIn(facts['bi'], toolkit.files(demo), demo)
             self.assertTrue(facts['facts']['dashboard_file'].endswith('-dashboard.html'), demo)
             self.assertEqual(Path(facts['database']).stem, facts['schema'], demo)
             self.assertFalse((SKILL / 'assets' / demo / facts['database']).exists(), demo)
@@ -72,13 +71,13 @@ class BundledDemos(unittest.TestCase):
                 self.assertNotIn(b'\x00', data, path)
 
     def test_pieces_are_whole_in_the_working_folder(self):
-        placed = Path(demo_data.open_demo('box-office', self.folder)['working_folder'])
+        placed = Path(toolkit.open_demo('box-office', self.folder)['working_folder'])
         tickets = (placed / 'data/tickets.csv').read_text().splitlines()
         self.assertTrue(tickets[0].startswith('ticket_id,'))
         self.assertEqual(sum(line.startswith('ticket_id,') for line in tickets), 1)
         self.assertFalse(list(placed.rglob('*.part*')))
-        yard = Path(demo_data.open_demo('yard', self.folder)['working_folder'])
-        with zipfile.ZipFile(yard / demo_data.manifest('yard')['bi']) as template:
+        yard = Path(toolkit.open_demo('yard', self.folder)['working_folder'])
+        with zipfile.ZipFile(yard / toolkit.manifest('yard')['bi']) as template:
             self.assertEqual(template.namelist()[0], '[Content_Types].xml')
             self.assertEqual(template.read('Version').decode('utf-16-le'), '1.28')
         self.assertFalse(list(yard.rglob('*.parts')))
@@ -88,11 +87,11 @@ class BundledDemos(unittest.TestCase):
             parts = {n: Path(tmp) / f'x.csv.part{n}' for n in (1, 3)}
             for path in parts.values():
                 path.write_text('a\n')
-            with self.assertRaisesRegex(demo_data.DemoError, 'a part is missing'):
-                demo_data.content('data/x.csv', parts)
+            with self.assertRaisesRegex(toolkit.DemoError, 'a part is missing'):
+                toolkit.content('data/x.csv', parts)
 
     def test_each_demo_loads_and_configures_its_engine(self):
-        for demo in demo_data.demos():
+        for demo in toolkit.demos():
             with self.subTest(demo=demo):
                 placed, run_dir, run = self.surveyed(demo)
                 source = Path(placed['working_folder'])
@@ -100,8 +99,8 @@ class BundledDemos(unittest.TestCase):
                 self.assertFalse(run_dir.is_relative_to(source))
                 sources = run.current()['sources']
                 dashboards = [s for s in sources if s['kind'] in ('powerbi', 'tableau')]
-                self.assertEqual([s['path'] for s in dashboards], [demo_data.manifest(demo)['bi']])
-                asked = demo_data.requests(demo, run_dir)
+                self.assertEqual([s['path'] for s in dashboards], [toolkit.manifest(demo)['bi']])
+                asked = toolkit.requests(demo, run_dir)
                 self.assertEqual((run_dir / 'demo-prepare.json').stat().st_mode & 0o777, 0o600)
                 result = run.prepare(json.loads(Path(asked['prepare']).read_text()))
                 self.assertEqual(len(result['tables']), asked['tables'])
@@ -128,11 +127,11 @@ class BundledDemos(unittest.TestCase):
                 only = json.loads(Path(run.engine_config({'sources': 'dashboard'})['config']).read_text())
                 self.assertEqual(only['inputs']['history'], [])
                 self.assertNotIn('history', only['settings']['local-files'])
-                demo_data.open_demo(demo, self.folder)
+                toolkit.open_demo(demo, self.folder)
 
     def test_a_loaded_database_is_bound_not_prepared_again(self):
         placed, run_dir, run, asked = self.loaded('yard')
-        again = demo_data.requests('yard', run_dir)
+        again = toolkit.requests('yard', run_dir)
         self.assertIsNone(again['prepare'])
         self.assertEqual(again['database'], asked['database'])
 
@@ -140,13 +139,13 @@ class BundledDemos(unittest.TestCase):
         placed, run_dir, run = self.surveyed('yard')
         (Path(placed['working_folder']) / 'data/mine.csv').write_text('a,b\n1,2\n')
         run.survey(placed['working_folder'])
-        asked = demo_data.requests('yard', run_dir)
+        asked = toolkit.requests('yard', run_dir)
         tables = [t['table'] for t in json.loads(Path(asked['prepare']).read_text())['tables']]
         self.assertEqual(len(tables), 5)
         self.assertNotIn('site.mine', tables)
 
     def test_reopening_removes_what_the_skill_dropped_and_keeps_the_persons_files(self):
-        first = demo_data.open_demo('yard', self.folder)
+        first = toolkit.open_demo('yard', self.folder)
         source = Path(first['working_folder'])
         ledger = source.parent / '.yard-files.json'
         (source / 'powerbi/model.bim').write_text('{}')
@@ -154,20 +153,20 @@ class BundledDemos(unittest.TestCase):
         (self.folder / 'escape.txt').write_text('outside')
         notes = source / 'notes.txt'
         notes.write_text('mine')
-        database = source / demo_data.manifest('yard')['database']
+        database = source / toolkit.manifest('yard')['database']
         database.write_bytes(b'prepared')
-        again = demo_data.open_demo('yard', self.folder)
+        again = toolkit.open_demo('yard', self.folder)
         self.assertEqual((again['status'], again['database_exists']), ('refreshed', True))
         self.assertFalse((source / 'powerbi/model.bim').exists())
         self.assertTrue((self.folder / 'escape.txt').exists())
         self.assertEqual(notes.read_text(), 'mine')
         (source / 'history/querylog.jsonl').write_text('{}\n')
-        self.assertTrue(demo_data.open_demo('yard', self.folder)['database_exists'])
+        self.assertTrue(toolkit.open_demo('yard', self.folder)['database_exists'])
         (source / 'data/crew.csv').write_text('stale\n')
-        refreshed = demo_data.open_demo('yard', self.folder)
+        refreshed = toolkit.open_demo('yard', self.folder)
         self.assertEqual((refreshed['status'], refreshed['database_exists']), ('refreshed', False))
         self.assertEqual((source / 'data/crew.csv').read_bytes(), (SKILL / 'assets/yard/data/crew.csv').read_bytes())
-        self.assertEqual(demo_data.open_demo('yard', self.folder)['status'], 'current')
+        self.assertEqual(toolkit.open_demo('yard', self.folder)['status'], 'current')
 
     def test_engine_config_refuses_what_it_cannot_configure(self):
         placed, run_dir, run = self.surveyed('yard')
@@ -254,17 +253,17 @@ class BundledDemos(unittest.TestCase):
         self.assertEqual(json.loads(Path(first['config']).read_text())['inputs']['history'], [])
 
     def test_requests_need_a_survey_of_the_working_folder(self):
-        with self.assertRaisesRegex(demo_data.DemoError, 'Survey the demo'):
-            demo_data.requests('yard', self.folder / 'run')
+        with self.assertRaisesRegex(toolkit.DemoError, 'Survey the demo'):
+            toolkit.requests('yard', self.folder / 'run')
         placed, run_dir, run = self.surveyed('box-office')
-        with self.assertRaisesRegex(demo_data.DemoError, 'not the yard working folder'):
-            demo_data.requests('yard', run_dir)
+        with self.assertRaisesRegex(toolkit.DemoError, 'not the yard working folder'):
+            toolkit.requests('yard', run_dir)
 
     def test_unknown_demo_and_missing_folder_are_refused(self):
-        with self.assertRaisesRegex(demo_data.DemoError, 'box-office, yard'):
-            demo_data.open_demo('../yard', self.folder)
-        with self.assertRaisesRegex(demo_data.DemoError, 'not a folder'):
-            demo_data.open_demo('yard', self.folder / 'missing')
+        with self.assertRaisesRegex(toolkit.DemoError, 'box-office, yard'):
+            toolkit.open_demo('../yard', self.folder)
+        with self.assertRaisesRegex(toolkit.DemoError, 'not a folder'):
+            toolkit.open_demo('yard', self.folder / 'missing')
 
 
 if __name__ == '__main__':
@@ -280,54 +279,54 @@ class DemoFlow(unittest.TestCase):
         self.folder = Path(tmp.name).resolve()
 
     def test_the_demo_flow_is_valid(self):
-        self.assertEqual(demo_data.check_flow(json.loads((SKILL / 'flow.json').read_text())), [])
+        self.assertEqual(kit.flow.check_flow(json.loads((SKILL / 'flow.json').read_text())), [])
 
     def test_an_unknown_condition_or_effect_is_named(self):
         flow = json.loads((SKILL / 'flow.json').read_text())
         flow['stages']['stages'][0]['done_when'] = ['finished:sources']
         flow['questions']['demo.save.where_to_keep']['options'][0]['effect'] = 'storage.upload'
-        problems = ' '.join(demo_data.check_flow(flow))
+        problems = ' '.join(kit.flow.check_flow(flow))
         self.assertIn("unknown condition 'finished:sources'", problems)
         self.assertIn("unknown effect 'storage.upload'", problems)
 
     def test_a_pick_the_question_does_not_offer_is_refused(self):
-        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        with self.assertRaisesRegex(demo_data.FlowError, "has no option 'nope'"):
-            demo_data.choose(self.folder, 'demo.setup.pick_demo.nope')
-        picked = demo_data.choose(self.folder, 'demo.setup.pick_demo.yard')
+        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        with self.assertRaisesRegex(kit.flow.FlowError, "has no option 'nope'"):
+            toolkit.choose(self.folder, 'demo.setup.pick_demo.nope')
+        picked = toolkit.choose(self.folder, 'demo.setup.pick_demo.yard')
         self.assertEqual(picked['state']['next_question'], 'demo.setup.ready_to_build')
 
     def test_without_a_job_every_command_says_how_to_start_one(self):
-        with self.assertRaisesRegex(demo_data.FlowError, 'job start --flow'):
-            demo_data.state(self.folder)
+        with self.assertRaisesRegex(kit.flow.FlowError, 'job start --flow'):
+            toolkit.state(self.folder)
 
     def test_a_command_before_its_pick_is_refused_naming_the_pick(self):
-        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        with self.assertRaisesRegex(demo_data.FlowError, 'source add needs picked:demo.setup.ready_to_build.start'):
-            demo_data.add_sample(self.folder, 'yard')
-        with self.assertRaisesRegex(demo_data.FlowError, 'Not now: the job is at setup'):
-            demo_data.get_question(self.folder, 'demo.save.where_to_keep')
+        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        with self.assertRaisesRegex(kit.flow.FlowError, 'source add needs picked:demo.setup.ready_to_build.start'):
+            toolkit.add_sample(self.folder, 'yard')
+        with self.assertRaisesRegex(kit.flow.FlowError, 'Not now: the job is at setup'):
+            toolkit.get_question(self.folder, 'demo.save.where_to_keep')
 
     def test_a_card_has_one_shape_and_every_result_says_what_comes_next(self):
-        started = demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        started = toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         self.assertEqual(started['next'], {'kind': 'question', 'run': 'demo.setup.pick_demo'})
-        card = demo_data.get_question(self.folder, 'demo.setup.pick_demo')
+        card = toolkit.get_question(self.folder, 'demo.setup.pick_demo')
         self.assertEqual(card['next']['kind'], 'wait')
         self.assertEqual([o['label'] for o in card['ask_native']['options']], [line.split(':')[0] for line in card['print'].split('\n')[-3:]])
-        picked = demo_data.choose(self.folder, 'demo.setup.pick_demo.yard')
+        picked = toolkit.choose(self.folder, 'demo.setup.pick_demo.yard')
         self.assertEqual(picked['next'], {'kind': 'question', 'run': 'demo.setup.ready_to_build'})
-        started = demo_data.choose(self.folder, 'demo.setup.ready_to_build.start')
+        started = toolkit.choose(self.folder, 'demo.setup.ready_to_build.start')
         self.assertEqual(started['next'], {'kind': 'command', 'run': 'source add --sample yard'})
         self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
 
     def test_a_typed_reply_is_recorded_where_the_question_takes_one(self):
-        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        with self.assertRaisesRegex(demo_data.FlowError, 'takes no typed reply'):
-            demo_data.choose(self.folder, 'demo.setup.pick_demo', typed='the fast one')
-        job = demo_data.load_job(self.folder)
+        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        with self.assertRaisesRegex(kit.flow.FlowError, 'takes no typed reply'):
+            toolkit.choose(self.folder, 'demo.setup.pick_demo', typed='the fast one')
+        job = toolkit.load_job(self.folder)
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
-        demo_data.save_job(self.folder, job)
-        typed = demo_data.choose(self.folder, 'demo.ask.ready', typed='Which job lost the most?')
+        toolkit.save_job(self.folder, job)
+        typed = toolkit.choose(self.folder, 'demo.ask.ready', typed='Which job lost the most?')
         self.assertEqual(typed['next']['kind'], 'skill')
         self.assertIn('answer record --question "Which job lost the most?"', typed['next']['say'])
 
@@ -339,20 +338,20 @@ class DemoFlow(unittest.TestCase):
         (run / 'answer.json').write_text(json.dumps({'question': 'Which job lost the most?'}))
         job = {'run_dir': str(run), 'answers': ['Which job lost the most?']}
         drawn = {'text': '**4** · Answer\n  Which job lost the most?\nside view: {}'}
-        with mock.patch.object(demo_data, 'project', return_value=drawn):
-            self.assertEqual(demo_data.last_answer_card(job), '**4** · Answer\n  Which job lost the most?')
+        with mock.patch.object(toolkit, 'project', return_value=drawn):
+            self.assertEqual(toolkit.last_answer_card(job), '**4** · Answer\n  Which job lost the most?')
             job['answers'].append('A question with no card yet')
-            self.assertIsNone(demo_data.last_answer_card(job), 'a card from an earlier answer is never shown again')
+            self.assertIsNone(toolkit.last_answer_card(job), 'a card from an earlier answer is never shown again')
 
     def test_the_question_after_an_answer_shows_its_card_in_either_host(self):
         # Scenario run ab10 (2026-12-02): through a question tool the person saw the question without the card.
-        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        job = demo_data.load_job(self.folder)
+        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = toolkit.load_job(self.folder)
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
         job['expect'] = 'demo.ask.after_answer'
-        demo_data.save_job(self.folder, job)
-        with mock.patch.object(demo_data, 'last_answer_card', return_value='**4** · Answer'):
-            card = demo_data.get_question(self.folder, 'demo.ask.after_answer', free_text='Job 7 lost the most.')
+        toolkit.save_job(self.folder, job)
+        with mock.patch.object(toolkit, 'last_answer_card', return_value='**4** · Answer'):
+            card = toolkit.get_question(self.folder, 'demo.ask.after_answer', free_text='Job 7 lost the most.')
         self.assertTrue(card['ask_native']['question'].startswith('**4** · Answer'))
         self.assertTrue(card['print'].startswith('**4** · Answer'))
         self.assertNotIn('show_first', card)
@@ -361,34 +360,34 @@ class DemoFlow(unittest.TestCase):
         # Desktop test (2026-12-02): the merge step's result had no chip; its instructions said to run `visual next`,
         # which the demo ran on the toolkit and failed. The toolkit now draws the due chip itself.
         drawn = {'text': '▦ **7 metrics** · merged from 10\nside view: {"next": "..."}'}
-        with mock.patch.object(demo_data, 'project', return_value=drawn):
-            self.assertEqual(demo_data.due_chip('/run', '/run/engine'), '▦ **7 metrics** · merged from 10')
+        with mock.patch.object(toolkit, 'project', return_value=drawn):
+            self.assertEqual(toolkit.due_chip('/run', '/run/engine'), '▦ **7 metrics** · merged from 10')
         line = {'text': 'side view: {"say": "4 metrics · no duplicates to merge", "next": "The side page shows this step."}'}
-        with mock.patch.object(demo_data, 'project', return_value=line):
-            self.assertEqual(demo_data.due_chip('/run', '/run/engine'), '4 metrics · no duplicates to merge')
-        with mock.patch.object(demo_data, 'project', return_value={'next': 'Nothing new to show yet: carry on.'}):
-            self.assertEqual(demo_data.due_chip('/run', '/run/engine'), '')
+        with mock.patch.object(toolkit, 'project', return_value=line):
+            self.assertEqual(toolkit.due_chip('/run', '/run/engine'), '4 metrics · no duplicates to merge')
+        with mock.patch.object(toolkit, 'project', return_value={'next': 'Nothing new to show yet: carry on.'}):
+            self.assertEqual(toolkit.due_chip('/run', '/run/engine'), '')
 
     def test_a_composed_card_takes_the_flow_ids_and_refuses_what_it_did_not_offer(self):
         # Decision 1 (2026-12-02): the accuracy check's questions live in flow.json; a command composes their options.
-        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        job = demo_data.load_job(self.folder)
+        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = toolkit.load_job(self.folder)
         job['expect'] = 'demo.check.pick_fixes'
-        demo_data.save_job(self.folder, job)
+        toolkit.save_job(self.folder, job)
         composed = self.folder / 'ask.json'
         composed.write_text(json.dumps({'text': 'Miss 3: the rule left out refunds.', 'options': [
             {'label': 'Fix 1: Net revenue (Recommended)', 'description': 'I change Net revenue so refunds come off.'},
             {'label': 'Fix 2: Gross margin', 'description': 'I change Gross margin so cancelled jobs are out.'},
             {'label': 'Keep the score', 'description': 'Apply nothing.'}]}))
-        self.assertIn('needs_options', demo_data.get_question(self.folder, 'demo.check.pick_fixes'))
-        card = demo_data.get_question(self.folder, 'demo.check.pick_fixes', options=str(composed))
+        self.assertIn('needs_options', toolkit.get_question(self.folder, 'demo.check.pick_fixes'))
+        card = toolkit.get_question(self.folder, 'demo.check.pick_fixes', options=str(composed))
         self.assertEqual([o['id'] for o in card['options']],
                          ['demo.check.pick_fixes.1', 'demo.check.pick_fixes.2', 'demo.check.pick_fixes.keep'])
         self.assertTrue(card['ask_native']['multiSelect'])
         self.assertTrue(card['ask_native']['question'].startswith('Miss 3: the rule left out refunds.'))
-        with self.assertRaisesRegex(demo_data.FlowError, 'offered no option'):
-            demo_data.choose(self.folder, 'demo.check.pick_fixes.7')
-        picked = demo_data.choose(self.folder, 'demo.check.pick_fixes.1+2')
+        with self.assertRaisesRegex(kit.flow.FlowError, 'offered no option'):
+            toolkit.choose(self.folder, 'demo.check.pick_fixes.7')
+        picked = toolkit.choose(self.folder, 'demo.check.pick_fixes.1+2')
         self.assertEqual(picked['next']['kind'], 'skill')
         self.assertEqual(picked['next']['run'], 'accuracy-check')
 
@@ -397,34 +396,34 @@ class DemoFlow(unittest.TestCase):
         flow = json.loads((SKILL / 'flow.json').read_text())
         flow['questions']['demo.ask.after_answer']['options'][2]['leads_to'] = {
             'kind': 'reference', 'run': 'skills/analytics-ask/references/dashboard.md'}
-        self.assertTrue(any('hand off to another skill by name' in p for p in demo_data.check_flow(flow)))
+        self.assertTrue(any('hand off to another skill by name' in p for p in kit.flow.check_flow(flow)))
         flow['questions']['demo.ask.after_answer']['options'][2]['leads_to'] = {
             'kind': 'reference', 'run': '../analytics-ask/references/dashboard.md'}
-        self.assertTrue(any('hand off to another skill by name' in p for p in demo_data.check_flow(flow)))
+        self.assertTrue(any('hand off to another skill by name' in p for p in kit.flow.check_flow(flow)))
         flow['questions']['demo.ask.after_answer']['options'][2]['leads_to'] = {'kind': 'reference', 'run': 'references/x.md'}
-        self.assertEqual(demo_data.check_flow(flow), [])
+        self.assertEqual(kit.flow.check_flow(flow), [])
         shipped = json.loads((SKILL / 'flow.json').read_text())
         moves = re.findall(r'"kind": "reference"', json.dumps(shipped))
         self.assertEqual(moves, [], 'the demo has no references of its own')
 
     def test_the_build_runs_every_check_itself_once_the_engine_exports(self):
         # The owner, 2026-12-02: build-check.md's "run every check" is the toolkit's metrics step, not a reference.
-        demo_data.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        job = demo_data.load_job(self.folder)
+        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = toolkit.load_job(self.folder)
         run_dir = self.folder / '.atlan-analytics' / 'run_x'
         run_dir.mkdir(parents=True)
         job.update(run_dir=str(run_dir), engine_config='cfg.json', engine_prepared=True, dataset='yard',
                    picks={'demo.setup.ready_to_build': 'start', 'demo.scope.build_from': 'dashboard'})
-        demo_data.save_job(self.folder, job)
+        toolkit.save_job(self.folder, job)
         calls = []
 
         def project(run, *args, **kw):
             calls.append(args)
             return {'status': 'ok', 'ran': 6, 'passed': 6, 'failed': []} if args[:1] == ('check-all',) else {}
-        with mock.patch.object(demo_data, 'engine', return_value=(0, '', {'status': 'complete'}, '')), \
-                mock.patch.object(demo_data, 'project', side_effect=project), \
-                mock.patch.object(demo_data, 'state', return_value={'due': [], 'next_question': 'demo.save.where_to_keep'}):
-            out = demo_data.step_metrics(self.folder, 'm')
+        with mock.patch.object(toolkit, 'engine', return_value=(0, '', {'status': 'complete'}, '')), \
+                mock.patch.object(toolkit, 'project', side_effect=project), \
+                mock.patch.object(toolkit, 'state', return_value={'due': [], 'next_question': 'demo.save.where_to_keep'}):
+            out = toolkit.step_metrics(self.folder, 'm')
         self.assertIn(('check-all',), calls)
         self.assertEqual(out['checks']['passed'], 6)
         self.assertEqual(out['next'], {'kind': 'question', 'run': 'demo.save.where_to_keep'})
@@ -434,7 +433,7 @@ class DemoFlow(unittest.TestCase):
         # stays skill-agnostic; this test knows the plugin's skills.
         skills = SKILL.parent
         for path in sorted(skills.glob('*/flow.json')):
-            moves, todo = [], [demo_data.load_flow(path)]
+            moves, todo = [], [kit.flow.load_flow(path)]
             while todo:   # every move, wherever the flow keeps it
                 node = todo.pop()
                 if isinstance(node, dict):
@@ -449,7 +448,7 @@ class DemoFlow(unittest.TestCase):
 
     def test_a_shared_move_is_written_once_and_resolved_on_load(self):
         # PR 270 design review #7: the accuracy-check move was copied word for word into two options.
-        flow = demo_data.load_flow(SKILL / 'flow.json')
+        flow = kit.flow.load_flow(SKILL / 'flow.json')
         ready = next(o for o in flow['questions']['demo.ask.ready']['options'] if o['id'] == 'check')
         after = next(o for o in flow['questions']['demo.ask.after_answer']['options'] if o['id'] == 'check')
         self.assertEqual(after['leads_to'], ready['leads_to'])
@@ -459,8 +458,8 @@ class DemoFlow(unittest.TestCase):
             {'same_as': 'demo.ask.ready.nothing'}
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / 'flow.json').write_text(json.dumps(raw))
-            with self.assertRaisesRegex(demo_data.FlowError, 'same_as demo.ask.ready.nothing names no option'):
-                demo_data.load_flow(Path(d) / 'flow.json')
+            with self.assertRaisesRegex(kit.flow.FlowError, 'same_as demo.ask.ready.nothing names no option'):
+                kit.flow.load_flow(Path(d) / 'flow.json')
 
     def test_the_rule_change_is_a_flow_question_that_ends_on_the_next_question(self):
         # PR 270 review: edit-metric.md held the rule-change options in prose; both branches end on after_answer.
@@ -503,12 +502,12 @@ class DemoFlow(unittest.TestCase):
     def test_the_task_list_is_worded_as_the_flow_has_it(self):
         flow = json.loads((SKILL / 'flow.json').read_text())
         job = {'_flow': flow}
-        item = lambda i, c: demo_data.worded(job, {'id': i, 'content': c}, [])  # noqa: E731
+        item = lambda i, c: toolkit.worded(job, {'id': i, 'content': c}, [])  # noqa: E731
         self.assertEqual(item('sources', 'Load the demo data: 10 tables'), 'Load the demo data: 10 tables')
         self.assertEqual(item('write', 'Add detailed information to 4 metrics'), 'Add detailed information to 4 metrics')
         self.assertEqual(item('scope', 'Pick what to build from'), 'Choose what to build your agent from')
         flow['tasks']['demo.task.oops'] = {'text': 'Merge', 'match': 'Split'}
-        self.assertIn('match must be the start of its text', ' '.join(demo_data.check_flow(flow)))
+        self.assertIn('match must be the start of its text', ' '.join(kit.flow.check_flow(flow)))
 
 SCHEMAS = TOOLKIT / 'schemas'
 
@@ -578,11 +577,11 @@ class DataFormats(unittest.TestCase):
     def test_the_flow_schema_and_the_toolkit_know_the_same_names(self):
         d = self.schema('flow')['$defs']
         kinds = re.search(r'\(([^)]*)\)', d['condition']['pattern']).group(1).split('|')
-        self.assertEqual(tuple(kinds), demo_data.CONDITIONS)
-        self.assertEqual(tuple(d['move']['properties']['kind']['enum']), demo_data.NEXT_KINDS)
-        self.assertEqual(tuple(d['option']['properties']['effect']['enum']), demo_data.EFFECTS)
-        self.assertEqual(tuple(d['question']['properties']['options_from']['enum']), demo_data.OPTION_SOURCES)
-        self.assertEqual(tuple(d['question']['properties']['text_from']['enum']), demo_data.TEXT_SOURCES)
+        self.assertEqual(tuple(kinds), kit.flow.CONDITIONS)
+        self.assertEqual(tuple(d['move']['properties']['kind']['enum']), kit.flow.NEXT_KINDS)
+        self.assertEqual(tuple(d['option']['properties']['effect']['enum']), kit.flow.EFFECTS)
+        self.assertEqual(tuple(d['question']['properties']['options_from']['enum']), kit.flow.OPTION_SOURCES)
+        self.assertEqual(tuple(d['question']['properties']['text_from']['enum']), kit.flow.TEXT_SOURCES)
 
     def test_a_flow_with_a_field_the_schema_does_not_know_is_caught(self):
         schema = self.schema('flow')
