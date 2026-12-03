@@ -14,6 +14,8 @@ the intent: never ask what to build.
 ## Principles
 
 - Read state, then act. Each result's `state` says where the job stands; never rely on memory.
+- Follow `next`. Where a card takes your own words or a step asks for judgment, reason it through, then come back
+  to the flow through the toolkit.
 - The blocks are the product. Questions and UI elements (chips, cards and the task list) come from
   the tools, the toolkit's and the metrics engine's alike, and are shown as they come. Keep no task
   list of your own. Everything else is yours.
