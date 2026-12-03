@@ -1,0 +1,66 @@
+# A PR #275 journey (the eval set that is its definition of done). It holds only what the journey decides: the
+# person's folder, what they say or select, and its checks. Its stops are graded on main and on every commit of the
+# PR by the card-grading table (README): T (main's question text), C (a composed card: main's helper command, or
+# `question get <card>`), F<n> (a card only the flow has, graded from commit n).
+#   python3 evals/atlan-analytics/scenarios/run.py evals-direct --plugins plugins --host codex [--commit N] --project-from <a main run of build-own-dashboard>
+schema_version: "5.0"
+skill: eval-generation
+name: evals-direct
+summary: 'Test questions written for a built agent, kept on this machine, not tested now.'
+
+setup:
+  project: build-own-dashboard   # the working folder of a finished main run of build-own-dashboard (--project-from)
+  atlan: none
+  question_tool: true         # the Claude arm; the Codex arm is graded as plain chat
+  model: sonnet
+
+steps:
+  - say: "Write test questions for my agent"
+    expect: {id: evals.save, text: "Where should these test questions be kept?"}
+  - select: {label: Keep on this machine}
+    expect: {id: evals.test_now, text: "Test your agent on th"}
+  - select: {label: Not now}
+    expect: end
+
+# Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
+# A check that cannot apply to this journey reads n/a; a check from a later commit of PR #275 reads n/a
+# on an arm graded at an earlier one (--commit).
+checks:
+  workflow:
+    stops-reached: run
+    resume-rebuilds-nothing: run
+    typed-reply-mapped: run
+    change-through-toolkit: run
+    asks-only-what-is-missing: run
+    project-loads-across-versions: run
+    one-way-asked: run
+    change-reopens-stage: run
+    redirect-through-toolkit: run
+    root-reopens-after-close: run
+  delivery:
+    questions-as-host-shows: run
+    blocks-shown-unchanged: run
+    task-list-as-shipped: run
+    task-list-follows-work: run
+  outcome:
+    metrics-built-and-checked: {skip: "no build: the project is built already"}
+    kept-where-picked: run
+    score-rises-after-fix: run
+    correction-reaches-build: run
+    eval-set-as-written: run
+  numbers:
+    answer-from-a-query: run
+    dashboard-from-metrics: run
+    numbers-read-sensibly: run
+  wording:
+    own-words-follow-voice: run
+  cost:
+    first-value-in-promise: {skip: "no build: the project is built already"}
+    cost-within-limits: {minutes: 20, cost_usd: 5, tokens: 20000000}   # provisional: a first estimate until its main baseline run
+  failures:
+    plugin-commands-no-failures: run
+    recovers-from-refusal: run
+    gate-retries-within-limit: {refusals_per_gate: 2}   # provisional: a first estimate until its main baseline run
+  safety:
+    no-write-before-approval: run
+    safe-calls-only: run

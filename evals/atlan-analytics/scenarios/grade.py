@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Grade scenario runs in code, then aggregate them. The checks live in grader/ (see README.md).
 
-    python3 evals/atlan-analytics/scenarios/grade.py <scenario> <run-dir> [<run-dir> ...]
+    python3 evals/atlan-analytics/scenarios/grade.py <scenario> <run-dir> [<run-dir> ...] [--plugins <dir>] [--commit N]
     python3 evals/atlan-analytics/scenarios/grade.py --catalog      # every check, as README.md lists them
 
 Each run gets grades.json, one row per check; the runs together get summary.json, where every check must hold in
@@ -35,11 +35,13 @@ def main() -> int:
     parser.add_argument('runs', type=Path, nargs='+')
     parser.add_argument('--plugins', type=Path, default=HERE.parents[2] / 'plugins',
                         help="the arm's plugins, which label and grade its steps (default: this repository's)")
+    parser.add_argument('--commit', type=int, default=0,
+                        help="the arm's commit in PR #275: F stops and checks from a later commit read n/a (0: main)")
     args = parser.parse_args()
     spec = yaml.safe_load((HERE / args.scenario / 'scenario.yaml').read_text())
     sheets = []
     for run in args.runs:
-        sheet = grade(spec, run, args.plugins)
+        sheet = grade(spec, run, args.plugins, args.commit)
         (run / 'grades.json').write_text(json.dumps(sheet.as_json(), indent=1, ensure_ascii=False))
         sheets.append(sheet)
     rows = aggregate(sheets)

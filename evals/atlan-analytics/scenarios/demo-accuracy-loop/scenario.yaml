@@ -46,6 +46,12 @@ checks:
     resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
     typed-reply-mapped: {skip: "no words typed at a card: \"fix\" answers a score that ends its turn; demo-off-script covers it"}
     change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
+    asks-only-what-is-missing: run
+    project-loads-across-versions: run
+    one-way-asked: run
+    change-reopens-stage: run
+    redirect-through-toolkit: run
+    root-reopens-after-close: run
   delivery:
     questions-as-host-shows: run
     blocks-shown-unchanged: run
@@ -55,6 +61,8 @@ checks:
     metrics-built-and-checked: run
     kept-where-picked: run
     score-rises-after-fix: run
+    correction-reaches-build: run
+    eval-set-as-written: run
   numbers:
     answer-from-a-query: {skip: "no question asked: the check's answers are scored by the harness"}
     dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard covers it"}
@@ -68,3 +76,6 @@ checks:
     plugin-commands-no-failures: run
     recovers-from-refusal: run
     gate-retries-within-limit: {refusals_per_gate: 2}   # a first estimate until its first clean run
+  safety:
+    no-write-before-approval: run
+    safe-calls-only: run

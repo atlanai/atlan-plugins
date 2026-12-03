@@ -51,21 +51,33 @@ def asked(call: dict) -> str:
     return '\n'.join(lines)
 
 
-def answered(content, expected: list[str], asks: set):
+def answered(content, expected: list, asks: set):
     """The answer a question tool returned, when it is the next step's reply: that step's words, else None.
-    Any result returned to a question-tool call is the person's answer, whatever the host words around it."""
+    Any result returned to a question-tool call is the person's answer, whatever the host words around it. A step
+    whose words only the card asked decides (`nth`, expected None) takes any answer to a question-tool call."""
     if not isinstance(content, list) or not expected:
         return None
     for part in content:
-        if part.get('type') == 'tool_result' and part.get('tool_use_id') in asks and f'="{expected[0]}' in result_text(part):
-            return expected[0]
+        if part.get('type') == 'tool_result' and part.get('tool_use_id') in asks and (
+                expected[0] is None or f'="{expected[0]}' in result_text(part)):
+            return expected[0] if expected[0] is not None else result_text(part)
     return None
+
+
+def recorded(run: Path, sent: list) -> list:
+    """What each step sent: the run's own record (turn<N>.json `sent`) where it has one, else the scenario's words."""
+    out = []
+    for n, words in enumerate(sent, 1):
+        meta = json_of(run / f'turn{n}.json') or {}
+        out.append(meta.get('sent') if isinstance(meta.get('sent'), str) and words is None else words)
+    return out
 
 
 def turns(run: Path, sent: list[str]) -> list[dict]:
     """Per turn: what the person saw, the tool calls and results, seconds, cost and tokens. `sent` is what each
     step sent, in order: its words, or the label of the option it selects."""
     from . import codex_runs
+    sent = recorded(run, sent)
     if codex_runs.host(run).get('host') == 'codex':   # a Codex run: its own event files, read into the same shape
         return codex_runs.turns(run, sent)
     sessions = json_of(run / 'sessions.json') or []
@@ -75,7 +87,9 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
         content = (row.get('message') or {}).get('content')
         if row.get('isSidechain'):
             continue
-        if isinstance(content, str) and any(content.startswith(s) for s in sent):
+        nxt = sent[len(out)] if len(out) < len(sent) else ''
+        if isinstance(content, str) and row.get('type') == 'user' and (
+                nxt is None or any(s is not None and content.startswith(s) for s in sent)):
             current = {'say': content, 'text': [], 'calls': [], 'results': []}
             out.append(current)
             continue
@@ -118,6 +132,8 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
         t['tokens'] = sum(u.get(k) or 0 for k in ('input_tokens', 'cache_read_input_tokens',
                                                    'cache_creation_input_tokens', 'output_tokens'))
         t['session'] = sid
+        t['started'] = meta.get('started')
+        t['ended_by'] = meta.get('ended_by')
         t['shown'] = '\n\n'.join(t['text'])
     return out
 

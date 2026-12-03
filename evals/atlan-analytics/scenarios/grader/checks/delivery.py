@@ -65,7 +65,7 @@ def blocks_unchanged(r):
         if changed or late:
             steps[n] = (False, (changed + late)[:2])
     # The welcome, line for line: a reflowed welcome reads the same once spaces are joined (PR #166).
-    at = r.find(lambda st: '{sample.welcome}' in str(r.x['flow']['questions'][st['stop']].get('text', '')))
+    at = r.find(lambda st: '{sample.welcome}' in str((r.x['flow']['questions'].get(st['stop']) or {}).get('text', '')))
     t = r.turn_at(at)
     if t is not None:
         shown = {line.strip() for line in t['shown'].splitlines()}
