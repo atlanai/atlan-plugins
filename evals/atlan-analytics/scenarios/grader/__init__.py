@@ -3,7 +3,8 @@
     runs.py      reading a run: turns, the blocks tools handed over, the task list
     expect.py    what each step should show, read from what the plugin ships
     catalog.py   @check, the limits, and the table the README shows
-    checks/      one module per dimension: workflow, setup, cost, failures, outcome, wording (copy), ui
+    checks/      one module per dimension: workflow, delivery, outcome, numbers, wording, cost, failures
+    codex_runs.py  a Codex run (host.json says so) read into the same turns
 
 Every check writes a row: pass, fail, skipped (with the scenario's reason), or n/a with the reason it does not apply. A check made of one look per step
 also writes its result on each step, so a failure points at the scenario line behind it. Every gate has unit test

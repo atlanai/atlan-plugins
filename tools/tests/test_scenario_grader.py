@@ -380,7 +380,7 @@ class OptionsFollowTheJob(unittest.TestCase):
 
 
 class CodexRunsReadAsTurns(unittest.TestCase):
-    """A Codex run (run_codex.py) is read into the same turns: messages shown, shell calls with results, the task list."""
+    """A Codex run (run.py --host codex) is read into the same turns: messages shown, shell calls with results, the task list."""
 
     def test_codex_events_become_turns(self):
         from grader import codex_runs

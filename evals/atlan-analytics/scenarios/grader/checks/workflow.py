@@ -4,7 +4,7 @@ import re
 from ..catalog import Result, check
 from ..runs import handed_over, norm, run_folders
 
-# Commands that build a demo again (demo-specific until a second skill has scenarios: see the README).
+# Commands that build a demo again (demo-specific until a second skill has scenarios).
 REBUILD = re.compile(r'source add|demo_data\.py"? open|\bopen (yard|box-office)\b| survey |engine-config|metrics configure'
                      r'|metrics step|analytics_agent\.py')
 

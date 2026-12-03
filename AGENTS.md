@@ -243,7 +243,7 @@ both scores, so a case the plugin does not improve shows up; under the baseline,
 the `Skill` tool count as a plugin-fired indicator rather than score.
 
 `evals/atlan-analytics/scenarios/` holds the analytics plugin's end-to-end scenarios: a journey run in
-headless Claude Code and graded in code, to show a change keeps the journey and its outcome. Its
+headless Claude Code or Codex (`run.py --host claude|codex`) and graded in code, to show a change keeps the journey and its outcome. Its
 README says how to run a before and after and read the result; the design rules are in
 `docs/analytics-plugin-design.md`.
 
