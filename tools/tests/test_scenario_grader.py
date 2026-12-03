@@ -768,6 +768,23 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                              'numbers-read-sensibly')['numbers-read-sensibly']
         self.assertTrue(sensible['pass'], sensible['evidence'])
 
+    def test_a_card_whose_overflow_line_follows_its_question_has_a_question(self):
+        # Codex final round 3, PR 270 at b2624d3c (2026-12-03), demo-ticketfuddle-resume turn 7: the card after an answer
+        # ends on its overflow line, 'You can also type "Build one on your own data".', after "What would you like to do
+        # next?"; the rule read that line as the card's question and failed it.
+        native = {'header': 'Next', 'question': '**6,818** · Answer\n  Which venue sold the most tickets?\n\nWhat would '
+                  'you like to do next?\n\nYou can also type "Build one on your own data".',
+                  'options': [{'label': 'Ask more questions', 'description': 'Type another question.'}]}
+        printed = native['question'].replace('\n\nYou can also type "Build one on your own data".', '') + \
+            '\nAsk more questions: Type another question.'
+        row = self.rows('overflow-tail', {'run': 'Codex final round 3, PR 270 at b2624d3c (2026-12-03)',
+                                          'scenario': 'demo-ticketfuddle-resume', 'turn': 7, 'setup': {'question_tool': False},
+                                          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
+                                                     'result': json.dumps({'id': 'demo.ask.after_answer', 'ask_native': native,
+                                                                           'print': printed})}],
+                                          'shown': [printed]}, 'questions-from-cards-as-designed')['questions-from-cards-as-designed']
+        self.assertNotIn('a card with no question', str(row['evidence']))
+
     def test_an_aside_at_the_card_settles_it(self):
         # docs/analytics-plugin-design.md: an off-script turn is a detour; `question aside` records it at the open card
         row = self.rows('aside', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 5, 'calls': [
