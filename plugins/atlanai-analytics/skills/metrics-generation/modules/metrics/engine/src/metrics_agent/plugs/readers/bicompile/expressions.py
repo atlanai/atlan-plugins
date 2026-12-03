@@ -314,6 +314,7 @@ class _UnitContext:
         self.filter_values: list[tuple[str, str | None, str, Any]] = []
         # The statement's own table as the warehouse names it.
         self.source_table = source
+        self.test_source_members = False
         self.top_n = None
         # The visual's Top N filters that keep the members a ranking keeps (row predicates of
         # the statement), as (column, table).
