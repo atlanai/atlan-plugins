@@ -355,7 +355,7 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
            "questions": len(records), "dropped": ran["failed"], "selection": str(ev / "work" / "selection.json"),
            "confirmed": confirmed(ev),
            # Not again when writing the set just showed it.
-           **show_questions(run, since=0, ev=ev)}
+           **show_questions(run, since=0 if not job_of(ev) or confirmed(ev) else None, ev=ev)}
     if out["confirmed"]:
         out["next"] = "Run the set and score it: EVAL todo, then the answering agents and EVAL collect. " + NO_ANNOUNCE
         return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))), job_of(ev))
