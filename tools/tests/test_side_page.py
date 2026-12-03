@@ -791,6 +791,12 @@ class Questions(unittest.TestCase):
                                                                   'Build a dashboard', "I'm done"])
         self.assertEqual(len(questions.ready(make_run(self.root / 'atlan'), accuracy=True)['options']), 4)
 
+    def test_the_suggested_questions_come_together_before_the_check(self):
+        # Desktop session, PR 270 at 1d64d777 (2026-12-03): the ready card put the check between its two questions
+        labels = [o['label'] for o in questions.ready(make_run(self.root / 'atlan'), accuracy=True)['options']]
+        after = [i for i, l in enumerate(labels) if l in ('Check how accurate it is', 'Build a dashboard', "I'm done")]
+        self.assertTrue(after and all(i >= len(labels) - len(after) for i in after), labels)
+
     def test_a_demo_ready_question_names_its_tour_and_its_agent_on_a_recap(self):
         demo = dict(facts(), ready={'agent': 'job profit agent', 'answers': 'Questions about job margin', 'tour': 'https://example.com/tour/'})
         run = make_run(self.root, local=True, demo=True)
