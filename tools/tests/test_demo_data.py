@@ -771,6 +771,24 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(card['id'], 'demo.check.run_set')
         self.assertEqual(kit.job.load_job(self.folder)['expect'], 'demo.check.run_set')
 
+    def test_a_composed_card_keeps_the_question_its_command_gave(self):
+        # Desktop session, PR 270 at f0845597, 2026-12-03: question get demo.check.run_set --options - with CHECK show's
+        # ask on stdin returned ask_native with "question": "" (options kept), and the model typed the question itself.
+        self.at(['sources', 'test', 'save'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
+                                                'demo.scope.build_from': 'dashboard', 'demo.save.where_to_keep': 'local'})
+        job = kit.job.load_job(self.folder)
+        job['run_dir'] = str(self.folder / 'no-run-yet')
+        kit.job.save_job(self.folder, job)
+        kit.questions.choose(self.folder, 'demo.ask.ready.check')
+        ask = self.folder / 'ask.json'
+        ask.write_text(json.dumps({'question': 'Test your agent on these 8 questions?', 'options': [
+            {'label': 'Test them (Recommended)', 'description': 'I test all 8.'},
+            {'label': 'Edit questions', 'description': 'Reword or leave some out.'},
+            {'label': 'Skip for now', 'description': 'Keep them on this machine.'}]}))
+        card = kit.questions.get_question(self.folder, 'demo.check.run_set', options=str(ask))
+        self.assertEqual(card['ask_native']['question'], 'Test your agent on these 8 questions?')
+        self.assertTrue(card['print'].startswith('Test your agent on these 8 questions?\n'))
+
     def test_a_wait_names_where_the_flow_goes_after_it(self):
         # demo-off-script (2026-12-03), turn 11: "Your own change" waited with the way back in another option's say.
         flow = json.loads((SKILL / 'flow.json').read_text())

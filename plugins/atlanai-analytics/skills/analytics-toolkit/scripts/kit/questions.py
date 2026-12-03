@@ -57,10 +57,13 @@ def given_options(qid, q, raw):
     except (OSError, ValueError) as error:
         raise FlowError(f'{qid}: the options are not readable JSON: {error}') from None
     text = given.get('text', '') if isinstance(given, dict) else ''
+    # The composing command's own question ("Test your agent on these 8 questions?"): a flow question that names none
+    # asked it empty, and the model typed its own (Desktop session, PR 270 at f0845597, 2026-12-03).
+    asks = given.get('question', '') if isinstance(given, dict) else ''
     given = given.get('options') if isinstance(given, dict) else given
     if not isinstance(given, list) or not given or not all(isinstance(o, dict) and o.get('label') for o in given):
         raise FlowError(f'{qid}: --options is a list of {{label, description}}, as its composing command returns it.')
-    return with_ids(qid, q, given), str(text or '')
+    return with_ids(qid, q, given), str(text or ''), str(asks or '').strip()
 
 
 def text_given(qid, raw):
@@ -140,12 +143,13 @@ def get_question(folder, qid, free_text=None, options=None):
             return reply(folder, job, {'id': qid, 'needs_options': q.get('composed_from', 'its composing command')},
                          {'kind': 'question', 'run': qid, 'say': 'run its composing command, then question get again '
                                                                  'with --options - and that command\'s options on stdin'})
-        opts, given_text = given_options(qid, q, options)
+        opts, given_text, given_question = given_options(qid, q, options)
         job.setdefault('given', {})[qid] = [o['id'].rpartition('.')[2] for o in opts]
         save_job(folder, job)
         # The composing command's own text (the fixes, one block per miss) comes first; the flow's text follows.
         text = '\n\n'.join(x for x in (given_text, text_of(q.get('text', ''), ctx, sample)) if x)
-        result = card(qid, q.get('header', ''), text, q.get('question', ''), opts, multiple=bool(q.get('multiple')))
+        result = card(qid, q.get('header', ''), text, q.get('question') or given_question, opts,
+                      multiple=bool(q.get('multiple')))
         return asked(folder, job, qid, q, result)
     opts = []
     if q.get('options_from') == 'samples':
