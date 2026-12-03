@@ -199,6 +199,7 @@ class _Parser:
         # Inside a row iterator (SUMX and the like): the expression is evaluated per row, so
         # an aggregate or a measure in it would be a context transition, which is refused.
         self.row_level = False
+        self.currency_results: set[str] = set()
         # Inside a CALCULATE that removes the visual's grouping on some columns (ALL,
         # REMOVEFILTERS, ALLEXCEPT, ALLSELECTED): the PARTITION BY each aggregate is summed
         # over, across the visual's rows. None outside one.
@@ -245,6 +246,7 @@ class _Parser:
         sub = _Parser(tokens, self.rules, self.language, self.alias, self.dialect, self.colmap,
                       self.measures, row_filter, inlining)
         sub.home, sub.ctx, sub.row_level = self.home, self.ctx, self.row_level
+        sub.currency_results = self.currency_results
         sub.window, sub.date_set, sub.slots = self.window, self.date_set, self.slots
         sub.window_drop = self.window_drop
         sub.slot_drops = self.slot_drops
@@ -438,6 +440,56 @@ class _Parser:
         blank = " AND ".join(f"{sql} IS NULL" for _, sql in terms)
         return f"(CASE WHEN {blank} THEN NULL ELSE {body} END)"
 
+    def _row_number_type(self, sql: str) -> str | None:
+        """DAX numeric type of a bound column, literal, or earlier currency operation."""
+        s = sql.strip()
+        while s.startswith("(") and s.endswith(")") and _balanced(s[1:-1]):
+            s = s[1:-1].strip()
+        if s.startswith("-"):
+            return self._row_number_type(s[1:])
+        if s in self.currency_results:
+            return "decimal"
+        if self._NUM.fullmatch(s):
+            return "double" if "." in s else "int64"
+        col = re.fullmatch(r'(\w+)\.(\w+|"(?:""|[^"])+")', s)
+        if col and self.ctx is not None:
+            table = (self.ctx.plan.table_at.get(col[1]) if self.ctx.plan is not None
+                     else self.ctx.source if col[1] == self.alias else None)
+            name = col[2].strip('"').replace('""', '"').lower()
+            return str(self.ctx.types.get((_bare(table), name)) or "").lower()
+        return None
+
+    def _currency_row_op(self, op: str, a: str, b: str) -> str | None:
+        """A currency product, or currency divided by a known nonzero whole number."""
+        left, right = self._row_number_type(a), self._row_number_type(b)
+        if op == "*" and right == "decimal":
+            a, b, left, right = b, a, right, left
+        if left != "decimal" or right not in ("int64", "double"):
+            return None
+        cast = _READER_DIALECTS.get("currency_cast", {}).get(
+            self.dialect, "CAST({x} AS DECIMAL(19, 4))")
+        fee = cast.format(x=a)
+        if op == "*":
+            # An integer product keeps all four places. A floating multiplier rounds
+            # per row, before SUMX adds money in fixed decimal.
+            return cast.format(x=f"{fee} * {b}")
+        while b.startswith("(") and b.endswith(")") and _balanced(b[1:-1]):
+            b = b[1:-1].strip()
+        if not re.fullmatch(r"-?\d+", b) or int(b) == 0:
+            return None
+        divisor = int(b)
+        # Work in integer ten-thousandths. Removing the remainder before dividing
+        # gives an integral result even on warehouses whose decimal division rounds.
+        # DuckDB divides decimals as doubles, so use its wide integer quotient there.
+        magnitude = f"(ABS({fee} * 10000) + {abs(divisor) // 2})"
+        form = _READER_DIALECTS.get("currency_whole_quotient", {}).get(self.dialect)
+        if form is None:
+            raise CompileError(f"fixed-decimal division in {self.dialect}: no exact "
+                               "whole-number quotient for currency")
+        quotient = form.format(n=magnitude, d=abs(divisor))
+        sign = "-" if divisor < 0 else ""
+        return cast.format(x=f"{sign}SIGN({fee}) * {quotient} * 0.0001")
+
     def _dax_op(self, op: str, a: str, b: str) -> str:
         if op in ("&&", "||"):
             return f"{a} {'AND' if op == '&&' else 'OR'} {b}"
@@ -457,6 +509,12 @@ class _Parser:
             rule = self._function_rule("/")
             return _apply(_emit_for(rule, self.dialect), [a, b], "/")
         if op in ("*", "/"):
+            if self.row_level and self.ctx is not None:
+                fixed = self._currency_row_op(op, a, b)
+                if fixed is not None:
+                    self.currency_results.add(fixed)
+                    self.used.append("engine.dax_currency_arithmetic")
+                    return fixed
             return f"{a} {op} {b}"
         if op == "&":
             self.used.append("engine.dax_concatenate")
@@ -3940,6 +3998,7 @@ from .statements import (  # noqa: E402
 )
 from .joins import (  # noqa: E402
     _LIMIT,
+    _READER_DIALECTS,
     _bare,
     _card_ends,
     _expanded_tokens,
