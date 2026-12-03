@@ -299,9 +299,7 @@
      "label": "Check how accurate it is",
      "description": "Test your agent on questions {firm}'s analysts already ask, and fix the rule behind any miss. So far, the tests only checked that each metric returns a value.",
      "leads_to": {
-      "kind": "skill",
-      "run": "accuracy-check",
-      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards: CHECK show's ask as demo.check.run_set and ACC fixes's ask as demo.check.pick_fixes (question get <id> --options - with the ask on stdin), the Metric Studio question as demo.check.studio_approval, and after the result demo.check.after_score instead of its ask for more."
+      "same_as": "demo.ask.ready.check"
      },
      "description_when": {
       "job:check": "Your agent got {right} of {n} right on the last check. Run it again after you change a rule."

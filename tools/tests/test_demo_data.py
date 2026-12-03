@@ -429,6 +429,21 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(out['checks']['passed'], 6)
         self.assertEqual(out['next'], {'kind': 'question', 'run': 'demo.save.where_to_keep'})
 
+    def test_a_shared_move_is_written_once_and_resolved_on_load(self):
+        # PR 270 design review #7: the accuracy-check move was copied word for word into two options.
+        flow = demo_data.load_flow(SKILL / 'flow.json')
+        ready = next(o for o in flow['questions']['demo.ask.ready']['options'] if o['id'] == 'check')
+        after = next(o for o in flow['questions']['demo.ask.after_answer']['options'] if o['id'] == 'check')
+        self.assertEqual(after['leads_to'], ready['leads_to'])
+        self.assertEqual((SKILL / 'flow.json').read_text().count("Check this demo's run on 8 questions"), 1)
+        raw = json.loads((SKILL / 'flow.json').read_text())
+        next(o for o in raw['questions']['demo.ask.after_answer']['options'] if o['id'] == 'check')['leads_to'] = \
+            {'same_as': 'demo.ask.ready.nothing'}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'flow.json').write_text(json.dumps(raw))
+            with self.assertRaisesRegex(demo_data.FlowError, 'same_as demo.ask.ready.nothing names no option'):
+                demo_data.load_flow(Path(d) / 'flow.json')
+
     def test_the_rule_change_is_a_flow_question_that_ends_on_the_next_question(self):
         # PR 270 review: edit-metric.md held the rule-change options in prose; both branches end on after_answer.
         flow = json.loads((SKILL / 'flow.json').read_text())
