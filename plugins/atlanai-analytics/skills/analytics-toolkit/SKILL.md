@@ -25,6 +25,7 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
 How every Atlan Analytics skill speaks to the person:
 
 - Ask the next question; never announce it ("Next I'm asking what to build your agent from").
+- Never narrate the work's machinery in your own words: no engine, gate, helper, batch, compiler, subagent or prompt, and no "Next I'm …".
 - Speak in the firm's terms: the business whose data it is, a demo's made-up firm or their own.
 - Never name a person at the firm in your own words; use the firm's name. A name from the data appears in an
   answer only when the question asks who, and never a customer's personal details (the facts' `privacy`).

@@ -105,6 +105,21 @@ CASES = [
          'turn': 7,
          'shown': ["A setup run is kept locally, so I'm following the retrieval reference."]},
      'the retrieval reference'),
+    # Desktop session, PR 270 at 102baf7b (2026-12-03): the work's machinery in the model's own words
+    ('own-words-follow-voice', 'narrates-batches', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)', 'turn': 4,
+         'shown': ["Thirty statements to judge: 6 from the dashboard and 24 distinct past queries. I'm judging them in "
+                   'batches of about five, writing each batch as its own file.']},
+     'batches'),
+    ('own-words-follow-voice', 'narrates-the-engine', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)', 'turn': 4,
+         'shown': ["The step stopped at the same gate again. I'm checking whether the engine rejected something in my batches."]},
+     'engine'),
+    ('own-words-follow-voice', 'narrates-the-compiler', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)', 'turn': 4,
+         'shown': ["The gate prompt is long, so I'm reading the rest of it, including the shared sources and anything the "
+                   'compiler refused.']},
+     'compiler'),
+    ('own-words-follow-voice', 'next-im', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)', 'turn': 3,
+         'shown': ["Fixit's data is loaded. Next I'm looking at what its past queries cover so I can lay out your options."]},
+     "Next I'm"),
     # main, run sc-main: every option as '- **Label**:'
     ('questions-as-host-shows', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
          'turn': 1,
