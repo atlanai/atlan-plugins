@@ -96,9 +96,10 @@ class Sources(unittest.TestCase):
         # The history ships in parts; the working folder gets it whole, so read it as the demo does.
         sys.path.insert(0, str(SKILLS / 'analytics-toolkit/scripts'))
         self.addCleanup(sys.path.remove, str(SKILLS / 'analytics-toolkit/scripts'))
-        import toolkit
+        from kit import source
         history = 'history/query_history.jsonl'
-        lines = toolkit.content(history, toolkit.files(SKILLS / 'analytics-demo/assets', 'box-office')[history]).decode('utf-8').splitlines()
+        shipped = source.files(SKILLS / 'analytics-demo/assets', 'box-office')[history]
+        lines = source.content(history, shipped).decode('utf-8').splitlines()
         rows = [json.loads(line) for line in lines if line.strip()]
         distinct = len({re.sub(r'\s+', ' ', r['statement_text']).strip().lower() for r in rows})
         welcome = '\n'.join(json.loads((SKILLS / 'analytics-demo/assets/box-office/demo.json').read_text(encoding='utf-8'))['welcome'])

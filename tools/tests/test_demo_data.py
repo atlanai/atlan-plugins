@@ -23,6 +23,7 @@ import kit.flow  # noqa: E402
 import kit.job  # noqa: E402
 import kit.metrics  # noqa: E402
 import kit.milestone  # noqa: E402
+import kit.source  # noqa: E402
 SAMPLES = SKILL / 'assets'
 
 
@@ -34,7 +35,7 @@ class BundledDemos(unittest.TestCase):
 
     def surveyed(self, demo):
         """Open the demo and survey it into a run placed as the skill places it."""
-        placed = toolkit.open_demo(SAMPLES, demo, self.folder)
+        placed = kit.source.open_demo(SAMPLES, demo, self.folder)
         run_dir = resolve_run(self.folder)
         run = Project(run_dir)
         run.survey(placed['working_folder'])
@@ -42,7 +43,7 @@ class BundledDemos(unittest.TestCase):
 
     def loaded(self, demo):
         placed, run_dir, run = self.surveyed(demo)
-        asked = toolkit.requests(SAMPLES, demo, run_dir)
+        asked = kit.source.requests(SAMPLES, demo, run_dir)
         run.prepare(json.loads(Path(asked['prepare']).read_text()))
         run.bind(asked['database'], schema=asked['schema'])
         return placed, run_dir, run, asked
@@ -57,10 +58,10 @@ class BundledDemos(unittest.TestCase):
         self.assertNotIn('analytics-demo/', skill)
 
     def test_every_demo_has_facts_and_a_manifest(self):
-        self.assertEqual(toolkit.demos(SAMPLES), ['box-office', 'yard'])
-        for demo in toolkit.demos(SAMPLES):
-            facts = toolkit.manifest(SAMPLES, demo)
-            self.assertIn(facts['bi'], toolkit.files(SAMPLES, demo), demo)
+        self.assertEqual(kit.source.demos(SAMPLES), ['box-office', 'yard'])
+        for demo in kit.source.demos(SAMPLES):
+            facts = kit.source.manifest(SAMPLES, demo)
+            self.assertIn(facts['bi'], kit.source.files(SAMPLES, demo), demo)
             self.assertTrue(facts['facts']['dashboard_file'].endswith('-dashboard.html'), demo)
             self.assertEqual(Path(facts['database']).stem, facts['schema'], demo)
             self.assertFalse((SKILL / 'assets' / demo / facts['database']).exists(), demo)
@@ -74,13 +75,13 @@ class BundledDemos(unittest.TestCase):
                 self.assertNotIn(b'\x00', data, path)
 
     def test_pieces_are_whole_in_the_working_folder(self):
-        placed = Path(toolkit.open_demo(SAMPLES, 'box-office', self.folder)['working_folder'])
+        placed = Path(kit.source.open_demo(SAMPLES, 'box-office', self.folder)['working_folder'])
         tickets = (placed / 'data/tickets.csv').read_text().splitlines()
         self.assertTrue(tickets[0].startswith('ticket_id,'))
         self.assertEqual(sum(line.startswith('ticket_id,') for line in tickets), 1)
         self.assertFalse(list(placed.rglob('*.part*')))
-        yard = Path(toolkit.open_demo(SAMPLES, 'yard', self.folder)['working_folder'])
-        with zipfile.ZipFile(yard / toolkit.manifest(SAMPLES, 'yard')['bi']) as template:
+        yard = Path(kit.source.open_demo(SAMPLES, 'yard', self.folder)['working_folder'])
+        with zipfile.ZipFile(yard / kit.source.manifest(SAMPLES, 'yard')['bi']) as template:
             self.assertEqual(template.namelist()[0], '[Content_Types].xml')
             self.assertEqual(template.read('Version').decode('utf-16-le'), '1.28')
         self.assertFalse(list(yard.rglob('*.parts')))
@@ -90,11 +91,11 @@ class BundledDemos(unittest.TestCase):
             parts = {n: Path(tmp) / f'x.csv.part{n}' for n in (1, 3)}
             for path in parts.values():
                 path.write_text('a\n')
-            with self.assertRaisesRegex(toolkit.DemoError, 'a part is missing'):
-                toolkit.content('data/x.csv', parts)
+            with self.assertRaisesRegex(kit.source.DemoError, 'a part is missing'):
+                kit.source.content('data/x.csv', parts)
 
     def test_each_demo_loads_and_configures_its_engine(self):
-        for demo in toolkit.demos(SAMPLES):
+        for demo in kit.source.demos(SAMPLES):
             with self.subTest(demo=demo):
                 placed, run_dir, run = self.surveyed(demo)
                 source = Path(placed['working_folder'])
@@ -102,8 +103,8 @@ class BundledDemos(unittest.TestCase):
                 self.assertFalse(run_dir.is_relative_to(source))
                 sources = run.current()['sources']
                 dashboards = [s for s in sources if s['kind'] in ('powerbi', 'tableau')]
-                self.assertEqual([s['path'] for s in dashboards], [toolkit.manifest(SAMPLES, demo)['bi']])
-                asked = toolkit.requests(SAMPLES, demo, run_dir)
+                self.assertEqual([s['path'] for s in dashboards], [kit.source.manifest(SAMPLES, demo)['bi']])
+                asked = kit.source.requests(SAMPLES, demo, run_dir)
                 self.assertEqual((run_dir / 'demo-prepare.json').stat().st_mode & 0o777, 0o600)
                 result = run.prepare(json.loads(Path(asked['prepare']).read_text()))
                 self.assertEqual(len(result['tables']), asked['tables'])
@@ -130,11 +131,11 @@ class BundledDemos(unittest.TestCase):
                 only = json.loads(Path(run.engine_config({'sources': 'dashboard'})['config']).read_text())
                 self.assertEqual(only['inputs']['history'], [])
                 self.assertNotIn('history', only['settings']['local-files'])
-                toolkit.open_demo(SAMPLES, demo, self.folder)
+                kit.source.open_demo(SAMPLES, demo, self.folder)
 
     def test_a_loaded_database_is_bound_not_prepared_again(self):
         placed, run_dir, run, asked = self.loaded('yard')
-        again = toolkit.requests(SAMPLES, 'yard', run_dir)
+        again = kit.source.requests(SAMPLES, 'yard', run_dir)
         self.assertIsNone(again['prepare'])
         self.assertEqual(again['database'], asked['database'])
 
@@ -142,13 +143,13 @@ class BundledDemos(unittest.TestCase):
         placed, run_dir, run = self.surveyed('yard')
         (Path(placed['working_folder']) / 'data/mine.csv').write_text('a,b\n1,2\n')
         run.survey(placed['working_folder'])
-        asked = toolkit.requests(SAMPLES, 'yard', run_dir)
+        asked = kit.source.requests(SAMPLES, 'yard', run_dir)
         tables = [t['table'] for t in json.loads(Path(asked['prepare']).read_text())['tables']]
         self.assertEqual(len(tables), 5)
         self.assertNotIn('site.mine', tables)
 
     def test_reopening_removes_what_the_skill_dropped_and_keeps_the_persons_files(self):
-        first = toolkit.open_demo(SAMPLES, 'yard', self.folder)
+        first = kit.source.open_demo(SAMPLES, 'yard', self.folder)
         source = Path(first['working_folder'])
         ledger = source.parent / '.yard-files.json'
         (source / 'powerbi/model.bim').write_text('{}')
@@ -156,20 +157,20 @@ class BundledDemos(unittest.TestCase):
         (self.folder / 'escape.txt').write_text('outside')
         notes = source / 'notes.txt'
         notes.write_text('mine')
-        database = source / toolkit.manifest(SAMPLES, 'yard')['database']
+        database = source / kit.source.manifest(SAMPLES, 'yard')['database']
         database.write_bytes(b'prepared')
-        again = toolkit.open_demo(SAMPLES, 'yard', self.folder)
+        again = kit.source.open_demo(SAMPLES, 'yard', self.folder)
         self.assertEqual((again['status'], again['database_exists']), ('refreshed', True))
         self.assertFalse((source / 'powerbi/model.bim').exists())
         self.assertTrue((self.folder / 'escape.txt').exists())
         self.assertEqual(notes.read_text(), 'mine')
         (source / 'history/querylog.jsonl').write_text('{}\n')
-        self.assertTrue(toolkit.open_demo(SAMPLES, 'yard', self.folder)['database_exists'])
+        self.assertTrue(kit.source.open_demo(SAMPLES, 'yard', self.folder)['database_exists'])
         (source / 'data/crew.csv').write_text('stale\n')
-        refreshed = toolkit.open_demo(SAMPLES, 'yard', self.folder)
+        refreshed = kit.source.open_demo(SAMPLES, 'yard', self.folder)
         self.assertEqual((refreshed['status'], refreshed['database_exists']), ('refreshed', False))
         self.assertEqual((source / 'data/crew.csv').read_bytes(), (SKILL / 'assets/yard/data/crew.csv').read_bytes())
-        self.assertEqual(toolkit.open_demo(SAMPLES, 'yard', self.folder)['status'], 'current')
+        self.assertEqual(kit.source.open_demo(SAMPLES, 'yard', self.folder)['status'], 'current')
 
     def test_engine_config_refuses_what_it_cannot_configure(self):
         placed, run_dir, run = self.surveyed('yard')
@@ -256,17 +257,17 @@ class BundledDemos(unittest.TestCase):
         self.assertEqual(json.loads(Path(first['config']).read_text())['inputs']['history'], [])
 
     def test_requests_need_a_survey_of_the_working_folder(self):
-        with self.assertRaisesRegex(toolkit.DemoError, 'Survey the demo'):
-            toolkit.requests(SAMPLES, 'yard', self.folder / 'run')
+        with self.assertRaisesRegex(kit.source.DemoError, 'Survey the demo'):
+            kit.source.requests(SAMPLES, 'yard', self.folder / 'run')
         placed, run_dir, run = self.surveyed('box-office')
-        with self.assertRaisesRegex(toolkit.DemoError, 'not the yard working folder'):
-            toolkit.requests(SAMPLES, 'yard', run_dir)
+        with self.assertRaisesRegex(kit.source.DemoError, 'not the yard working folder'):
+            kit.source.requests(SAMPLES, 'yard', run_dir)
 
     def test_unknown_demo_and_missing_folder_are_refused(self):
-        with self.assertRaisesRegex(toolkit.DemoError, 'box-office, yard'):
-            toolkit.open_demo(SAMPLES, '../yard', self.folder)
-        with self.assertRaisesRegex(toolkit.DemoError, 'not a folder'):
-            toolkit.open_demo(SAMPLES, 'yard', self.folder / 'missing')
+        with self.assertRaisesRegex(kit.source.DemoError, 'box-office, yard'):
+            kit.source.open_demo(SAMPLES, '../yard', self.folder)
+        with self.assertRaisesRegex(kit.source.DemoError, 'not a folder'):
+            kit.source.open_demo(SAMPLES, 'yard', self.folder / 'missing')
 
 
 if __name__ == '__main__':
@@ -306,7 +307,7 @@ class DemoFlow(unittest.TestCase):
     def test_a_command_before_its_pick_is_refused_naming_the_pick(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, 'source add needs picked:demo.setup.ready_to_build.start'):
-            toolkit.add_sample(self.folder, 'yard')
+            kit.source.add_sample(self.folder, 'yard')
         with self.assertRaisesRegex(kit.flow.FlowError, 'Not now: the job is at setup'):
             toolkit.get_question(self.folder, 'demo.save.where_to_keep')
 

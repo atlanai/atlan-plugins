@@ -389,7 +389,7 @@
     },
     "sample": {
       "title": "A sample source",
-      "description": "A sample's demo.json, in its folder's folder (`source add --sample <folder name>`). The folder holds the sample's dashboard, CSVs and query history laid out as a project; big files ship in parts (see toolkit.py).",
+      "description": "A sample's demo.json, in its folder's folder (`source add --sample <folder name>`). The folder holds the sample's dashboard, CSVs and query history laid out as a project; big files ship in parts (see scripts/kit/source.py).",
       "type": "object",
       "required": [
         "bi",
