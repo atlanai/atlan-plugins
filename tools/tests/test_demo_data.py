@@ -429,6 +429,24 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(out['checks']['passed'], 6)
         self.assertEqual(out['next'], {'kind': 'question', 'run': 'demo.save.where_to_keep'})
 
+    def test_every_skill_move_names_a_skill_of_the_plugin(self):
+        # PR 270 design review #12: a misspelt skill name passed check_flow and failed only in a session. The toolkit
+        # stays skill-agnostic; this test knows the plugin's skills.
+        skills = SKILL.parent
+        for path in sorted(skills.glob('*/flow.json')):
+            moves, todo = [], [demo_data.load_flow(path)]
+            while todo:   # every move, wherever the flow keeps it
+                node = todo.pop()
+                if isinstance(node, dict):
+                    moves += [node] if node.get('kind') == 'skill' else []
+                    todo += node.values()
+                elif isinstance(node, list):
+                    todo += node
+            self.assertTrue(moves, path)
+            for m in moves:
+                with self.subTest(flow=path.parent.name, skill=m['run']):
+                        self.assertTrue((skills / m['run'] / 'SKILL.md').is_file(), f"{path}: no skill {m['run']}")
+
     def test_a_shared_move_is_written_once_and_resolved_on_load(self):
         # PR 270 design review #7: the accuracy-check move was copied word for word into two options.
         flow = demo_data.load_flow(SKILL / 'flow.json')
