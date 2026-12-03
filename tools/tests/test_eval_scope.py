@@ -795,6 +795,36 @@ class ScopeTest(unittest.TestCase):
             check.dump(vd / "results" / "c_rep0.agent.json", {"columns": ["m", "n"], "rows": [["June", 12]]})
         return ev
 
+    def test_the_result_names_its_card_by_outcome_with_the_misses_and_where_the_set_came_from(self) -> None:
+        # Audit #5 and #8 (2026-12-03): ACC result gave no `next`, so the demo's card after a score with misses was the
+        # model's to choose and assemble (the misses and the reply line), and `generated` was a flag to remember.
+        sys.path.insert(0, str(check.BUILD))
+        import analytics_eval as harness
+        ev = self.scored_check()
+        raw = harness.Proj(str(ev)).vdir("raw")
+        (raw / "results.jsonl").write_text("".join(json.dumps({
+            "prompt_id": i, "rep": 0, "prompt": f"Question {i}?", "tags": [], "grade": {"pass": 0, "exec_ok": 1},
+            "class": "wrong_result", "ts": "2026-11-16T10:00:00+00:00", "isolation": "verified"}) + "\n" for i in "abc"))
+        self.job(flow=str(ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json"))
+        res = self.acc("result", "--evals", str(ev))
+        self.assertEqual((res["next"]["kind"], res["next"]["run"]), ("question", "demo.check.score"))
+        self.assertIn("3. Question c?", res["misses_text"])
+        self.assertTrue(res["score_text"].startswith(res["text"]))
+        self.assertIn(res["misses_text"], res["score_text"])
+        self.assertTrue(res["score_text"].endswith(res["reply_line"]))
+        self.assertEqual(res["source"], "", "a set the person brought says nothing of where it came from")
+        spec = json.loads((ev / "work" / "spec.json").read_text())
+        (ev / "work" / "spec.json").write_text(json.dumps({**spec, "generated": True}))
+        self.assertEqual(self.acc("result", "--evals", str(ev))["source"], __import__("accuracy").SOURCE,
+                         "a written set says so without a flag")
+        v1 = harness.Proj(str(ev)).vdir("v1")
+        (v1 / "results.jsonl").write_text((v1 / "results.jsonl").read_text().replace('"pass": 0', '"pass": 1')
+                                          .replace('"wrong_result"', '"pass"'))
+        right = self.acc("result", "--evals", str(ev))
+        self.assertEqual((right["next"]["run"], right["misses_text"], right["reply_line"]), ("demo.check.after_score", "", ""))
+        (self.tmp / ".atlan-analytics" / "demo-job.json").unlink()
+        self.assertEqual(self.acc("result", "--evals", str(ev))["next"]["kind"], "command", "with no job, CHECK next")
+
     def harness(self, *args) -> dict:
         out = subprocess.run([sys.executable, str(check.HARNESS), *args], capture_output=True, text=True)
         return json.loads(out.stdout)

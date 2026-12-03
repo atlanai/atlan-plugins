@@ -25,6 +25,8 @@ def card(qid, header, text, question, options, default=None, native=None, tail=N
                           **({'multiSelect': True} if multiple else {})},
            'print': printed,
            'options': [{'id': o['id'], 'label': o['label']} for o in options]}
+    if not options:   # a printed card that takes their words (a score that ends the turn): no question tool holds it
+        del out['ask_native']
     if default:
         out['default'] = default
     return out
@@ -70,16 +72,16 @@ def given_options(qid, q, raw):
     return with_ids(qid, q, given), str(text or ''), str(asks or '').strip()
 
 
-def text_given(qid, raw):
-    """A card's lines from the command that computed them: its result's `text`. The after-score card's lines were the
-    model's own words (Desktop session, PR 270 at 102baf7b, 2026-12-03)."""
+def text_given(qid, raw, key='text'):
+    """A card's lines from the command that computed them: its result's `text` (or the field the flow's `text_key`
+    names). The after-score card's lines were the model's own words (Desktop session, PR 270 at 102baf7b, 2026-12-03)."""
     try:
         given = json.loads(sys.stdin.read() if raw == '-' else Path(raw).read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
         raise FlowError(f'{qid}: the command\'s result is not readable JSON: {error}') from None
-    text = given.get('text') if isinstance(given, dict) else None
+    text = given.get(key) if isinstance(given, dict) else None
     if not isinstance(text, str) or not text.strip():
-        raise FlowError(f'{qid}: pass the result of the command its card names, whose `text` holds its lines.')
+        raise FlowError(f'{qid}: pass the result of the command its card names, whose `{key}` holds its lines.')
     return text.strip()
 
 
@@ -127,7 +129,7 @@ def get_question(folder, qid, free_text=None, options=None):
             return reply(folder, job, {'id': qid, 'needs_options': q['text_from']},
                          {'kind': 'question', 'run': qid, 'say': 'run that command, then question get again with '
                                                                  '--options - and its result on stdin'})
-        ctx['given'] = text_given(qid, options)
+        ctx['given'] = text_given(qid, options, q.get('text_key') or 'text')
     if 'composed_by' in q:  # a helper composes it from the run's files
         c = q['composed_by']
         args = [c['helper'], c['kind']]
@@ -167,7 +169,7 @@ def get_question(folder, qid, free_text=None, options=None):
             continue
         opts.append({'id': f"{qid}.{o['id']}", 'label': fill(o['label'], ctx, sample),
                      'description': fill(o['description'], ctx, sample)})
-    default = opts[0]['id'] if q.get('default') in (None, 'first') else f"{qid}.{q['default']}"
+    default = (opts[0]['id'] if opts else None) if q.get('default') in (None, 'first') else f"{qid}.{q['default']}"
     opts.sort(key=lambda o: o['id'] != default)
     if q.get('mark_default', True) and not q.get('options_from'):
         opts = [{**o, 'label': o['label'] + (' (Recommended)' if o['id'] == default else '')} for o in opts]
@@ -201,6 +203,9 @@ def asked(folder, job, qid, q, result):
 
 
 def wait_for(qid, q):
+    if not any(not o.get('hidden') for o in options_of(q)) and q.get('typed'):
+        # A printed card: its words are the reply (a score's "fix" or "keep").
+        return {'kind': 'wait', 'say': f'end the turn on it; on their reply, question choose {qid} --typed "<their words>"'}
     say = 'ask it; on their reply, question choose <option id>'
     if q.get('typed'):
         say += (f'; when they type their own words instead, question choose {qid} --typed "<their words>"; a change or '
@@ -247,6 +252,12 @@ def choose(folder, option_id, evidence=None, typed=None):
         q = questions.get(option_id)
         if q is None or not q.get('typed'):
             raise FlowError(f'{option_id} takes no typed reply; pick one of its options.')
+        # A printed card's words are its options ("fix", "keep" after a score): the word typed is that pick.
+        word = typed.strip().strip('."\'!').strip().lower()
+        if not any(not o.get('hidden') for o in options_of(q)):
+            named = next((o for o in options_of(q) if word in (o['id'], str(o.get('label', '')).lower())), None)
+            if named:
+                return choose(folder, f"{option_id}.{named['id']}", evidence=typed)
         job['picks'][option_id] = 'typed'
         job.setdefault('typed', {})[option_id] = typed
         job.pop('expect', None)

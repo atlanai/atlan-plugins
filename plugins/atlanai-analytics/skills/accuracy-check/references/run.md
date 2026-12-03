@@ -275,8 +275,9 @@ Gross margin came out right because your agent used the dashboard's own rule.
 Based on 2 questions. Add more for a sharper score.
 ```
 
-**Where it goes.** With misses, the result is a chat message that ends the turn on `ACC
-result`'s `reply_line`, as it is, with no question after it; "fix" is [improve](improve.md). At the end of a check it is the text of the
+**Where it goes.** `ACC result`'s `next` names it, by outcome. With misses, the result is a chat message that ends the turn on `ACC
+result`'s `reply_line`, as it is, with no question after it (`score_text` holds the lines, the misses and that
+line, as a caller's card shows them); "fix" is [improve](improve.md). At the end of a check it is the text of the
 [ask for more](#ask-for-more) question, with the card drawn just before it: plain lines, no
 Markdown, and the banner only where no card is drawn.
 

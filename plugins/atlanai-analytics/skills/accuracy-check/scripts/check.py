@@ -331,16 +331,16 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
         raise Blocked(f"I couldn't work out the known answer to any question in {name} from your data: " +
                       "; ".join(f"{f['id']}: {f['why']}" for f in ran["failed"]))
     by_id = {str(r.get("id") or f"q{i}"): r for i, r in enumerate(rows, 1)}
+    # eval-generation marks each question it wrote; a set the person brought carries no mark. ACC result reads it here.
+    generated = all(r.get("generated") is True for r in rows)
     dump(ev / "work" / "spec.json", {"name": name, "source_description": f"eval set {name}.jsonl", "records": records,
-                                     "set_key": set_key(plan["file"], rows)})
+                                     "set_key": set_key(plan["file"], rows), "generated": generated})
     dump(ev / "work" / "selection.json", [{"id": rec["id"], "metric": by_id[rec["id"]].get("tests") or "",
                                            "from": by_id[rec["id"]].get("from") or f"eval set {name}",
                                            "expected": next(g["first"] for g in ran["ran"] if g["id"] == rec["id"])}
                                           for rec in records])
     stage(ev, re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "eval-set")
     run = pathlib.Path(plan["run"])
-    # eval-generation marks each question it wrote; a set the person brought carries no mark.
-    generated = all(r.get("generated") is True for r in rows)
     # A set the person brought runs once they pick it: the pick is the yes. A written set they said yes to when it was
     # written (eval-generation's SCOPE confirm, beside the set) is not asked about again. A set written for this check is
     # shown and asked before it runs: the owner wants one question, "Test your agent on these 8 questions?", even after

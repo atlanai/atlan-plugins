@@ -306,7 +306,8 @@ def cmd_result(a) -> dict:
            **{k: res[k] for k in ("accuracy", "baseline", "lift", "outcome", "questions", "small_set", "misses",
                                   "turned_around", "lost", "left_out", "lines")},
            "all_right": right, "fixed": len(runs) > 1, "from": frm, "to": to,
-           "source": SOURCE if a.generated else ""}
+           # Where the questions came from is the set's own record (CHECK load writes it), else the caller's flag.
+           "source": SOURCE if (load(ev / "work" / "spec.json", {}) or {}).get("generated", a.generated) else ""}
     if len(runs) > 1:
         out["lines"] = {**out["lines"], "fixed": f"Up from {frm}% before the fix." if to > frm else
                         f"Down from {frm}% before the fix." if to < frm else "The same as before the fix."}
@@ -316,10 +317,52 @@ def cmd_result(a) -> dict:
                 (r.rpartition(":") for r in getattr(a, "released", None) or [])]
     out["text"] = "\n".join(x for x in [out["lines"].get("accuracy"), out["lines"].get("fixed"), *released,
                                          out["lines"].get("small_set"), out["source"]] if x)
+    # The score with its misses, as a card shows it: the lines, each miss under its number, and the reply line that ends
+    # the turn (audit #5 and #8, 2026-12-03: the misses and the reply line were the model's to assemble).
+    out["misses_text"] = misses_text(ev) if out["misses"] else ""
+    out["score_text"] = "\n\n".join(x for x in (out["text"], out["misses_text"], out["reply_line"]) if x)
+    out["next"] = after_result(ev, bool(out["misses"]))
     out.update({k: compared[k] for k in ("show_first", "visual") if k in compared})
     if a.widget:
         out["widget"] = compared.get("widget") or ""
     return with_tasks(out, [(c, "completed") for c in CHECK_TASKS + (FIX_TASKS if len(runs) > 1 else ())])
+
+
+def misses_text(ev: pathlib.Path) -> str:
+    """The misses under their numbers, as `EVAL report` prints them."""
+    out = subprocess.run([sys.executable, str(HARNESS), "report", "--dir", str(ev)], capture_output=True, text=True)
+    try:
+        return str(json.loads(out.stdout).get("misses_text") or "")
+    except (json.JSONDecodeError, AttributeError):
+        return ""
+
+
+def score_cards(ev: pathlib.Path) -> dict:
+    """In a toolkit job's folder, its cards after a result, read from the job's flow as data: `score` (a printed card
+    whose lines are ACC result's, with misses) and `after` (the card with options after the score)."""
+    from check import job_of  # this skill's own module, imported late: it imports this one
+    job = job_of(ev) or {}
+    flow = load(pathlib.Path(str(job["flow"])), {}) if job.get("flow") else {}
+    cards = {}
+    for qid, q in ((flow or {}).get("questions") or {}).items():
+        if isinstance(q, dict) and "ACC result" in str(q.get("text_from") or ""):
+            shown = [o for o in q.get("options") or [] if isinstance(o, dict) and not o.get("hidden")]
+            cards.setdefault("after" if shown else "score", qid)
+    return cards
+
+
+def after_result(ev: pathlib.Path, misses: bool) -> dict:
+    """Where the check goes after its result, by outcome: with misses the score ends the turn on its reply line, else
+    the check asks what next. In a job's folder, the job's own card, with this result on stdin."""
+    card = score_cards(ev).get("score" if misses else "after")
+    if card:
+        return {"kind": "question", "run": card, "say": f"question get {card} --options - with this result on stdin"
+                + ("" if misses else ", and the one sentence its card asks for as --free-text")}
+    if misses:
+        return {"kind": "wait", "say": "show score_text as it is, as the last message of the turn: it ends on reply_line. "
+                                       "On \"fix\", improve the score; on \"keep\", ask for more (CHECK next)."}
+    return {"kind": "command", "run": f"CHECK next --evals {ev} --run <the run CHECK load returned>",
+            "say": "ask for more, with the score's lines as its question's text"}
 
 
 def reply_line(misses: int) -> str:
