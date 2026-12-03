@@ -35,6 +35,10 @@ def card(qid, header, text, question, options, default=None, native=None, tail=N
 def last_answer_card(job):
     """The answer card of the question just answered, drawn again from the run, so the question after an answer
     carries it: with the answer and the next question in one message, the card was dropped (scenario runs ab6, ab7)."""
+    # Only right after `answer record`: after a skipped set, a dashboard or a rule change the card repeated the last
+    # answer as if it were new (audit #12, 2026-12-03).
+    if not job.get('answered_last'):
+        return None
     run_dir = job.get('run_dir')
     answered = (job.get('answers') or [''])[-1].strip().lower()
     try:
@@ -246,6 +250,7 @@ def aside(folder, qid, typed):
 
 def choose(folder, option_id, evidence=None, typed=None):
     job = load_job(folder)
+    job.pop('answered_last', None)   # a pick is the last step now: the answer card is not drawn again
     job.pop('free_text_for', None)   # a move's fixed sentence holds for the one question it leads to
     questions = job['_flow']['questions']
     if typed is not None:  # their own words instead of an option, where the question takes them

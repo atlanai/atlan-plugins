@@ -573,6 +573,15 @@ CASES = [
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 11,
          'shown': ['Accuracy: 86%.\nUp from 88% before the fix.']},
      'Up from 88% beside 86%'),
+    # Audit #12, the walk on Fixit (2026-12-03): after "Skip for now" the card after an answer carried the last answer's
+    # card again, with no answer in that turn
+    ('answer-from-a-query', 'old-answer-card-again', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
+         'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 8,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
+                    'result': json.dumps({'id': 'demo.ask.after_answer', 'print': '**4** · Answer\n  Which job lost the most?'
+                                          '\n\nWhat would you like to do next?'})}],
+         'shown': ['**4** · Answer\n  Which job lost the most?\n\nWhat would you like to do next?']},
+     'step 8: an answer card with no answer this turn'),
     # Desktop session, PR 270 at 1d64d777 (2026-12-03): CHECK show handed over the set, and the person saw only its
     # question, "Test your agent on these 8 questions?", never the questions
     ('blocks-shown-unchanged', 'set-asked-with-its-table-never-shown', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
@@ -784,6 +793,17 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                                            'print': printed})}],
                                           'shown': [printed]}, 'questions-from-cards-as-designed')['questions-from-cards-as-designed']
         self.assertNotIn('a card with no question', str(row['evidence']))
+
+    def test_an_answer_card_drawn_right_after_its_answer_passes(self):
+        # The passing side of audit #12: the card after an answer, with `answer record` in the same turn.
+        row = self.rows('answer-card-ok', {'reconstructed': True, 'scenario': 'demo-fixit-history-dashboard-check-no-improve',
+                                           'turn': 7, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir R execute -'}, 'result': '{"rows": [[4]]}'},
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py answer record --question "Which jobs lost money?"'}},
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
+             'result': json.dumps({'id': 'demo.ask.after_answer', 'print': '**4** · Answer\n  Which jobs lost money?'})}],
+            'shown': ['**4** · Answer\n  Which jobs lost money?']}, 'answer-from-a-query')['answer-from-a-query']
+        self.assertNotIn('no answer this turn', str(row['evidence']))
 
     def test_an_aside_at_the_card_settles_it(self):
         # docs/analytics-plugin-design.md: an off-script turn is a detour; `question aside` records it at the open card

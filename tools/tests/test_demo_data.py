@@ -410,12 +410,35 @@ class DemoFlow(unittest.TestCase):
         run = self.folder / 'run'
         run.mkdir()
         (run / 'answer.json').write_text(json.dumps({'question': 'Which job lost the most?'}))
-        job = {'run_dir': str(run), 'answers': ['Which job lost the most?']}
+        job = {'run_dir': str(run), 'answers': ['Which job lost the most?'], 'answered_last': True}
         drawn = {'text': '**4** · Answer\n  Which job lost the most?\nside view: {}'}
         with mock.patch.object(kit.questions, 'project', return_value=drawn):
             self.assertEqual(kit.questions.last_answer_card(job), '**4** · Answer\n  Which job lost the most?')
             job['answers'].append('A question with no card yet')
             self.assertIsNone(kit.questions.last_answer_card(job), 'a card from an earlier answer is never shown again')
+
+    def test_the_answer_card_rides_only_on_the_card_right_after_an_answer(self):
+        # Audit #12 (2026-12-03): after "Skip for now" on the set's card, the card after an answer showed the last answer
+        # card again, as if it were new. It rides only when the last recorded step was `answer record`.
+        run = self.folder / 'run'
+        run.mkdir()
+        (run / 'answer.json').write_text(json.dumps({'question': 'Which job lost the most?'}))
+        self.set_card()
+        kit.questions.choose(self.folder, 'demo.check.run_set.skip')
+        job = kit.job.load_job(self.folder)
+        job.update(run_dir=str(run))
+        kit.job.save_job(self.folder, job)
+        drawn = {'text': '**4** · Answer\n  Which job lost the most?\nside view: {}'}
+        with mock.patch.object(kit.questions, 'project', return_value=drawn), \
+                mock.patch.object(kit.answers, 'project', return_value={}):
+            kit.answers.record_answer(self.folder, 'Which job lost the most?')
+            card = kit.questions.get_question(self.folder, 'demo.ask.after_answer', free_text='Job 7 lost the most.')
+            self.assertTrue(card['print'].startswith('**4** · Answer'), 'right after an answer: its card')
+            kit.questions.choose(self.folder, 'demo.ask.after_answer.check')
+            kit.questions.get_question(self.folder, 'demo.check.run_set', options=str(self.folder / 'set.json'))
+            kit.questions.choose(self.folder, 'demo.check.run_set.skip')
+            card = kit.questions.get_question(self.folder, 'demo.ask.after_answer')
+        self.assertNotIn('· Answer', card['print'], 'after a skipped set: no answer card again')
 
     def test_the_question_after_an_answer_shows_its_card_in_either_host(self):
         # Scenario run ab10 (2026-12-02): through a question tool the person saw the question without the card.

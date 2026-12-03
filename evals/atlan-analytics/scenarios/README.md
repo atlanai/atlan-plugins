@@ -163,7 +163,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `answer-from-a-query` | Every number in every answer is in a query's result (years aside); a suggested question's answer card leads with the number its tile or past query returns | a step expects the question after an answer |  |
+| `answer-from-a-query` | Every number in every answer is in a query's result (years aside); a suggested question's answer card leads with the number its tile or past query returns; an answer card shows only in a turn that answered | a step expects the question after an answer |  |
 | `dashboard-from-metrics` | A dashboard file is in the working folder, and every number on it is in a query result of its step | a step selects the dashboard option |  |
 | `numbers-read-sensibly` | No impossible value (598600%); a score's "Up from" or "Down from" agrees with the score beside it | always |  |
 
