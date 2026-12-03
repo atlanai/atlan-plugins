@@ -1202,6 +1202,8 @@ class DemoFlow(unittest.TestCase):
         ev = self.folder / '.atlan-analytics' / 'evals' / 'run_x'
         (ev / 'work').mkdir(parents=True)
         (ev / 'work' / 'spec.json').write_text(json.dumps({'records': [{'id': 'a'}, {'id': 'b'}]}))
+        loaded = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        self.assertEqual(loaded['next']['run'], 'demo.check.run_set', 'loaded, never said yes to: its card again')
         (ev / 'work' / 'confirmed.json').write_text('{}')
         (ev / 'hillclimb' / 'baseline').mkdir(parents=True)
         (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{"prompt_id": "a"}\n')

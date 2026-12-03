@@ -93,8 +93,8 @@ def start(folder, flow_path, samples=None):
 
 
 def resume_check(job):
-    """Where a resumed job stands inside an accuracy check, from the check's folder: a set confirmed and not scored in
-    full goes on running; fixes written and never picked open the fixes card from the ask ACC fixes kept. A resumed
+    """Where a resumed job stands inside an accuracy check, from the check's folder: a set loaded and never said yes to
+    is asked on its card again; a set confirmed and not scored in full goes on running; fixes written and never picked open the fixes card from the ask ACC fixes kept. A resumed
     session landed on the card after an answer and the check's work was lost (audit #14, 2026-12-03)."""
     phases = job['_flow']['stages'].get('phases') or {}
     if not holds(phases.get('check', 'job:_'), job, {}):
@@ -110,6 +110,13 @@ def resume_check(job):
         return {'kind': 'skill', 'run': 'accuracy-check',
                 'say': f'the set was running when the session ended: finish it on {ev} (EVAL collect for the questions '
                        'not yet scored, then ACC result), then the card its next names'}
+    set_card = next((qid for qid, q in job['_flow']['questions'].items() if isinstance(q, dict)
+                     and any(isinstance(o, dict) and o.get('effect') == 'check.yes' for o in q.get('options') or [])), None)
+    if set_card and not runs and not (ev / 'work' / 'confirmed.json').is_file():
+        # Loaded and never said yes to: its card again, before anything runs.
+        job['expect'] = set_card
+        return {'kind': 'question', 'run': set_card,
+                'say': f'CHECK show --evals {ev}, then question get {set_card} --options - with its result on stdin'}
     card = next((qid for qid, q in job['_flow']['questions'].items() if isinstance(q, dict)
                  and 'ACC fixes' in str(q.get('composed_from') or '')), None)
     asked = ev / 'fixes-ask.json'
