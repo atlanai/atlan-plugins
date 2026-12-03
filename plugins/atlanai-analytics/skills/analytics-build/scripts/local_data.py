@@ -94,6 +94,11 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
+def statement_fields(sql, parameters):
+    return {'sql': sql, **({'parameters': parameters} if parameters else {}),
+            'sql_hash': fingerprint({'sql': sql, 'parameters': parameters or {}})}
+
+
 def call(binding, operation, sql=None, parameters=None, limit=100, timeout=20):
     """The parent enforces a wall-clock bound even if the engine cannot interrupt SQL."""
     regular_file(binding['path'])
@@ -245,7 +250,7 @@ def sqlite_worker(request):
         result_columns = [{'name': c[0], 'type': None} for c in cursor.description]
         rows = cursor.fetchmany(request['limit'] + 1)
         return {'status': 'ok', 'query_id': 'local_' + uuid.uuid4().hex,
-                'sql_hash': fingerprint({'sql': sql, 'parameters': parameters}),
+                **statement_fields(sql, parameters),
                 'schema_hash': schema_hash, 'columns': result_columns,
                 'rows': [[_value(v) for v in row] for row in rows[:request['limit']]],
                 'truncated': len(rows) > request['limit'],
@@ -347,7 +352,7 @@ def worker(request):
             result_columns = [{'name': c[0], 'type': str(c[1])} for c in cursor.description]
             rows = cursor.fetchmany(request['limit'] + 1)
             return {'status': 'ok', 'query_id': 'local_' + uuid.uuid4().hex,
-                    'sql_hash': fingerprint({'sql': sql, 'parameters': parameters}),
+                    **statement_fields(sql, parameters),
                     'schema_hash': schema_hash, 'columns': result_columns,
                     'rows': [[_value(v) for v in row] for row in rows[:request['limit']]],
                     'truncated': len(rows) > request['limit'],
