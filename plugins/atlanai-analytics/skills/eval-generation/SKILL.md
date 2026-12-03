@@ -58,7 +58,7 @@ words or call. Your own words follow `analytics-toolkit`'s rule: speak at cards,
    `EVALGEN build --from-files "<gen>/src" --dialect <the dialect `SCOPE inputs` returned> --limit 100`. It drops a query
    pinned to one record and withholds personal data. Do not reopen its JSON.
 3. **Pick 20.** `SCOPE pick --gen <gen>`, with `--limit <n>` when the caller names another size
-   (the demo asks for 8). First up to 5 hard questions, at most one per metric: a past query that
+   (the demo asks for 8). First up to 5 hard questions, at most two per metric: a past query that
    asks for a built metric's measure on another rule (`contested`), else a metric split by a column
    it does not group by (`breakdown`), each recorded with the metric it contests and why. Then the
    rest on the other metrics: two questions on the focus metric, then one each on
