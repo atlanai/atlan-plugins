@@ -85,7 +85,8 @@
           "type": "object",
           "required": [
             "text",
-            "phase"
+            "phase",
+            "done_by"
           ],
           "additionalProperties": false,
           "properties": {
@@ -99,6 +100,11 @@
             "phase": {
               "type": "string",
               "description": "The phase of stages.phases the item belongs to: the list shows it only in that phase."
+            },
+            "done_by": {
+              "type": "string",
+              "pattern": "^(question:[a-z][\\w.-]*|command:[a-z]+ [a-z]+|skill:[a-z][a-z0-9-]* [A-Z]+ [a-z]+)$",
+              "description": "What completes the item: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run, a command another skill's results report the item from."
             }
           }
         }

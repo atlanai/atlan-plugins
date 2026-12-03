@@ -86,64 +86,78 @@
   "after_answer": "demo.ask.after_answer"
  },
  "tasks": {
-  "_about": "The task list's items, in order: <skill>.task.<id> and its wording. The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest. Each names its phase (stages.phases): the list holds only the current phase's items. The check's items (check_*, then fix_* once a fix is picked) are given by the check while it runs, as accuracy-check says.",
+  "_about": "The task list's items, in order: <skill>.task.<id> and its wording, and what completes it (`done_by`: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run). The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest. Each names its phase (stages.phases): the list holds only the current phase's items. The check's items (check_*, then fix_* once a fix is picked) are given by the check while it runs, as accuracy-check says.",
   "demo.task.sources": {
    "text": "Load the demo data",
-   "phase": "build"
+   "phase": "build",
+   "done_by": "command:source add"
   },
   "demo.task.scope": {
    "text": "Choose what to build your agent from",
-   "phase": "build"
+   "phase": "build",
+   "done_by": "question:demo.scope.build_from"
   },
   "demo.task.draft": {
    "text": "Build your context: metrics and saved queries",
    "match": "Build your context",
-   "phase": "build"
+   "phase": "build",
+   "done_by": "command:metrics step"
   },
   "demo.task.merge": {
    "text": "Merge duplicate metrics",
-   "phase": "build"
+   "phase": "build",
+   "done_by": "command:metrics step"
   },
   "demo.task.write": {
    "text": "Add detailed information to each metric and saved query",
    "match": "Add detailed information to",
-   "phase": "build"
+   "phase": "build",
+   "done_by": "command:metrics step"
   },
   "demo.task.test": {
    "text": "Validate the context on your data",
-   "phase": "build"
+   "phase": "build",
+   "done_by": "command:metrics step"
   },
   "demo.task.save": {
    "text": "Choose where to store your context",
-   "phase": "build"
+   "phase": "build",
+   "done_by": "question:demo.save.where_to_keep"
   },
   "demo.task.ask": {
    "text": "Ask your agent a question",
-   "phase": "build"
+   "phase": "build",
+   "done_by": "command:answer record"
   },
   "demo.task.check_questions": {
    "text": "Check your test questions",
-   "phase": "check"
+   "phase": "check",
+   "done_by": "skill:accuracy-check CHECK load"
   },
   "demo.task.check_run": {
    "text": "Run your agent on each question",
-   "phase": "check"
+   "phase": "check",
+   "done_by": "skill:accuracy-check EVAL collect"
   },
   "demo.task.check_score": {
    "text": "Score the answers",
-   "phase": "check"
+   "phase": "check",
+   "done_by": "skill:accuracy-check ACC result"
   },
   "demo.task.fix_find": {
    "text": "Find what to fix",
-   "phase": "check"
+   "phase": "check",
+   "done_by": "skill:accuracy-check ACC fixes"
   },
   "demo.task.fix_apply": {
    "text": "Apply the fix",
-   "phase": "check"
+   "phase": "check",
+   "done_by": "skill:accuracy-check ACC result"
   },
   "demo.task.fix_test": {
    "text": "Test again",
-   "phase": "check"
+   "phase": "check",
+   "done_by": "skill:accuracy-check ACC result"
   }
  },
  "questions": {

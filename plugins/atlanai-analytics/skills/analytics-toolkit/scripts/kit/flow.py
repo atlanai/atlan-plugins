@@ -25,6 +25,9 @@ OPTION_SOURCES = ('samples', 'given')   # given: composed by a skill's own comma
 NEXT_KINDS = ('command', 'question', 'skill', 'reference', 'wait', 'stop')
 COMMANDS = ('job start', 'job state', 'job tasks', 'question get', 'question choose', 'question aside', 'source samples', 'source add',
             'metrics configure', 'metrics step', 'metrics edit', 'milestone show', 'answer record')
+# Other skills' commands whose results move a flow's task list (each result carries `tasks`), by skill: what a task's
+# `done_by: skill:<skill> <COMMAND>` may name.
+SKILL_COMMANDS = {'accuracy-check': ('CHECK start', 'CHECK load', 'CHECK confirm', 'EVAL collect', 'ACC fixes', 'ACC result')}
 
 
 def load_flow(path):
@@ -140,6 +143,9 @@ def check_flow(flow):
             problems.append(f'{tid}: match must be the start of its text')
         if t.get('phase') not in phases:
             problems.append(f'{tid}: phase {t.get("phase")!r} is not one of stages.phases ({", ".join(phases) or "none"})')
+        problem = completer(t.get('done_by'), questions)
+        if problem:
+            problems.append(f'{tid}: {problem}')
     if flow['stages'].get('after_answer') and flow['stages']['after_answer'] not in questions:
         problems.append(f'after_answer: no question {flow["stages"]["after_answer"]}')
     for qid, q in questions.items():
@@ -158,6 +164,21 @@ def check_flow(flow):
                 cond(o['show_when'], f'{qid}.{o["id"]}')
             move(o.get('leads_to'), f'{qid}.{o["id"]}')
     return problems
+
+
+def completer(done_by, questions):
+    """Why a task's `done_by` names nothing that completes it, or None: a question of the flow, a toolkit command, or a
+    command of another skill the toolkit knows."""
+    kind, _, what = str(done_by or '').partition(':')
+    if kind == 'question' and what in questions:
+        return None
+    if kind == 'command' and what in COMMANDS:
+        return None
+    skill, _, command = what.partition(' ')
+    if kind == 'skill' and command in SKILL_COMMANDS.get(skill, ()):
+        return None
+    return (f'done_by {done_by!r} names nothing that completes it: question:<a question of this flow>, '
+            f'command:<a toolkit command> or skill:<skill> <one of its commands the toolkit knows>')
 
 
 def entry(stage):
