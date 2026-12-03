@@ -1,8 +1,10 @@
 """Delivery: questions reach the person as the host shows them; every chip, card and question a tool handed over
 is shown as given; the task list is worded as the skill's flow.json has it and follows the work, through a hand-off
 to the accuracy check too."""
+import json
+
 from ..catalog import Result, check
-from ..runs import handed_over, norm, task_items
+from ..runs import handed_over, norm, result_text, task_items
 
 RANK = {'pending': 0, 'in_progress': 1, 'completed': 2}
 
@@ -170,3 +172,58 @@ def task_list_through_the_check(r):
         if best != RANK['completed']:
             missing.append(f'{text}: ' + ('never on the list' if best is None else 'never completed'))
     return Result(not missing, missing[:3] or f'{len(wanted)} check items, each completed')
+
+
+def strings(value):
+    """Every string in a tool's JSON result."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings(v)
+
+
+def from_tools(t):
+    """What the turn's tools handed over, as one text: each result as it came, and every string in a JSON one."""
+    out = [t['say']]
+    for part in t['results']:
+        text = result_text(part)
+        out.append(text)
+        for line in [text] + text.splitlines()[-1:]:
+            try:
+                out += list(strings(json.loads(line)))
+                break
+            except ValueError:
+                continue
+    return norm('\n'.join(out))
+
+
+def asked_line(question):
+    """The question itself: the last line of a card's text."""
+    lines = [x for x in (question or '').splitlines() if x.strip()]
+    return norm(lines[-1]) if lines else ''
+
+
+@check('questions-from-cards', 'delivery', "Every question put to the person (a question-tool call, or with no tool a "
+       "line of the model's own that asks one) is worded as a card a tool returned in that turn: no question of the "
+       "model's own making")
+def questions_from_cards(r):
+    tool = r.spec['setup'].get('question_tool', True) is not False
+    steps, asked = {}, 0
+    for n, t in enumerate(r.ts, 1):
+        given = from_tools(t)
+        if tool:
+            lines = [asked_line(q.get('question')) for c in t['calls'] if c['name'] == 'AskUserQuestion'
+                     for q in c['input'].get('questions', [])]
+        else:
+            lines = [norm(x) for x in '\n'.join(t['text']).splitlines() if x.strip().endswith('?')]
+        asked += len(lines)
+        own = [x for x in lines if x and x not in given]
+        if own:
+            steps[n] = (False, [f'{x[:70]!r} from no card' for x in own[:2]])
+    bad = [f'turn {n}: {e[0]}' for n, (ok, e) in steps.items()]
+    return Result(asked and not bad, bad[:3] or (f'{asked} questions, each from a card' if asked else 'no question asked'),
+                  steps=steps)

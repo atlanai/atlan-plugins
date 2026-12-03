@@ -65,6 +65,7 @@
      "demo.check.pick_fixes",
      "demo.check.studio_approval",
      "demo.check.after_score",
+     "demo.check.score_workspace",
      "demo.rule.pick_change",
      "demo.rule.save_to_trident"
     ]
@@ -497,9 +498,8 @@
      "label": "Save this score to Atlan Trident",
      "description": "Needs 5 questions or more. Your context stays where it is.",
      "leads_to": {
-      "kind": "skill",
-      "run": "accuracy-check",
-      "say": "save the check to Atlan Trident, then question get demo.ask.after_answer with what ACC saved printed as --free-text"
+      "kind": "question",
+      "run": "demo.check.score_workspace"
      }
     },
     {
@@ -512,6 +512,23 @@
      }
     }
    ]
+  },
+  "demo.check.score_workspace": {
+   "header": "Workspace",
+   "question": "Which Atlan workspace should this score be saved to?",
+   "options_from": "given",
+   "composed_from": "registry__list_workspaces, then accuracy-check's CHECK workspaces --from - with that list on stdin (its options)",
+   "options": [
+    {
+     "id": "personal",
+     "match": "Your personal workspace"
+    }
+   ],
+   "leads_to": {
+    "kind": "skill",
+    "run": "accuracy-check",
+    "say": "save the check to Atlan Trident in the workspace picked (CHECK workspaces' workspaces, in the card's order), then question get demo.ask.after_answer with what ACC saved printed as --free-text"
+   }
   },
   "demo.rule.pick_change": {
    "header": "Rule",

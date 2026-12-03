@@ -144,6 +144,7 @@ kept equal to it by a test.
 | `task-list-as-shipped` | Every task-list item is worded as the skill's flow.json has it | the flow names tasks |  |
 | `task-list-follows-work` | Tasks created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends | always | `open_at_end` 2 |
 | `task-list-through-the-check` | Across the hand-off to the accuracy check, the task list takes the check's own items as the flow words them and completes each one the run reaches (a fix's too, once one is picked) | a step tests a set, on a host with a task list (Claude) |  |
+| `questions-from-cards` | Every question put to the person (a question-tool call, or with no tool a line of the model's own that asks one) is worded as a card a tool returned in that turn: no question of the model's own making | always |  |
 
 **outcome**
 

@@ -14,6 +14,7 @@ from) and "note" (the rule the SQL encodes). A generated set and a brought one l
     python3 check.py drop --evals <eval-dir> --questions <numbers or ids>
     python3 check.py next --evals <eval-dir> --run <run-dir>
     python3 check.py link --evals <eval folder> --org <organization slug>
+    python3 check.py workspaces --from <workspace list .json | ->
 
 `start` finds the built run, where its context lives, how its SQL is executed and the sets the
 project holds. `load` puts a set in a fresh eval folder in .atlan-analytics/evals/ and gets each question's
@@ -635,6 +636,27 @@ def cmd_next(a) -> dict:
             "keys": [o["key"] for o in options], "questions": n, "gaps": gaps}
 
 
+def cmd_workspaces(a) -> dict:
+    """The workspaces a check's score can be saved to, as a card's options: the person's own first, then up to three
+    shared ones they manage, from the workspace list the host's Atlan tool returned. A model wrote this question and
+    its options itself (Desktop session, PR 270 at 102baf7b, 2026-12-03)."""
+    try:
+        got = json.loads(sys.stdin.read() if a.source == "-" else pathlib.Path(a.source).read_text())
+    except (OSError, ValueError) as e:
+        raise Blocked(f"Pass the workspace list as the tool returned it, as JSON: {e}")
+    items = got.get("items") if isinstance(got, dict) else got
+    items = [w for w in items or [] if isinstance(w, dict) and w.get("id") and w.get("workspace_status", "active") == "active"]
+    own = [w for w in items if w.get("kind") == "user_default"][:1]
+    shared = [w for w in items if w.get("kind") != "user_default" and w.get("can_manage")][:3]
+    if not own + shared:
+        raise Blocked("No workspace in the list can hold this score: the person needs their own workspace or one they manage.")
+    options = [{"label": "Your personal workspace (Recommended)", "description": "Only you see the score."} for _ in own] + \
+              [{"label": w.get("display_name") or w.get("name") or w["id"], "description": "Everyone in it sees the score."}
+               for w in shared]
+    return {"status": "ok", "question": "Which Atlan workspace should this score be saved to?", "options": options,
+            "workspaces": [w["id"] for w in own + shared]}
+
+
 def cmd_link(a) -> dict:
     """The Atlan pages of a check saved to Trident: its runs, and the last run against its baseline."""
     from urllib.parse import quote
@@ -697,6 +719,10 @@ def main(argv=None) -> int:
     c.add_argument("--evals", required=True)
     c.add_argument("--run", required=True, help="the run the check tested, as load returned it")
     c.set_defaults(func=cmd_next)
+    c = s.add_parser("workspaces", help="where a score can be saved, as a card's options, from the workspace list")
+    c.add_argument("--from", dest="source", required=True,
+                   help="registry__list_workspaces's result as JSON: a file, or - for stdin")
+    c.set_defaults(func=cmd_workspaces)
     c = s.add_parser("link", help="the Atlan pages of a check saved to Trident")
     c.add_argument("--evals", required=True)
     c.add_argument("--org", required=True)
