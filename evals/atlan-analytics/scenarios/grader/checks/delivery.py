@@ -117,6 +117,7 @@ def through_the_tool(r):
 def questions_as_given(r):
     """Questions a tool handed over (through the question tool, or printed for plain chat), shown unchanged."""
     steps, total = {}, 0
+    tails = {str(q.get('overflow_line') or '').strip() for q in r.x['flow']['questions'].values() if isinstance(q, dict)} - {''}
     for n, t in enumerate(r.ts, 1):
         text = norm(t['shown'])
         changed = [f'"{norm(block)[:50]}" changed' for kind, block in handed_over(t) if kind in ('question', 'print')
@@ -124,8 +125,11 @@ def questions_as_given(r):
         # A card handed over with no question can't be asked as given: the model writes its own (Desktop session, PR
         # 270 at f0845597, 2026-12-03: the set's card came back with "question": ""). Its question is the end of
         # ask_native's text: a card with text and no question ends on its text.
+        # A card's overflow line follows its question (Codex final round 3, PR 270 at b2624d3c, turn 7: the after-answer
+        # card ends on 'You can also type "Build one on your own data".'), so it is not the card's last line.
         changed = [f'a card with no question: "{norm(native.get("question", ""))[:50]}"' for native in natives(t)
-                   if '?' not in ([x for x in str(native.get('question') or '').splitlines() if x.strip()] or [''])[-1]] + changed
+                   if '?' not in ([x for x in str(native.get('question') or '').splitlines()
+                                   if x.strip() and x.strip() not in tails] or [''])[-1]] + changed
         total += sum(1 for kind, _ in handed_over(t) if kind in ('question', 'print'))
         if changed:
             steps[n] = (False, changed[:2])
