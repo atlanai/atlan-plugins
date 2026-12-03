@@ -39,9 +39,9 @@ steps:
     expect: demo.check.pick_fixes
   - select: demo.check.pick_fixes.fix     # the first fix, the recommended one
     expect: demo.check.after_score
+  # A change from main's journey (validation of PR 270, 2026-12-03): "I'm done" after the score finishes the demo; it
+  # led to the card after an answer, which asked for a sentence about an answer nobody had just given.
   - select: demo.check.after_score.done
-    expect: demo.ask.after_answer
-  - select: demo.ask.after_answer.done
     expect: demo.wrap.close
 
 # Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
