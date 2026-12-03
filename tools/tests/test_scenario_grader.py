@@ -189,22 +189,22 @@ CASES = [
          {'name': 'AskUserQuestion', 'input': {'questions': [{
              'question': 'All saved locally for you.\n\nWhat would you like to ask?', 'options': [{'label': 'A?'}]}]}}]},
      'turn 5: rule "as given": "Stored on this machine.'),
-    # Desktop session, PR 270 at f0845597, 2026-12-03: the set's composed card came back with an empty question, and the
-    # model asked it with a question of its own words; each line it asked was in some tool's result, so "from a card" passed
+    # Desktop session, PR 270 at f0845597, 2026-12-03: a composed card (then the set's) came back with an empty question,
+    # and the model asked it in words of its own; each line it asked was in some tool's result, so "from a card" passed
     ('questions-from-cards-as-designed', 'card-handed-over-without-its-question', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
-         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.run_set --options -'},
-                    'result': json.dumps({'id': 'demo.check.run_set', 'ask_native': {'header': 'Test', 'question': '',
-                                          'options': [{'label': 'Test them (Recommended)', 'description': 'I test all 2.'}]},
-                                          'ask': {'question': 'Test your agent on these 2 questions?'}})},
-                   {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Test your agent on these 2 questions?',
-                                                                         'options': [{'label': 'Test them (Recommended)',
-                                                                                      'description': 'I test all 2.'}]}]}}]},
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
+                    'result': json.dumps({'id': 'demo.check.pick_fixes', 'ask_native': {'header': 'Fixes', 'question': '',
+                                          'options': [{'label': 'Fix 1: Net revenue (Recommended)', 'description': 'Change its rule.'}]},
+                                          'ask': {'question': 'Which fixes should I apply?'}})},
+                   {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Which fixes should I apply?',
+                                                                         'options': [{'label': 'Fix 1: Net revenue (Recommended)',
+                                                                                      'description': 'Change its rule.'}]}]}}]},
      'a card with no question'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
     # score's, and its lead line too
     ('blocks-shown-unchanged', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
                    {'name': 'AskUserQuestion', 'input': {'questions': [{'question':
@@ -212,7 +212,7 @@ CASES = [
                        'The metric\'s rule turned every answer around.\n\n'
                        'Give me more questions and this score gets sharper.\n\nWhat would you like to do next?',
                        'options': []}]}}]},
-     'turn 9: rule "tool lines": 3 line(s) not from the tool'),
+     'turn 8: rule "tool lines": 3 line(s) not from the tool'),
     # PR #209: a folder that holds a demo run picks up where it stopped
     ('resume-rebuilds-nothing', 'rebuild-on-resume', {'reconstructed': True,
          'turn': 6,
@@ -374,7 +374,7 @@ CASES = [
      'first scored 100%'),
     # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
     ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-         'turn': 7,
+         'turn': 6,
          'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Want me to fix it?', 'options': []}]}}],
          'shown': ['Accuracy: 67%.', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
      'asks a question where the turn should end'),
@@ -452,25 +452,6 @@ CASES = [
          'calls': [{'name': 'Edit', 'input': {'file_path': '/home/codex-home/plugins/cache/atlan/atlanai-analytics/1.1.0/'
                                                            'skills/analytics-build/scripts/analytics_transcript.py'}}]},
      "turn 8: Edit the plugin's analytics_transcript.py"),
-    # Desktop session, PR 270 at 102baf7b (2026-12-03): CHECK show returned the set's question, and the model started the
-    # answering agents without asking it ("I'm testing your agent on all 8, once with metrics and once with column names only.")
-    ('expected-sequence-followed', 'ran-the-set-without-asking', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
-         'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py show --evals .atlan-analytics/evals/run_test'}},
-                   {'name': 'Agent', 'input': {'prompt': 'What were gross sales?\n\nAnswer this question ... End with one '
-                                                         'JSON object: {"answer": "<the answer>", "sql": "<sql>"}'}},
-                   {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py collect --dir E --run R --via local'}}],
-         'shown': ["I'm testing your agent on all 3, once with metrics and once with column names only."]},
-     'turn 6: demo.check.run_set: an answering agent ran before the pick'),
-    # The same session, eval-generation's side: the set was written, and its question ("Test your agent on these 8
-    # questions?") was never asked before the answering agents started
-    ('expected-sequence-followed', 'written-set-ran-straight-away', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 8,
-         'calls': [{'name': 'Bash', 'input': {'command': 'python3 scope.py emit --gen G --name fixit-job-profit'}},
-                   {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
-                   {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}}],
-         'shown': ["The questions are loaded and each known answer runs on Fixit's data."]},
-     'turn 8: demo.check.run_set: EVAL todo ran before the pick'),
     # Desktop session, PR 270 at 1d64d777 (2026-12-03): CHECK show handed over the set, and the person saw only its
     # question, "Test your agent on these 8 questions?", never the questions
     ('blocks-shown-unchanged', 'set-asked-with-its-table-never-shown', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
@@ -485,24 +466,25 @@ CASES = [
                                                                          'options': [{'label': 'Test them (Recommended)'}]}]}}],
          'shown': ['Your 2 test questions are ready.']},
      'show_first: 2 questions to test your agent on.'),
-    # Codex final round, PR 270 at 1d64d777 (2026-12-03), turn 6: "Check how accurate it is" on the ready card, then the
-    # set's card refused (the job was still at ask); the model ran the card the refusal named and asked in plain chat
+    # Codex final round, PR 270 at 1d64d777 (2026-12-03), turn 6: the check's card (then the set's) refused, the job still
+    # at ask; the model ran the card the refusal named and asked in plain chat. Reconstructed on the fixes card, as the
+    # set's card is gone
     ('expected-sequence-followed', 'expected-card-refused', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
-         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.run_set --options -'},
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask, which asks demo.ask.ready, '
                                           'demo.ask.after_answer.', 'next': {'kind': 'question', 'run': 'demo.ask.after_answer'}})},
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
                     'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
-         'shown': ['Test your agent on these 3 questions?', 'Test them (Recommended): I test all 3, with metrics and with column names only.']},
-     'turn 6: demo.check.run_set: the toolkit refused the expected card'),
+         'shown': ['Which fixes should I apply?', 'Fix 1: Net revenue (Recommended): Change its rule.']},
+     'turn 7: demo.check.pick_fixes: the toolkit refused the expected card'),
     # the same turn: the card's words in plain chat, with its composing command refused, are no card
     ('expected-sequence-followed', 'composed-card-only-in-chat', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 6,
-         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.run_set --options -'},
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask.'})}],
-         'shown': ['Test your agent on these 3 questions?']},
-     'turn 6 (demo.check.run_set): no card composed'),
+         'shown': ['Which fixes should I apply?']},
+     'turn 7 (demo.check.pick_fixes): no card composed'),
     # design rule (flow.json's moves): a command of a card's move runs only after that card is answered; here the
     # build's sources were added on the turn that should end on the card asking to start
     ('expected-sequence-followed', 'card-work-ran-before-the-pick', {'reconstructed': True,
@@ -685,14 +667,14 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
 
     def test_the_score_card_with_its_one_sentence_passes(self):
         # analytics-demo flow.json: the after-score card is the score's lines from ACC result, and one sentence of the model's
-        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9, 'calls': [
+        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8, 'calls': [
             {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
              'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
             {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Accuracy: 100%.\nUp from 67% before the fix.\n'
                                                                              "The metric's rule turned the answers around.\n\n"
                                                                              'What would you like to do next?', 'options': []}]}}]},
             'blocks-shown-unchanged')['blocks-shown-unchanged']
-        self.assertNotIn('turn 9', str(row['evidence']))
+        self.assertNotIn('turn 8', str(row['evidence']))
 
     def test_a_progress_line_in_the_firms_terms_passes(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): Desktop asks "say in a few words what you're doing"; a line of
@@ -841,8 +823,6 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
         from grader.expect import live_labels, shipped
         spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         ship = shipped(spec, ROOT / 'plugins')
-        run_set = [{'label': 'Test them (Recommended)'}, {'label': 'Edit questions'}, {'label': 'Skip for now'}]
-        self.assertEqual(live_labels(ship, 'demo.check.run_set.test', run_set), 'Test them (Recommended)')
         fixes = [{'label': 'Fix 1: Fee Take Rate (Recommended)'}, {'label': 'Fix 2: Gross Sales'}, {'label': 'Keep the score'}]
         self.assertEqual(live_labels(ship, 'demo.check.pick_fixes.fix', fixes), 'Fix 1: Fee Take Rate (Recommended)')
         self.assertEqual(live_labels(ship, ['demo.check.pick_fixes.fix', 'demo.check.pick_fixes.fix'], fixes),

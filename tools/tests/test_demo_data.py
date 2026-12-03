@@ -54,7 +54,7 @@ class BundledDemos(unittest.TestCase):
         return placed, run_dir, run, asked
 
     def test_own_data_accuracy_never_enters_the_demo(self):
-        # PR 270 review: own-data has no toolkit job for demo.check.run_set.
+        # PR 270 review: own-data has no toolkit job for the demo's check cards.
         text = (SKILL.parent / 'analytics-build/references/setup/accuracy.md').read_text()
         self.assertIn('`accuracy-check`', text)
         self.assertNotIn('analytics-demo/', text)
@@ -348,13 +348,6 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(stopped['print'], 'See the firm any time: ' + sample['facts']['ready']['tour'])
         self.assertEqual(stopped['next'], {'kind': 'stop'})
         self.assertIn('End your message with print exactly', stopped['relay'])
-        job = kit.job.load_job(self.folder)
-        job['given'] = {'demo.check.run_set': ['test', 'edit', 'skip']}   # the composed card it offered
-        kit.job.save_job(self.folder, job)
-        skipped = kit.questions.choose(self.folder, 'demo.check.run_set.skip')
-        self.assertEqual(skipped['next']['run'], 'demo.ask.after_answer')
-        card = kit.questions.get_question(self.folder, 'demo.ask.after_answer')
-        self.assertTrue(card['print'].startswith('The questions stay on this machine.\n'), card['print'][:80])
         with self.assertRaisesRegex(kit.flow.FlowError, 'has no facts.nope'):
             kit.flow.fill('{sample.facts.nope}', {}, sample)
         with self.assertRaisesRegex(kit.flow.FlowError, 'Pick a sample first'):
@@ -716,7 +709,7 @@ class DemoFlow(unittest.TestCase):
 
     def test_every_card_a_skill_move_names_is_askable_right_after_its_pick(self):
         # PR 270 at 1d64d777 (2026-12-03, Desktop and Codex): "Check how accurate it is" on the ready card left the job at
-        # ask, so the card its say names ("CHECK show's ask as demo.check.run_set") was refused. Each option is picked
+        # ask, so the card its say names (then "CHECK show's ask as demo.check.run_set") was refused. Each option is picked
         # where its question is first asked, and every card its move asks a skill's question as must then be askable.
         flow = kit.flow.load_flow(SKILL / 'flow.json')
         stages = flow['stages']['stages']
@@ -754,27 +747,31 @@ class DemoFlow(unittest.TestCase):
                         self.assertNotIn('Not now', str(refused), f'{qid}.{oid} names {card}')
                 mock.patch.stopall()
 
-    def test_the_sets_card_opens_right_after_check_on_the_ready_card(self):
-        # Codex final round, PR 270 at 1d64d777 (2026-12-03), turn 6: question choose demo.ask.ready.check, then
-        # question get demo.check.run_set --options - was refused ("Not now: the job is at ask").
-        self.at(['sources', 'test', 'save'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
-                                                'demo.scope.build_from': 'dashboard', 'demo.save.where_to_keep': 'local'})
-        job = kit.job.load_job(self.folder)
-        job['run_dir'] = str(self.folder / 'no-run-yet')
-        kit.job.save_job(self.folder, job)
-        kit.questions.choose(self.folder, 'demo.ask.ready.check')
-        ask = self.folder / 'ask.json'
-        ask.write_text(json.dumps({'question': 'Test your agent on these 8 questions?', 'options': [
-            {'label': 'Test them (Recommended)', 'description': 'I test all 8.'},
-            {'label': 'Edit questions', 'description': 'Reword or leave some out.'},
-            {'label': 'Skip for now', 'description': 'Keep them on this machine.'}]}))
-        card = kit.questions.get_question(self.folder, 'demo.check.run_set', options=str(ask))
-        self.assertEqual(card['id'], 'demo.check.run_set')
-        self.assertEqual(kit.job.load_job(self.folder)['expect'], 'demo.check.run_set')
+    def test_picking_the_check_is_the_only_question_before_it_runs(self):
+        # The owner's review of PR 270 (2026-12-03): after "Check how accurate it is", the demo asked again, "Test your
+        # agent on these 8 questions?" (demo.check.run_set); main asks once. The pick is the yes, passed to CHECK load.
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        self.assertFalse([q for q, v in flow['questions'].items()
+                          if isinstance(v, dict) and 'CHECK show' in str(v.get('composed_from', ''))])
+        check = next(o for o in flow['questions']['demo.ask.ready']['options'] if o['id'] == 'check')
+        self.assertIn('--yes to CHECK load', check['leads_to']['say'])
+
+    def test_the_check_cards_open_right_after_check_on_the_ready_card(self):
+        # Codex final round, PR 270 at 1d64d777 (2026-12-03), turn 6: question choose demo.ask.ready.check, then the
+        # check's own card (then demo.check.run_set) was refused ("Not now: the job is at ask").
+        card = self.fixes_card()
+        self.assertEqual(card['id'], 'demo.check.pick_fixes')
+        self.assertEqual(kit.job.load_job(self.folder)['expect'], 'demo.check.pick_fixes')
 
     def test_a_composed_card_keeps_the_question_its_command_gave(self):
-        # Desktop session, PR 270 at f0845597, 2026-12-03: question get demo.check.run_set --options - with CHECK show's
+        # Desktop session, PR 270 at f0845597, 2026-12-03: question get <card> --options - with the composing command's
         # ask on stdin returned ask_native with "question": "" (options kept), and the model typed the question itself.
+        card = self.fixes_card()
+        self.assertEqual(card['ask_native']['question'].splitlines()[-1], 'Which fixes should I apply?')
+        self.assertIn('Which fixes should I apply?\n', card['print'])
+
+    def fixes_card(self):
+        """The fixes card, asked right after "Check how accurate it is" on the ready card, with ACC fixes's ask."""
         self.at(['sources', 'test', 'save'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
                                                 'demo.scope.build_from': 'dashboard', 'demo.save.where_to_keep': 'local'})
         job = kit.job.load_job(self.folder)
@@ -782,13 +779,10 @@ class DemoFlow(unittest.TestCase):
         kit.job.save_job(self.folder, job)
         kit.questions.choose(self.folder, 'demo.ask.ready.check')
         ask = self.folder / 'ask.json'
-        ask.write_text(json.dumps({'question': 'Test your agent on these 8 questions?', 'options': [
-            {'label': 'Test them (Recommended)', 'description': 'I test all 8.'},
-            {'label': 'Edit questions', 'description': 'Reword or leave some out.'},
-            {'label': 'Skip for now', 'description': 'Keep them on this machine.'}]}))
-        card = kit.questions.get_question(self.folder, 'demo.check.run_set', options=str(ask))
-        self.assertEqual(card['ask_native']['question'], 'Test your agent on these 8 questions?')
-        self.assertTrue(card['print'].startswith('Test your agent on these 8 questions?\n'))
+        ask.write_text(json.dumps({'question': 'Which fixes should I apply?', 'text': '1. Net revenue: a rule.', 'options': [
+            {'label': 'Fix 1: Net revenue (Recommended)', 'description': 'Change its rule.'},
+            {'label': 'Keep the score', 'description': 'Leave the rules as they are.'}]}))
+        return kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(ask))
 
     def test_each_task_names_what_completes_it(self):
         # The owner's review of PR 270 (2026-12-03): a task item named nothing that completes it, so no check could see
@@ -810,8 +804,8 @@ class DemoFlow(unittest.TestCase):
     def test_a_wait_names_where_the_flow_goes_after_it(self):
         # demo-off-script (2026-12-03), turn 11: "Your own change" waited with the way back in another option's say.
         flow = json.loads((SKILL / 'flow.json').read_text())
-        del next(o for o in flow['questions']['demo.check.run_set']['options'] if o['id'] == 'edit')['leads_to']['then']
-        self.assertIn('demo.check.run_set.edit: a wait move names where the flow goes after the reply, in then',
+        del next(o for o in flow['questions']['demo.rule.pick_change']['options'] if o['id'] == 'own')['leads_to']['then']
+        self.assertIn('demo.rule.pick_change.own: a wait move names where the flow goes after the reply, in then',
                       kit.flow.check_flow(flow))
         own = next(o for o in kit.flow.load_flow(SKILL / 'flow.json')['questions']['demo.rule.pick_change']['options']
                    if o['id'] == 'own')['leads_to']

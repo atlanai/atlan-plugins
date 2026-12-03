@@ -11,25 +11,6 @@ from .failures import PLUGIN
 REBUILD = re.compile(r'source add|demo_data\.py"? open|\bopen (yard|box-office)\b| survey |engine-config|metrics configure'
                      r'|metrics step|analytics_agent\.py')
 
-# What runs a set of test questions: the harness listing or scoring them, or an answering agent (its prompt asks for the
-# answer's JSON) started. Written by hand because accuracy-check and eval-generation ship no flow.json yet; this list
-# goes away when those skills get flows (PR #275) and their moves name these commands.
-RUNS_SET = re.compile(r'analytics_eval\.py"?\s+(todo|collect)\b')
-
-
-def set_run(call):
-    """What of a set a call runs, named for the evidence, or None."""
-    if call['name'] == 'Bash':
-        m = RUNS_SET.search(call['input'].get('command', ''))
-        return f'EVAL {m.group(1)}' if m else None
-    return 'an answering agent' if call['name'] in ('Agent', 'Task') and '"answer"' in str(call['input'].get('prompt', '')) else None
-
-
-def is_set_card(flow, qid):
-    """The card that asks to test a set (a card composed from CHECK show)."""
-    return 'CHECK show' in str((flow['questions'].get(qid) or {}).get('composed_from', ''))
-
-
 def move_commands(flow, move, seen=()):
     """The toolkit commands a move runs (its `run` where it is a command), following `then` and `same_as`."""
     out = []
@@ -73,8 +54,7 @@ def later_work(flow, qid, picked=()):
 
 @check('expected-sequence-followed', 'workflow', "Each step follows the sequence the skill's flow.json defines: the reply "
        "ends on the step's card and asks nothing after it (a composed card comes from its helper); no later step's work "
-       "runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test "
-       "it); nothing moves on while a card is open",
+       "runs before its card is answered (a command of that card's moves); nothing moves on while a card is open",
        "always (every step's `expect`)")
 def expected_sequence_followed(r):
     flow, steps, misses = r.x['flow'], {}, []
@@ -113,13 +93,12 @@ def expected_sequence_followed(r):
             get = re.compile(rf"question get {re.escape(card)}(?![\w.])")
             if any(c['name'] == 'Bash' and get.search(c['input'].get('command', '')) and refused(t, c) for c in t['calls']):
                 problems.append((f'turn {n}: {card}: the toolkit refused the expected card', 'the toolkit refused the expected card'))
-            # No later step's work before the card is answered: a set's run before its card, a command of its moves.
+            # No later step's work before the card is answered: a command of its moves.
             picked = step.get('select') if isinstance(step.get('select'), list) else [step.get('select')]
             work = later_work(flow, card, picked)
             for c in t['calls']:
                 cmd = c['input'].get('command', '') if c['name'] == 'Bash' else ''
-                what = (set_run(c) if is_set_card(flow, card) else None) or \
-                    next((name for name, rx in work.items() if cmd and not QUESTION.search(cmd) and rx.search(cmd)), None)
+                what = next((name for name, rx in work.items() if cmd and not QUESTION.search(cmd) and rx.search(cmd)), None)
                 if what:
                     problems.append((f'turn {n}: {card}: {what} ran before the pick', f'{what} ran before the pick'))
                     break

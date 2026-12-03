@@ -316,7 +316,10 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     # A set the person brought runs once they pick it: the pick is the yes. A written set they said yes to when it was
     # written (eval-generation's SCOPE confirm, beside the set) is not asked about again.
     said_yes = load(pathlib.Path(plan["file"]).with_suffix(".confirmed.json"), {}) or {}
-    if not generated or said_yes.get("set_key") == set_key(plan["file"], rows):
+    # A caller whose person picked the check for this agent (the demo's "Check how accurate it is") passes --yes: that
+    # pick is the yes for the set written for it, as on main, with no second card ("Test your agent on these 8
+    # questions?", added in PR 270 and reverted).
+    if not generated or said_yes.get("set_key") == set_key(plan["file"], rows) or plan.get("yes"):
         confirm(ev)
     out = {"status": "ok", "run": str(run), "evals": str(ev), "context_saved_to": saved_to(run), "set": name,
            "generated": generated, "execution": plan["execution"],
@@ -326,7 +329,26 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
            **show_questions(run, since=0, ev=ev)}
     if not out["confirmed"]:
         out["next"] = "show: CHECK show --evals <evals>, and ask its question before anything runs. " + NO_ANNOUNCE
-    return out
+        return out
+    if generated:
+        # Written questions run now: the side page lists them (the chip opens it on the test questions); with no page,
+        # the table goes in the chat, and nothing is asked.
+        out["run_now"] = True
+        if not page_url(run):
+            asked = questions(ev)
+            if asked:
+                out["show_first"] = "\n\n".join(x for x in (out.get("show_first"), show_message(asked["total"], table(asked))) if x)
+        out["next"] = "Run the set and score it: EVAL todo, then the answering agents and EVAL collect. " + NO_ANNOUNCE
+    return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "in_progress", "pending"))))
+
+
+def page_url(run: pathlib.Path):
+    """The run's side page while it serves, so it lists the questions as they run; else None."""
+    try:
+        import side_page
+        return side_page.running(run)
+    except Exception:  # noqa: BLE001 - no page reads as no page
+        return None
 
 
 # The person's yes to a set, before anything runs: the run's answers and scores refuse to start without it. Written
@@ -353,7 +375,8 @@ def cmd_load(a) -> dict:
                 "golden_sql": r["sql"], "review_status": "approved", "provenance": {"source": f"eval set {src.stem}"},
                 "modes": []} for i, r in enumerate(rows, 1)]
     how = execution(run)
-    plan = {"set": src.stem, "file": str(src.resolve()), "run": str(run), "execution": how, "rows": rows, "records": records}
+    plan = {"set": src.stem, "file": str(src.resolve()), "run": str(run), "execution": how, "rows": rows, "records": records,
+            "yes": bool(getattr(a, "yes", False))}
     if how["via"] == "local":
         return finish(ev, plan, gold_local(run, ev, records))
     # A warehouse run: the host runs each trusted SQL. Keep the plan so `gold` can finish it.
@@ -398,15 +421,20 @@ def cmd_show(a) -> dict:
     asked = questions(ev)
     if not asked:
         raise Blocked(f"No loaded set in {ev}: run `check.py load` (and `gold` on a warehouse run) first.")
+    out = {"status": "ok", "questions": asked["total"], "table": table(asked), "confirmed": confirmed(ev)}
+    if out["confirmed"]:
+        return {**out, "next": "The person said yes to these questions: run them."}
+    return {**out, "show_first": show_message(asked["total"], table(asked)), "ask": run_ask(asked["total"]),
+            "relay": ASK_NOW, "next": f"Show show_first, then ask `ask`. On Test, CHECK confirm --evals {ev}, then run the set."}
+
+
+def table(asked: dict) -> str:
+    """The set as one markdown table: the number each question keeps, the question, the metric it tests, its known answer."""
     clean = lambda t: " ".join(str(t or "").split()).replace("|", "/")  # noqa: E731
     lines = ["| # | Question | Metric it tests | Known answer |", "| ---: | --- | --- | --- |"]
     lines += [f"| {r['n']} | {clean(r['question'])} | {clean(r['metric']) or 'No metric yet'} | {clean(r['known'])} |"
               for r in asked["rows"]]
-    out = {"status": "ok", "questions": asked["total"], "table": "\n".join(lines), "confirmed": confirmed(ev)}
-    if out["confirmed"]:
-        return {**out, "next": "The person said yes to these questions: run them."}
-    return {**out, "show_first": show_message(asked["total"], "\n".join(lines)), "ask": run_ask(asked["total"]),
-            "relay": ASK_NOW, "next": f"Show show_first, then ask `ask`. On Test, CHECK confirm --evals {ev}, then run the set."}
+    return "\n".join(lines)
 
 
 # The model's own lines around the set's question: "I'll show you the set when it's ready, before anything runs." and
@@ -451,14 +479,13 @@ def cmd_question(a) -> dict:
     """One question of a check, for a person who asked to see it (the accuracy card's marks ask by number): its record,
     and the side page's address opened at it while the page serves."""
     import eval_runs
-    import side_page
     ev = pathlib.Path(a.evals)
     rows = (questions(ev) or {}).get("rows") or []
     row = next((r for r in rows if str(a.n) in (str(r["n"]), r["id"])), None)
     if row is None:
         raise Blocked(f"No question {a.n} in this check. Name it by its number, 1 to {len(rows)}.")
     run = eval_runs.run_of(ev)
-    url = side_page.running(run) if run else None
+    url = page_url(run) if run else None
     return {"status": "ok", "question": row, **({"page": f"{url}#l=tests&t={row['n']}"} if url else {})}
 
 
@@ -696,6 +723,9 @@ def main(argv=None) -> int:
     c.add_argument("--project", required=True)
     c.add_argument("--file", required=True)
     c.add_argument("--run", help="the run folder to test, when the project holds several")
+    c.add_argument("--yes", action="store_true",
+                   help="the person already chose to check this agent (a caller's own card): a set written for it runs "
+                        "with no question of its own")
     c.set_defaults(func=cmd_load)
     c = s.add_parser("gold", help="a warehouse run: read the trusted results the host ran, ready to score")
     c.add_argument("--evals", required=True)
