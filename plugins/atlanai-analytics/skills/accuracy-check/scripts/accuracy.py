@@ -133,8 +133,13 @@ def cmd_fixes(a) -> dict:
                                     if first.get("kind") == "shared" else first["kind"])
     ask = fixes_ask(fixes, getattr(a, "workspace", None), set_numbers(ev))
     dump(ev / "fixes-ask.json", ask)   # the card again, as it was, for a session that resumes before the pick
+    card = score_cards_fixes(ev)
+    # The way on (validation of PR 270 at bfa8f098: ACC fixes named none): the job's fixes card with this ask, else ask it.
+    after = ({"kind": "question", "run": card, "say": f"question get {card} --options {ev / 'fixes-ask.json'}"} if card else
+             {"kind": "wait", "say": "ask `ask` as one multiple-choice native question, as it is; apply only the fixes "
+                                     "picked, in order, then test again"})
     return with_tasks({"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json"),
-                       "ask": ask},
+                       "ask": ask, "next": after},
                       [(c, "completed") for c in CHECK_TASKS]
                       + list(zip(FIX_TASKS, ("completed", "pending", "pending"))), job_here(ev))
 
@@ -353,6 +358,15 @@ def misses_text(ev: pathlib.Path) -> str:
         return str(json.loads(out.stdout).get("misses_text") or "")
     except (json.JSONDecodeError, AttributeError):
         return ""
+
+
+def score_cards_fixes(ev: pathlib.Path):
+    """In a toolkit job's folder, its card that asks which fixes to apply, or None."""
+    from check import job_of  # this skill's own module, imported late: it imports this one
+    job = job_of(ev) or {}
+    flow = load(pathlib.Path(str(job["flow"])), {}) if job.get("flow") else {}
+    return next((qid for qid, q in ((flow or {}).get("questions") or {}).items()
+                 if isinstance(q, dict) and "ACC fixes" in str(q.get("composed_from") or "")), None)
 
 
 def score_cards(ev: pathlib.Path) -> dict:

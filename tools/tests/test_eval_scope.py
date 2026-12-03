@@ -153,6 +153,8 @@ class ScopeTest(unittest.TestCase):
         self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json"))
         self.assertEqual(len((ev / "fixes-history.jsonl").read_text().splitlines()), len(history))
         self.assertEqual(json.loads((ev / "fixes-ask.json").read_text())["question"], "Which fixes should I apply?")
+        # Validation of PR 270 at bfa8f098 (2026-12-03): ACC fixes named no way on.
+        self.assertIn("apply only the fixes picked", self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json"))["next"]["say"])
         for bad in ([{**shared[0], "metrics": shared[0]["metrics"][:1]}], [{**shared[0], "rule_proposed": ""}],
                     [{**shared[0], "metrics": [{"metric": "Billable time", "changes": []}, shared[0]["metrics"][1]]}]):
             (self.tmp / "f.json").write_text(json.dumps(bad))
@@ -645,7 +647,10 @@ class ScopeTest(unittest.TestCase):
             ev = load()["evals"]
             self.job(flow=flow, check_started=True)   # Edit questions: the yes is not given
             self.assertEqual(self.check("edit", "--evals", ev, "--question", "1", "--text", "What was question a?")["status"], "ok")
-            self.assertEqual(self.check("drop", "--evals", ev, "--questions", "3")["questions"], 2)
+            dropped = self.check("drop", "--evals", ev, "--questions", "3")
+            self.assertEqual(dropped["questions"], 2)
+            # Validation of PR 270 at bfa8f098 (2026-12-03): edit and drop named no way on.
+            self.assertIn("question get demo.check.run_set", dropped["next"])
             shown = self.check("show", "--evals", ev)
             self.assertEqual(shown["ask"]["question"], "Test your agent on these 2 questions?")
             self.assertEqual(self.check("confirm", "--evals", ev)["status"], "BLOCKED", "Edit is no yes")

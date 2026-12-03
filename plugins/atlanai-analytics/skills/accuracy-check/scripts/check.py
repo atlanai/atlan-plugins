@@ -640,7 +640,7 @@ def cmd_edit(a) -> dict:
     (ev / "work" / CONFIRMED).unlink(missing_ok=True)   # the yes was to the set as it stood: show it and ask again
     number = next(n for n, r in enumerate(records, 1) if r is rec)
     return {"status": "ok", "evals": str(ev), "question": number, "id": rec["id"], "from": before, "to": text,
-            "set_file": str(set_file) if set_file.is_file() else None}
+            "set_file": str(set_file) if set_file.is_file() else None, "next": changed_next(ev)}
 
 
 def cmd_drop(a) -> dict:
@@ -674,7 +674,13 @@ def cmd_drop(a) -> dict:
         (ev / "eval" / "gold" / f"{i}.json").unlink(missing_ok=True)
     stage(ev, re.sub(r"[^a-z0-9]+", "-", str(spec.get("name") or "eval-set").lower()).strip("-") or "eval-set")
     (ev / "work" / CONFIRMED).unlink(missing_ok=True)
-    return {"status": "ok", "evals": str(ev), "questions": len(kept), "dropped": sorted(ids)}
+    return {"status": "ok", "evals": str(ev), "questions": len(kept), "dropped": sorted(ids), "next": changed_next(ev)}
+
+
+def changed_next(ev: pathlib.Path) -> str:
+    """After a change to the set (validation of PR 270 at bfa8f098: edit and drop named no way on): the set again, and
+    its question, before anything runs."""
+    return f"Another change, or CHECK show --evals {ev}, then its card{card_hint(ev)}. Nothing runs before Test."
 
 
 SMALL_SET = 5  # a score on fewer questions is too thin to save for a team
