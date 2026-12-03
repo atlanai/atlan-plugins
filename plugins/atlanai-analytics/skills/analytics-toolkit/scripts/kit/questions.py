@@ -159,7 +159,8 @@ def asked(folder, job, qid, q, result):
 def wait_for(qid, q):
     say = 'ask it; on their reply, question choose <option id>'
     if q.get('typed'):
-        say += f'; when they type their own words instead, question choose {qid} --typed "<their words>"'
+        say += (f'; when they type their own words instead, question choose {qid} --typed "<their words>"; a change or '
+                f'comment that is no reply to it, question aside {qid} --typed "<their words>"')
     else:
         say += f'; when they reply with anything else (a question, a request), question aside {qid} --typed "<their words>"'
     return {'kind': 'wait', 'say': say}
@@ -172,8 +173,10 @@ DETOUR = ('Their reply is a detour from this card: handle it as you would outsid
 
 
 def aside(folder, qid, typed):
-    """`question aside`: record an off-script reply at the open card without picking for them. A card that takes typed
-    words takes it as its typed reply; any other card stays open, and every result until the pick leads back to it."""
+    """`question aside`: record an off-script reply at the open card without picking for them. It is always an aside,
+    never a pick or a typed reply (demo-off-script, 2026-12-03: a change at demo.ask.ready was taken as its typed reply
+    and the job moved on): the card stays open, and every result until the pick leads back to it. Their own words as
+    the card's reply go through `question choose <card> --typed`."""
     job = load_job(folder)
     q = job['_flow']['questions'].get(qid)
     if q is None or qid.startswith('_'):
@@ -181,8 +184,6 @@ def aside(folder, qid, typed):
     stage = current_stage(job, steps(job, [])[0])
     if qid != job.get('expect') and qid not in stage.get('questions', []):
         raise FlowError(f'Not now: {qid} is not the open card. Run job state for where the job stands.')
-    if q.get('typed'):
-        return choose(folder, qid, typed=typed)
     job.setdefault('asides', []).append({'question': qid, 'typed': typed})
     job['expect'] = qid
     save_job(folder, job)

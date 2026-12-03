@@ -17,7 +17,7 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
 - `next` is the move to make: a `command` to run, a `question` to get, a `skill` to load, a
   `reference` to read and follow, `wait` for their reply, or `stop`. Its `say` adds what to do there, and its `then`
   where the flow goes after it.
-- A reply off the open card (a question, a request) is a detour: `question aside <card> --typed "<their words>"`,
+- A reply off the open card (a question it does not take, a request, a change) is a detour: `question aside <card> --typed "<their words>"`,
   handle it, then go back to the card its `next` names.
 - Never count the task list's steps aloud.
 - A `refused` result names the reason and the way forward: follow it, never work around it.
