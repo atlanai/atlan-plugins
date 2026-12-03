@@ -1,4 +1,5 @@
 """Numbers: every number the person sees comes from a query that ran, and reads as a value can."""
+import json
 import re
 
 from ..catalog import Result, check
@@ -27,6 +28,24 @@ def numbers_in(text, least=1):
         if len(n.replace('.', '')) >= least:
             out.add(n)
     return out
+
+
+def data_numbers(block):
+    """The number values of a JSON data block, as text; its strings (a definition, its SQL) are not drawn as numbers."""
+    try:
+        value = json.loads(block)
+    except ValueError:
+        return block
+    out, todo = [], [value]
+    while todo:
+        v = todo.pop()
+        if isinstance(v, dict):
+            todo += v.values()
+        elif isinstance(v, list):
+            todo += v
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            out.append(repr(v))
+    return ' '.join(out)
 
 
 def answer_at(r):
@@ -92,7 +111,10 @@ def dashboard(r):
         evidence = 'no dashboard step' if t is None else 'no *dashboard*.html in the working folder'
         return Result(False, evidence, steps={n + 1: (False, evidence)})
     html = pages[-1].read_text(errors='ignore')
-    text = re.sub(r'<script.*?</script>|<style.*?</style>|<[^>]+>', ' ', html, flags=re.S)
+    # A page may hold its numbers as data and draw them in the browser: each number value in a JSON data block is shown.
+    data = ' '.join(data_numbers(block) for block in
+                    re.findall(r'<script[^>]*type=["\']application/json["\'][^>]*>(.*?)</script>', html, flags=re.S))
+    text = re.sub(r'<script.*?</script>|<style.*?</style>|<[^>]+>', ' ', html, flags=re.S) + ' ' + data
     results = set()
     for part in t['results']:
         results |= numbers_in(result_text(part))

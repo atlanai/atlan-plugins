@@ -183,6 +183,15 @@ CASES = [
                                                 '<p>Total margin: 48,250</p></body></html>'},
          'shown': ['[Open your dashboard](file:///job-profit-dashboard.html) in your browser.']},
      "not in a query result: ['48250']"),
+    # Codex final round, PR 270 at 1d64d777, 2026-12-03: the page drew its numbers from a JSON data block, which the
+    # check stripped with the scripts ("0 numbers"); a number typed into that block must fail the same way
+    ('dashboard-from-metrics', 'number-typed-into-the-data', {'scenario': 'demo-fixit-history-dashboard-check-no-improve',
+         'reconstructed': True, 'turn': 7,
+         'handed_over': ['**3** · Answer'],
+         'files': {'job-profit-dashboard.html': '<html><body><h1>Job profit</h1><script id="data" type="application/json">'
+                                                '{"rows": [["Total margin", 48250]]}</script><script>draw()</script></body></html>'},
+         'shown': ['[Open your dashboard](file:///job-profit-dashboard.html) in your browser.']},
+     "not in a query result: ['48250']"),
     # Desktop test, PR 270 at 86825134 (2026-12-02): the model ran `toolkit.py visual next`, a command the toolkit does
     # not have; it failed in front of the person. Branch runs ab9 to ab12 did the same behind a pipe (exit 0).
     ('plugin-commands-no-failures', 'command-the-toolkit-lacks', {'run': 'Desktop session (2026-12-02); branch runs ab9-ab12',
@@ -638,6 +647,16 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                            {'content': 'Ask your agent a question', 'status': 'in_progress'}]}}]},
                                    'calls': calls}, 'task-list-follows-work')['task-list-follows-work']
             self.assertTrue(row['pass'], f'{name}: {row["evidence"]}')
+
+    def test_a_page_that_draws_its_query_results_from_a_data_block_passes(self):
+        # dashboard-from-metrics: the data block's numbers are shown; a definition's SQL in it is not a number
+        page = ('<html><body><script id="data" type="application/json">{"rows": [["Total margin", 48250]], '
+                '"defs": {"Late": "COUNT(CASE WHEN days \\u003c= 7 THEN 1 END)"}}</script><script>draw()</script></body></html>')
+        row = self.rows('data-block', {'reconstructed': True, 'scenario': 'demo-fixit-history-dashboard-check-no-improve',
+                                       'turn': 7, 'files': {'job-profit-dashboard.html': page}, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r execute q.json'}, 'result': '{"rows": [[48250]]}'}]},
+            'dashboard-from-metrics')['dashboard-from-metrics']
+        self.assertTrue(row['pass'], row['evidence'])
 
     def test_every_gate_has_a_case(self):
         gates = set()
