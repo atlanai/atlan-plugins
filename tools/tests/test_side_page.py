@@ -832,22 +832,31 @@ class Questions(unittest.TestCase):
         self.assertIn('- Accuracy: 80% on 10 test questions.', said['text'])
         self.assertIn('Ask no question', said['next'])
 
-    def test_a_demo_that_left_out_its_facts_still_names_its_firm(self):
-        # A live desktop run called `visual connect` without `--data`; the demo's working folder names the demo.
+    def test_a_demo_keeps_the_facts_it_is_given_and_reads_no_file_beside_it(self):
+        # A live desktop run called `visual connect` without `--data`. Review of #270 (finding 13): the run read the
+        # toolkit's `<demo>-facts.json` beside it by name, a contract no flag showed. Now the toolkit passes `--data` and
+        # the demo run keeps that copy, so a later call without the flag still names the firm; a file beside it is
+        # never read.
+        import subprocess
+        from analytics_run import SCRIPTS
+        given = self.root / 'given-facts.json'
+        given.write_text(json.dumps(facts()), encoding='utf-8')
         for name, demo in (('demo', True), ('own', False)):
             run = make_run(self.root / name, saved=False, demo=demo)
             meta = json.loads((run / 'run.json').read_text(encoding='utf-8'))
             meta['source_root'] = str(self.root / name / 'atlan-analytics-demo' / 'yard')
             (run / 'run.json').write_text(json.dumps(meta), encoding='utf-8')
-            # The toolkit writes the demo's facts beside its runs; a folder merely named like a demo has none.
-            if demo:
-                (run.parent / 'yard-facts.json').write_text(json.dumps(facts()), encoding='utf-8')
+            (run.parent / 'yard-facts.json').write_text(json.dumps(facts()), encoding='utf-8')
+            self.assertNotIn('Fixit', questions.save(run)['question'], 'a facts file beside the run is not read')
+            out = subprocess.run([sys.executable, str(SCRIPTS / 'project.py'), '--run-dir', str(run), 'question', 'save',
+                                  '--data', str(given)], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
             text = questions.save(run)['question'] + json.dumps(side_page.snapshot(run))
             if demo:
                 self.assertIn("on Fixit's data", text)
                 self.assertEqual(side_page.snapshot(run)['title'], 'Job profit agent for Fixit & Co.')
             else:
-                self.assertNotIn('Fixit', text, 'a folder named like a demo never makes own data a demo')
+                self.assertNotIn('Fixit', text, 'facts passed to an own-data run are never kept')
 
     def test_the_ready_question_always_has_two_options(self):
         run = make_run(self.root, local=True)

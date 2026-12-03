@@ -1222,6 +1222,9 @@ def main():
                 if run:
                     side_view._write(run / (args.kind + '.json'), json.dumps(given, indent=1, ensure_ascii=False))
             data = [json.loads(path.read_text(encoding='utf-8')) for path in args.data]
+            if run:
+                from run_facts import keep_demo_facts
+                keep_demo_facts(run, data)
             if from_rows:
                 widget = args.widget or side_view.widget_mode(run)
                 spec = visuals.build_spec('answer', run, data if run else given, args.engine_dir)
@@ -1364,6 +1367,8 @@ def main():
             import side_view
             run = safe_path(args.run_dir)
             data = [json.loads(path.read_text(encoding='utf-8')) for path in args.data]
+            from run_facts import keep_demo_facts
+            keep_demo_facts(run, data)
             try:
                 extra = {'ready': {'accuracy': args.accuracy, 'recap': args.recap}, 'next': {'accuracy': args.accuracy},
                          'close': {'score': args.score, 'scored': args.scored}}.get(args.kind, {})

@@ -116,7 +116,7 @@ def picked_sample(job):
 
 
 def facts_file(folder, job):
-    """The sample's facts, written beside the job for the helpers that read them from a file."""
+    """The sample's facts as a file, passed to the run's helpers with `--data` (they read no file of ours unasked)."""
     sample = picked_sample(job)
     if sample is None:
         return None
