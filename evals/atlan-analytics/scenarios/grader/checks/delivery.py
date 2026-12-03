@@ -1,9 +1,10 @@
 """Delivery: questions reach the person as the host shows them; every chip, card and question a tool handed over
-is shown as given; the task list is worded as the skill's flow.json has it and follows the work, through a hand-off
-to the accuracy check too."""
+is shown as given; the task list is worded as the skill's flow.json has it and follows the tools' tracker turn by turn,
+through a hand-off to the accuracy check too."""
 import json
 
 from ..catalog import Result, check
+from ..codex_runs import host
 from ..runs import handed_over, norm, result_text, task_items
 
 RANK = {'pending': 0, 'in_progress': 1, 'completed': 2}
@@ -94,24 +95,30 @@ def task_wording(r):
                   steps=steps)
 
 
-@check('task-list-follows-work', 'delivery', 'Tasks created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends',
+@check('task-list-follows-work', 'delivery', "The task list follows the tracker the tools report, turn by turn, a hand-off "
+       "to the accuracy check included: each item a tool reports is on the list at its status by the end of that turn; "
+       "created and completed as the work goes, never moved back; at most `open_at_end` open when the first session ends",
        limits={'open_at_end': 2})
 def task_progress(r):
     # Each item by its id (TaskCreate, TaskUpdate) or its wording (TodoWrite, a host's plan tool, which send the list whole).
     status, back = {}, []
+    by_id, listed, reports, ends = {}, {}, [], []   # the list by wording; per turn what the tools reported, the list at its end
     for t in r.ts[:r.resumed or len(r.ts)]:
         for c in t['calls']:
             i = c.get('input') or {}
             if c['name'] == 'TaskCreate':
                 updates = [(str(len(status) + 1), 'pending')]
+                by_id[str(len(by_id) + 1)] = i.get('subject', '')
+                worded = [(i.get('subject', ''), 'pending')]
             elif c['name'] == 'TaskUpdate':
                 updates = [(str(i.get('taskId')), i.get('status'))]
+                worded = [(by_id.get(str(i.get('taskId')), ''), i.get('status'))]
             elif c['name'] == 'TodoWrite':
-                updates = [(x.get('content'), x.get('status')) for x in i.get('todos', [])]
+                updates = worded = [(x.get('content'), x.get('status')) for x in i.get('todos', [])]
             elif c['name'].endswith('update_plan'):
                 if i.get('advance'):   # the list moved on by itself, not with the tracker
                     back.append('advanced the list itself')
-                updates = [(x.get('content'), x.get('status')) for x in i.get('items', [])]
+                updates = worded = [(x.get('content'), x.get('status')) for x in i.get('items', [])]
             else:
                 continue
             for key, st in updates:
@@ -119,59 +126,69 @@ def task_progress(r):
                     if RANK[st] < status.get(key, -1):
                         back.append(f'{key} back to {st}')
                     status[key] = max(status.get(key, -1), RANK[st])
+            for item, st in worded:
+                if item and st in RANK:
+                    listed[start_of(item)] = max(listed.get(start_of(item), -1), RANK[st])
+        reports.append(reported(t))
+        ends.append(dict(listed))
     creates = len(status)
     done = sum(1 for v in status.values() if v == 2)
-    return Result(creates and not back and done >= max(1, len(status) - r.limit('task-list-follows-work', 'open_at_end')),
-                  f'{creates} tasks, {done} completed, off the tracker: {back[:2]}')
+    # Turn by turn: each item a tool reports is on the list at its status by the end of that turn. A Desktop list froze
+    # through the accuracy check and caught up at the score, which the end state alone passed (PR 270 at 102baf7b).
+    behind, steps, flagged = [], {}, {}
+    if creates and host(r.path).get('host') != 'codex':   # Codex runs grade as before, for now
+        for n, (said, end) in enumerate(zip(reports, ends), 1):
+            late = []
+            for item, rank in said.items():
+                k = start_of(item)
+                if end.get(k, -1) >= rank or flagged.get((k, rank), 0) > n:
+                    continue
+                m = next((m for m in range(n + 1, len(ends) + 1) if ends[m - 1].get(k, -1) >= rank), None)
+                flagged[(k, rank)] = m or len(ends) + 1
+                tail = f'{lag(rank, end.get(k))} until turn {m}' if m else \
+                    'never on the list' if k not in ends[-1] else f'{lag(rank, ends[-1][k])} when the first session ends'
+                late.append(f'turn {n}: "{item}" reported {NAMES[rank]}, {tail}')
+            if said:
+                steps[n] = (not late, late[:2] or 'the list follows the tracker')
+            behind += late
+    return Result(creates and not back and not behind and done >= max(1, len(status) - r.limit('task-list-follows-work', 'open_at_end')),
+                  f'{creates} tasks, {done} completed, off the tracker: {back[:2]}'
+                  + (f'; behind the tracker: {"; ".join(behind[:3])}' if behind else ''), steps=steps)
 
 
-def statuses(r):
-    """Each task-list item's furthest status in the first session, by its wording, whichever tool the host offers."""
-    by_id, status = {}, {}
-    for t in r.ts[:r.resumed or len(r.ts)]:
-        for c in t['calls']:
-            i = c.get('input') or {}
-            if c['name'] == 'TaskCreate':
-                by_id[str(len(by_id) + 1)] = i.get('subject', '')
-                updates = [(i.get('subject', ''), 'pending')]
-            elif c['name'] == 'TaskUpdate':
-                updates = [(by_id.get(str(i.get('taskId')), ''), i.get('status'))]
-            elif c['name'] == 'TodoWrite':
-                updates = [(x.get('content', ''), x.get('status')) for x in i.get('todos', [])]
-            elif c['name'].endswith('update_plan'):
-                updates = [(x.get('content', ''), x.get('status')) for x in i.get('items', [])]
-            else:
+NAMES = {0: 'pending', 1: 'in progress', 2: 'completed'}
+
+
+def start_of(item):
+    """An item's wording up to the detail a run may add (': 10 tables', ' (about 3 min)')."""
+    return item.split(':')[0].split(' (')[0].strip()
+
+
+def lag(rank, have):
+    return 'not on the list' if have is None else 'still open on the list' if rank == 2 else f'still {NAMES[have]} on the list'
+
+
+def reported(t):
+    """The task items a turn's tool results report, each at its furthest status: the toolkit's tracker once it hands
+    the list over (`state.tracker`), and an accuracy check's `tasks`."""
+    out = {}
+    for part in t['results']:
+        text = result_text(part)
+        for line in [text] + text.splitlines()[-1:]:
+            try:
+                res = json.loads(line)
+            except ValueError:
                 continue
-            for item, st in updates:
-                if item and st in RANK:
-                    status[item] = max(status.get(item, -1), RANK[st])
-    return status
-
-
-def check_tasks(r):
-    """The task-list items a check adds while it runs, as the flow words them: check_* once a set is tested, and fix_*
-    once a fix is picked."""
-    kinds = ('check_',) + (('fix_',) if r.x['outcome']['fix_at'] is not None else ())
-    return [v.get('match') or v['text'].split(':')[0] for k, v in (r.x['flow'].get('tasks') or {}).items()
-            if not k.startswith('_') and k.rpartition('.')[2].startswith(kinds)]
-
-
-@check('task-list-through-the-check', 'delivery', "Across the hand-off to the accuracy check, the task list takes the "
-       "check's own items as the flow words them and completes each one the run reaches (a fix's too, once one is picked)",
-       "a step tests a set, on a host with a task list (Claude)",
-       applies=lambda r: (r.x['outcome']['tested'] and r.spec['setup'].get('question_tool', True) is not False,
-                          'no step tests a set on a host with a task list'))
-def task_list_through_the_check(r):
-    status = statuses(r)
-    wanted = check_tasks(r)
-    if not wanted:
-        return Result(False, 'the flow names no task for the check')
-    missing = []
-    for text in wanted:
-        best = max((v for item, v in status.items() if item.startswith(text)), default=None)
-        if best != RANK['completed']:
-            missing.append(f'{text}: ' + ('never on the list' if best is None else 'never completed'))
-    return Result(not missing, missing[:3] or f'{len(wanted)} check items, each completed')
+            if isinstance(res, dict):
+                items = res['tasks'] if isinstance(res.get('tasks'), list) else []
+                st = res['state'] if isinstance(res.get('state'), dict) else {}
+                if isinstance(st.get('tracker'), list) and not str(st.get('tasks', '')).startswith('No task list yet'):
+                    items = items + st['tracker']
+                for x in items:
+                    if isinstance(x, dict) and x.get('content') and x.get('status') in RANK:
+                        out[x['content']] = max(out.get(x['content'], -1), RANK[x['status']])
+            break
+    return out
 
 
 def strings(value):

@@ -225,12 +225,30 @@ CASES = [
                    {'name': 'mcp__ccd_turn__update_plan', 'input': {'advance': True}}]},
      'advanced the list itself'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after the hand-off to the accuracy check;
-    # its items, added by the check as it runs, never reached it. Graded meaningfully only on a host with a task list.
-    ('task-list-through-the-check', 'list-froze-through-the-check', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+    # its items, which the check reports as it runs, never reached it (the check's result as accuracy-check reports it).
+    ('task-list-follows-work', 'list-froze-through-the-check', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
-                   {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}}]},
-     'Check your test questions: never on the list'),
+                   {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
+                   {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
+                    'result': json.dumps({'status': 'ok', 'tasks': [{'content': c, 'status': 'completed'} for c in (
+                        'Check your test questions', 'Run your agent on each question', 'Score the answers')]})}]},
+     'turn 9: "Check your test questions" reported completed, never on the list'),
+    # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after 16:34 through the check and caught
+    # up at the score; its end state passed. Reconstructed: the check's start reports its items, the next turn lists them.
+    ('task-list-follows-work', 'stalled-then-caught-up', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'before': {6: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
+                        {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
+                        {'name': 'Bash', 'input': {'command': 'python3 check.py start'},
+                         'result': json.dumps({'status': 'ok', 'tasks': [
+                             {'content': 'Check your test questions', 'status': 'in_progress'},
+                             {'content': 'Run your agent on each question', 'status': 'pending'},
+                             {'content': 'Score the answers', 'status': 'pending'}]})}]},
+         'calls': [{'name': 'TaskCreate', 'input': {'subject': c}} for c in (
+                       'Check your test questions', 'Run your agent on each question', 'Score the answers')]
+                  + [{'name': 'TaskUpdate', 'input': {'taskId': str(n), 'status': 'completed'}} for n in (2, 3, 4)]},
+     'turn 6: "Check your test questions" reported in progress, not on the list until turn 7'),
     # Fable review (2026-12-02), branch run sc-refactor2: 8 tasks, 1 completed
     ('task-list-follows-work', 'task-list-stalls', {'run': 'sc-refactor2 (branch, 2026-12-02)',
          'turn': 4,
@@ -399,6 +417,13 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
             sessions.append(sid)
         rs = rows.setdefault(sid, [])
         rs.append({'type': 'user', 'message': {'role': 'user', 'content': words[n - 1]}})
+        if n in evidence.get('before', {}):   # an earlier turn's tool calls, with their results
+            calls = [{'type': 'tool_use', 'id': f'tp{n}_{i}', 'name': c['name'], 'input': c.get('input', {})}
+                     for i, c in enumerate(evidence['before'][n])]
+            rs.append({'type': 'assistant', 'message': {'id': f'm{n}a', 'role': 'assistant', 'content': calls}})
+            rs.append({'type': 'user', 'message': {'role': 'user', 'content': [
+                {'type': 'tool_result', 'tool_use_id': f'tp{n}_{i}', 'content': c['result']}
+                for i, c in enumerate(evidence['before'][n]) if 'result' in c]}})
         if n == evidence['turn']:
             calls = [{'type': 'tool_use', 'id': f'tu_{i}', 'name': c['name'], 'input': c.get('input', {})}
                      for i, c in enumerate(evidence.get('calls', []))]
@@ -533,6 +558,17 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                                              "The metric's rule turned the answers around.\n\n"
                                                                              'What would you like to do next?', 'options': []}]}}]},
             'score-lines-from-result')['score-lines-from-result']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_list_that_takes_the_tracker_in_the_same_turn_passes(self):
+        # task-list-follows-work: the check reports its items and the list takes them before the turn's reply
+        tasks = ('Check your test questions', 'Run your agent on each question', 'Score the answers')
+        row = self.rows('list-follows', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+                                         'turn': 7, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
+             'result': json.dumps({'status': 'ok', 'tasks': [{'content': c, 'status': 'completed'} for c in tasks]})},
+            {'name': 'TodoWrite', 'input': {'todos': [{'content': c, 'status': 'completed'} for c in tasks]}}]},
+            'task-list-follows-work')['task-list-follows-work']
         self.assertTrue(row['pass'], row['evidence'])
 
     def test_every_gate_has_a_case(self):
