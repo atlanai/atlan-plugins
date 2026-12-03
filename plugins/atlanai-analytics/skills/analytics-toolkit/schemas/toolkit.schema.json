@@ -130,6 +130,14 @@
           "type": "string",
           "description": "What to do there, in a sentence, when the move alone does not say it."
         },
+        "print": {
+          "type": "string",
+          "description": "A fixed line the result hands over as its `print`, to show as written. {sample.<field>} is filled in."
+        },
+        "free_text": {
+          "type": "string",
+          "description": "On a question move: the fixed sentence that question's free_text takes, in place of one the model writes."
+        },
         "same_as": {
           "type": "string",
           "description": "<question id>.<option id>: take that option's move, so a move two options share is written once. Nothing else goes beside it."
@@ -215,13 +223,7 @@
               }
             }
           ],
-          "description": "Lines before the question. {free_text} is the sentence asked for in free_text."
-        },
-        "text_from": {
-          "enum": [
-            "sample.welcome"
-          ],
-          "description": "Take the text from the picked sample instead."
+          "description": "Lines before the question. {free_text} is the sentence asked for in free_text; {sample.<field>} is that field of the picked sample's demo.json (dotted for a nested one; a list is its lines)."
         },
         "question": {
           "type": "string"
@@ -481,7 +483,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "The welcome, one line each: the text of a question with text_from: sample.welcome, shown as written."
+          "description": "The welcome, one line each: a question's text reads it as {sample.welcome}, shown as written."
         },
         "dashboard_metrics": {
           "type": "integer",

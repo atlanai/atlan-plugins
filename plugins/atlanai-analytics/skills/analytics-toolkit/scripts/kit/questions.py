@@ -4,8 +4,8 @@ from pathlib import Path
 import sys
 
 from kit.flow import FlowError, fill, holds, options_of
-from kit.job import current_stage, facts_file, load_job, project, reply, save_job, steps
-from kit.source import manifest, on_offer, welcome
+from kit.job import current_stage, facts_file, load_job, picked_sample, project, reply, save_job, steps
+from kit.source import manifest, on_offer
 
 
 def card(qid, header, text, question, options, default=None, native=None, tail=None, multiple=False):
@@ -68,9 +68,9 @@ def with_ids(qid, q, given):
              'label': o['label'], 'description': o.get('description', '')} for i, o in enumerate(given, 1)]
 
 
-def text_of(text, ctx):
+def text_of(text, ctx, sample=None):
     """A question's text, written as one string or a list of lines, with its placeholders filled."""
-    return fill('\n'.join(text) if isinstance(text, list) else text, ctx).strip()
+    return fill('\n'.join(text) if isinstance(text, list) else text, ctx, sample).strip()
 
 
 def get_question(folder, qid, free_text=None, options=None):
@@ -88,6 +88,9 @@ def get_question(folder, qid, free_text=None, options=None):
     if demo:
         m = manifest(job.get('samples'), demo)
         ctx.update(firm=(m.get('facts') or {}).get('firm'), dashboard_metrics=m.get('dashboard_metrics'))
+    sample = picked_sample(job)
+    # A fixed sentence the move here carried, in place of one the model writes.
+    free_text = free_text or (job.get('free_text_for') or {}).get(qid)
     if q.get('free_text'):
         if not free_text:
             return reply(folder, job, {'id': qid, 'needs_free_text': q['free_text']},
@@ -104,7 +107,7 @@ def get_question(folder, qid, free_text=None, options=None):
             return reply(folder, job, {'id': qid, 'print': made.get('text') or made.get('question', '')},
                          q.get('leads_to') or {'kind': 'stop'})
         opts = with_ids(qid, q, made['options'])
-        result = card(qid, made.get('header', ''), text_of(q.get('text', ''), ctx), made['question'], opts)
+        result = card(qid, made.get('header', ''), text_of(q.get('text', ''), ctx, sample), made['question'], opts)
         return reply(folder, job, result, wait_for(qid, q))
     if q.get('options_from') == 'given':
         if not options:
@@ -115,21 +118,17 @@ def get_question(folder, qid, free_text=None, options=None):
         job.setdefault('given', {})[qid] = [o['id'].rpartition('.')[2] for o in opts]
         save_job(folder, job)
         # The composing command's own text (the fixes, one block per miss) comes first; the flow's text follows.
-        text = '\n\n'.join(x for x in (given_text, text_of(q.get('text', ''), ctx)) if x)
+        text = '\n\n'.join(x for x in (given_text, text_of(q.get('text', ''), ctx, sample)) if x)
         result = card(qid, q.get('header', ''), text, q.get('question', ''), opts, multiple=bool(q.get('multiple')))
         return reply(folder, job, result, wait_for(qid, q))
     opts = []
     if q.get('options_from') == 'samples':
         opts += [{'id': f'{qid}.{d["id"]}', 'label': d['label'], 'description': d['description']} for d in on_offer(job.get('samples'))]
-    text = q.get('text', '')
-    if q.get('text_from') == 'sample.welcome':
-        if not demo:
-            raise FlowError('Pick a sample first, then ask this.')
-        text = welcome(job.get('samples'), demo)
     for o in options_of(q):
         if o.get('hidden') or (o.get('show_when') and not holds(o['show_when'], job, done)):
             continue
-        opts.append({'id': f"{qid}.{o['id']}", 'label': fill(o['label'], ctx), 'description': fill(o['description'], ctx)})
+        opts.append({'id': f"{qid}.{o['id']}", 'label': fill(o['label'], ctx, sample),
+                     'description': fill(o['description'], ctx, sample)})
     default = opts[0]['id'] if q.get('default') in (None, 'first') else f"{qid}.{q['default']}"
     opts.sort(key=lambda o: o['id'] != default)
     if q.get('mark_default', True) and not q.get('options_from'):
@@ -139,7 +138,7 @@ def get_question(folder, qid, free_text=None, options=None):
     if limit and len(opts) > limit:
         left_out = set(q.get('overflow', []))
         native = [o for o in opts if o['id'].rpartition('.')[2] not in left_out][:limit]
-    result = card(qid, q.get('header', ''), text_of(text, ctx), q.get('question', ''), opts, default, native,
+    result = card(qid, q.get('header', ''), text_of(q.get('text', ''), ctx, sample), q.get('question', ''), opts, default, native,
                   q.get('overflow_line'))
     answer = last_answer_card(job) if qid == job['_flow']['stages'].get('after_answer') else None
     if answer:
@@ -159,6 +158,7 @@ def wait_for(qid, q):
 
 def choose(folder, option_id, evidence=None, typed=None):
     job = load_job(folder)
+    job.pop('free_text_for', None)   # a move's fixed sentence holds for the one question it leads to
     questions = job['_flow']['questions']
     if typed is not None:  # their own words instead of an option, where the question takes them
         q = questions.get(option_id)
@@ -209,5 +209,7 @@ def choose(folder, option_id, evidence=None, typed=None):
     move = picked.get('leads_to') or q.get('leads_to')
     if move and move.get('kind') == 'question':
         job['expect'] = move['run']
+        if move.get('free_text'):
+            job['free_text_for'] = {move['run']: move['free_text']}
     save_job(folder, job)
     return reply(folder, job, {'recorded': option_id}, move)

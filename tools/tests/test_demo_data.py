@@ -323,6 +323,29 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(started['next'], {'kind': 'command', 'run': 'source add --sample yard'})
         self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
 
+    def test_a_samples_own_words_come_from_its_demo_json_by_field(self):
+        # PR 270 design review #6: the toolkit named the welcome as a text source of its own; the text is the sample's.
+        sample = json.loads((SKILL / 'assets/yard/demo.json').read_text())
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
+        card = kit.questions.get_question(self.folder, 'demo.setup.ready_to_build')
+        self.assertTrue(card['print'].startswith('\n'.join(sample['welcome']).strip() + '\n'), card['print'][:80])
+        stopped = kit.questions.choose(self.folder, 'demo.setup.ready_to_build.not_now')
+        self.assertEqual(stopped['print'], 'See the firm any time: ' + sample['facts']['ready']['tour'])
+        self.assertEqual(stopped['next'], {'kind': 'stop'})
+        self.assertIn('End your message with print exactly', stopped['relay'])
+        job = kit.job.load_job(self.folder)
+        job['given'] = {'demo.check.run_set': ['test', 'edit', 'skip']}   # the composed card it offered
+        kit.job.save_job(self.folder, job)
+        skipped = kit.questions.choose(self.folder, 'demo.check.run_set.skip')
+        self.assertEqual(skipped['next']['run'], 'demo.ask.after_answer')
+        card = kit.questions.get_question(self.folder, 'demo.ask.after_answer')
+        self.assertTrue(card['print'].startswith('The questions stay on this machine.\n'), card['print'][:80])
+        with self.assertRaisesRegex(kit.flow.FlowError, 'has no facts.nope'):
+            kit.flow.fill('{sample.facts.nope}', {}, sample)
+        with self.assertRaisesRegex(kit.flow.FlowError, 'Pick a sample first'):
+            kit.flow.fill('{sample.welcome}', {})
+
     def test_a_typed_reply_is_recorded_where_the_question_takes_one(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, 'takes no typed reply'):
@@ -586,7 +609,6 @@ class DataFormats(unittest.TestCase):
         self.assertEqual(tuple(d['move']['properties']['kind']['enum']), kit.flow.NEXT_KINDS)
         self.assertEqual(tuple(d['option']['properties']['effect']['enum']), kit.flow.EFFECTS)
         self.assertEqual(tuple(d['question']['properties']['options_from']['enum']), kit.flow.OPTION_SOURCES)
-        self.assertEqual(tuple(d['question']['properties']['text_from']['enum']), kit.flow.TEXT_SOURCES)
 
     def test_a_flow_with_a_field_the_schema_does_not_know_is_caught(self):
         schema = self.schema('flow')
