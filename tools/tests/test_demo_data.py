@@ -3,6 +3,7 @@ the engine configuration a local setup run writes for itself."""
 import contextlib
 import importlib.util
 import io
+import copy
 import json
 import sys
 import re
@@ -789,6 +790,23 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(card['ask_native']['question'], 'Test your agent on these 8 questions?')
         self.assertTrue(card['print'].startswith('Test your agent on these 8 questions?\n'))
 
+    def test_each_task_names_what_completes_it(self):
+        # The owner's review of PR 270 (2026-12-03): a task item named nothing that completes it, so no check could see
+        # it ticked by another step. "Check your test questions" is done by the step that writes and shows the
+        # questions, as on main.
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        self.assertEqual(flow['tasks']['demo.task.check_questions']['done_by'], 'skill:accuracy-check CHECK load')
+        self.assertEqual(kit.flow.check_flow(flow), [])
+        for dangling in ('question:demo.check.nope', 'command:metrics bake', 'skill:accuracy-check CHECK nope',
+                         'skill:no-such-skill CHECK load', None):
+            broken = copy.deepcopy(flow)
+            if dangling is None:
+                del broken['tasks']['demo.task.check_questions']['done_by']
+            else:
+                broken['tasks']['demo.task.check_questions']['done_by'] = dangling
+            with self.subTest(done_by=dangling):
+                self.assertTrue(any(p.startswith('demo.task.check_questions: done_by') for p in kit.flow.check_flow(broken)))
+
     def test_a_wait_names_where_the_flow_goes_after_it(self):
         # demo-off-script (2026-12-03), turn 11: "Your own change" waited with the way back in another option's say.
         flow = json.loads((SKILL / 'flow.json').read_text())
@@ -1046,6 +1064,12 @@ class DataFormats(unittest.TestCase):
     def test_the_demo_flow_follows_the_flow_schema(self):
         schema = self.schema('flow')
         self.assertEqual(schema_errors(json.loads((SKILL / 'flow.json').read_text()), schema, schema), [])
+
+    def test_the_flow_schema_wants_a_tasks_completer(self):
+        schema = self.schema('flow')
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        del flow['tasks']['demo.task.check_questions']['done_by']
+        self.assertTrue(any('missing done_by' in e for e in schema_errors(flow, schema, schema)))
 
     def test_each_sample_follows_the_sample_schema(self):
         schema = {**self.schema('flow')['$defs']['sample'], '$defs': self.schema('flow')['$defs']}
