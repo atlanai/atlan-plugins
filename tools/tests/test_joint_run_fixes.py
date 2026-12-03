@@ -107,6 +107,19 @@ class CollectedInTheForeground(unittest.TestCase):
         self.assertEqual(self.ran, ['SELECT sum(x)', 'SELECT rate'], 'an answer already scored is never run again')
         self.assertEqual(sorted(r['prompt_id'] for r in self.rows()), ['a', 'b'])
 
+    def test_codex_answer_is_scored_when_the_turn_completes(self):
+        stream = (Path(__file__).parent / 'fixtures' / 'codex-answer.jsonl').read_text()
+        transcript = self.root / 'worker.jsonl'
+        helper = f'baseline:b={transcript}'
+        write(transcript, ''.join(stream.splitlines(keepends=True)[:-1]))
+        self.assertEqual(self.collect(helper)['pending'], ['baseline:b'])
+
+        write(transcript, stream)
+        with self.runner({'SELECT 0.815': {'columns': ['s'], 'rows': [[0.815]]}}):
+            out = self.collect(helper)
+        self.assertEqual(out['status'], 'done')
+        self.assertEqual([(r['answer'], r['class']) for r in self.rows()], [('81.5%', 'pass')])
+
     def test_an_answer_the_exact_comparison_refuses_goes_to_a_judge_and_its_verdict_is_recorded(self):
         a = handed_back(self.root / 't' / 'a.output', '{"answer": "About 1.5 million.", "sql": "SELECT approx"}')
         with self.runner({'SELECT approx': {'columns': ['g'], 'rows': [[1500000.0]]}}):

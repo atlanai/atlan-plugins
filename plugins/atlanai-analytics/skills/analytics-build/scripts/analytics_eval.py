@@ -1260,16 +1260,16 @@ COLLECT_POLL_S = 2
 
 
 def _finished(path) -> bool:
-    """Whether a helper's transcript holds its last word: a hand-back that ended its turn (the desktop app's) or a
-    message that ended its turn with no tool call (the terminal's)."""
-    last = None
-    for obj in transcript_objects(path):
-        if obj.get("toolEndsTurn"):
+    """Whether Codex completed its turn or Claude ended it with a hand-back or a final message."""
+    last_message = {}
+    event = {}
+    for event in transcript_objects(path):
+        if event.get("toolEndsTurn"):
             return True
-        msg = obj.get("message") if isinstance(obj.get("message"), dict) else obj
+        msg = event.get("message") if isinstance(event.get("message"), dict) else event
         if msg.get("role") == "assistant":
-            last = msg
-    return bool(last) and last.get("stop_reason") == "end_turn"
+            last_message = msg
+    return event.get("type") == "turn.completed" or last_message.get("stop_reason") == "end_turn"
 
 
 def _last_json(path, fits) -> dict | None:
