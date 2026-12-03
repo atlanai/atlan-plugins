@@ -84,11 +84,15 @@ def answer(r):
             steps[n + 1] = (False, 'no answer turn')
             failed.append(f'step {n + 1}: no answer turn')
             continue
+        # A query's result from this step or an earlier one (a "before" figure of a rule change was queried for the
+        # dashboard, steps earlier), or a card the plugin drew from one: an answer or a rule change's before and after.
         numbers = set()
-        for part in t['results']:
-            text = result_text(part)
-            if '· Answer' in text or '\\u00b7 Answer' in text or '"rows"' in text:   # a card, as printed or as JSON
-                numbers |= numbers_in(text)
+        for earlier in r.ts[:n + 1]:
+            for part in earlier['results']:
+                text = result_text(part)
+                if any(mark in text for mark in ('· Answer', '\\u00b7 Answer', '· Definition changed',
+                                                 '\\u00b7 Definition changed', '"rows"')):   # as printed or as JSON
+                    numbers |= numbers_in(text)
         said = {x for x in numbers_in(t['shown'], least=3) if not YEAR.match(x)}
         ok = bool(said) and said & numbers == said
         evidence = f'numbers shown {sorted(said)[:4]}, not in a query result: {sorted(said - numbers)[:4]}'

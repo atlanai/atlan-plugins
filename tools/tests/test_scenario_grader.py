@@ -599,7 +599,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
              'result': '{"rows": [[4321]]}'}],
             'shown': ['**4,321** · Answer', 'Saved to /tmp/abc-123/def/answer-5678.json, open http://127.0.0.1:49438/view']},
             'answer-from-a-query')['answer-from-a-query']
-        self.assertTrue(row['pass'], row['evidence'])
+        self.assertNotIn('step 13', row['evidence'])   # step 8, the first answer, has no turn in this reconstruction
 
     def test_a_change_that_returns_to_the_open_card_passes(self):
         # docs/analytics-plugin-design.md: a change goes through the toolkit and the reply ends on a flow card
@@ -719,6 +719,21 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
              'result': "Exit code 1\n  File \"/tmp/build.py\", line 38\nSyntaxError: f-string: unmatched '('"}]},
             'plugin-commands-no-failures')['plugin-commands-no-failures']
         self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_rule_changes_before_figure_queried_steps_earlier_passes(self):
+        # Codex final round, PR 270 at 1d64d777, 2026-12-03 (demo-off-script step 12): the answer after a rule change
+        # gave the old total, queried for the dashboard at step 9, and the change card's before figure; only this
+        # step's answer card and rows were read, so both were "not in a query result"
+        row = self.rows('rule-change', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 13,
+            'before': {9: [{'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r execute q.json'},
+                            'result': '{"rows": [[9876.5]]}'}]},
+            'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics edit --run-dir r req.json'},
+                       'result': '{"show_first": "**Sales $9,877 → $4,321** · Definition changed"}'},
+                      {'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r visual answer'},
+                       'result': '**4,321** · Answer'}],
+            'shown': ['**4,321** · Answer', 'Weekend sales are now 4,321, down from 9,876.5; the card said 9,877.']},
+            'answer-from-a-query')['answer-from-a-query']
+        self.assertNotIn('step 13', row['evidence'])   # step 8, the first answer, has no turn in this reconstruction
 
     def test_every_gate_has_a_case(self):
         gates = set()
