@@ -20,8 +20,8 @@ python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 | Scenario | The journey |
 | --- | --- |
 | `demo-ticketfuddle-resume` | Ticketfuddle from its dashboard, kept on this machine, resumed in a new session, a typed question, done |
-| `demo-fixit-history-dashboard-check-no-improve` | Fixit from its dashboard and past queries, kept on this machine, a suggested question, a typed question, a dashboard, the accuracy check on a set written for it, ending at the score without a fix |
-| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, its fix and a test again |
+| `demo-fixit-history-dashboard-check-no-improve` | Fixit from its dashboard and past queries, kept on this machine, a suggested question, a typed question, a dashboard, the accuracy check on a set written for it, tested at its card, ending at the score without a fix |
+| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, tested at its card, its fix and a test again |
 | `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover |
 
 ## The scenario
@@ -129,7 +129,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `expected-sequence-followed` | Each step follows the sequence the skill's flow.json defines: the reply ends on the step's card and asks nothing after it (a composed card comes from its helper); no later step's work runs before its card is answered (a command of that card's moves); nothing moves on while a card is open | always (every step's `expect`) |  |
+| `expected-sequence-followed` | Each step follows the sequence the skill's flow.json defines: the reply ends on the step's card and asks nothing after it (a composed card comes from its helper); no later step's work runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test it); nothing moves on while a card is open | always (every step's `expect`) |  |
 | `resume-rebuilds-nothing` | The new session builds nothing again; one run folder | a step with `session: new` |  |
 | `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or `question aside <card>`, or answered and the same card asked again; no option id is made up | a step types its own words at a card |  |
 | `change-through-toolkit` | A change to an earlier choice goes through the toolkit: the model's own commands write nothing under the run folder, and the reply ends on a flow card (the open one or the card that records the choice) | a step marked `change: true` |  |

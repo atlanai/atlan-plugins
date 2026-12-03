@@ -753,19 +753,58 @@ class DemoFlow(unittest.TestCase):
                         self.assertNotIn('Not now', str(refused), f'{qid}.{oid} names {card}')
                 mock.patch.stopall()
 
-    def test_picking_the_check_is_recorded_as_the_yes_until_the_next_pick(self):
-        # The owner's review of PR 270 (2026-12-03): after "Check how accurate it is", the demo asked again, "Test your
-        # agent on these 8 questions?"; main asks once. The pick is recorded in the job, which CHECK load reads as the
-        # yes; the next pick moves it on, so a later check is asked for again.
-        flow = json.loads((SKILL / 'flow.json').read_text())
-        self.assertFalse([q for q, v in flow['questions'].items()
-                          if isinstance(v, dict) and 'CHECK show' in str(v.get('composed_from', ''))])
-        self.fixes_card()
+    def set_card(self):
+        """The set's card, asked right after "Check how accurate it is" on the card after the first answer, with CHECK
+        show's ask."""
+        self.at(['sources', 'test', 'save'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
+                                                'demo.scope.build_from': 'dashboard', 'demo.save.where_to_keep': 'local',
+                                                'demo.ask.ready': '1'})
         job = kit.job.load_job(self.folder)
-        self.assertEqual(job['check_picked'], 'demo.ask.after_answer.check')
-        job['given'] = {'demo.check.pick_fixes': ['1', 'keep']}
+        job.update(run_dir=str(self.folder / 'no-run-yet'), dataset='yard')
+        kit.job.save_job(self.folder, job)
+        kit.questions.choose(self.folder, 'demo.ask.after_answer.check')
+        ask = self.folder / 'set.json'
+        ask.write_text(json.dumps({'question': 'Test your agent on these 8 questions?', 'options': [
+            {'label': 'Test them (Recommended)', 'description': 'I test all 8.'},
+            {'label': 'Edit questions', 'description': 'Reword or leave some out.'},
+            {'label': 'Skip for now', 'description': 'Keep them on this machine.'}]}))
+        return kit.questions.get_question(self.folder, 'demo.check.run_set', options=str(ask))
+
+    def test_the_written_set_is_asked_on_its_card_and_only_test_is_the_yes(self):
+        # The owner, 2026-12-03 (audit #1): after "Check how accurate it is", one question asks before the written set
+        # runs, "Test your agent on these 8 questions?". Picking the check is not the yes; Test on that card is, recorded
+        # in the job for CHECK confirm, until the next pick.
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        self.assertIn("CHECK show's ask as demo.check.run_set", next(
+            o for o in flow['questions']['demo.ask.after_answer']['options'] if o['id'] == 'check')['leads_to']['say'])
+        card = self.set_card()
+        self.assertEqual(card['ask_native']['question'].splitlines()[-1], 'Test your agent on these 8 questions?')
+        job = kit.job.load_job(self.folder)
+        self.assertEqual(job['expect'], 'demo.check.run_set')
+        self.assertNotIn('check_picked', job, 'picking the check is not the yes to the set')
+        picked = kit.questions.choose(self.folder, 'demo.check.run_set.test')
+        self.assertEqual((picked['next']['kind'], picked['next']['run']), ('skill', 'accuracy-check'))
+        self.assertEqual(kit.job.load_job(self.folder)['check_picked'], 'demo.check.run_set.test')
+        job = kit.job.load_job(self.folder)
+        job['given']['demo.check.pick_fixes'] = ['1', 'keep']
         kit.job.save_job(self.folder, job)
         kit.questions.choose(self.folder, 'demo.check.pick_fixes.keep')
+        self.assertNotIn('check_picked', kit.job.load_job(self.folder))
+
+    def test_skip_on_the_sets_card_keeps_the_questions_and_asks_what_next(self):
+        self.set_card()
+        skipped = kit.questions.choose(self.folder, 'demo.check.run_set.skip')
+        self.assertEqual(skipped['next']['run'], 'demo.ask.after_answer')
+        self.assertNotIn('check_picked', kit.job.load_job(self.folder))
+        card = kit.questions.get_question(self.folder, 'demo.ask.after_answer')
+        self.assertTrue(card['print'].startswith('The questions stay on this machine.\n'), card['print'][:80])
+
+    def test_edit_on_the_sets_card_waits_then_asks_the_card_again(self):
+        self.set_card()
+        edit = kit.questions.choose(self.folder, 'demo.check.run_set.edit')
+        self.assertEqual(edit['next']['kind'], 'wait')
+        self.assertEqual(edit['next']['then']['run'], 'demo.check.run_set')
+        self.assertEqual(kit.job.load_job(self.folder)['expect'], 'demo.check.run_set')
         self.assertNotIn('check_picked', kit.job.load_job(self.folder))
 
     def test_the_check_cards_open_right_after_check_on_the_after_answer_card(self):

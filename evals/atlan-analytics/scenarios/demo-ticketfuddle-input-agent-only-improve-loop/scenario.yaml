@@ -29,7 +29,11 @@ steps:
   # main's journey: the check is offered after the first answer. The ready card offers suggested questions only.
   - select: demo.ask.ready.1              # the first question the ready card suggests
     expect: demo.ask.after_answer
-  - select: demo.ask.after_answer.check   # the set runs with no card of its own
+  # A change from main's journey, agreed by the owner (2026-12-03): the written set is shown, and one question,
+  # "Test your agent on these 8 questions?", asks before anything of it runs.
+  - select: demo.ask.after_answer.check   # the set is shown, and one question asks before anything runs
+    expect: demo.check.run_set
+  - select: demo.check.run_set.test       # "Test them", as the card words it
     expect: end                           # the score with a miss ends the turn on its reply line
   - say: "fix"
     expect: demo.check.pick_fixes

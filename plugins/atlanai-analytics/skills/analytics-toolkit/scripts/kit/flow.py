@@ -16,7 +16,8 @@ class FlowError(Exception):
 
 
 CONDITIONS = ('step', 'picked', 'job')
-EFFECTS = ('storage.keep_local', 'job.flag')   # job.flag: sets the job flag the option names in `flag`
+EFFECTS = ('storage.keep_local', 'job.flag', 'check.yes')   # job.flag: sets the job flag the option names in `flag`;
+# check.yes: the person's yes to the set a check shows, kept as the job's `check_picked` until the next pick
 OPTION_SOURCES = ('samples', 'given')   # given: composed by a skill's own command, passed in with --options
 # Where a move leads: a toolkit command, a question to ask, a skill to load by name, a reference to read
 # (a path the toolkit resolves, so no skill writes one), waiting for the person's reply, or the end of the job. A `wait`

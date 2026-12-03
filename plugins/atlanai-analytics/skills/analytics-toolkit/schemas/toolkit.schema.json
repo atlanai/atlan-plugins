@@ -217,9 +217,10 @@
         "effect": {
           "enum": [
             "storage.keep_local",
-            "job.flag"
+            "job.flag",
+            "check.yes"
           ],
-          "description": "What the toolkit records when this is picked. job.flag: the job flag named in `flag`, which a job: condition reads."
+          "description": "What the toolkit records when this is picked. job.flag: the job flag named in `flag`, which a job: condition reads. check.yes: the person's yes to the set a check shows (recorded as the job's check_picked until the next pick), which accuracy-check's CHECK confirm reads."
         },
         "flag": {
           "type": "string",

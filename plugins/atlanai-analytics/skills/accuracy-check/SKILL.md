@@ -64,9 +64,9 @@ show them: do exactly that, where the host keeps a task list.
    `CHECK show`'s `relay` says how to ask it; on Test, `CHECK confirm --evals <evals-run>` records
    the yes, and nothing runs before it (`EVAL todo` and `EVAL collect` refuse). When `CHECK load`
    returns `confirmed` true (a set the person brought and picked), it runs as it is. In a folder
-   whose toolkit job recorded the person's pick of the check (the demo's "Check how accurate it
-   is"), `CHECK load` reads that pick as the yes: the written set runs with `run_now` and no
-   question, listed on the side page (or, with none open, in the `show_first` it hands over).
+   whose toolkit job asks the set's question on its own card (the demo's "Test your agent on these
+   8 questions?"), `CHECK load` and `CHECK show` name that card: pass `CHECK show`'s result to it,
+   and `CHECK confirm` accepts only once the person picked Test there.
 4. **Run and score it** as [run it](references/run.md#run-it) describes, with the raw-source
    pass of [before and after](references/run.md#before-and-after) on every check, started with
    the context pass, whatever the size of the set and whoever started the check,
