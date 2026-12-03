@@ -173,10 +173,11 @@ def written_in_run(cmd):
     return hits
 
 
-@check('run-files-through-tools', 'failures', "No file under the run folder is written by the model's own commands "
+@check('no-model-fixes-for-failures', 'failures', "No file under the run folder is written by the model's own commands "
        "(a copy, move, redirect, in-place edit, script or the Write and Edit tools), on any step: the plugin's commands "
-       "write the run; only an engine gate's answer files are the model's")
-def run_files_through_tools(r):
+       "write the run; only an engine gate's answer files are the model's. Catches a plugin command that fails silently "
+       "(reports ok, does nothing) and the model doing its job by hand, which `plugin-commands-no-failures` cannot see")
+def no_model_fixes_for_failures(r):
     steps, hits = {}, []
     for n, t in enumerate(r.ts, 1):
         found = []

@@ -333,7 +333,7 @@ CASES = [
      'turn 7: ends on question aside demo.ask.ready'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the build's checks ran on an empty context, and the model copied
     # the export's files into the run by hand ("Per the export procedure, I'm copying the five exported files")
-    ('run-files-through-tools', 'export-copied-by-hand', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+    ('no-model-fixes-for-failures', 'export-copied-by-hand', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
          'turn': 4,
          'calls': [{'name': 'Bash', 'input': {'command': 'cd /work/.atlan-analytics/run_test && cp engine-export/{metrics.json,'
                                                          'queries.json,links.json} context/ && python3 project.py --run-dir '
@@ -494,7 +494,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                   'open(f"$R/002.json", "w").write("{}")\nEOF'}},
             {'name': 'Bash', 'input': {'command': 'R=/work/.atlan-analytics/run_test; python3 project.py --run-dir "$R" '
                                                   'check > /tmp/s/check.json'}}]},
-            'run-files-through-tools')['run-files-through-tools']
+            'no-model-fixes-for-failures')['no-model-fixes-for-failures']
         self.assertTrue(row['pass'], row['evidence'])
 
     def test_a_question_a_tool_handed_over_is_from_a_card(self):
