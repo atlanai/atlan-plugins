@@ -754,6 +754,21 @@ class CodexRunsReadAsTurns(unittest.TestCase):
         self.assertEqual(t['calls'][1]['input']['items'][0], {'content': 'Load the demo data', 'status': 'completed'})
         self.assertEqual((t['seconds'], t['tokens']), (9, 105))
 
+    def test_each_plan_update_is_a_call(self):
+        # Codex final round, PR 270 at 1d64d777, 2026-12-03: exec reports the plan as item.started at the first
+        # update_plan call and item.updated at each later one; reading item.completed alone kept only the turn's end.
+        from grader import codex_runs
+        plan = lambda *done: {'id': 'p1', 'type': 'todo_list', 'items': [  # noqa: E731
+            {'text': 'Load the demo data', 'completed': 'sources' in done}, {'text': 'Choose what to build your agent from', 'completed': False}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            events = [{'type': 'item.started', 'item': plan()}, {'type': 'item.updated', 'item': plan('sources')},
+                      {'type': 'item.completed', 'item': plan('sources')}]
+            (run / 'turn1.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
+            t = codex_runs.turns(run, ['Start building'])[0]
+        self.assertEqual([[i['status'] for i in c['input']['items']] for c in t['calls']],
+                         [['pending', 'pending'], ['completed', 'pending']])
+
     def test_the_codex_run_offers_the_plan_tool(self):
         # Codex final round, PR 270 at 1d64d777, 2026-12-03: the model looked for a task-list tool, found none and
         # recorded `job tasks --kept no`; Codex 0.172 offers update_plan only with tools.update_plan.enabled.

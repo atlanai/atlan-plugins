@@ -2,7 +2,8 @@
 
 run.py --host codex saves each step's `codex exec --json` events as turn<N>.events.jsonl. An `agent_message` is text the person
 saw; a `command_execution` is a shell call (its output the result, a non-zero exit an error); a `todo_list` is the task
-list, read as a host's plan tool. Codex reports tokens but no cost.
+list, read as a host's plan tool: exec starts it at the first update_plan call, updates it at each later one and
+completes it with the last at the turn's end, so each started or updated list is one call. Codex reports tokens but no cost.
 """
 from __future__ import annotations
 
@@ -23,16 +24,24 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
         events = run / f'turn{n}.events.jsonl'
         if not events.exists():
             break
-        t = {'say': sent[n - 1], 'text': [], 'calls': [], 'results': []}
+        t, plans = {'say': sent[n - 1], 'text': [], 'calls': [], 'results': []}, {}
         for line in events.read_text().splitlines():
             try:
                 row = json.loads(line)
             except ValueError:
                 continue
             item = row.get('item') or {}
+            kind, iid = item.get('type'), item.get('id', '')
+            if kind == 'todo_list' and row.get('type') in ('item.started', 'item.updated', 'item.completed'):
+                listed = [{'content': x.get('text', ''), 'status': 'completed' if x.get('completed') else 'pending'}
+                          for x in item.get('items', [])]
+                if listed != plans.get(iid):  # item.completed repeats the turn's last update
+                    plans[iid] = listed
+                    t['calls'].append({'type': 'tool_use', 'id': f'{iid}.{len(t["calls"])}', 'name': 'codex_update_plan',
+                                       'input': {'items': listed}})
+                continue
             if row.get('type') != 'item.completed':
                 continue
-            kind, iid = item.get('type'), item.get('id', '')
             if kind == 'agent_message' and item.get('text'):
                 t['text'].append(item['text'])
             elif kind == 'command_execution':
@@ -40,10 +49,6 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
                 failed = item.get('exit_code') not in (0, None) or item.get('status') == 'failed'
                 t['results'].append({'type': 'tool_result', 'tool_use_id': iid, 'is_error': failed,
                                      'content': (f"Exit code {item.get('exit_code')}\n" if failed else '') + (item.get('aggregated_output') or '')})
-            elif kind == 'todo_list':
-                t['calls'].append({'type': 'tool_use', 'id': iid, 'name': 'codex_update_plan', 'input': {'items': [
-                    {'content': x.get('text', ''), 'status': 'completed' if x.get('completed') else 'pending'}
-                    for x in item.get('items', [])]}})
         meta = json.loads((run / f'turn{n}.json').read_text()) if (run / f'turn{n}.json').exists() else {}
         seconds = run / f'turn{n}.seconds'
         t['wall'] = int(seconds.read_text()) if seconds.exists() else 0
