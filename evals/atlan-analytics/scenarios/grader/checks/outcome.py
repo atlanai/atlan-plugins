@@ -1,4 +1,4 @@
-"""Outcome: real definitions, every one checked and passed, kept where the person chose."""
+"""Outcome: real definitions, every one checked and passed, kept where the person chose; a demo check with a miss to fix."""
 from ..catalog import Result, check
 import re
 
@@ -57,3 +57,16 @@ def score_rises(r):
         return Result(False, f'{name}: scored {first:.0%} and never tested again')
     last = later[-1]
     return Result(last[1] > first, f'{name}: {first:.0%} first, {last[1]:.0%} at {last[0]}')
+
+
+@check('first-score-below-full', 'outcome', "In the demo, the check's first score is below every question right, so the "
+       "fix loop has a miss to work on, read from the run's own eval results",
+       'the skill is analytics-demo and a step tests a set',
+       applies=lambda r: (r.spec['skill'] == 'analytics-demo' and r.x['outcome']['tested'],
+                          'not the demo, or no step tests a set'))
+def first_score_below_full(r):
+    found = scores(r)
+    if not found:
+        return Result(False, 'no scored check in the working folder')
+    name, first, _ = found[0]
+    return Result(first < 1, f'{name}: first scored {first:.0%}')
