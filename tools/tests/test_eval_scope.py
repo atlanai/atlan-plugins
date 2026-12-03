@@ -601,6 +601,43 @@ class ScopeTest(unittest.TestCase):
         self.assertTrue(confirmed["confirmed"], confirmed)
         self.assertTrue(check.confirmed(check.pathlib.Path(res["evals"])), "EVAL todo and collect accept the set")
 
+    def test_edit_and_drop_then_the_card_then_test_runs_the_changed_set_and_a_reload_keeps_the_drop(self) -> None:
+        # Audit #9, the walk on Fixit (2026-12-03): Edit questions on the set's card, then CHECK edit and drop, CHECK show,
+        # the card again, Test, CHECK confirm and EVAL todo must each be accepted, on the changed set; a load of the
+        # same set again must not bring a dropped question back.
+        sys.path.insert(0, str(check.BUILD))
+        import argparse
+        sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
+        sets.mkdir(parents=True, exist_ok=True)
+        (sets / "revenue.jsonl").write_text("".join(json.dumps({"id": i, "question": f"Question {i}?", "sql": f"SELECT {n}",
+                                                                "generated": True}) + "\n" for n, i in enumerate("abc", 1)))
+        flow = str(ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json")
+        self.job(flow=flow, check_started=True)
+
+        def gold(run, ev, recs):
+            for r in recs:
+                check.dump(ev / "eval" / "gold" / f"{r['id']}.json", {"columns": ["n"], "rows": [[1]]})
+            return {"ran": [{"id": r["id"], "rows": 1, "first": [1]} for r in recs], "failed": []}
+        real = check.gold_local, check.page_url
+        check.gold_local, check.page_url = gold, (lambda run: None)
+        try:
+            load = lambda: check.cmd_load(argparse.Namespace(project=str(self.tmp), file=str(sets / "revenue.jsonl"), run=None))  # noqa: E731
+            ev = load()["evals"]
+            self.job(flow=flow, check_started=True)   # Edit questions: the yes is not given
+            self.assertEqual(self.check("edit", "--evals", ev, "--question", "1", "--text", "What was question a?")["status"], "ok")
+            self.assertEqual(self.check("drop", "--evals", ev, "--questions", "3")["questions"], 2)
+            shown = self.check("show", "--evals", ev)
+            self.assertEqual(shown["ask"]["question"], "Test your agent on these 2 questions?")
+            self.assertEqual(self.check("confirm", "--evals", ev)["status"], "BLOCKED", "Edit is no yes")
+            self.job(flow=flow, check_started=True, check_picked="demo.check.run_set.test")   # Test on the card again
+            self.assertTrue(self.check("confirm", "--evals", ev)["confirmed"])
+            todo = self.harness("todo", "--dir", ev, "--variant", "baseline")
+            self.assertEqual(sorted(x.get("id") or x.get("case_id") for x in todo["todo"]), ["a", "b"])
+            again = load()
+            self.assertEqual(again["questions"], 2, "a reload keeps the question the person dropped out")
+        finally:
+            check.gold_local, check.page_url = real
+
     def test_every_side_view_line_a_check_result_returns_names_only_flags_its_command_takes(self) -> None:
         # Audit #2 (2026-12-03): CHECK load's chip said "run this again with `--widget`" and "put the lines above in the
         # next native question's text"; check.py load takes no --widget, and the set's question is a card CHECK show
