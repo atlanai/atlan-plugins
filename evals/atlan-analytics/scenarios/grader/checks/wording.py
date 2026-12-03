@@ -14,9 +14,10 @@ VOICE = re.compile(re.search(r"\(\?:(—.*?\\b)\)\)", PLAIN).group(1).replace('\
 # Narrating its own mechanics to the person: retries, request files, the plugin's own files.
 # Announcing the next question instead of asking it (analytics-toolkit SKILL.md; a Desktop test, 2026-12-02: "Next I'm asking ...").
 ANNOUNCE = r"|\b(?:next|now),? I['’]?m (?:going to )?ask(?:ing)?\b|\bnext,? I['’]?ll ask\b"
-# The work's machinery, and "Next I'm ..." whatever follows (analytics-toolkit SKILL.md; Desktop session, PR 270 at 102baf7b,
-# 2026-12-03: "I'm judging them in batches", "the engine rejected", "anything the compiler refused").
-MACHINERY = r"|\b(?:engines?|batch(?:es)?|compilers?|prompts?)\b|\bnext,? I['’]?m\b"
+# The work's machinery (analytics-toolkit SKILL.md; Desktop session, PR 270 at 102baf7b, 2026-12-03: "I'm judging them in
+# batches", "the engine rejected", "anything the compiler refused"). A progress line ("Next I'm checking every metric against
+# Fixit's data") is not machinery: Desktop asks for one when the person hasn't heard from the model in a while.
+MACHINERY = r"|\b(?:engines?|batch(?:es)?|compilers?|prompts?)\b"
 PROCESS = re.compile(r'\b(retry(ing)?|retried|request file|path restriction|stdin|traceback|exit code|the [\w-]+ reference)\b'
                      r'|\b[\w-]+\.(md|py|json|yaml)\b' + ANNOUNCE + MACHINERY, re.I)
 INTERNAL = ['PROJECT', 'toolkit', 'helper', 'subagent', 'flow.json', 'job state', 'gate', 'refused', 'demo_data',

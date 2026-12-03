@@ -117,9 +117,6 @@ CASES = [
          'shown': ["The gate prompt is long, so I'm reading the rest of it, including the shared sources and anything the "
                    'compiler refused.']},
      'compiler'),
-    ('own-words-follow-voice', 'next-im', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)', 'turn': 3,
-         'shown': ["Fixit's data is loaded. Next I'm looking at what its past queries cover so I can lay out your options."]},
-     "Next I'm"),
     # main, run sc-main: every option as '- **Label**:'
     ('questions-as-host-shows', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
          'turn': 1,
@@ -558,6 +555,15 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                                              "The metric's rule turned the answers around.\n\n"
                                                                              'What would you like to do next?', 'options': []}]}}]},
             'score-lines-from-result')['score-lines-from-result']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_progress_line_in_the_firms_terms_passes(self):
+        # Desktop session, PR 270 at 1d64d777 (2026-12-03): Desktop asks "say in a few words what you're doing"; a line of
+        # what's done and what's next, in the firm's terms, is the answer it asks for, not machinery
+        row = self.rows('progress-line', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)', 'turn': 3,
+                                          'shown': ["All 10 metrics now have their details. Next I'm linking the ones "
+                                                    'that relate to each other, like gross margin and the costs it subtracts.']},
+                        'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
 
     def test_a_list_that_takes_the_tracker_in_the_same_turn_passes(self):
