@@ -18,11 +18,11 @@ import local_data
 SKILL = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-demo'
 TOOLKIT = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-toolkit'
 sys.path.insert(0, str(TOOLKIT / 'scripts'))
-import toolkit  # noqa: E402
 import kit.flow  # noqa: E402
 import kit.job  # noqa: E402
 import kit.metrics  # noqa: E402
 import kit.milestone  # noqa: E402
+import kit.questions  # noqa: E402
 import kit.source  # noqa: E402
 SAMPLES = SKILL / 'assets'
 
@@ -296,8 +296,8 @@ class DemoFlow(unittest.TestCase):
     def test_a_pick_the_question_does_not_offer_is_refused(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, "has no option 'nope'"):
-            toolkit.choose(self.folder, 'demo.setup.pick_demo.nope')
-        picked = toolkit.choose(self.folder, 'demo.setup.pick_demo.yard')
+            kit.questions.choose(self.folder, 'demo.setup.pick_demo.nope')
+        picked = kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         self.assertEqual(picked['state']['next_question'], 'demo.setup.ready_to_build')
 
     def test_without_a_job_every_command_says_how_to_start_one(self):
@@ -309,28 +309,28 @@ class DemoFlow(unittest.TestCase):
         with self.assertRaisesRegex(kit.flow.FlowError, 'source add needs picked:demo.setup.ready_to_build.start'):
             kit.source.add_sample(self.folder, 'yard')
         with self.assertRaisesRegex(kit.flow.FlowError, 'Not now: the job is at setup'):
-            toolkit.get_question(self.folder, 'demo.save.where_to_keep')
+            kit.questions.get_question(self.folder, 'demo.save.where_to_keep')
 
     def test_a_card_has_one_shape_and_every_result_says_what_comes_next(self):
         started = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         self.assertEqual(started['next'], {'kind': 'question', 'run': 'demo.setup.pick_demo'})
-        card = toolkit.get_question(self.folder, 'demo.setup.pick_demo')
+        card = kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         self.assertEqual(card['next']['kind'], 'wait')
         self.assertEqual([o['label'] for o in card['ask_native']['options']], [line.split(':')[0] for line in card['print'].split('\n')[-3:]])
-        picked = toolkit.choose(self.folder, 'demo.setup.pick_demo.yard')
+        picked = kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         self.assertEqual(picked['next'], {'kind': 'question', 'run': 'demo.setup.ready_to_build'})
-        started = toolkit.choose(self.folder, 'demo.setup.ready_to_build.start')
+        started = kit.questions.choose(self.folder, 'demo.setup.ready_to_build.start')
         self.assertEqual(started['next'], {'kind': 'command', 'run': 'source add --sample yard'})
         self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
 
     def test_a_typed_reply_is_recorded_where_the_question_takes_one(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, 'takes no typed reply'):
-            toolkit.choose(self.folder, 'demo.setup.pick_demo', typed='the fast one')
+            kit.questions.choose(self.folder, 'demo.setup.pick_demo', typed='the fast one')
         job = kit.job.load_job(self.folder)
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
         kit.job.save_job(self.folder, job)
-        typed = toolkit.choose(self.folder, 'demo.ask.ready', typed='Which job lost the most?')
+        typed = kit.questions.choose(self.folder, 'demo.ask.ready', typed='Which job lost the most?')
         self.assertEqual(typed['next']['kind'], 'skill')
         self.assertIn('answer record --question "Which job lost the most?"', typed['next']['say'])
 
@@ -342,10 +342,10 @@ class DemoFlow(unittest.TestCase):
         (run / 'answer.json').write_text(json.dumps({'question': 'Which job lost the most?'}))
         job = {'run_dir': str(run), 'answers': ['Which job lost the most?']}
         drawn = {'text': '**4** · Answer\n  Which job lost the most?\nside view: {}'}
-        with mock.patch.object(toolkit, 'project', return_value=drawn):
-            self.assertEqual(toolkit.last_answer_card(job), '**4** · Answer\n  Which job lost the most?')
+        with mock.patch.object(kit.questions, 'project', return_value=drawn):
+            self.assertEqual(kit.questions.last_answer_card(job), '**4** · Answer\n  Which job lost the most?')
             job['answers'].append('A question with no card yet')
-            self.assertIsNone(toolkit.last_answer_card(job), 'a card from an earlier answer is never shown again')
+            self.assertIsNone(kit.questions.last_answer_card(job), 'a card from an earlier answer is never shown again')
 
     def test_the_question_after_an_answer_shows_its_card_in_either_host(self):
         # Scenario run ab10 (2026-12-02): through a question tool the person saw the question without the card.
@@ -354,8 +354,8 @@ class DemoFlow(unittest.TestCase):
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
         job['expect'] = 'demo.ask.after_answer'
         kit.job.save_job(self.folder, job)
-        with mock.patch.object(toolkit, 'last_answer_card', return_value='**4** · Answer'):
-            card = toolkit.get_question(self.folder, 'demo.ask.after_answer', free_text='Job 7 lost the most.')
+        with mock.patch.object(kit.questions, 'last_answer_card', return_value='**4** · Answer'):
+            card = kit.questions.get_question(self.folder, 'demo.ask.after_answer', free_text='Job 7 lost the most.')
         self.assertTrue(card['ask_native']['question'].startswith('**4** · Answer'))
         self.assertTrue(card['print'].startswith('**4** · Answer'))
         self.assertNotIn('show_first', card)
@@ -383,15 +383,15 @@ class DemoFlow(unittest.TestCase):
             {'label': 'Fix 1: Net revenue (Recommended)', 'description': 'I change Net revenue so refunds come off.'},
             {'label': 'Fix 2: Gross margin', 'description': 'I change Gross margin so cancelled jobs are out.'},
             {'label': 'Keep the score', 'description': 'Apply nothing.'}]}))
-        self.assertIn('needs_options', toolkit.get_question(self.folder, 'demo.check.pick_fixes'))
-        card = toolkit.get_question(self.folder, 'demo.check.pick_fixes', options=str(composed))
+        self.assertIn('needs_options', kit.questions.get_question(self.folder, 'demo.check.pick_fixes'))
+        card = kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(composed))
         self.assertEqual([o['id'] for o in card['options']],
                          ['demo.check.pick_fixes.1', 'demo.check.pick_fixes.2', 'demo.check.pick_fixes.keep'])
         self.assertTrue(card['ask_native']['multiSelect'])
         self.assertTrue(card['ask_native']['question'].startswith('Miss 3: the rule left out refunds.'))
         with self.assertRaisesRegex(kit.flow.FlowError, 'offered no option'):
-            toolkit.choose(self.folder, 'demo.check.pick_fixes.7')
-        picked = toolkit.choose(self.folder, 'demo.check.pick_fixes.1+2')
+            kit.questions.choose(self.folder, 'demo.check.pick_fixes.7')
+        picked = kit.questions.choose(self.folder, 'demo.check.pick_fixes.1+2')
         self.assertEqual(picked['next']['kind'], 'skill')
         self.assertEqual(picked['next']['run'], 'accuracy-check')
 
