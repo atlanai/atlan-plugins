@@ -1,7 +1,8 @@
 """A Codex run read into the turns the checks use: what the person saw, the tool calls and their results.
 
 run.py --host codex saves each step's `codex exec --json` events as turn<N>.events.jsonl. An `agent_message` is text the person
-saw; a `command_execution` is a shell call (its output the result, a non-zero exit an error); a `todo_list` is the task
+saw; a `command_execution` is a shell call (its output the result, a non-zero exit an error); a `file_change` is
+an Edit of each file it changed; a `todo_list` is the task
 list, read as a host's plan tool: exec starts it at the first update_plan call, updates it at each later one and
 completes it with the last at the turn's end, so each started or updated list is one call. Codex reports tokens but no cost.
 """
@@ -44,6 +45,9 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
                 continue
             if kind == 'agent_message' and item.get('text'):
                 t['text'].append(item['text'])
+            elif kind == 'file_change':  # Codex's own edit tool, read as Edit on each file it changed
+                t['calls'] += [{'type': 'tool_use', 'id': f'{iid}.{k}', 'name': 'Edit', 'input': {'file_path': ch.get('path', '')}}
+                               for k, ch in enumerate(item.get('changes') or [])]
             elif kind == 'command_execution':
                 t['calls'].append({'type': 'tool_use', 'id': iid, 'name': 'Bash', 'input': {'command': item.get('command', '')}})
                 failed = item.get('exit_code') not in (0, None) or item.get('status') == 'failed'

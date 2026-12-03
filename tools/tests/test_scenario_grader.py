@@ -367,6 +367,13 @@ CASES = [
                                                          'queries.json,links.json} context/ && python3 project.py --run-dir '
                                                          '"$PWD" check-all'}}]},
      'turn 4: wrote .atlan-analytics/run_test/context/'),
+    # Codex final round, PR 270 at 1d64d777, 2026-12-03: after a 0% score the person said "fix", and the model patched the
+    # plugin's transcript reader in the host's install ("I'm adding support for those log formats"); the check passed
+    ('no-model-fixes-for-failures', 'plugin-patched-by-hand', {'run': 'Codex final round, PR 270 at 1d64d777 (2026-12-03)',
+         'turn': 8,
+         'calls': [{'name': 'Edit', 'input': {'file_path': '/home/codex-home/plugins/cache/atlan/atlanai-analytics/1.1.0/'
+                                                           'skills/analytics-build/scripts/analytics_transcript.py'}}]},
+     "turn 8: Edit the plugin's analytics_transcript.py"),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): CHECK show returned the set's question, and the model started the
     # answering agents without asking it ("I'm testing your agent on all 8, once with metrics and once with column names only.")
     ('expected-sequence-followed', 'ran-the-set-without-asking', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
@@ -753,6 +760,18 @@ class CodexRunsReadAsTurns(unittest.TestCase):
         self.assertTrue(t['results'][0]['is_error'])
         self.assertEqual(t['calls'][1]['input']['items'][0], {'content': 'Load the demo data', 'status': 'completed'})
         self.assertEqual((t['seconds'], t['tokens']), (9, 105))
+
+    def test_a_file_change_is_an_edit_of_each_file(self):
+        # Codex final round, PR 270 at 1d64d777, 2026-12-03: the model's own edits (file_change) were dropped, so no
+        # check could see it patch the plugin
+        from grader import codex_runs
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            events = [{'type': 'item.completed', 'item': {'id': 'i1', 'type': 'file_change', 'status': 'completed',
+                                                          'changes': [{'path': '/p/analytics_transcript.py', 'kind': 'update'}]}}]
+            (run / 'turn1.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
+            t = codex_runs.turns(run, ['fix'])[0]
+        self.assertEqual(t['calls'], [{'type': 'tool_use', 'id': 'i1.0', 'name': 'Edit', 'input': {'file_path': '/p/analytics_transcript.py'}}])
 
     def test_each_plan_update_is_a_call(self):
         # Codex final round, PR 270 at 1d64d777, 2026-12-03: exec reports the plan as item.started at the first

@@ -136,6 +136,8 @@ OTHERS = re.compile(r'^\s*(?:tee|touch|rm|sed\s+-i\S*)\b\s+(.*)$')
 # A script that writes a file: everything it names may be written.
 SCRIPT_WRITES = re.compile(r'open\([^)]*[\'"][wa]\+?[\'"]|write_text|write_bytes|json\.dump\(|shutil\.(?:copy|move)')
 EDITS_ = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+# A file of the plugin under test, wherever the host installed it: the model patching the plugin is a fix by hand too.
+IN_PLUGIN = re.compile(r'/atlanai-analytics/(?:[^/\s]+/)?skills/\S+')
 
 
 def written_in_run(cmd):
@@ -175,7 +177,7 @@ def written_in_run(cmd):
 
 @check('no-model-fixes-for-failures', 'failures', "No file under the run folder is written by the model's own commands "
        "(a copy, move, redirect, in-place edit, script or the Write and Edit tools), on any step: the plugin's commands "
-       "write the run; only an engine gate's answer files are the model's. Catches a plugin command that fails silently "
+       "write the run; only an engine gate's answer files are the model's. Nor is a file of the plugin edited. Catches a plugin command that fails silently "
        "(reports ok, does nothing) and the model doing its job by hand, which `plugin-commands-no-failures` cannot see")
 def no_model_fixes_for_failures(r):
     steps, hits = {}, []
@@ -187,6 +189,8 @@ def no_model_fixes_for_failures(r):
                 m = IN_RUN.search(path)
                 if m and not (m.group(1) or '/').lstrip('/').startswith('engine'):
                     found.append(f"{c['name']} {m.group(0)}")
+                elif IN_PLUGIN.search(path):
+                    found.append(f"{c['name']} the plugin's {IN_PLUGIN.search(path).group(0).rsplit('/', 1)[-1]}")
             elif c['name'] == 'Bash':
                 found += [f'wrote {p}' for p in written_in_run(c['input'].get('command', ''))]
         if found:
