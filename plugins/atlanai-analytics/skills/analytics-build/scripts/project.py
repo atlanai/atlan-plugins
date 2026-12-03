@@ -1509,7 +1509,7 @@ def main():
             # A saved query's answer draws its card as a query's does: `answer` alone drew none (2026-11-26).
             # `-` reads the request from stdin, so no request file is written: one in /tmp (a symlink on macOS) was
             # refused at every demo's answer step (scenario runs, 2026-12-02).
-            if args.request == '-':
+            if str(args.request) == '-':
                 raw = sys.stdin.read(4_000_001)
                 if len(raw.encode()) > 4_000_000:
                     raise ProjectError('The request exceeds the local artifact limit.')
