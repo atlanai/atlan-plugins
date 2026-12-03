@@ -112,4 +112,4 @@ question in `ask` and how to ask it in `relay`: when a person asked for the ques
 end on it, its text holding the chip's lines in a terminal; on Test them, `SCOPE confirm --set
 <set>`, and `accuracy-check` runs the set as it is. Its options are accuracy-check's (Test them, Edit
 questions, Skip for now). A skill whose job holds the run (the demo's) asks it on its own card, once:
-then `emit` returns no `ask`.
+then `emit` returns no `ask` and no chip, and its `next` is CHECK load, CHECK show, then that card.

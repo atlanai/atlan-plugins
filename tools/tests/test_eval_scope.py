@@ -578,12 +578,27 @@ class ScopeTest(unittest.TestCase):
         (gen / "work" / "spec.json").write_text(json.dumps({"records": [
             {"id": "m1", "question": "Total net revenue?", "golden_sql": "SELECT 1", "review_status": "approved"}]}))
         (gen / "work" / "selection.json").write_text(json.dumps([{"id": "m1", "metric": "Net Revenue", "from": "dashboard tile"}]))
-        self.job(check_started=True)
+        self.job(flow=str(ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json"), check_started=True)
         res = self.scope("emit", "--gen", str(gen), "--name", "revenue")
         self.assertEqual(res["status"], "ok")
         self.assertNotIn("ask", res)
         self.assertNotIn("relay", res)
-        self.assertIn("job state", res["next"])
+        # Validation of PR 270 at bfa8f098 (2026-12-03), r14-r15: emit sent the model to the job's state, which named the
+        # card after an answer (no check had loaded the set), and CHECK load was skipped. The way on is the check's own.
+        self.assertNotIn("job state", res["next"])
+        self.assertTrue(res["next"].startswith(f"CHECK load --project <project> --file {res['set']}"), res["next"])
+        self.assertIn("then CHECK show, then the job's demo.check.run_set card", res["next"])
+        self.assertNotIn("show_first", res, "the chip's lines ride in the set's card, which CHECK load and show compose")
+        # CHECK load records the chip's lines even when emit drew them, so CHECK show's ask carries them.
+        import argparse
+        real = check.gold_local, check.stage, check.page_url
+        check.gold_local = lambda run, ev, recs: {"ran": [{"id": "m1", "rows": 1, "first": [9]}], "failed": []}
+        check.stage, check.page_url = (lambda ev, slug: None), (lambda run: None)
+        try:
+            loaded = check.cmd_load(argparse.Namespace(project=str(self.tmp), file=res["set"], run=None))
+        finally:
+            check.gold_local, check.stage, check.page_url = real
+        self.assertTrue(self.check("show", "--evals", loaded["evals"])["ask"].get("text"), "the chip reaches the set's card")
 
     def test_in_a_jobs_folder_a_written_set_waits_for_test_on_the_jobs_card(self) -> None:
         # The owner, 2026-12-03 (audit #1): after "Check how accurate it is", the written set is shown and one question,

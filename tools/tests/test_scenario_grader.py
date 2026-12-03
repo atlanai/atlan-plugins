@@ -568,6 +568,18 @@ CASES = [
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 67%.', 'reply_line': '1 still wrong.'})}],
          'shown': ['Accuracy: 67%.', '  3. Question c?', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
      'turn 8 (demo.check.score): no card printed'),
+    # Validation of PR 270 at bfa8f098 (2026-12-03), r14-r15: emit's next said to run the job's state, which named the
+    # card after an answer (no check had loaded the set): CHECK load was skipped and the set's card never came
+    ('expected-sequence-followed', 'emit-then-the-after-answer-card', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
+         'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 9,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 scope.py emit --gen G --name fixit-check'},
+                    'result': json.dumps({'status': 'ok', 'set': 'S', 'questions': 8, 'next': "run the job's state"})},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'},
+                    'result': json.dumps({'next': {'kind': 'question', 'run': 'demo.ask.after_answer'}})},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
+                    'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
+         'shown': ['What would you like to do next?']},
+     'turn 9 (demo.check.run_set): no card composed'),
     # Audit #4, the walk on Fixit (2026-12-03): the fixes card named the miss by its case id, with a doubled full stop
     ('questions-from-cards-as-designed', 'fixes-card-names-a-case-id', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,

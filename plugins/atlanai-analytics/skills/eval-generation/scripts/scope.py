@@ -492,18 +492,32 @@ def cmd_emit(a) -> dict:
     except Exception:  # noqa: BLE001
         pass
     res = {"status": "ok", "set": str(out), "questions": len(rows), "spares_unused": spare,
-           "metrics": sorted({r["tests"] for r in rows if r["tests"]}), **_questions_chip(gen, scope.get("run"))}
-    if _caller_job(gen.parents[3], scope.get("run")):
+           "metrics": sorted({r["tests"] for r in rows if r["tests"]})}
+    job = _caller_job(gen.parents[3], scope.get("run"))
+    if job:
+        card = _set_card(job) or "set"
         # A caller's card asks the set's question (the demo's demo.check.run_set): asked here too, the person saw it twice.
-        return {**res, "next": "This folder's job asks the set's question on its own card: go back to the skill that "
-                               "called you, run the job's state (analytics-toolkit job state) and ask its open card. "
-                               "Write no line of your own about the questions or the question to come."}
+        # The set goes through accuracy-check first: the job's state named the card after an answer, since no check had
+        # loaded it, and CHECK load was skipped (validation of PR 270 at bfa8f098, 2026-12-03). The chip's lines ride in
+        # the set's card, which CHECK load and CHECK show compose.
+        return {**res, "next": f"CHECK load --project <project> --file {out} (accuracy-check), then CHECK show, then the "
+                               f"job's {card} card with CHECK show's result on stdin. Write no line of your "
+                               "own about the questions or the question to come."}
+    res.update(_questions_chip(gen, scope.get("run")))
     return {**res, "ask": test_ask(len(rows)), "relay": ASK_NOW,
             "next": f"Ask `ask` as `relay` says. On Test: SCOPE confirm --set {out}."}
 
 
-def _caller_job(project: pathlib.Path, run) -> bool:
-    """Whether a toolkit job in this working folder holds this run (a demo's): its card asks the set's question."""
+def _set_card(job: dict):
+    """The job's card that asks to test a set: its flow's question whose option records the yes (`check.yes`)."""
+    flow = load(pathlib.Path(str(job.get("flow") or "")), {}) if job.get("flow") else {}
+    return next((qid for qid, q in ((flow or {}).get("questions") or {}).items() if isinstance(q, dict) and any(
+        isinstance(o, dict) and o.get("effect") == "check.yes" for o in q.get("options") or [])), None)
+
+
+def _caller_job(project: pathlib.Path, run):
+    """The toolkit job in this working folder that holds this run (a demo's), whose card asks the set's question, or
+    None."""
     folder = project / ".atlan-analytics"
     for p in sorted(folder.glob("*-job.json")) if folder.is_dir() and run else []:
         try:
@@ -512,8 +526,8 @@ def _caller_job(project: pathlib.Path, run) -> bool:
             continue
         if isinstance(job, dict) and "flow" in job and job.get("run_dir") and \
                 pathlib.Path(job["run_dir"]).resolve() == pathlib.Path(run).resolve():
-            return True
-    return False
+            return job
+    return None
 
 
 # The set's own question, asked once, before anything runs: written questions ran with it never asked (Desktop session,
