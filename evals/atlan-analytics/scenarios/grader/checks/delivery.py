@@ -1,6 +1,6 @@
-"""Delivery: questions reach the person as the host shows them; every chip, card and question a tool handed over
-is shown as given; the task list is worded as the skill's flow.json has it and follows the tools' tracker turn by turn,
-through a hand-off to the accuracy check too."""
+"""Delivery: each question comes from a card and reaches the person as the host shows one, as given; every chip and
+card a tool handed over is shown as given, a computed card with the tool's lines; the task list is worded as the
+skill's flow.json has it and follows the tools' tracker turn by turn, through a hand-off to the accuracy check too."""
 import json
 
 from ..catalog import Result, check
@@ -10,11 +10,39 @@ from ..runs import handed_over, norm, result_text, task_items
 RANK = {'pending': 0, 'in_progress': 1, 'completed': 2}
 
 
-@check('questions-as-host-shows', 'delivery',
-       "Each question is shown as the host shows one: through the question tool with the flow's options (its overflow "
-       "aside), or with no tool, each option on its own plain line (no bullets, bold or numbers)",
-       'a step expects a question with options (`setup.question_tool` picks the form)')
-def questions(r):
+def rules(*looks):
+    """One check's rules, each (rule, ok, misses as (turn, evidence), summary, steps): the check holds when every rule
+    does, and its evidence, on the run and on each step, names the rule that broke (each broken rule's first miss
+    first)."""
+    firsts, misses, summaries, by_step = [], [], [], {}
+    for rule, ok, bad, summary, steps in looks:
+        said = [f'turn {n}: rule "{rule}": {e}' for n, e in bad] or ([] if ok else [f'rule "{rule}": {summary}'])
+        firsts += said[:1]
+        misses += said[1:]
+        summaries.append(summary)
+        for n, (s_ok, e) in steps.items():
+            by_step.setdefault(n, []).append((s_ok, rule, e))
+    steps = {}
+    for n, looked in sorted(by_step.items()):
+        broke = [f'rule "{rule}": {e}' for ok, rule, e in looked if not ok]
+        steps[n] = (not broke, broke or [e for _, _, e in looked])
+    misses = firsts + misses
+    return Result(all(look[1] for look in looks) and not misses,
+                  misses[:max(3, len(firsts))] or '; '.join(filter(None, summaries)), steps=steps)
+
+
+@check('questions-from-cards-as-designed', 'delivery',
+       "Every question put to the person is asked as designed. From a card: each question (a question-tool call, or "
+       "with no tool a line of the model's own that asks one) is worded as a card a tool returned in that turn, no "
+       "question of the model's own making. As the host shows: through the question tool with the flow's options (its "
+       "overflow aside), or with no tool each option on its own plain line (no bullets, bold or numbers). As given: a "
+       "question a tool handed over is shown unchanged",
+       'always; "as the host shows" where a step expects a question with options (`setup.question_tool` picks the form)')
+def questions_as_designed(r):
+    return rules(from_a_card(r), host_shows(r), questions_as_given(r))
+
+
+def host_shows(r):
     return through_the_tool(r) if r.spec['setup'].get('question_tool', True) is not False else plain_lines(r)
 
 
@@ -30,8 +58,8 @@ def plain_lines(r):
                 bad.append((line or 'no line for ' + label)[:70])
         if step['expected'].get('options'):
             steps[n] = (not bad, bad[:2] or 'every option a plain line')
-    bad = [f'turn {n}: {e[0]}' for n, (ok, e) in steps.items() if not ok]
-    return Result(r.ts and not bad, bad[:3] or 'every option a plain line', steps=steps)
+    bad = [(n, e[0]) for n, (ok, e) in steps.items() if not ok]
+    return 'as the host shows', bool(r.ts) and not bad, bad[:3], 'every option a plain line', steps
 
 
 def through_the_tool(r):
@@ -49,16 +77,36 @@ def through_the_tool(r):
         got = [o.get('label', '').replace(' (Recommended)', '') for o in asks[-1].get('options', [])]
         missing = [w for w in want if w not in got]
         steps[n] = (not missing, f'options missing: {missing[:2]}' if missing else 'through the tool, options as the flow has them')
-    bad = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
-    return Result(r.ts and not bad, bad[:3] or 'every question through the tool', steps=steps)
+    bad = [(n, e) for n, (ok, e) in steps.items() if not ok]
+    return 'as the host shows', bool(r.ts) and not bad, bad[:3], 'every question through the tool', steps
 
 
-@check('blocks-shown-unchanged', 'delivery', 'Every chip, card and question a tool handed over is shown as given, a chip first; the welcome line for line')
-def blocks_unchanged(r):
+def questions_as_given(r):
+    """Questions a tool handed over (through the question tool, or printed for plain chat), shown unchanged."""
     steps, total = {}, 0
+    for n, t in enumerate(r.ts, 1):
+        text = norm(t['shown'])
+        changed = [f'"{norm(block)[:50]}" changed' for kind, block in handed_over(t) if kind in ('question', 'print')
+                   and norm(block) not in text]
+        total += sum(1 for kind, _ in handed_over(t) if kind in ('question', 'print'))
+        if changed:
+            steps[n] = (False, changed[:2])
+    bad = [(n, e[0]) for n, (ok, e) in steps.items()]
+    return 'as given', not bad, bad[:3], f'{total} handed over, each as given', steps
+
+
+@check('blocks-shown-unchanged', 'delivery',
+       "Every chip and card a tool handed over is shown as given, a chip first; the welcome line for line; a card whose "
+       "lines a tool computes (the score's, `text_from`) shows those lines as the tool returned them, with at most the "
+       "one sentence of the model's own the card declares",
+       'always; "tool lines" where a step expects a card whose lines come from a command (`text_from`)')
+def blocks_unchanged(r):
+    steps, first, total = {}, {}, 0
     for n, t in enumerate(r.ts, 1):
         text, changed, late = norm(t['shown']), [], []
         for kind, block in handed_over(t):
+            if kind in ('question', 'print'):   # questions: questions-from-cards-as-designed
+                continue
             total += 1
             if norm(block) not in text:
                 changed.append(f'{kind}: {norm(block)[:50]}')
@@ -66,19 +114,27 @@ def blocks_unchanged(r):
                 head = norm(block)[:30]
                 if not any(norm(x).startswith(head) for x in t['text'] if head in norm(x)):
                     late.append(f'words before: {head}')
-        if changed or late:
-            steps[n] = (False, (changed + late)[:2])
+        if changed:
+            steps[n] = (False, changed[:2])
+        if late:
+            first[n] = (False, late[:2])
     # The welcome, line for line: a reflowed welcome reads the same once spaces are joined (PR #166).
+    welcome = {}
     at = r.find(lambda st: '{sample.welcome}' in str(r.x['flow']['questions'][st['stop']].get('text', '')))
     t = r.turn_at(at)
     if t is not None:
         shown = {line.strip() for line in t['shown'].splitlines()}
         off = [line for line in r.x['welcome'] if line not in shown]
         if off:
-            steps[at + 1] = (False, (steps.get(at + 1, (False, []))[1] + [f'welcome line off: {off[0][:50]}'])[:3])
-    bad = [e for _, (ok, es) in steps.items() for e in es]
-    return Result(total and not bad, f'{total} blocks; {bad[:2] or "all unchanged"}' if total or bad else 'no blocks handed over',
-                  steps=steps)
+            welcome[at + 1] = (False, [f'welcome line off: {off[0][:50]}'])
+    cards = text_cards(r)
+    bad = {rule: [(n, e) for n, (ok, es) in st.items() for e in es] for rule, st in
+           (('as given', steps), ('a chip first', first), ('the welcome line for line', welcome))}
+    return rules(('as given', bool(total or cards) and not bad['as given'], bad['as given'][:2],
+                  f'{total} blocks; all unchanged' if total else 'no blocks handed over', steps),
+                 ('a chip first', not bad['a chip first'], bad['a chip first'][:2], '', first),
+                 ('the welcome line for line', not welcome, bad['the welcome line for line'], '', welcome),
+                 *([tool_lines_shown(r, cards)] if cards else []))
 
 
 @check('task-list-as-shipped', 'delivery', "Every task-list item is worded as the skill's flow.json has it",
@@ -224,10 +280,7 @@ def asked_line(question):
     return norm(lines[-1]) if lines else ''
 
 
-@check('questions-from-cards', 'delivery', "Every question put to the person (a question-tool call, or with no tool a "
-       "line of the model's own that asks one) is worded as a card a tool returned in that turn: no question of the "
-       "model's own making")
-def questions_from_cards(r):
+def from_a_card(r):
     tool = r.spec['setup'].get('question_tool', True) is not False
     steps, asked = {}, 0
     for n, t in enumerate(r.ts, 1):
@@ -240,10 +293,10 @@ def questions_from_cards(r):
         asked += len(lines)
         own = [x for x in lines if x and x not in given]
         if own:
-            steps[n] = (False, [f'{x[:70]!r} from no card' for x in own[:2]])
-    bad = [f'turn {n}: {e[0]}' for n, (ok, e) in steps.items()]
-    return Result(asked and not bad, bad[:3] or (f'{asked} questions, each from a card' if asked else 'no question asked'),
-                  steps=steps)
+            steps[n] = (False, [f'"{x[:70]}" is no card a tool returned' for x in own[:2]])
+    bad = [(n, e[0]) for n, (ok, e) in steps.items()]
+    return ('from a card', bool(asked) and not bad, bad[:3],
+            f'{asked} questions, each from a card' if asked else 'no question asked', steps)
 
 
 def text_cards(r):
@@ -272,13 +325,9 @@ def tool_lines(r, upto):
     return lines
 
 
-@check('score-lines-from-result', 'delivery', "A card whose lines a tool computes (the score's) shows those lines as the "
-       "tool returned them, with at most the one sentence of the model's own the card declares",
-       'a step expects a card whose lines come from a command (`text_from`)',
-       applies=lambda r: (bool(text_cards(r)), 'no step expects a card whose lines come from a command'))
-def score_lines_from_result(r):
+def tool_lines_shown(r, cards):
     steps = {}
-    for n, q in text_cards(r):
+    for n, q in cards:
         t = r.turn_at(n - 1)
         given = tool_lines(r, n)
         if t is None or not given:
@@ -294,5 +343,5 @@ def score_lines_from_result(r):
         steps[n] = (ok, 'the lines as the tool gave them' if ok else
                     f'{len(own)} line(s) not from the tool: ' + ' | '.join(own[:2]) +
                     (f'; missing: {missing[0]}' if missing else ''))
-    misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
-    return Result(not misses, misses or f'{len(steps)} card(s), lines from the tool', steps=steps)
+    misses = [(n, e) for n, (ok, e) in steps.items() if not ok]
+    return 'tool lines', not misses, misses, f'{len(steps)} card(s), lines from the tool', steps

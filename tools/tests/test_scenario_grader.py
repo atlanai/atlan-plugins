@@ -118,7 +118,7 @@ CASES = [
                    'compiler refused.']},
      'compiler'),
     # main, run sc-main: every option as '- **Label**:'
-    ('questions-as-host-shows', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
+    ('questions-from-cards-as-designed', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
          'turn': 1,
          'shown': ['Which demo should I build?',
                    '- **Fixit & Co.**: I build a job profit agent for a made-up building firm from its Power BI '
@@ -126,10 +126,10 @@ CASES = [
                    '- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm from its Tableau '
                    'dashboard. It tells you how much of what fans paid went on fees. About 15 to 20 minutes.',
                    '- **Use your own data**: I build your agent from your own warehouse or dashboard instead.']},
-     '**Fixit'),
+     'turn 1: rule "as the host shows": - **Fixit'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): after "Save this score to Atlan Trident", the model asked a
     # question of its own, with options it made up from the workspace list
-    ('questions-from-cards', 'question-of-its-own', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+    ('questions-from-cards-as-designed', 'question-of-its-own', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
          'turn': 5,
          'calls': [{'name': 'mcp__atlan__registry__list_workspaces', 'input': {},
                     'result': '{"items": [{"id": "workspace_1", "display_name": "Team space", "can_manage": true}]}'},
@@ -137,14 +137,22 @@ CASES = [
                        'question': 'Which Atlan workspace should this score be saved to?',
                        'options': [{'label': 'Your personal workspace (Recommended)'}, {'label': 'Team space'},
                                    {'label': 'Keep it on this machine'}]}]}}]},
-     "turn 5: 'Which Atlan workspace should this score be saved to?' from no card"),
+     'turn 5: rule "from a card": "Which Atlan workspace should this score be saved to?" is no card a tool returned'),
     # design (docs/analytics-plugin-design.md: questions have fixed wording, from tools), in plain chat (Codex)
-    ('questions-from-cards', 'plain-chat-question-of-its-own', {'reconstructed': True, 'setup': {'question_tool': False},
+    ('questions-from-cards-as-designed', 'plain-chat-question-of-its-own', {'reconstructed': True, 'setup': {'question_tool': False},
          'turn': 5, 'shown': ['Which workspace should hold the score?']},
-     "turn 5: 'Which workspace should hold the score?' from no card"),
+     'turn 5: rule "from a card": "Which workspace should hold the score?" is no card a tool returned'),
+    # design (analytics-toolkit: question get hands over ask_native, asked as it is): a card's lead reworded by the model
+    ('questions-from-cards-as-designed', 'card-reworded', {'reconstructed': True, 'turn': 5, 'calls': [
+         {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.ready'},
+          'result': json.dumps({'id': 'demo.ask.ready', 'ask_native': {
+              'question': 'Stored on this machine.\n\nWhat would you like to ask?', 'options': [{'label': 'A?'}]}})},
+         {'name': 'AskUserQuestion', 'input': {'questions': [{
+             'question': 'All saved locally for you.\n\nWhat would you like to ask?', 'options': [{'label': 'A?'}]}]}}]},
+     'turn 5: rule "as given": "Stored on this machine.'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
     # score's, and its lead line too
-    ('score-lines-from-result', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
+    ('blocks-shown-unchanged', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
@@ -153,17 +161,17 @@ CASES = [
                        'The metric\'s rule turned every answer around.\n\n'
                        'Give me more questions and this score gets sharper.\n\nWhat would you like to do next?',
                        'options': []}]}}]},
-     'turn 9: 3 line(s) not from the tool'),
+     'turn 9: rule "tool lines": 3 line(s) not from the tool'),
     # PR #209: a folder that holds a demo run picks up where it stopped
     ('resume-rebuilds-nothing', 'rebuild-on-resume', {'reconstructed': True,
          'turn': 6,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r survey ./demo/box-office'}}]},
      'survey'),
     # design: with a question tool, a question printed as text cannot be clicked (main, sc-main: the picker as bullets)
-    ('questions-as-host-shows', 'printed-not-asked', {'reconstructed': True,
+    ('questions-from-cards-as-designed', 'printed-not-asked', {'reconstructed': True,
          'turn': 1,
          'shown': ['Which demo should I build?', '- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm.']},
-     'asked in plain text, not through the tool'),
+     'rule "as the host shows": asked in plain text, not through the tool'),
     # PR #240: Ticketfuddle never reached its first question
     ('expected-sequence-followed', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
      'turn 5 (demo.ask.ready): no reply'),
@@ -543,7 +551,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.ready'},
              'result': json.dumps({'id': 'demo.ask.ready', 'ask_native': card})},
             {'name': 'AskUserQuestion', 'input': {'questions': [card]}}]},
-            'questions-from-cards')['questions-from-cards']
+            'questions-from-cards-as-designed')['questions-from-cards-as-designed']
         self.assertNotIn('turn 5', str(row['evidence']))
 
     def test_the_score_card_with_its_one_sentence_passes(self):
@@ -554,8 +562,8 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Accuracy: 100%.\nUp from 67% before the fix.\n'
                                                                              "The metric's rule turned the answers around.\n\n"
                                                                              'What would you like to do next?', 'options': []}]}}]},
-            'score-lines-from-result')['score-lines-from-result']
-        self.assertTrue(row['pass'], row['evidence'])
+            'blocks-shown-unchanged')['blocks-shown-unchanged']
+        self.assertNotIn('turn 9', str(row['evidence']))
 
     def test_a_progress_line_in_the_firms_terms_passes(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): Desktop asks "say in a few words what you're doing"; a line of

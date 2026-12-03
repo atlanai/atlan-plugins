@@ -52,10 +52,8 @@ checks:
     typed-reply-mapped: run
     change-through-toolkit: run
   delivery:
-    questions-as-host-shows: run
-    questions-from-cards: run
+    questions-from-cards-as-designed: run
     blocks-shown-unchanged: run
-    score-lines-from-result: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
     task-list-as-shipped: run
     task-list-follows-work: run
   outcome:
