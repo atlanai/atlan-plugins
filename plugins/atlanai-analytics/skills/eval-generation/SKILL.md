@@ -49,7 +49,8 @@ words or call. Your own words follow `analytics-toolkit`'s rule: speak at cards,
 
 1. **Scope.** `SCOPE inputs --project <project>`. It finds the built run, opens the drafting
    folder, reads the use case and focus metric, and writes the pool: every dashboard tile and
-   analyst query the metrics engine verified, each linked to the metrics it computes. A caller
+   analyst query the metrics engine verified, each linked to the metrics it computes, the past
+   queries the build did not keep, and a split of a kept query by a column its analysts use. A caller
    that knows the run passes `--run <run-dir>`, and `--use-case "<which agent, answering what>"`
    when the run recorded none. It works on a local run and on a warehouse build alike: nothing
    here runs SQL. A blocked reply names what to ask: ask it once and stop until told.
@@ -57,7 +58,10 @@ words or call. Your own words follow `analytics-toolkit`'s rule: speak at cards,
    `EVALGEN build --from-files "<gen>/src" --dialect <the dialect `SCOPE inputs` returned> --limit 100`. It drops a query
    pinned to one record and withholds personal data. Do not reopen its JSON.
 3. **Pick 20.** `SCOPE pick --gen <gen>`, with `--limit <n>` when the caller names another size
-   (the demo asks for 8): two questions on the focus metric, then one each on
+   (the demo asks for 8). First up to 5 hard questions, at most one per metric: a past query that
+   asks for a built metric's measure on another rule (`contested`), else a metric split by a column
+   it does not group by (`breakdown`), each recorded with the metric it contests and why. Then the
+   rest on the other metrics: two questions on the focus metric, then one each on
    the metrics nearest the use case, round after round, then past queries no metric computes yet (`no_metric`). It leaves out
    (`skipped`) a query that lists records with no total or count, a test query that returns nothing,
    a data test and a freshness check: no person asks them as a question. It picks 4 spares beyond the 20, for a draft
@@ -71,7 +75,8 @@ words or call. Your own words follow `analytics-toolkit`'s rule: speak at cards,
    the share rejected. Name what the SQL fixes, in a person's words: the event, program, list
    or tag it filters on, each measure it returns, and its dates when they are fixed ("the first
    week of October", never "recently"). A period the SQL takes from today's date stays
-   relative ("this quarter"). Then reply `done`. It never sees the run. Then run
+   relative ("this quarter"). A prompt that ends by naming the condition that decides it gets a
+   question that says that condition in the analysts' own words. Then reply `done`. It never sees the run. Then run
    `SCOPE wait --gen <gen>`, as `SCOPE pick`'s `next` says.
 5. **Write the set.** `EVALGEN review --name <slug>`, then `SCOPE emit --gen <gen> --name <slug>`.
    It keeps the first 20 drafted questions in pick order, so a spare fills in for one the draft

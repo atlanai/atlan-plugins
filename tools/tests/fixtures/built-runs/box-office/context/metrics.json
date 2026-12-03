@@ -1,0 +1,133 @@
+[
+ {
+  "name": "Net Fee Revenue",
+  "definition": {
+   "formula": "SUM(fee_ledger.amount)",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "TIX.TICKETS",
+    "sql": "(\nSELECT\n  o.order_id,\n  SUBSTRING(o.order_ts, 1, 10) AS entry_date,\n  o.event_id,\n  CASE WHEN t.ticket_type = 'resale' THEN 'resale_buyer' ELSE 'service' END AS fee_type,\n  t.service_fee AS amount\nFROM tix.tickets AS t\nJOIN tix.orders AS o\n  ON o.order_id = t.order_id\nJOIN tix.events AS e\n  ON e.event_id = o.event_id\nWHERE\n  e.venue_id <> 'V99' AND t.service_fee > 0\nUNION ALL\nSELECT\n  o.order_id,\n  SUBSTRING(o.order_ts, 1, 10),\n  o.event_id,\n  'demand',\n  t.demand_fee\nFROM tix.tickets AS t\nJOIN tix.orders AS o\n  ON o.order_id = t.order_id\nJOIN tix.events AS e\n  ON e.event_id = o.event_id\nWHERE\n  e.venue_id <> 'V99' AND t.demand_fee > 0\nUNION ALL\nSELECT\n  o.order_id,\n  SUBSTRING(o.order_ts, 1, 10),\n  o.event_id,\n  'resale_seller',\n  t.seller_fee\nFROM tix.tickets AS t\nJOIN tix.orders AS o\n  ON o.order_id = t.order_id\nJOIN tix.events AS e\n  ON e.event_id = o.event_id\nWHERE\n  e.venue_id <> 'V99' AND t.seller_fee > 0\nUNION ALL\nSELECT\n  o.order_id,\n  SUBSTRING(o.order_ts, 1, 10),\n  o.event_id,\n  'order_processing',\n  o.order_processing_fee\nFROM tix.orders AS o\nJOIN tix.events AS e\n  ON e.event_id = o.event_id\nWHERE\n  e.venue_id <> 'V99' AND o.order_processing_fee > 0\nUNION ALL\nSELECT\n  o.order_id,\n  SUBSTRING(o.order_ts, 1, 10),\n  o.event_id,\n  'delivery',\n  o.delivery_fee\nFROM tix.orders AS o\nJOIN tix.events AS e\n  ON e.event_id = o.event_id\nWHERE\n  e.venue_id <> 'V99' AND o.delivery_fee > 0\nUNION ALL\nSELECT\n  r.order_id,\n  SUBSTRING(r.refund_ts, 1, 10),\n  o.event_id,\n  'refunded',\n  -(\n    r.service_fee_refunded + r.demand_fee_refunded + r.order_fees_refunded\n  )\nFROM tix.refunds AS r\nJOIN tix.orders AS o\n  ON o.order_id = r.order_id\nJOIN tix.events AS e\n  ON e.event_id = o.event_id\nWHERE\n  e.venue_id <> 'V99'\n  AND r.service_fee_refunded + r.demand_fee_refunded + r.order_fees_refunded > 0\n) AS fee_ledger"
+   },
+   "mandatory_filters": [],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Fee Type",
+     "sql": "fee_ledger.fee_type"
+    },
+    {
+     "name": "Entry Date",
+     "sql": "fee_ledger.entry_date"
+    },
+    {
+     "name": "Event ID",
+     "sql": "fee_ledger.event_id"
+    },
+    {
+     "name": "Order ID",
+     "sql": "fee_ledger.order_id"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Gross Sales",
+  "definition": {
+   "formula": "SUM(box_office.face_value) + SUM(box_office.service_fee) + SUM(box_office.facility_fee) + SUM(box_office.demand_fee) + SUM(box_office.order_fees_allocated)",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "TIX.TICKETS",
+    "sql": "(\nSELECT\n  t.ticket_id,\n  t.order_id,\n  t.event_id,\n  e.event_name,\n  e.event_date,\n  e.status AS event_status,\n  v.venue_name,\n  v.venue_type,\n  o.order_ts,\n  SUBSTRING(o.order_ts, 1, 10) AS order_date,\n  LOWER(REPLACE(o.channel, ' ', '_')) AS channel,\n  t.tier,\n  t.is_comp,\n  t.face_value,\n  t.service_fee,\n  t.facility_fee,\n  t.demand_fee,\n  (\n    o.order_processing_fee + o.delivery_fee\n  ) * 1.0 / n.tickets_in_order AS order_fees_allocated\nFROM tix.tickets AS t\nJOIN tix.orders AS o\n  ON o.order_id = t.order_id\nJOIN tix.events AS e\n  ON e.event_id = t.event_id\nJOIN tix.venues AS v\n  ON v.venue_id = e.venue_id\nJOIN (\n  SELECT\n    order_id,\n    COUNT(*) AS tickets_in_order\n  FROM tix.tickets\n  GROUP BY\n    order_id\n) AS n\n  ON n.order_id = t.order_id\nWHERE\n  t.ticket_type = 'primary' AND o.status <> 'chargeback' AND v.venue_type <> 'test'\n) AS box_office"
+   },
+   "mandatory_filters": [],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Order Date",
+     "sql": "box_office.order_date"
+    },
+    {
+     "name": "Order Timestamp",
+     "sql": "box_office.order_ts"
+    },
+    {
+     "name": "Event Date",
+     "sql": "box_office.event_date"
+    },
+    {
+     "name": "Event ID",
+     "sql": "box_office.event_id"
+    },
+    {
+     "name": "Event",
+     "sql": "box_office.event_name"
+    },
+    {
+     "name": "Event Status",
+     "sql": "box_office.event_status"
+    },
+    {
+     "name": "Venue",
+     "sql": "box_office.venue_name"
+    },
+    {
+     "name": "Venue Type",
+     "sql": "box_office.venue_type"
+    },
+    {
+     "name": "Channel",
+     "sql": "box_office.channel"
+    },
+    {
+     "name": "Ticket Tier",
+     "sql": "box_office.tier"
+    },
+    {
+     "name": "Complimentary",
+     "sql": "box_office.is_comp"
+    },
+    {
+     "name": "Order ID",
+     "sql": "box_office.order_id"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Sell-Through",
+  "definition": {
+   "formula": "(CAST(SUM(event_sales.tickets_issued) AS REAL) / NULLIF(SUM(event_sales.capacity), 0))",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "TIX.EVENTS",
+    "sql": "(\nSELECT\n  e.event_id,\n  e.event_name,\n  e.event_date,\n  e.status,\n  v.venue_name,\n  v.venue_type,\n  e.capacity,\n  COUNT(t.ticket_id) AS tickets_issued,\n  COALESCE(SUM(t.is_comp), 0) AS comps\nFROM tix.events AS e\nJOIN tix.venues AS v\n  ON v.venue_id = e.venue_id\nLEFT JOIN tix.orders AS o\n  ON o.event_id = e.event_id AND o.status <> 'chargeback'\nLEFT JOIN tix.tickets AS t\n  ON t.order_id = o.order_id AND t.ticket_type = 'primary'\nWHERE\n  v.venue_type <> 'test'\nGROUP BY\n  e.event_id,\n  e.event_name,\n  e.event_date,\n  e.status,\n  v.venue_name,\n  v.venue_type,\n  e.capacity\n) AS event_sales"
+   },
+   "mandatory_filters": [
+    "event_sales.status IN ('completed')"
+   ],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Event ID",
+     "sql": "event_sales.event_id"
+    },
+    {
+     "name": "Event",
+     "sql": "event_sales.event_name"
+    },
+    {
+     "name": "Event Date",
+     "sql": "event_sales.event_date"
+    },
+    {
+     "name": "Venue",
+     "sql": "event_sales.venue_name"
+    },
+    {
+     "name": "Venue Type",
+     "sql": "event_sales.venue_type"
+    }
+   ]
+  }
+ }
+]

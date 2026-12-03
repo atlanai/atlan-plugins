@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1104,3 +1105,122 @@ class CodexHelperTranscripts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+DEMO_ASSETS = ROOT / "plugins/atlanai-analytics/skills/analytics-demo/assets"
+BUILT = Path(__file__).resolve().parent / "fixtures" / "built-runs"
+
+
+class HardQuestionsFromTheSamples(unittest.TestCase):
+    """Audit #15 (2026-12-03): the demo's first score must leave a miss to fix, and a fix edits an existing metric. SCOPE
+    pick finds, in the sample's own history, past queries the build did not keep that ask for a built metric's measure on
+    another rule (contested), else a split of a metric by a column it does not group by (breakdown). Each sample's build
+    is a repo fixture (tools/tests/fixtures/built-runs/<sample>: the build's metrics, saved queries and cards, no
+    descriptions); its history is the sample's own, read where the demo keeps it."""
+
+    def project(self, sample: str) -> tuple:
+        tmp = Path(tempfile.mkdtemp()).resolve()
+        run = tmp / ".atlan-analytics" / "run_0000000000000001"
+        shutil.copytree(BUILT / sample, run)
+        history = sorted({p.name.split(".part")[0] for p in (DEMO_ASSETS / sample / "history").iterdir()})
+        (run / "run.json").write_text(json.dumps({"execution": {"kind": "sqlite"}, "source_root": str(DEMO_ASSETS / sample),
+                                                  "sources": [{"kind": "query_history", "path": f"history/{h}"} for h in history]}))
+        return tmp, run
+
+    def pick(self, sample: str, limit: int = 8) -> tuple:
+        tmp, run = self.project(sample)
+        res = json.loads(subprocess.run([sys.executable, str(SCOPE), "inputs", "--project", str(tmp)],
+                                        capture_output=True, text=True).stdout)
+        self.assertEqual(res["status"], "ok", res)
+        gen = Path(res["gen"])
+        rows = [json.loads(l) for l in (gen / "src" / "pool.jsonl").read_text().splitlines()]
+        work = gen / "work"
+        (work / "prompts").mkdir(parents=True)
+        # One candidate per pool row, as the eval engine's build makes them.
+        cands = [{"id": f"c-{n:03d}", "query_id": r["id"], "sql": r["sql"], "scores": {}} for n, r in enumerate(rows)]
+        (work / "candidates.json").write_text(json.dumps(cands))
+        for c in cands:
+            (work / "prompts" / f"{c['id']}.txt").write_text("Draft a question for this SQL.")
+        out = json.loads(subprocess.run([sys.executable, str(SCOPE), "pick", "--gen", str(gen), "--limit", str(limit)],
+                                        capture_output=True, text=True).stdout)
+        self.assertEqual(out["status"], "ok", out)
+        return out, run, gen, {c["id"]: c for c in cands}
+
+    def test_each_sample_gets_hard_questions_tied_to_a_built_metric_and_not_in_its_context(self) -> None:
+        sys.path.insert(0, str(SCOPE.parent))
+        import contested
+        for sample in ("yard", "box-office"):
+            with self.subTest(sample=sample):
+                out, run, gen, cands = self.pick(sample)
+                hard = [s for s in out["selection"] if s.get("contests")]
+                metrics = {m["name"] for m in json.loads((run / "context" / "metrics.json").read_text())}
+                kept = {contested.normalize(q["definition"]["sql"]) for q in json.loads((run / "context" / "queries.json").read_text())}
+                self.assertEqual(out["hard"], len(hard))
+                self.assertGreaterEqual(len(hard), 1, "the sample's own history holds at least one")
+                self.assertLessEqual(len(hard), 5)
+                self.assertEqual(len({s["metric"] for s in hard}), len(hard), "at most one per metric")
+                for s in hard:
+                    self.assertIn(s["metric"], metrics)
+                    self.assertEqual(s["contests"]["metric"], s["metric"])
+                    self.assertIn(s["contests"]["kind"], ("contested", "breakdown"))
+                    self.assertTrue(s["contests"]["why"])
+                    self.assertNotIn(contested.normalize(cands[s["id"]]["sql"]), kept, "not verbatim in the context")
+                    prompt = (gen / "work" / "prompts" / f"{s['id']}.txt").read_text()
+                    self.assertIn("in the words the team's analysts", prompt, "the draft names the deciding condition")
+                self.assertEqual(out["selection"][:len(hard)], hard, "hard questions first, so a spare never replaces one")
+                self.assertEqual(len(out["selection"]), len({s["id"] for s in out["selection"]}))
+
+    def test_a_contested_rows_metric_is_one_the_fix_loop_can_edit(self) -> None:
+        out, run, gen, _ = self.pick("box-office")
+        contested_rows = [s for s in out["selection"] if (s.get("contests") or {}).get("kind") == "contested"]
+        self.assertTrue(contested_rows, "the sample's history asks for a built metric on another rule")
+        metric = contested_rows[0]["metric"]
+        ev = gen.parent / "fix"
+        ev.mkdir()
+        (ev / "fixes.json").write_text(json.dumps([{"misses": ["q1"], "metric": metric, "why": "Another rule",
+                                                    "changes": [{"path": "description", "value": "The rule, said."}]}]))
+        acc = ROOT / "plugins/atlanai-analytics/skills/accuracy-check/scripts/accuracy.py"
+        res = json.loads(subprocess.run([sys.executable, str(acc), "version", "--evals", str(ev), "--run", str(run),
+                                         "--metric", metric, "--head-version", "1"], capture_output=True, text=True).stdout)
+        self.assertEqual((res.get("version"), (res.get("metadata") or {}).get("description")), (2, "The rule, said."), res)
+
+
+class ContestedReadsStructure(unittest.TestCase):
+    """contested.py on made-up SQL: what makes a past query contested, a breakdown, or neither."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        sys.path.insert(0, str(SCOPE.parent))
+        import contested
+        cls.c = contested
+        cls.profiles = {"refund-rate": contested.profile({"definition": {
+            "formula": "SUM(o.refunded) / SUM(o.amount)", "source": {"entity": "s.orders", "sql": "s.orders o"},
+            "mandatory_filters": ["s.orders.state = 'settled'"], "dimensions": [{"sql": "s.orders.region"}]}})}
+
+    def classify(self, sql, slices=()):
+        return self.c.classify(sql, self.profiles, set(slices))
+
+    def test_another_rule_on_the_same_measure_is_contested(self) -> None:
+        got = self.classify("SELECT SUM(refunded) / SUM(amount) FROM s.orders WHERE state IN ('settled', 'open')")
+        self.assertEqual((got["metric"], got["kind"]), ("refund-rate", "contested"))
+        self.assertIn("state in", got["why"])
+
+    def test_a_value_picked_a_period_or_the_same_rule_is_not(self) -> None:
+        for sql in ("SELECT SUM(refunded) / SUM(amount) FROM s.orders WHERE state = 'settled' AND region = 'north'",
+                    "SELECT SUM(refunded) / SUM(amount) FROM s.orders WHERE state = 'settled' AND day >= '2026-07-01'",
+                    "SELECT SUM(refunded) / SUM(amount) FROM s.orders o WHERE o.state = 'settled' AND o.id IS NOT NULL",
+                    "SELECT SUM(price) FROM s.orders WHERE state = 'open'"):
+            self.assertIsNone(self.classify(sql), sql)
+        self.assertIsNone(self.classify("SELECT SUM(refunded) / SUM(amount) FROM s.orders WHERE state = 'settled' "
+                                        "AND shop = 'a'", slices={"shop"}))
+
+    def test_the_same_rule_split_another_way_is_a_breakdown(self) -> None:
+        got = self.classify("SELECT channel, SUM(refunded) / SUM(amount) FROM s.orders WHERE state = 'settled' GROUP BY channel")
+        self.assertEqual((got["kind"], got["asked"]), ("breakdown", ["channel"]))
+        split = self.c.split_by("SELECT SUM(o.refunded) FROM s.orders o WHERE o.state = 'settled' ORDER BY 1", "channel",
+                                {"s.orders": {"channel"}})
+        self.assertEqual(split, "SELECT o.channel, SUM(o.refunded) FROM s.orders o WHERE o.state = 'settled' "
+                                "GROUP BY o.channel ORDER BY 1")
+        self.assertIsNone(self.c.split_by("SELECT x, SUM(a) FROM s.orders GROUP BY x", "channel", {"s.orders": {"channel"}}))
+        self.assertIsNone(self.c.split_by("SELECT SUM(t.a) FROM (SELECT * FROM s.orders o) t", "channel",
+                                          {"s.orders": {"channel"}}), "a derived table's alias is not the outer one")

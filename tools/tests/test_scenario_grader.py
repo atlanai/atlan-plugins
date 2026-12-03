@@ -443,6 +443,17 @@ CASES = [
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
      'first scored 100%, #8 (first score of 100%, open)'),
+    # Audit #15 (the owner, 2026-12-03): the demo's first score starts near 40%, and the fix loop ends at 100%. A
+    # dashboard-only build scored 75% first on its written set (Desktop session, PR 270 at b2624d3c, 2026-12-03)
+    ('first-score-below-full', 'first-score-too-high', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'evals': {'baseline': 0.75}, 'shown': ['Accuracy: 75%.']},
+     'first scored 75%, above 62%'),
+    ('score-rises-after-fix', 'fix-loop-stops-short', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+         'turn': 10,
+         'evals': {'baseline': 0.375, 'v1': 0.875},
+         'shown': ['Accuracy: 88%.']},
+     '38% first, 88% at v1, below 100%'),
     # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
     ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
          'turn': 8,
@@ -800,6 +811,13 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                              {'call': COLLECT_DONE}]},
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_low_first_score_fixed_to_full_passes(self):
+        # Audit #15 (the owner, 2026-12-03): hard questions start the demo near 40%, and the fix loop reaches 100%
+        rows = self.rows('low-then-full', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+                                           'turn': 10, 'evals': {'baseline': 0.375, 'v1': 1.0}, 'shown': ['Accuracy: 100%.']})
+        for check in ('first-score-below-full', 'score-rises-after-fix'):
+            self.assertTrue(rows[check]['pass'], rows[check]['evidence'])
 
     def test_a_suggested_answer_led_by_its_sources_column_passes(self):
         # answer-from-a-query: the suggested question's card leads with the total of the column its tile returns

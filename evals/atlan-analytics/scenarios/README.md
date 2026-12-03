@@ -156,8 +156,8 @@ kept equal to it by a test.
 | --- | --- | --- | --- |
 | `metrics-built-and-checked` | At least the dashboard's metrics, every check ran and passed | always |  |
 | `kept-where-picked` | Stored where the save selection said | a step selects a save option |  |
-| `score-rises-after-fix` | After the picked fix, the check's test again scores higher than its first run, read from the run's own eval results | a step picks a fix on the fixes card |  |
-| `first-score-below-full` | In the demo, the check's first score is below every question right, so the fix loop has a miss to work on, read from the run's own eval results | the skill is analytics-demo and a step tests a set |  |
+| `score-rises-after-fix` | After the picked fix, the check's test again scores higher than its first run, and at least `last_at_least`, read from the run's own eval results | a step picks a fix on the fixes card | `last_at_least` 0 |
+| `first-score-below-full` | In the demo, the check's first score is below every question right, and at most `at_most`, so the fix loop has misses to work on, read from the run's own eval results | the skill is analytics-demo and a step tests a set | `at_most` 0.99 |
 
 **numbers**
 
