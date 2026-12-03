@@ -97,9 +97,8 @@ class Sources(unittest.TestCase):
         sys.path.insert(0, str(SKILLS / 'analytics-toolkit/scripts'))
         self.addCleanup(sys.path.remove, str(SKILLS / 'analytics-toolkit/scripts'))
         import toolkit
-        toolkit.SAMPLES = SKILLS / 'analytics-demo/assets'
         history = 'history/query_history.jsonl'
-        lines = toolkit.content(history, toolkit.files('box-office')[history]).decode('utf-8').splitlines()
+        lines = toolkit.content(history, toolkit.files(SKILLS / 'analytics-demo/assets', 'box-office')[history]).decode('utf-8').splitlines()
         rows = [json.loads(line) for line in lines if line.strip()]
         distinct = len({re.sub(r'\s+', ' ', r['statement_text']).strip().lower() for r in rows})
         welcome = '\n'.join(json.loads((SKILLS / 'analytics-demo/assets/box-office/demo.json').read_text(encoding='utf-8'))['welcome'])

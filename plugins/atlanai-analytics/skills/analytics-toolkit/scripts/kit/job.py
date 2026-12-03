@@ -1,0 +1,269 @@
+"""The `job` noun: a skill's job record (start, adopt, resume), its state and tasks, the move to make next, the
+reply every flow command ends with, and the guard on commands a flow says need a pick first."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from kit.flow import FlowError, holds, fill, load_flow
+
+# A call into another skill: the run's files are still read and written through analytics-build's helpers
+# (project.py and the modules beside it) until PR #275 moves the skills onto the toolkit and removes it.
+SKILLS = Path(__file__).resolve().parents[3]
+BUILD = SKILLS / 'analytics-build' / 'scripts'
+sys.path.insert(0, str(BUILD))
+# The file in a sample's folder that names it: the job reads the picked sample's facts from it.
+MANIFEST = 'demo.json'
+
+
+# ---------- running the run's helpers ----------
+
+def run(cmd, python=sys.executable):
+    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}
+    proc = subprocess.run([python] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
+    out = proc.stdout.strip()
+    if proc.returncode != 0:
+        raise FlowError((proc.stderr or out).strip()[-600:] or f'{cmd[0]} failed')
+    try:
+        return json.loads(out.splitlines()[-1]) if out else {}
+    except (json.JSONDecodeError, IndexError):
+        return {'text': out}
+
+
+def project(run_dir, *args, python=sys.executable):
+    pre = ['--run-dir', run_dir] if run_dir else []
+    return run([BUILD / 'project.py', *pre, *args], python)
+
+
+# ---------- the job record: the flow, the picks and the run, in the working folder ----------
+
+def jobs_dir(folder):
+    return Path(folder).resolve() / '.atlan-analytics'
+
+
+def job_path(folder, name):
+    return jobs_dir(folder) / f'{name}-job.json'
+
+
+def save_job(folder, job):
+    p = job_path(folder, job['name'])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({k: v for k, v in job.items() if k != '_flow'}, indent=1))
+
+
+def load_job(folder):
+    """The one job in this folder, its flow loaded."""
+    found = sorted(jobs_dir(folder).glob('*-job.json')) if jobs_dir(folder).is_dir() else []
+    found = [p for p in found if 'flow' in json.loads(p.read_text())]
+    if not found:
+        raise FlowError("No job here yet. Start it with your skill's flow: job start --flow <skill-dir>/flow.json.")
+    if len(found) > 1:
+        raise FlowError(f'More than one job in this folder: {", ".join(p.name for p in found)}. Work in one folder per job.')
+    job = json.loads(found[0].read_text())
+    job['_flow'] = load_flow(job['flow'])
+    return job
+
+
+def start(folder, flow_path, samples=None):
+    flow = load_flow(flow_path)
+    p = job_path(folder, flow['job'])
+    job = json.loads(p.read_text()) if p.exists() else None
+    if job is None:
+        job = adopt(folder, flow) or {'picks': {}, 'answers': []}
+    job.update(name=flow['job'], flow=str(Path(flow_path).expanduser().resolve()))
+    if samples:
+        job['samples'] = str(Path(samples).expanduser().resolve())
+    job['_flow'] = flow
+    save_job(folder, job)
+    return reply(folder, job, {'status': 'resumed' if job['picks'] else 'started', 'job': job['name']})
+
+
+def adopt(folder, flow):
+    """A run made before this job file existed: carry on from it, never rebuild."""
+    root = jobs_dir(folder)
+    for inter in sorted(root.glob('*/interaction.json')):
+        try:
+            if json.loads(inter.read_text()).get('flow') != flow['job']:
+                continue
+        except (OSError, json.JSONDecodeError):
+            continue
+        here = [d.name for d in (root / 'demo').glob('*') if d.is_dir()] if (root / 'demo').is_dir() else []
+        picker = next((k for k, q in flow['questions'].items() if q.get('sets') == 'sample'), None)
+        picks = {picker: here[0]} if picker and here else {}
+        return {'picks': picks, 'answers': [], 'run_dir': str(inter.parent), 'dataset': here[0] if here else None,
+                'adopted': True}
+    return None
+
+
+def facts_file(folder, job):
+    """The sample's facts, written beside the job for the helpers that read them from a file."""
+    demo = job.get('dataset')
+    if not demo or not job.get('samples'):
+        return None
+    p = jobs_dir(folder) / f'{demo}-facts.json'
+    facts = json.loads((Path(job['samples']) / demo / MANIFEST).read_text(encoding='utf-8')).get('facts') or {}
+    if not p.exists() or json.loads(p.read_text()) != facts:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(facts, indent=1))
+    return p
+
+
+# ---------- state, and the move to make next ----------
+
+def steps(job, warnings):
+    """The task list's steps with their status: the run's, or the flow's first list before a run exists."""
+    run_dir = job.get('run_dir')
+    if run_dir and not Path(run_dir).is_dir():
+        warnings.append(f'The run folder {run_dir} is gone; start the job again to rebuild it.')
+        run_dir = None
+    try:
+        listed = project(run_dir, 'checklist', '--flow', job['name'])
+    except FlowError as error:
+        warnings.append(f'The task list could not be read: {error}')
+        return {}, {}
+    items = listed.get('checklist') or listed.get('steps') or []
+    items = [i for i in items if isinstance(i, dict)]
+    return {i.get('id'): i.get('status') for i in items}, {i.get('id'): worded(job, i, warnings) for i in items}
+
+
+def task_wording(flow):
+    """The flow's task list: id → (its wording, the start every shown wording keeps)."""
+    tasks = {k: v for k, v in (flow.get('tasks') or {}).items() if not k.startswith('_')}
+    return {k.rpartition('.')[2]: (v['text'], v.get('match') or v['text'].split(':')[0]) for k, v in tasks.items()}
+
+
+def worded(job, item, warnings):
+    """An item in the skill's own words: the run's wording when it keeps the skill's start (it adds a count or a
+    time), else the skill's wording. Desktop showed a list the model made up (2026-12-02); the words are the skill's."""
+    wording = task_wording(job['_flow'])
+    content = item.get('content') or ''
+    if not wording:
+        return content
+    if item.get('id') not in wording:
+        warnings.append(f'The run lists a task the flow does not name: {item.get("id")}')
+        return content
+    text, keep = wording[item['id']]
+    return content if content.startswith(keep) else text
+
+
+def current_stage(job, done):
+    stages = job['_flow']['stages']['stages']
+    for st in stages:
+        if st.get('repeat'):
+            return st if holds(st['enters_when'], job, done) else stages[-1]
+        if not all(holds(c, job, done) for c in st.get('done_when', [])):
+            return st
+    return stages[-1]
+
+
+def resolve(job, m):
+    """A move with its arguments filled in and a reference's path made absolute."""
+    if not m:
+        return None
+    m = dict(m)
+    ctx = {'sample': job.get('dataset') or ''}
+    if m.get('run'):
+        m['run'] = fill(m['run'], ctx)
+    if m['kind'] == 'reference':
+        path, _, anchor = m['run'].partition('#')
+        m['run'] = str((Path(job['_flow']['_dir']) / path).resolve()) + ('#' + anchor if anchor else '')
+    return m
+
+
+# The list moves only with the work: a Desktop session advanced its plan on its own when the person picked a save, and
+# the save then ran for minutes under a list that said it was done (2026-12-02).
+TRACKER_ONLY = ("Set each item's status exactly as the tracker has it, and only when it says so: never advance the list "
+                "or tick an item yourself.")
+
+
+def state(folder, job=None):
+    job = job or load_job(folder)
+    warnings = []
+    done, labels = steps(job, warnings)
+    current = current_stage(job, done)
+    asked = job.get('expect')
+    nxt = asked or next((q for q in current.get('questions', []) if q not in job['picks'] or current.get('repeat')), None)
+    due = []
+    if job.get('run_dir') and Path(job['run_dir']).is_dir():
+        try:
+            import side_view  # noqa: E402  (a call into analytics-build: PR #275 removes it)
+            due = [k for k in side_view.due(Path(job['run_dir'])) if k in side_view.STEPS]
+        except Exception as error:  # a chip that cannot be worked out is reported, not dropped
+            warnings.append(f'Due chips could not be read: {error}')
+    tracker = [{'id': k, 'content': labels.get(k), 'status': v} for k, v in done.items()]
+    out = {'stage': current['id'], 'open': [c for c in current.get('done_when', []) if not holds(c, job, done)],
+           'next_question': nxt, 'due': due, 'tracker': tracker,
+           'run_dir': job.get('run_dir'), 'sample': job.get('dataset')}
+    facts = facts_file(folder, job)
+    if facts:
+        out['facts'] = str(facts)
+    shown_when = job['_flow']['stages'].get('tasks_when')
+    if shown_when and not holds(shown_when, job, done):
+        tracker = []
+    if tracker and not job.get('tasks_kept_recorded'):
+        out['tasks'] = ('Put the tracker in your task list now, each item worded exactly as the tracker has it, with your task-list tool '
+                        '(TaskCreate and TaskUpdate, loading them first if they are deferred, or the host\'s plan tool), '
+                        'then record once whether you keep one: job tasks --kept yes|no. ' + TRACKER_ONLY)
+    elif not tracker:
+        out['tasks'] = 'No task list yet: the toolkit hands one over once building starts. Keep none of your own.'
+    elif tracker and job.get('tasks_kept') and job.get('tracker_shown') != done:
+        changed = [t['id'] for t in tracker if (job.get('tracker_shown') or {}).get(t['id']) != t['status']]
+        out['tasks'] = f'Update your task list to the tracker: {", ".join(changed)} changed. ' + TRACKER_ONLY
+    if job.get('tasks_kept'):
+        job['tracker_shown'] = done
+        save_job(folder, job)
+    if warnings:
+        out['warnings'] = warnings
+    return out
+
+
+def next_move(job, st):
+    """What to do after this result: a due chip, the next question, or the stage's own move."""
+    if st['due']:
+        return {'kind': 'command', 'run': f"milestone show {st['due'][0]}"}
+    if st['next_question']:
+        return {'kind': 'question', 'run': st['next_question']}
+    stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == st['stage'])
+    return resolve(job, stage.get('next')) or {'kind': 'stop'}
+
+
+# How a block reaches the person, said with the block: a rule read once, earlier, does not hold.
+RELAY_CHIP = ('Open your message with show_first exactly as it is: the same words, symbols and line breaks, '
+              'never reworded into a sentence, and nothing before it.')
+RELAY_CARD = ('With a question tool, pass ask_native to it as it is. With none, end your message with print exactly '
+              'as it is: the same words and line breaks, keeping its indents, with no bullets, bold, numbers or table '
+              'and no line of yours after it; then stop for their reply.')
+
+
+def reply(folder, job, result, move=None):
+    """Every result ends with `state`, the move to make next and, with a block, how to relay it."""
+    st = state(folder, job)
+    result['state'] = st
+    result['next'] = resolve(job, move) if move else next_move(job, st)
+    relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
+    relay += [RELAY_CHIP] if result.get('show_first') else []
+    relay += [result.pop('relay_engine')] if result.get('relay_engine') else []
+    if result.get('print') and 'ask_native' in result:
+        relay.append(RELAY_CARD)
+    elif result.get('print'):
+        relay.append('End your message with print exactly as it is: the same words and line breaks, nothing added.')
+    if relay:
+        result['relay'] = ' '.join(relay)
+    return result
+
+
+def record_tasks(folder, kept):
+    job = load_job(folder)
+    job.update(tasks_kept_recorded=True, tasks_kept=kept == 'yes')
+    if job.get('run_dir'):
+        project(job['run_dir'], 'journey', 'tasks', '--answer', kept)
+    save_job(folder, job)
+    return reply(folder, job, {'recorded': kept})
+
+
+def guard(job, command):
+    """A command the flow says needs a pick first is refused, naming the pick."""
+    need = job['_flow']['stages'].get('requires', {}).get(command)
+    if need and not holds(need, job, steps(job, [])[0]):
+        raise FlowError(f'Not yet: {command} needs {need.lstrip("!")} first. Run job state for where the job stands.')

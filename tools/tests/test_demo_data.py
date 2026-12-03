@@ -20,7 +20,8 @@ TOOLKIT = fixtures.ROOT / 'plugins/atlanai-analytics/skills/analytics-toolkit'
 sys.path.insert(0, str(TOOLKIT / 'scripts'))
 import toolkit  # noqa: E402
 import kit.flow  # noqa: E402
-toolkit.SAMPLES = SKILL / 'assets'
+import kit.job  # noqa: E402
+SAMPLES = SKILL / 'assets'
 
 
 class BundledDemos(unittest.TestCase):
@@ -31,7 +32,7 @@ class BundledDemos(unittest.TestCase):
 
     def surveyed(self, demo):
         """Open the demo and survey it into a run placed as the skill places it."""
-        placed = toolkit.open_demo(demo, self.folder)
+        placed = toolkit.open_demo(SAMPLES, demo, self.folder)
         run_dir = resolve_run(self.folder)
         run = Project(run_dir)
         run.survey(placed['working_folder'])
@@ -39,7 +40,7 @@ class BundledDemos(unittest.TestCase):
 
     def loaded(self, demo):
         placed, run_dir, run = self.surveyed(demo)
-        asked = toolkit.requests(demo, run_dir)
+        asked = toolkit.requests(SAMPLES, demo, run_dir)
         run.prepare(json.loads(Path(asked['prepare']).read_text()))
         run.bind(asked['database'], schema=asked['schema'])
         return placed, run_dir, run, asked
@@ -54,10 +55,10 @@ class BundledDemos(unittest.TestCase):
         self.assertNotIn('analytics-demo/', skill)
 
     def test_every_demo_has_facts_and_a_manifest(self):
-        self.assertEqual(toolkit.demos(), ['box-office', 'yard'])
-        for demo in toolkit.demos():
-            facts = toolkit.manifest(demo)
-            self.assertIn(facts['bi'], toolkit.files(demo), demo)
+        self.assertEqual(toolkit.demos(SAMPLES), ['box-office', 'yard'])
+        for demo in toolkit.demos(SAMPLES):
+            facts = toolkit.manifest(SAMPLES, demo)
+            self.assertIn(facts['bi'], toolkit.files(SAMPLES, demo), demo)
             self.assertTrue(facts['facts']['dashboard_file'].endswith('-dashboard.html'), demo)
             self.assertEqual(Path(facts['database']).stem, facts['schema'], demo)
             self.assertFalse((SKILL / 'assets' / demo / facts['database']).exists(), demo)
@@ -71,13 +72,13 @@ class BundledDemos(unittest.TestCase):
                 self.assertNotIn(b'\x00', data, path)
 
     def test_pieces_are_whole_in_the_working_folder(self):
-        placed = Path(toolkit.open_demo('box-office', self.folder)['working_folder'])
+        placed = Path(toolkit.open_demo(SAMPLES, 'box-office', self.folder)['working_folder'])
         tickets = (placed / 'data/tickets.csv').read_text().splitlines()
         self.assertTrue(tickets[0].startswith('ticket_id,'))
         self.assertEqual(sum(line.startswith('ticket_id,') for line in tickets), 1)
         self.assertFalse(list(placed.rglob('*.part*')))
-        yard = Path(toolkit.open_demo('yard', self.folder)['working_folder'])
-        with zipfile.ZipFile(yard / toolkit.manifest('yard')['bi']) as template:
+        yard = Path(toolkit.open_demo(SAMPLES, 'yard', self.folder)['working_folder'])
+        with zipfile.ZipFile(yard / toolkit.manifest(SAMPLES, 'yard')['bi']) as template:
             self.assertEqual(template.namelist()[0], '[Content_Types].xml')
             self.assertEqual(template.read('Version').decode('utf-16-le'), '1.28')
         self.assertFalse(list(yard.rglob('*.parts')))
@@ -91,7 +92,7 @@ class BundledDemos(unittest.TestCase):
                 toolkit.content('data/x.csv', parts)
 
     def test_each_demo_loads_and_configures_its_engine(self):
-        for demo in toolkit.demos():
+        for demo in toolkit.demos(SAMPLES):
             with self.subTest(demo=demo):
                 placed, run_dir, run = self.surveyed(demo)
                 source = Path(placed['working_folder'])
@@ -99,8 +100,8 @@ class BundledDemos(unittest.TestCase):
                 self.assertFalse(run_dir.is_relative_to(source))
                 sources = run.current()['sources']
                 dashboards = [s for s in sources if s['kind'] in ('powerbi', 'tableau')]
-                self.assertEqual([s['path'] for s in dashboards], [toolkit.manifest(demo)['bi']])
-                asked = toolkit.requests(demo, run_dir)
+                self.assertEqual([s['path'] for s in dashboards], [toolkit.manifest(SAMPLES, demo)['bi']])
+                asked = toolkit.requests(SAMPLES, demo, run_dir)
                 self.assertEqual((run_dir / 'demo-prepare.json').stat().st_mode & 0o777, 0o600)
                 result = run.prepare(json.loads(Path(asked['prepare']).read_text()))
                 self.assertEqual(len(result['tables']), asked['tables'])
@@ -127,11 +128,11 @@ class BundledDemos(unittest.TestCase):
                 only = json.loads(Path(run.engine_config({'sources': 'dashboard'})['config']).read_text())
                 self.assertEqual(only['inputs']['history'], [])
                 self.assertNotIn('history', only['settings']['local-files'])
-                toolkit.open_demo(demo, self.folder)
+                toolkit.open_demo(SAMPLES, demo, self.folder)
 
     def test_a_loaded_database_is_bound_not_prepared_again(self):
         placed, run_dir, run, asked = self.loaded('yard')
-        again = toolkit.requests('yard', run_dir)
+        again = toolkit.requests(SAMPLES, 'yard', run_dir)
         self.assertIsNone(again['prepare'])
         self.assertEqual(again['database'], asked['database'])
 
@@ -139,13 +140,13 @@ class BundledDemos(unittest.TestCase):
         placed, run_dir, run = self.surveyed('yard')
         (Path(placed['working_folder']) / 'data/mine.csv').write_text('a,b\n1,2\n')
         run.survey(placed['working_folder'])
-        asked = toolkit.requests('yard', run_dir)
+        asked = toolkit.requests(SAMPLES, 'yard', run_dir)
         tables = [t['table'] for t in json.loads(Path(asked['prepare']).read_text())['tables']]
         self.assertEqual(len(tables), 5)
         self.assertNotIn('site.mine', tables)
 
     def test_reopening_removes_what_the_skill_dropped_and_keeps_the_persons_files(self):
-        first = toolkit.open_demo('yard', self.folder)
+        first = toolkit.open_demo(SAMPLES, 'yard', self.folder)
         source = Path(first['working_folder'])
         ledger = source.parent / '.yard-files.json'
         (source / 'powerbi/model.bim').write_text('{}')
@@ -153,20 +154,20 @@ class BundledDemos(unittest.TestCase):
         (self.folder / 'escape.txt').write_text('outside')
         notes = source / 'notes.txt'
         notes.write_text('mine')
-        database = source / toolkit.manifest('yard')['database']
+        database = source / toolkit.manifest(SAMPLES, 'yard')['database']
         database.write_bytes(b'prepared')
-        again = toolkit.open_demo('yard', self.folder)
+        again = toolkit.open_demo(SAMPLES, 'yard', self.folder)
         self.assertEqual((again['status'], again['database_exists']), ('refreshed', True))
         self.assertFalse((source / 'powerbi/model.bim').exists())
         self.assertTrue((self.folder / 'escape.txt').exists())
         self.assertEqual(notes.read_text(), 'mine')
         (source / 'history/querylog.jsonl').write_text('{}\n')
-        self.assertTrue(toolkit.open_demo('yard', self.folder)['database_exists'])
+        self.assertTrue(toolkit.open_demo(SAMPLES, 'yard', self.folder)['database_exists'])
         (source / 'data/crew.csv').write_text('stale\n')
-        refreshed = toolkit.open_demo('yard', self.folder)
+        refreshed = toolkit.open_demo(SAMPLES, 'yard', self.folder)
         self.assertEqual((refreshed['status'], refreshed['database_exists']), ('refreshed', False))
         self.assertEqual((source / 'data/crew.csv').read_bytes(), (SKILL / 'assets/yard/data/crew.csv').read_bytes())
-        self.assertEqual(toolkit.open_demo('yard', self.folder)['status'], 'current')
+        self.assertEqual(toolkit.open_demo(SAMPLES, 'yard', self.folder)['status'], 'current')
 
     def test_engine_config_refuses_what_it_cannot_configure(self):
         placed, run_dir, run = self.surveyed('yard')
@@ -254,16 +255,16 @@ class BundledDemos(unittest.TestCase):
 
     def test_requests_need_a_survey_of_the_working_folder(self):
         with self.assertRaisesRegex(toolkit.DemoError, 'Survey the demo'):
-            toolkit.requests('yard', self.folder / 'run')
+            toolkit.requests(SAMPLES, 'yard', self.folder / 'run')
         placed, run_dir, run = self.surveyed('box-office')
         with self.assertRaisesRegex(toolkit.DemoError, 'not the yard working folder'):
-            toolkit.requests('yard', run_dir)
+            toolkit.requests(SAMPLES, 'yard', run_dir)
 
     def test_unknown_demo_and_missing_folder_are_refused(self):
         with self.assertRaisesRegex(toolkit.DemoError, 'box-office, yard'):
-            toolkit.open_demo('../yard', self.folder)
+            toolkit.open_demo(SAMPLES, '../yard', self.folder)
         with self.assertRaisesRegex(toolkit.DemoError, 'not a folder'):
-            toolkit.open_demo('yard', self.folder / 'missing')
+            toolkit.open_demo(SAMPLES, 'yard', self.folder / 'missing')
 
 
 if __name__ == '__main__':
@@ -290,7 +291,7 @@ class DemoFlow(unittest.TestCase):
         self.assertIn("unknown effect 'storage.upload'", problems)
 
     def test_a_pick_the_question_does_not_offer_is_refused(self):
-        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, "has no option 'nope'"):
             toolkit.choose(self.folder, 'demo.setup.pick_demo.nope')
         picked = toolkit.choose(self.folder, 'demo.setup.pick_demo.yard')
@@ -298,17 +299,17 @@ class DemoFlow(unittest.TestCase):
 
     def test_without_a_job_every_command_says_how_to_start_one(self):
         with self.assertRaisesRegex(kit.flow.FlowError, 'job start --flow'):
-            toolkit.state(self.folder)
+            kit.job.state(self.folder)
 
     def test_a_command_before_its_pick_is_refused_naming_the_pick(self):
-        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, 'source add needs picked:demo.setup.ready_to_build.start'):
             toolkit.add_sample(self.folder, 'yard')
         with self.assertRaisesRegex(kit.flow.FlowError, 'Not now: the job is at setup'):
             toolkit.get_question(self.folder, 'demo.save.where_to_keep')
 
     def test_a_card_has_one_shape_and_every_result_says_what_comes_next(self):
-        started = toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        started = kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         self.assertEqual(started['next'], {'kind': 'question', 'run': 'demo.setup.pick_demo'})
         card = toolkit.get_question(self.folder, 'demo.setup.pick_demo')
         self.assertEqual(card['next']['kind'], 'wait')
@@ -320,12 +321,12 @@ class DemoFlow(unittest.TestCase):
         self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
 
     def test_a_typed_reply_is_recorded_where_the_question_takes_one(self):
-        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, 'takes no typed reply'):
             toolkit.choose(self.folder, 'demo.setup.pick_demo', typed='the fast one')
-        job = toolkit.load_job(self.folder)
+        job = kit.job.load_job(self.folder)
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
-        toolkit.save_job(self.folder, job)
+        kit.job.save_job(self.folder, job)
         typed = toolkit.choose(self.folder, 'demo.ask.ready', typed='Which job lost the most?')
         self.assertEqual(typed['next']['kind'], 'skill')
         self.assertIn('answer record --question "Which job lost the most?"', typed['next']['say'])
@@ -345,11 +346,11 @@ class DemoFlow(unittest.TestCase):
 
     def test_the_question_after_an_answer_shows_its_card_in_either_host(self):
         # Scenario run ab10 (2026-12-02): through a question tool the person saw the question without the card.
-        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        job = toolkit.load_job(self.folder)
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
         job['expect'] = 'demo.ask.after_answer'
-        toolkit.save_job(self.folder, job)
+        kit.job.save_job(self.folder, job)
         with mock.patch.object(toolkit, 'last_answer_card', return_value='**4** · Answer'):
             card = toolkit.get_question(self.folder, 'demo.ask.after_answer', free_text='Job 7 lost the most.')
         self.assertTrue(card['ask_native']['question'].startswith('**4** · Answer'))
@@ -370,10 +371,10 @@ class DemoFlow(unittest.TestCase):
 
     def test_a_composed_card_takes_the_flow_ids_and_refuses_what_it_did_not_offer(self):
         # Decision 1 (2026-12-02): the accuracy check's questions live in flow.json; a command composes their options.
-        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        job = toolkit.load_job(self.folder)
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
         job['expect'] = 'demo.check.pick_fixes'
-        toolkit.save_job(self.folder, job)
+        kit.job.save_job(self.folder, job)
         composed = self.folder / 'ask.json'
         composed.write_text(json.dumps({'text': 'Miss 3: the rule left out refunds.', 'options': [
             {'label': 'Fix 1: Net revenue (Recommended)', 'description': 'I change Net revenue so refunds come off.'},
@@ -408,13 +409,13 @@ class DemoFlow(unittest.TestCase):
 
     def test_the_build_runs_every_check_itself_once_the_engine_exports(self):
         # The owner, 2026-12-02: build-check.md's "run every check" is the toolkit's metrics step, not a reference.
-        toolkit.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        job = toolkit.load_job(self.folder)
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
         run_dir = self.folder / '.atlan-analytics' / 'run_x'
         run_dir.mkdir(parents=True)
         job.update(run_dir=str(run_dir), engine_config='cfg.json', engine_prepared=True, dataset='yard',
                    picks={'demo.setup.ready_to_build': 'start', 'demo.scope.build_from': 'dashboard'})
-        toolkit.save_job(self.folder, job)
+        kit.job.save_job(self.folder, job)
         calls = []
 
         def project(run, *args, **kw):
@@ -422,7 +423,7 @@ class DemoFlow(unittest.TestCase):
             return {'status': 'ok', 'ran': 6, 'passed': 6, 'failed': []} if args[:1] == ('check-all',) else {}
         with mock.patch.object(toolkit, 'engine', return_value=(0, '', {'status': 'complete'}, '')), \
                 mock.patch.object(toolkit, 'project', side_effect=project), \
-                mock.patch.object(toolkit, 'state', return_value={'due': [], 'next_question': 'demo.save.where_to_keep'}):
+                mock.patch.object(kit.job, 'state', return_value={'due': [], 'next_question': 'demo.save.where_to_keep'}):
             out = toolkit.step_metrics(self.folder, 'm')
         self.assertIn(('check-all',), calls)
         self.assertEqual(out['checks']['passed'], 6)
@@ -502,7 +503,7 @@ class DemoFlow(unittest.TestCase):
     def test_the_task_list_is_worded_as_the_flow_has_it(self):
         flow = json.loads((SKILL / 'flow.json').read_text())
         job = {'_flow': flow}
-        item = lambda i, c: toolkit.worded(job, {'id': i, 'content': c}, [])  # noqa: E731
+        item = lambda i, c: kit.job.worded(job, {'id': i, 'content': c}, [])  # noqa: E731
         self.assertEqual(item('sources', 'Load the demo data: 10 tables'), 'Load the demo data: 10 tables')
         self.assertEqual(item('write', 'Add detailed information to 4 metrics'), 'Add detailed information to 4 metrics')
         self.assertEqual(item('scope', 'Pick what to build from'), 'Choose what to build your agent from')
