@@ -9,7 +9,7 @@ How the Atlan Analytics plugin is designed: today, its skills and their evals. T
 
 | Principle | Example | Why |
 |---|---|---|
-| A skill orchestrates; tools do the work. Its `SKILL.md` holds the goal, a few principles and how to read state and act. | The demo's `SKILL.md` is 31 lines: start the job, then do what each result's `next` says until it says `stop`. | Procedure written as prose gets followed loosely; procedure in a tool runs the same way every time. |
+| A skill orchestrates; tools do the work. Its `SKILL.md` holds the goal, a few principles and how to read state and act. | The demo's `SKILL.md` is 41 lines: start the job, then do what each result's `next` says until it says `stop`. | Procedure written as prose gets followed loosely; procedure in a tool runs the same way every time. |
 | Stages are data, not prose. | `flow.json` holds stages, conditions (`step:`, `picked:`, `job:`), questions and where each option leads, checked against `schemas/toolkit.schema.json`. | An order fixed in prose can't be checked; data can be validated and tested. |
 | Extend with data and tools, not paragraphs. | A question that takes the person's own words declares `typed` in `flow.json`; `question choose --typed` records them. | A new paragraph is one more rule to forget; a new field is enforced by code. |
 | Say a rule when it applies. Results carry `next` (the move to make) and `relay` (how to show a block). | With the print rule only in `SKILL.md`, 0 of 6 cards reached the person unchanged in a test run; with `relay` on each result, 5 of 6. | A rule read once at the start doesn't hold across a long session. |
