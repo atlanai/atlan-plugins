@@ -75,16 +75,16 @@ def sent(spec: dict, plugins: Path) -> list[str]:
 
 def flags_set(ship: dict, select: str) -> set:
     """The job flags a selection sets: its option's effect, and the effect of a hidden option its move says to
-    choose once the work is done (the dashboard option, then `question choose <q>.dashboard_built`). An effect
-    `dashboard.built` sets the job flag `dashboard_built`."""
+    choose once the work is done (the dashboard option, then `question choose <q>.dashboard_built`). A `job.flag`
+    effect sets the job flag its option names in `flag`."""
     o = option(ship, select)
-    effects = [o.get('effect')]
+    picked = [o]
     for named in re.findall(r'question choose ([\w.-]+)', str((o.get('leads_to') or {}).get('say', ''))):
         try:
-            effects.append(option(ship, named.rstrip('.')).get('effect'))
+            picked.append(option(ship, named.rstrip('.')))
         except ValueError:
             pass
-    return {e.replace('.', '_') for e in effects if e}
+    return {p['flag'] for p in picked if p.get('effect') == 'job.flag' and p.get('flag')}
 
 
 def shown(o: dict, flags: set) -> bool:

@@ -11,7 +11,7 @@ class FlowError(Exception):
 
 
 CONDITIONS = ('step', 'picked', 'job')
-EFFECTS = ('storage.keep_local', 'dashboard.built')
+EFFECTS = ('storage.keep_local', 'job.flag')   # job.flag: sets the job flag the option names in `flag`
 OPTION_SOURCES = ('samples', 'given')   # given: composed by a skill's own command, passed in with --options
 # Where a move leads: a toolkit command, a question to ask, a skill to load by name, a reference to read
 # (a path the toolkit resolves, so no skill writes one), waiting for the person's reply, or the end of the job.
@@ -125,6 +125,8 @@ def check_flow(flow):
         for o in options_of(q):
             if o.get('effect') and o['effect'] not in EFFECTS:
                 problems.append(f'{qid}.{o["id"]}: unknown effect {o["effect"]!r}')
+            elif o.get('effect') == 'job.flag' and not o.get('flag'):
+                problems.append(f'{qid}.{o["id"]}: a job.flag effect names its flag')
             if o.get('show_when'):
                 cond(o['show_when'], f'{qid}.{o["id"]}')
             move(o.get('leads_to'), f'{qid}.{o["id"]}')
