@@ -188,14 +188,14 @@
    },
    "text": [
     "{free_text}",
-    "Your agent answers from metrics. A metric is one number {firm} cares about, with one definition, so the same question gets the same number."
+    "Your agent answers from metrics. A metric is one number {sample.facts.firm} cares about, with one definition, so the same question gets the same number."
    ],
    "question": "What should I build your agent from?",
    "options": [
     {
      "id": "dashboard_and_history",
      "label": "Dashboard and past queries",
-     "description": "The dashboard's {dashboard_metrics} metrics, plus what {firm}'s analysts actually ask. More metrics and saved queries, and a few minutes longer.",
+     "description": "The dashboard's {sample.dashboard_metrics} metrics, plus what {sample.facts.firm}'s analysts actually ask. More metrics and saved queries, and a few minutes longer.",
      "leads_to": {
       "kind": "command",
       "run": "metrics configure --sources dashboard+history"
@@ -204,7 +204,7 @@
     {
      "id": "dashboard",
      "label": "Dashboard only",
-     "description": "The dashboard's {dashboard_metrics} metrics. Fastest.",
+     "description": "The dashboard's {sample.dashboard_metrics} metrics. Fastest.",
      "leads_to": {
       "kind": "command",
       "run": "metrics configure --sources dashboard"
@@ -297,7 +297,7 @@
     {
      "id": "check",
      "label": "Check how accurate it is",
-     "description": "Test your agent on questions {firm}'s analysts already ask, and fix the rule behind any miss. So far, the tests only checked that each metric returns a value.",
+     "description": "Test your agent on questions {sample.facts.firm}'s analysts already ask, and fix the rule behind any miss. So far, the tests only checked that each metric returns a value.",
      "leads_to": {
       "same_as": "demo.ask.ready.check"
      }

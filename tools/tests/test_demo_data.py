@@ -346,6 +346,19 @@ class DemoFlow(unittest.TestCase):
         with self.assertRaisesRegex(kit.flow.FlowError, 'Pick a sample first'):
             kit.flow.fill('{sample.welcome}', {})
 
+    def test_a_cards_sample_facts_are_read_by_field_and_the_toolkit_names_none(self):
+        sample = json.loads((SKILL / 'assets/box-office/demo.json').read_text())
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.choose(self.folder, 'demo.setup.pick_demo.box-office')
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.scope.build_from'
+        kit.job.save_job(self.folder, job)
+        card = kit.questions.get_question(self.folder, 'demo.scope.build_from', free_text='Most past queries are about seats.')
+        self.assertIn(f"one number {sample['facts']['firm']} cares about", card['print'])
+        self.assertIn(f"The dashboard's {sample['dashboard_metrics']} metrics. Fastest.", card['print'])
+        for module in sorted((TOOLKIT / 'scripts').rglob('*.py')):
+            self.assertEqual(re.findall(r'\bfirm\b|dashboard_metrics', module.read_text()), [], module.name)
+
     def test_a_typed_reply_is_recorded_where_the_question_takes_one(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, 'takes no typed reply'):
@@ -375,7 +388,7 @@ class DemoFlow(unittest.TestCase):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         job = kit.job.load_job(self.folder)
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
-        job['expect'] = 'demo.ask.after_answer'
+        job.update(dataset='yard', expect='demo.ask.after_answer')
         kit.job.save_job(self.folder, job)
         with mock.patch.object(kit.questions, 'last_answer_card', return_value='**4** · Answer'):
             card = kit.questions.get_question(self.folder, 'demo.ask.after_answer', free_text='Job 7 lost the most.')
