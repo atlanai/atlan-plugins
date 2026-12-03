@@ -14,10 +14,20 @@ the intent: never ask what to build.
 ## Principles
 
 - Read state, then act. Each result's `state` says where the job stands; never rely on memory.
-- Follow `next`. An off-script turn is a detour: `question aside` it, handle it, then return to the open card
-  the result names.
+- The toolkit decides where the flow goes. Do what each result's `next` says, and go back to the flow only
+  through it.
+- Read every turn the person writes as one of these, and route it through the toolkit, never around it:
+  - a pick: `question choose <option>`;
+  - their own words at a card that takes them: `question choose <card> --typed`;
+  - an aside (a question, a comment): `question aside`, handle it, then show the card its result names;
+  - a change to an earlier choice ("use the past queries too", "save it to Atlan Trident instead", "try the
+    other firm"): say what it would redo, then take them to the card that records that choice if the flow
+    offers it again; otherwise say the demo can't change it mid-way and offer to carry on or start over;
+  - a different request: their own data goes to analytics-build, stop ends the job.
+- Reason where judgment is the work: answering a question, writing a card's sentence, turning their words into
+  a rule change. Everything else is fixed by the flow.
 - The blocks are the product. Questions and UI elements come from the tools and are shown as given. Keep no
-  task list of your own. Everything else is yours.
+  task list of your own.
 - Numbers come from the tools, never from you.
 
 ## How to work
