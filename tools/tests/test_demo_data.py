@@ -1095,6 +1095,7 @@ class DemoFlow(unittest.TestCase):
             return json.loads(out.getvalue())
         judged = run(False, [0.31, 0.31])
         self.assertEqual(judged['next']['kind'], 'judgement')
+        self.assertIn('apply the next picked fix', judged['next']['then']['say'])
         self.assertIn('question get demo.check.pick_fixes', judged['next']['say'])
         self.assertEqual(sent[0]['before'], words['before'])
         self.assertEqual(run(True, [0.31, 0.31])['next']['kind'], 'judgement', 'a computed change that moved nothing')
