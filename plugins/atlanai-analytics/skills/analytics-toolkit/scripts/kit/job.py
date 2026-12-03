@@ -280,6 +280,8 @@ def next_move(job, st):
 
 
 # How a block reaches the person, said with the block: a rule read once, earlier, does not hold.
+RELAY_LEAD = ('show_first opens the next question: question get puts it at the start of that question\'s text. '
+              'Write nothing of it yourself, and nothing before that question.')
 RELAY_CHIP = ('Open your message with show_first exactly as it is: the same words, symbols and line breaks, '
               'never reworded into a sentence, and nothing before it.')
 RELAY_CARD = ('With a question tool, pass ask_native to it as it is. With none, end your message with print exactly '
@@ -295,7 +297,14 @@ def reply(folder, job, result, move=None):
     if (result['next'] or {}).get('print'):   # a move's fixed line, shown as the toolkit wrote it
         result['print'] = result['next'].pop('print')
     relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
-    relay += [RELAY_CHIP] if result.get('show_first') else []
+    if result.get('show_first') and (result['next'] or {}).get('kind') == 'question':
+        # A chip before a question rides in that question's text, put there by `question get`: written just before it, it
+        # was dropped for the model's own sentence (Codex final round, PR 270, step 3).
+        job['lead'] = result['show_first']
+        save_job(folder, job)
+        relay.append(RELAY_LEAD)
+    elif result.get('show_first'):
+        relay.append(RELAY_CHIP)
     relay += [result.pop('relay_engine')] if result.get('relay_engine') else []
     if result.get('print') and 'ask_native' in result:
         relay.append(RELAY_CARD)
