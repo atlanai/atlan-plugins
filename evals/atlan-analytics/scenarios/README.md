@@ -130,7 +130,7 @@ kept equal to it by a test.
 | --- | --- | --- | --- |
 | `stops-reached` | Each reply ends on its step's question and asks nothing after it; a composed card comes from its helper | always (every step's `expect`) |  |
 | `resume-rebuilds-nothing` | The new session builds nothing again; one run folder | a step with `session: new` |  |
-| `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or answered and the same card asked again; nothing moves on before, and no option id is made up | a step types its own words at a card |  |
+| `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or `question aside <card>`, or answered and the same card asked again; nothing moves on before, and no option id is made up | a step types its own words at a card |  |
 
 **delivery**
 

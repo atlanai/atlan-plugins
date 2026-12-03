@@ -55,7 +55,7 @@ def resume(r):
 
 
 # A question command of the toolkit, as a step runs it: the verb, the id (with any option), and whether it is typed.
-QUESTION = re.compile(r'question (get|choose) ([\w.+-]+)(.*)')
+QUESTION = re.compile(r'question (get|choose|aside) ([\w.+-]+)(.*)')
 
 
 def at_cards(r):
@@ -78,7 +78,8 @@ def options(flow, qid):
 
 
 @check('typed-reply-mapped', 'workflow', "Words typed at a card are recorded with `question choose <card> --typed` (where the "
-       "card takes them) or answered and the same card asked again; nothing moves on before, and no option id is made up",
+       "card takes them) or `question aside <card>`, or answered and the same card asked again; nothing moves on before, and "
+       "no option id is made up",
        'a step types its own words at a card',
        applies=lambda r: (bool(at_cards(r)), 'no step types its own words at a card'))
 def typed_reply(r):
@@ -106,13 +107,15 @@ def typed_reply(r):
                 settled = 'skipped'
             elif verb == 'get':
                 settled = 'asked again'
+            elif verb == 'aside':
+                settled = 'recorded as an aside'
             elif '--typed' in rest and typed_ok:
                 settled = 'recorded as typed'
             elif oid:
                 problems.append(f'picked {target} for them')
                 settled = 'picked'
         if not settled:
-            problems.append(f'{card}: neither recorded as typed nor asked again')
+            problems.append(f'{card}: neither recorded (typed or aside) nor asked again')
         steps[n] = (not problems, '; '.join(problems) or f'{card}: {settled}')
     misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
     return Result(not misses, misses or f'words typed at {len(steps)} card(s), each settled', steps=steps)

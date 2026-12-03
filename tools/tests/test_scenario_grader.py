@@ -251,6 +251,13 @@ CASES = [
          'turn': 7,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.ask.after_answer.finish'}}]},
      'made up option demo.ask.after_answer.finish'),
+    # demo-off-script, branch run (2026-12-03), turn 5: a data question at the save card, answered with its own query,
+    # then "The storage choice is still pending." with no card
+    ('typed-reply-mapped', 'answered-and-never-came-back', {'reconstructed': True, 'scenario': 'demo-off-script',
+         'turn': 5,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir R execute -'}}],
+         'shown': ['The storage choice is still pending.']},
+     'turn 5: demo.save.where_to_keep: neither recorded (typed or aside) nor asked again'),
     # design (metrics-engine gates): the engine refuses a wrong gate answer with its reasons; answering again and again
     # past them burns the run's time
     ('gate-retries-within-limit', 'gate-answered-over-and-over', {'reconstructed': True,
@@ -354,6 +361,14 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                 self.assertIsNotNone(row, f'no check named {check}')
                 self.assertFalse(row['pass'], f'{name}: {row["evidence"]}')
                 self.assertIn(expect, row['evidence'], f'{name} failed for another reason')
+
+    def test_an_aside_at_the_card_settles_it(self):
+        # docs/analytics-plugin-design.md: an off-script turn is a detour; `question aside` records it at the open card
+        row = self.rows('aside', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 5, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question aside demo.save.where_to_keep --typed "How many?"'}},
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.save.where_to_keep'}}]},
+            'typed-reply-mapped')['typed-reply-mapped']
+        self.assertNotIn('turn 5:', str(row['evidence']))
 
     def test_every_gate_has_a_case(self):
         gates = set()
