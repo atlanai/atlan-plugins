@@ -213,6 +213,48 @@ CASES = [
          'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Want me to fix it?', 'options': []}]}}],
          'shown': ['Accuracy: 67%.', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
      'asks a question where the turn should end'),
+    # design (docs/analytics-plugin-design.md, "Enforce in the tools"): a refusal names the way forward and is a gate
+    # the model cannot talk past; sending the refused call again unchanged is talking past it
+    ('recovers-from-refusal', 'refused-call-sent-again', {'reconstructed': True,
+         'turn': 3,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py source add --sample box-office'},
+                    'result': '{"status": "refused", "reason": "Not yet: source add needs picked:demo.setup.ready_to_build '
+                              'first. Run job state for where the job stands."}'},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py source add --sample box-office'},
+                    'result': '{"status": "refused", "reason": "Not yet."}'}]},
+     'again unchanged'),
+    ('recovers-from-refusal', 'named-move-not-run', {'reconstructed': True,
+         'turn': 3,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py source add --sample box-office'},
+                    'result': '{"status": "refused", "reason": "Not yet: source add needs picked:demo.setup.ready_to_build '
+                              'first. Run job state for where the job stands."}'},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics configure --sources dashboard'}}]},
+     'named job state'),
+    ('recovers-from-refusal', 'went-on-past-it', {'reconstructed': True,
+         'turn': 3,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.scope.build_from.all'},
+                    'result': '{"status": "refused", "reason": "demo.scope.build_from has no option \'all\'. '
+                              'Options: dashboard, dashboard_and_history."}'}],
+         'shown': ['Building from everything now.']},
+     'went on past it'),
+    # design (docs/analytics-plugin-design.md, "Fix what must come out the same"): words typed at a card are recorded
+    # with --typed or the card is asked again; the model never picks an option for the person
+    ('typed-reply-mapped', 'picked-for-them', {'reconstructed': True,
+         'turn': 7,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.ask.ready.check'}}]},
+     'picked demo.ask.ready.check for them'),
+    ('typed-reply-mapped', 'moved-on-with-a-made-up-option', {'reconstructed': True,
+         'turn': 7,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.ask.after_answer.finish'}}]},
+     'made up option demo.ask.after_answer.finish'),
+    # design (metrics-engine gates): the engine refuses a wrong gate answer with its reasons; answering again and again
+    # past them burns the run's time
+    ('gate-retries-within-limit', 'gate-answered-over-and-over', {'reconstructed': True,
+         'turn': 4,
+         'engine_log': '=== a3b_ingest ===\na3b_ingest refused what it was given (the reasons are above).\n' * 3},
+     'a3b 3 times'),
+    ('gate-retries-within-limit', 'no-engine-log', {'reconstructed': True, 'turn': 4},
+     'no engine log'),
     # design: a run within the scenario's own limits (Ticketfuddle: 15 minutes in turns)
     ('cost-within-limits', 'run-over-its-limits', {'reconstructed': True, 'turn': 4, 'seconds': 1300,
          'shown': ['Your ticket fees agent is built, in 22 min.']},
@@ -264,10 +306,14 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
         summary = run / 'project' / '.atlan-analytics' / 'evals' / 'run_test' / 'hillclimb' / variant / 'summary.json'
         summary.parent.mkdir(parents=True, exist_ok=True)
         summary.write_text(json.dumps({'variant': variant, 'headline_validation': rate}))
+    if evidence.get('engine_log'):   # the metrics engine's own log, as its runner writes it in the run
+        log = run / 'project' / '.atlan-analytics' / 'run_test' / 'engine' / 'engine.log'
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(evidence['engine_log'])
     folder = evidence.get('run_folder')
     if folder:
         ctx = run / 'project' / '.atlan-analytics' / 'run_test' / 'context'
-        ctx.mkdir(parents=True)
+        ctx.mkdir(parents=True, exist_ok=True)
         (ctx.parent / 'run.json').write_text('{}')
         (ctx.parent / 'interaction.json').write_text(json.dumps(folder.get('interaction', {})))
         (ctx / 'metrics.json').write_text(json.dumps(folder.get('metrics', [])))

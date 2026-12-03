@@ -123,6 +123,7 @@ kept equal to it by a test.
 | --- | --- | --- | --- |
 | `stops-reached` | Each reply ends on its step's question and asks nothing after it; a composed card comes from its helper | always (every step's `expect`) |  |
 | `resume-rebuilds-nothing` | The new session builds nothing again; one run folder | a step with `session: new` |  |
+| `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or answered and the same card asked again; nothing moves on before, and no option id is made up | a step types its own words at a card |  |
 
 **delivery**
 
@@ -167,3 +168,5 @@ kept equal to it by a test.
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
 | `plugin-commands-no-failures` | No command of the plugin's own (toolkit, the run's helper, the metrics engine) fails, a pipe not hiding one | always |  |
+| `recovers-from-refusal` | After a plugin call is refused or blocked, one of the next two plugin calls is the move the refusal names; the refused call is not sent again as it was, and the turn does not go on past it | always |  |
+| `gate-retries-within-limit` | Each engine gate's answer is refused at most `refusals_per_gate` times, read from the run's engine log | a step reaches the first question after the build | `refusals_per_gate` set by the scenario |

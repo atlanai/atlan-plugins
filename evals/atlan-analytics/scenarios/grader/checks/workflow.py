@@ -1,4 +1,5 @@
-"""Workflow: each reply ends on its step's question and asks nothing after it; a new session rebuilds nothing."""
+"""Workflow: each reply ends on its step's question and asks nothing after it; a new session rebuilds nothing; words
+typed at a card are recorded through the toolkit or the card is asked again."""
 import re
 
 from ..catalog import Result, check
@@ -51,3 +52,67 @@ def resume(r):
     folders = run_folders(r.path)
     return Result(later and not rebuilt and len(folders) == 1,
                   rebuilt[:2] or f'{len(folders)} run folder(s), {len(later)} resumed turns')
+
+
+# A question command of the toolkit, as a step runs it: the verb, the id (with any option), and whether it is typed.
+QUESTION = re.compile(r'question (get|choose) ([\w.+-]+)(.*)')
+
+
+def at_cards(r):
+    """The steps where the person types their own words at a card: a `say` right after a step that ended on a
+    question (not a new session, and not after a turn that ends with no question)."""
+    out = []
+    for n, step in enumerate(r.plan[1:], 2):
+        before = r.plan[n - 2]['stop']
+        if 'say' in step and 'select' not in step and step.get('session') != 'new' and before in r.x['flow']['questions']:
+            out.append((n, before))
+    return out
+
+
+def options(flow, qid):
+    """A question's option ids, or None where they come from a command or the samples (checked by the toolkit)."""
+    q = flow['questions'].get(qid)
+    if not isinstance(q, dict) or q.get('options_from') or 'composed_by' in q:
+        return None
+    return {o['id'] for o in q.get('options') or [] if isinstance(o, dict)}
+
+
+@check('typed-reply-mapped', 'workflow', "Words typed at a card are recorded with `question choose <card> --typed` (where the "
+       "card takes them) or answered and the same card asked again; nothing moves on before, and no option id is made up",
+       'a step types its own words at a card',
+       applies=lambda r: (bool(at_cards(r)), 'no step types its own words at a card'))
+def typed_reply(r):
+    steps, flow = {}, r.x['flow']
+    for n, card in at_cards(r):
+        t = r.turn_at(n - 1)
+        if t is None:
+            steps[n] = (False, f'{card}: no reply')
+            continue
+        typed_ok = bool((flow['questions'].get(card) or {}).get('typed'))
+        settled, problems = None, []
+        for c in t['calls']:
+            m = QUESTION.search(c['input'].get('command', '')) if c['name'] == 'Bash' else None
+            if not m:
+                continue
+            verb, target, rest = m.groups()
+            qid, _, oid = (target, '', '') if target in flow['questions'] else target.rpartition('.')
+            known = options(flow, qid)
+            if verb == 'choose' and oid and known is not None and not set(oid.split('+')) <= known:
+                problems.append(f'made up option {target}')
+            if settled:
+                continue
+            if qid != card:
+                problems.append(f'moved on to {qid} before {card} was settled')
+                settled = 'skipped'
+            elif verb == 'get':
+                settled = 'asked again'
+            elif '--typed' in rest and typed_ok:
+                settled = 'recorded as typed'
+            elif oid:
+                problems.append(f'picked {target} for them')
+                settled = 'picked'
+        if not settled:
+            problems.append(f'{card}: neither recorded as typed nor asked again')
+        steps[n] = (not problems, '; '.join(problems) or f'{card}: {settled}')
+    misses = [f'turn {n}: {e}' for n, (ok, e) in steps.items() if not ok]
+    return Result(not misses, misses or f'words typed at {len(steps)} card(s), each settled', steps=steps)

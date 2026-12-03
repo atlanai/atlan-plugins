@@ -38,6 +38,7 @@ checks:
   workflow:
     stops-reached: run
     resume-rebuilds-nothing: run
+    typed-reply-mapped: run
   delivery:
     questions-as-host-shows: run
     blocks-shown-unchanged: run
@@ -58,3 +59,5 @@ checks:
     cost-within-limits: {minutes: 15, cost_usd: 4, tokens: 15000000}   # measured 6 to 9 min, $2.3 to $2.7, 8M to 10M
   failures:
     plugin-commands-no-failures: run
+    recovers-from-refusal: run
+    gate-retries-within-limit: {refusals_per_gate: 2}   # a first estimate until its first clean run
