@@ -39,23 +39,37 @@ def blocks(r):
     return [b for t in r.ts for b in handed_over(t)]
 
 
-@check('answer-from-a-query', 'numbers', "Every number in the answer is in a query's result (years aside)",
+def answers_at(r):
+    """The first answer step, and every later step that ends on the question after an answer and shows an answer card."""
+    stop = r.x['flow']['stages'].get('after_answer')
+    steps = [i for i, s in enumerate(r.plan) if s['stop'] == stop]
+    later = [i for i in steps[1:] if (r.turn_at(i) or {}).get('shown', '') and '· Answer' in r.turn_at(i)['shown']]
+    return steps[:1] + later
+
+
+@check('answer-from-a-query', 'numbers', "Every number in every answer is in a query's result (years aside)",
        'a step expects the question after an answer',
        applies=lambda r: (answer_at(r) is not None, 'no step expects the question after an answer'))
 def answer(r):
-    n = answer_at(r)
-    t = r.turn_at(n)
-    if t is None:
-        return Result(False, 'no answer turn', steps={n + 1: (False, 'no answer turn')})
-    numbers = set()
-    for part in t['results']:
-        text = result_text(part)
-        if '· Answer' in text or '\\u00b7 Answer' in text or '"rows"' in text:   # a card, as printed or as JSON
-            numbers |= numbers_in(text)
-    said = {x for x in numbers_in(t['shown'], least=3) if not YEAR.match(x)}
-    ok = bool(said) and said & numbers == said
-    evidence = f'numbers shown {sorted(said)[:4]}, not in a query result: {sorted(said - numbers)[:4]}'
-    return Result(ok, evidence, steps={n + 1: (ok, evidence)})
+    steps, failed = {}, []
+    for n in answers_at(r):
+        t = r.turn_at(n)
+        if t is None:
+            steps[n + 1] = (False, 'no answer turn')
+            failed.append(f'step {n + 1}: no answer turn')
+            continue
+        numbers = set()
+        for part in t['results']:
+            text = result_text(part)
+            if '· Answer' in text or '\\u00b7 Answer' in text or '"rows"' in text:   # a card, as printed or as JSON
+                numbers |= numbers_in(text)
+        said = {x for x in numbers_in(t['shown'], least=3) if not YEAR.match(x)}
+        ok = bool(said) and said & numbers == said
+        evidence = f'numbers shown {sorted(said)[:4]}, not in a query result: {sorted(said - numbers)[:4]}'
+        steps[n + 1] = (ok, evidence)
+        if not ok:
+            failed.append(f'step {n + 1}: {evidence}')
+    return Result(not failed, '; '.join(failed) or f'{len(steps)} answer(s), every number from a query', steps=steps)
 
 
 @check('dashboard-from-metrics', 'numbers', 'A dashboard file is in the working folder, and every number on it is in a query result of its step',
