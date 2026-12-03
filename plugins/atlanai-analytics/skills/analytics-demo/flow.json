@@ -425,6 +425,15 @@
      }
     },
     {
+     "id": "new",
+     "match": "Write",
+     "leads_to": {
+      "kind": "skill",
+      "run": "eval-generation",
+      "say": "write new questions for this agent, as many as the option says (--limit to SCOPE pick), then CHECK load the new set, CHECK show, and ask demo.check.run_set again with its ask"
+     }
+    },
+    {
      "id": "skip",
      "match": "Skip",
      "leads_to": {

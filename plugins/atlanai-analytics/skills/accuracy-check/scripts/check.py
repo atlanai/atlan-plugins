@@ -346,7 +346,9 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     # shown and asked before it runs: the owner wants one question, "Test your agent on these 8 questions?", even after
     # the person picked the check (2026-12-03).
     said_yes = load(pathlib.Path(plan["file"]).with_suffix(".confirmed.json"), {}) or {}
-    if not generated or said_yes.get("set_key") == set_key(plan["file"], rows):
+    # In a job's folder its card asks every time, a second check too: a yes given to the set when it was written held
+    # for every later check, which then ran with no question (audit #10, 2026-12-03).
+    if not generated or (said_yes.get("set_key") == set_key(plan["file"], rows) and not yes_card(job_of(ev) or {})):
         confirm(ev)
     out = {"status": "ok", "run": str(run), "evals": str(ev), "context_saved_to": saved_to(run), "set": name,
            "generated": generated, "execution": plan["execution"],
@@ -502,9 +504,22 @@ def cmd_show(a) -> dict:
     if out["confirmed"]:
         return {**out, "next": "The person said yes to these questions: run them."}
     chip_text = (ev / "work" / CHIP).read_text() if (ev / "work" / CHIP).is_file() else ""
-    return {**out, "show_first": show_message(asked["total"], table(asked)), "ask": run_ask(asked["total"], chip_text),
+    ask = run_ask(asked["total"], chip_text)
+    if scored_before(ev):
+        # A second check of a set already scored: new questions are on offer beside it, before Skip (audit #10).
+        ask["options"].insert(2, {"label": f"Write {asked['total']} new question{'' if asked['total'] == 1 else 's'}",
+                                  "description": "From what your team already asks, in place of these."})
+    return {**out, "show_first": show_message(asked["total"], table(asked)), "ask": ask,
             "relay": ASK_NOW, "next": f"Show show_first, then ask `ask`{card_hint(ev)}. On Test, CHECK confirm --evals {ev}, "
                                       "then run the set."}
+
+
+def scored_before(ev: pathlib.Path) -> bool:
+    """Whether an earlier check of this run scored the same set."""
+    name = (load(ev / "work" / "spec.json", {}) or {}).get("name")
+    return any(other != ev and (load(other / "work" / "spec.json", {}) or {}).get("name") == name
+               and any((d / "results.jsonl").is_file() for d in (other / "hillclimb").glob("*"))
+               for other in ev.parent.glob(re.sub(r"-\d+$", "", ev.name) + "*"))
 
 
 def table(asked: dict) -> str:

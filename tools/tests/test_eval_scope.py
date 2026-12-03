@@ -638,6 +638,31 @@ class ScopeTest(unittest.TestCase):
         finally:
             check.gold_local, check.page_url = real
 
+    def test_a_second_check_of_the_same_set_goes_through_the_card_again(self) -> None:
+        # Audit #10 (2026-12-03): a second "Check how accurate it is" in the same session loaded the set written for the
+        # first, with the yes eval-generation recorded beside it, and ran it with no question. In a job's folder the card
+        # asks every time, and offers new questions beside a set already scored.
+        flow = str(ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json")
+        self.job(flow=flow, check_started=True, check_picked="demo.check.run_set.test")
+        first = self.load_written()
+        sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
+        (sets / "revenue.confirmed.json").write_text(json.dumps({"set_key": check.set_key(
+            sets / "revenue.jsonl", [json.loads(l) for l in (sets / "revenue.jsonl").read_text().splitlines()])}))
+        scored = Path(first["evals"]) / "hillclimb" / "baseline"
+        scored.mkdir(parents=True)
+        (scored / "results.jsonl").write_text(json.dumps({"prompt_id": "m1", "rep": 0, "prompt": "Total net revenue?", "tags": [],
+                                                          "grade": {"pass": 1, "exec_ok": 1}, "class": "pass",
+                                                          "ts": "2026-11-16T10:00:00+00:00", "isolation": "verified"}) + "\n")
+        self.job(flow=flow, check_started=True)
+        second = self.load_written()
+        self.assertFalse(second["confirmed"])
+        self.assertIn("demo.check.run_set", second["next"])
+        labels = [o["label"] for o in self.check("show", "--evals", second["evals"])["ask"]["options"]]
+        self.assertEqual(labels, ["Test it (Recommended)", "Edit the question", "Write 1 new question", "Skip for now"])
+        flow_options = {o["id"] for o in json.loads(Path(flow).read_text())["questions"]["demo.check.run_set"]["options"]}
+        self.assertIn("new", flow_options)
+        self.assertTrue(self.load_written(written=False)["confirmed"], "a brought set still runs once picked")
+
     def test_every_side_view_line_a_check_result_returns_names_only_flags_its_command_takes(self) -> None:
         # Audit #2 (2026-12-03): CHECK load's chip said "run this again with `--widget`" and "put the lines above in the
         # next native question's text"; check.py load takes no --widget, and the set's question is a card CHECK show
