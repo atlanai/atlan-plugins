@@ -412,6 +412,26 @@ class DemoFlow(unittest.TestCase):
         self.assertTrue(card['print'].startswith('**4** · Answer'))
         self.assertNotIn('show_first', card)
 
+    def test_a_composed_card_prints_the_composing_tools_own_plain_words(self):
+        # Review of #270 (finding 9): the toolkit edited analytics-build's question text for plain chat by string
+        # replace. The composing tool now gives both forms; the toolkit prints its plain one and edits neither.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.ask.ready'
+        kit.job.save_job(self.folder, job)
+        made = {'header': 'Ask', 'question': 'Ask? Type it in Other.', 'plain': 'Ask? Type it.',
+                'options': [{'label': 'A', 'description': 'a'}, {'label': 'B', 'description': 'b'}]}
+        with mock.patch.object(kit.questions, 'project', return_value=made):
+            card = kit.questions.get_question(self.folder, 'demo.ask.ready')
+        self.assertTrue(card['ask_native']['question'].endswith('Ask? Type it in Other.'))
+        self.assertIn('Ask? Type it.\nA: a', card['print'])
+        self.assertNotIn('in Other', card['print'])
+        made.pop('plain')
+        with mock.patch.object(kit.questions, 'project', return_value=made):
+            card = kit.questions.get_question(self.folder, 'demo.ask.ready')
+        self.assertIn('Ask? Type it in Other.', card['print'], 'without a plain form the words are printed as written')
+        self.assertNotIn('in Other', (TOOLKIT / 'scripts' / 'kit' / 'questions.py').read_text())
+
     def test_a_step_without_its_chip_gets_the_due_one_from_the_run(self):
         # Desktop test (2026-12-02): the merge step's result had no chip; its instructions said to run `visual next`,
         # which the demo ran on the toolkit and failed. The toolkit now draws the due chip itself.

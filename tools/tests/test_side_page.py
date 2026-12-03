@@ -763,6 +763,7 @@ class Questions(unittest.TestCase):
             self.assertNotIn(row, text)
         self.assertNotIn('Tour the demo data', text, 'own data has no tour')
         self.assertTrue(text.endswith('What would you like to ask? Pick one, or type your own in Other.'))
+        self.assertEqual(asked['plain'], text[:-len(' in Other.')] + '.', 'plain chat has no Other entry to name')
         self.assertEqual([o['label'] for o in asked['options']], ['What is the gross margin in pounds?', 'How much did rework cost?',
                                                                   'Build a dashboard', "I'm done"],
                          "each a question the build wrote for a metric that passed its check, the dashboard's wording first; "
@@ -859,6 +860,7 @@ class Questions(unittest.TestCase):
         self.assertEqual([o['label'] for o in asked['options']], ['Build a dashboard', "I'm done"],
                          'no question passed: own data still offers the dashboard')
         self.assertTrue(asked['question'].endswith("What would you like to ask? Type it in Other, or pick what's next."))
+        self.assertTrue(asked['plain'].endswith("What would you like to ask? Type it, or pick what's next."))
         self.assertEqual([o['label'] for o in questions.ready(run, accuracy=True)['options']],
                          ['Check how accurate it is', 'Build a dashboard', "I'm done"])
         interaction = run / 'interaction.json'

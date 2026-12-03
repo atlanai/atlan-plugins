@@ -438,7 +438,9 @@ def after_answer(run, widget=False, data=None, engine_dir=None, accuracy=False):
         parts += ["build a dashboard from your agent's answers"] if board else []
         return {'text': 'Next: ' + (', '.join(parts[:-1]) + ', or ' + parts[-1] if len(parts) > 1 else parts[0]) + '.'}
     options = suggested[:1] + check + suggested[1:] + board + [done]
-    return {'header': 'Next', 'question': 'What next? Pick one, or type another question in Other.', 'options': options}
+    # `plain` is the question for plain chat, which has no Other entry to type in.
+    return {'header': 'Next', 'question': 'What next? Pick one, or type another question in Other.',
+            'plain': 'What next? Pick one, or type another question.', 'options': options}
 
 
 def ready(run, widget=False, data=None, engine_dir=None, accuracy=False, recap=False):
@@ -498,9 +500,12 @@ def ready(run, widget=False, data=None, engine_dir=None, accuracy=False, recap=F
     if options:
         options.append(done)
     # With nothing to pick, no native question: the text ends on the question and the person types.
-    lines += ['', 'What would you like to ask?' + (' Pick one, or type your own in Other.' if suggested else
-                                                   ' Type it in Other, or pick what\'s next.' if options else '')]
-    return {'header': 'Ask', 'question': '\n'.join(lines),
+    # `plain` is the question for plain chat, which has no Other entry to type in.
+    native, plain = (('Pick one, or type your own in Other.', 'Pick one, or type your own.') if suggested else
+                     ('Type it in Other, or pick what\'s next.', 'Type it, or pick what\'s next.') if options else ('', ''))
+    asked = '\n'.join(lines + ['', 'What would you like to ask?'])
+    return {'header': 'Ask', 'question': ' '.join(x for x in (asked, native) if x),
+            'plain': ' '.join(x for x in (asked, plain) if x),
             'options': options, 'shown': ['saved'] if shown else []}
 
 
