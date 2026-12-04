@@ -372,6 +372,18 @@ class SnapshotTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'out of date'):
                 driver.unpack(root)
 
+    def test_unpack_refuses_a_folder_written_with_other_line_endings(self):
+        # A folder an earlier Windows setup wrote holds CRLF. Its install can never pass the
+        # worker's check, so say so here instead of reusing it.
+        data, _ = driver.snapshot()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            driver.unpack(root)
+            (root / 'pyproject.toml').write_bytes(
+                data['files']['pyproject.toml']['text'].replace('\n', '\r\n').encode())
+            with self.assertRaisesRegex(ValueError, 'out of date'):
+                driver.unpack(root)
+
 class ProjectionTests(unittest.TestCase):
     def test_parity_requires_same_scope_complete_results_and_matching_sql(self):
         plan = {'sql': 'SELECT 30 AS revenue', 'sql_sha256': 'query-digest', 'parameters': {}}
