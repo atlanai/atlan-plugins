@@ -33,6 +33,7 @@ Two deterministic outcomes, both RECORDED rather than silent, and never both for
 """
 from __future__ import annotations
 
+from functools import cache
 import hashlib
 import json
 import pathlib
@@ -44,6 +45,7 @@ from metrics_agent.lib import bi_tags as _bi_tags  # noqa: E402
 from metrics_agent.lib import bi_models as _models  # noqa: E402
 from metrics_agent.lib import page_scope as _page_scope  # noqa: E402
 from metrics_agent.lib import stage  # noqa: E402
+from metrics_agent.plugs.readers.bicompile import treatas_sources
 
 STAGE = "a2_question_units"
 OUT = "question_units.json"
@@ -281,6 +283,13 @@ def body(ctx: stage.Ctx) -> None:
         # table name -> its resolved warehouse target and columns
         lineage: dict[str, dict] = {t["name"]: t.get("source_lineage") or {} for t in facts["tables"]}
         measures = {m["name"].lower(): m for m in facts["measures"]}
+        dax_formulas = {name: m["formula"] for name, m in measures.items()
+                        if m.get("formula_language") == "dax" and m.get("formula")}
+
+        @cache
+        def selector_tables(name: str) -> set[str]:
+            return treatas_sources(dax_formulas.get(name, ""), dax_formulas)
+
         # The relationships with each key as its table reads it (a join is over the warehouse).
         relationships = _models.edges_on_source_columns(facts["relationships"], facts["tables"])
         cols_of = _columns_by_table(facts["tables"])
@@ -483,6 +492,8 @@ def body(ctx: stage.Ctx) -> None:
             # it. Compiling it anyway refuses the visual (the column is not on its source) for
             # a filter the report never applies. Only an explicit table hint, only Power BI,
             # and only where no active relationship joins the two in either direction.
+            # A measure can also take the selected members of a disconnected table with
+            # TREATAS. Keep that selection for the compiler to apply to the measure's join.
             # Decided on the MODEL's tables, as the relationships name them: two model tables
             # may read one warehouse table (a fact and a native-query summary over it), and
             # only one of them is related to the filter's table.
@@ -493,7 +504,8 @@ def body(ctx: stage.Ctx) -> None:
                 for f in u["filters"]:
                     ft = str(f.get("table") or "").lower()
                     if ft and _wh_table(f.get("table")) and ft not in own and not _related(
-                            ft, own, facts["relationships"]):
+                            ft, own, facts["relationships"]) and not any(
+                            ft in selector_tables(m.lower()) for m in u["measures"]):
                         ctx.say(f"a2: {u['title']!r}: the filter on {f.get('column')!r} "
                                 f"({f.get('table')}) does not reach this visual: no "
                                 f"relationship joins that table to the visual's")
