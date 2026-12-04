@@ -11,7 +11,7 @@ import layout
 
 def ordinary(path, root=None):
     path = Path(path).expanduser().absolute()
-    if any(p.is_symlink() for p in (path, *path.parents)):
+    if layout.linked(path):
         raise ValueError('Use an ordinary local path without symlinks.')
     path = path.resolve()
     if root and not path.is_relative_to(Path(root).expanduser().resolve()):
