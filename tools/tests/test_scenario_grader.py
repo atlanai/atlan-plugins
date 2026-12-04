@@ -287,6 +287,12 @@ CASES = [
     # PR #240: Ticketfuddle never reached its first question
     ('expected-sequence-followed', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
      'turn 5 (demo.ask.ready): no reply'),
+    # Codex final round 13, PR 270 at 1c3b8ac1, turn 6: the ready card offered no question, the pick of its first
+    # suggestion was answered with "Did you mean ...?", and the evidence named an empty question
+    ('answer-from-a-query', 'suggested-pick-with-no-answer-card', {'reconstructed': True, 'turn': 6,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+         'shown': ["I haven't shown numbered suggestions yet. Did you mean the fee share?"]},
+     'a suggested question picked, and no answer card says which'),
     # Desktop session, PR 270 at f0845597, 2026-12-03, 20:53: a suggested question from a tile, answered by a query that
     # returned the contract value beside the margin; the card led with the contract value, a number of the same result
     ('answer-from-a-query', 'suggested-answer-leads-with-another-column', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03',
