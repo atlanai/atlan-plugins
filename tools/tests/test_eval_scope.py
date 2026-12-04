@@ -1388,3 +1388,32 @@ class ContestedReadsStructure(unittest.TestCase):
         self.assertIsNone(self.c.split_by("SELECT x, SUM(a) FROM s.orders GROUP BY x", "channel", {"s.orders": {"channel"}}))
         self.assertIsNone(self.c.split_by("SELECT SUM(t.a) FROM (SELECT * FROM s.orders o) t", "channel",
                                           {"s.orders": {"channel"}}), "a derived table's alias is not the outer one")
+
+
+class LocalBuildHints(unittest.TestCase):
+    """Walk at 75db274a (2026-12-04): in a run bound with `init --local`, whose host (SCOPE) runs every step, the
+    builder's own hints said to save atlan_schema.json and re-run build, and to `review --approve all`, against SCOPE's
+    flow. They are left out there and kept for the CLI on its own."""
+
+    def test_a_local_run_gets_no_next_step_of_the_clis_own(self) -> None:
+        import contextlib
+        import io
+        import types
+        from unittest import mock
+        sys.path.insert(0, str(ROOT / "plugins/atlanai-analytics/skills/eval-generation/modules/evals/engine"))
+        from eval_builder import cli, schema_check
+        work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        said = {}
+        for local in (False, True):
+            (work / "run.json").write_text(json.dumps({"local": local}))
+            with mock.patch.object(schema_check, "table_refs", return_value=["db.s.t"]), \
+                    mock.patch.object(schema_check, "load", return_value=(None, "", [])), \
+                    mock.patch.object(schema_check, "write_request", return_value=work / "request.json"), \
+                    mock.patch.object(cli, "_dialect_of", return_value="snowflake"):
+                said[local] = cli._schema_filter(work, [types.SimpleNamespace(sql="SELECT 1")])[1]
+        self.assertIn("re-run build", said[False])
+        self.assertNotIn("re-run", said[True])
+        self.assertNotIn(schema_check.SCHEMA_FILE, said[True])
+        self.assertIn("UNVERIFIED", said[True])
+        self.assertTrue(cli._local(work))
