@@ -1014,6 +1014,19 @@ class DemoFlow(unittest.TestCase):
                    if o['id'] == 'own')['leads_to']
         self.assertTrue(own['then']['run'].startswith('metrics edit '), 'own change goes on as the proposed one does')
 
+    def test_a_wait_asks_its_question_in_fixed_words(self):
+        # demo-off-script, Codex at aa79bcd8 (2026-12-04), turn 11: "Your own change" waited with only a say, and the model
+        # asked "Which metric would you like to change, and what should it count differently?" in its own words.
+        flow = json.loads((SKILL / 'flow.json').read_text())
+        del next(o for o in flow['questions']['demo.rule.pick_change']['options'] if o['id'] == 'own')['leads_to']['print']
+        self.assertIn('demo.rule.pick_change.own: a wait move asks its question in print, the words to show',
+                      kit.flow.check_flow(flow))
+        self.at(['sources', 'test', 'save', 'ask'], **{'demo.setup.pick_demo': 'yard', 'demo.save.where_to_keep': 'local'})
+        own = kit.questions.choose(self.folder, 'demo.rule.pick_change.own')
+        self.assertEqual(own['print'], 'Which metric should I change, and what should it count instead?')
+        self.assertNotIn('print', own['next'])
+        self.assertIn('End your message with print exactly as it is', own['relay'])
+
     def test_an_off_script_reply_at_the_save_card_is_answered_then_the_card_again(self):
         # demo-off-script (2026-12-03), turn 5: a data question at the save card; the card was never asked again.
         self.at(['sources', 'test'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',

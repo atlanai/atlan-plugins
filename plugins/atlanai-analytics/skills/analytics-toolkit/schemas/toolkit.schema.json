@@ -137,7 +137,7 @@
             "wait",
             "stop"
           ],
-          "description": "command: a toolkit command to run. question: a question id to get. skill: a skill to load by name. reference: a file of the flow's own skill to read and follow, relative to the flow's folder; another skill's files are never a reference (check_flow refuses one): hand off to that skill by name with a skill move. wait: show the card and wait for the reply; it names in `then` where the flow goes once the reply comes (check_flow refuses a wait without one). stop: the job ends."
+          "description": "command: a toolkit command to run. question: a question id to get. skill: a skill to load by name. reference: a file of the flow's own skill to read and follow, relative to the flow's folder; another skill's files are never a reference (check_flow refuses one): hand off to that skill by name with a skill move. wait: show the card and wait for the reply; it names in `then` where the flow goes once the reply comes, and in `print` the question it ends the turn on (check_flow refuses a wait without either). stop: the job ends."
         },
         "run": {
           "type": "string",

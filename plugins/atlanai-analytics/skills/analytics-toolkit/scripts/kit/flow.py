@@ -115,6 +115,11 @@ def check_flow(flow):
                             'hand off to another skill by name with a skill move')
         if isinstance(m, dict) and m.get('kind') == 'wait' and not m.get('then'):
             problems.append(f'{where}: a wait move names where the flow goes after the reply, in then')
+        # A wait asks for their words: its question is fixed copy, the move's print. With only a say, the model wrote its
+        # own ("Which metric would you like to change, and what should it count differently?", demo-off-script, Codex
+        # at aa79bcd8, turn 11).
+        if isinstance(m, dict) and m.get('kind') == 'wait' and not m.get('print'):
+            problems.append(f'{where}: a wait move asks its question in print, the words to show')
         if isinstance(m, dict) and 'then' in m:
             for t in m['then'] if isinstance(m['then'], list) else [m['then']]:
                 if isinstance(t, dict) and t.get('when'):
