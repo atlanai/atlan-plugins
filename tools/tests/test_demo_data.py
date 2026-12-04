@@ -828,6 +828,16 @@ class DemoFlow(unittest.TestCase):
         _, keep = self.picked_fixes('keep')
         self.assertIn('question get demo.check.after_score', keep['next']['say'])
 
+    def test_the_score_card_before_acc_result_wrote_its_file_names_acc_result(self):
+        # Validation of PR 270 at 89466741 (2026-12-04): question get demo.check.score with no result.json was refused
+        # with no way on.
+        ev, result = self.in_check()
+        result.unlink()
+        with self.assertRaises(kit.flow.FlowError) as refused:
+            kit.questions.get_question(self.folder, 'demo.check.score', options=str(result))
+        self.assertIn(f'ACC result --evals {ev}', refused.exception.next['say'])
+        self.assertIn(f'question get demo.check.score --options {result}', refused.exception.next['say'])
+
     def test_a_scored_test_again_leads_to_the_score_never_to_the_old_fixes_card(self):
         # Validation of PR 270 at 4abe142f (2026-12-04), snap-after-fixed: the test again scored 100%, and `job state`
         # named that round's fixes card (demo.check.pick_fixes) again, because the pick is older than the new score.
