@@ -67,6 +67,17 @@ def _run_config(work: Path) -> dict:
     return json.loads(p.read_text())
 
 
+def _local(work: Path) -> bool:
+    """A run bound with `init --local`: its host (the Analytics plugin's SCOPE) runs every step, so this CLI's own
+    next-step hints (save atlan_schema.json and re-run, `review --approve all`) contradict the host's flow and are left
+    out (walk at 75db274a, 2026-12-04)."""
+    p = work / "run.json"
+    try:
+        return bool(json.loads(p.read_text()).get("local")) if p.exists() else False
+    except ValueError:
+        return False
+
+
 # --------------------------------------------------------------------------
 
 def cmd_init(args) -> int:
@@ -638,7 +649,8 @@ def cmd_build(args) -> int:
         print(schema_report)
     print(f"\n  prompts -> {prompts}/*.txt")
     print(f"  answers  -> {work}/answers.json  (scaffolded, one entry per prompt)")
-    print(f"  answer each prompt, then: eval-builder review --name <handle>")
+    if not _local(work):
+        print(f"  answer each prompt, then: eval-builder review --name <handle>")
     return 0
 
 
@@ -738,6 +750,8 @@ def _schema_filter(work: Path, candidates: list) -> tuple[list, str]:
     if route != "REST":
         # Rewritten every build, so the agent's file can follow the candidates.
         request = sc.write_request(work, refs)
+    if catalog is None and _local(work):
+        return candidates, "  atlan      golden SQL NOT checked against Atlan's schema: records are kept UNVERIFIED"
     if catalog is None:
         return candidates, (
             "  atlan      golden SQL NOT checked — no warehouse, and no Atlan route\n"
@@ -849,7 +863,9 @@ def _assemble(work: Path, name: str, source: str) -> tuple[int, list[tuple[str, 
     if unexecuted:
         refs = [r for rec in unexecuted for r in sc.table_refs(rec.golden_sql, rec.dialect)]
         catalog, route, errors = sc.load(work, refs)
-        if catalog is None:
+        if catalog is None and _local(work):
+            print("        not checked against Atlan's schema: records are kept UNVERIFIED.")
+        elif catalog is None:
             print("        not checked against Atlan — ATLAN_BASE_URL/ATLAN_API_KEY")
             print(f"        unset and no {sc.SCHEMA_FILE}. Records are kept UNVERIFIED.")
         else:
@@ -994,7 +1010,8 @@ def cmd_review(args) -> int:
         print(f"    {d:<34} {n}")
     print("\n  read the pairs above. Does each question sound like something a")
     print("  person would ask, and does the SQL answer it?")
-    print("  then: eval-builder review --approve all   (or --approve id1,id2)")
+    if not _local(work):
+        print("  then: eval-builder review --approve all   (or --approve id1,id2)")
     return 0
 
 
