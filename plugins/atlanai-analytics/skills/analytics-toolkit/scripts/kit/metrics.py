@@ -433,6 +433,29 @@ def edit_metric(run, request):
             'computed': computed, 'checked': [was, _checked(run, kind, body)]}
 
 
+def fix_in_place(run_dir, name, changes):
+    """Whether a metric or saved query of the run already holds a fix's changes: applied again it would change nothing.
+    A fix picked again after it was applied wrote no new version, and job state named it forever (validation of PR 270
+    at 89466741, 2026-12-04)."""
+    context = Path(run_dir or '') / 'context'
+    for kind, file in (('metric', 'metrics.json'), ('sql_query', 'queries.json')):
+        try:
+            bodies = json.loads((context / file).read_text())
+        except (OSError, ValueError):
+            continue
+        body = next((b for b in bodies if isinstance(b, dict) and name in (b.get('name'), b.get('display_name'))), None)
+        if body is None or not changes:
+            continue
+        after = copy.deepcopy(body)
+        try:
+            _apply_changes(after, [{**c, 'path': _field(c.get('path'))} for c in changes if isinstance(c, dict)], kind, 0)
+        except (ProjectError, AttributeError, TypeError):
+            return False
+        return _unversioned(after.get('definition')) == _unversioned(body.get('definition')) and all(
+            after.get(k) == body.get(k) for k in ('description', 'display_name'))
+    return False
+
+
 def _unversioned(definition):
     """A definition without the version an edit bumps, to compare two by what they say."""
     out = copy.deepcopy(definition or {})
