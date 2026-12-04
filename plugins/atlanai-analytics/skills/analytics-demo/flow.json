@@ -474,7 +474,7 @@
      "leads_to": {
       "kind": "question",
       "run": "demo.check.after_score",
-      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json (ACC result writes it) --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure)"
+      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure); result.json is what ACC result wrote"
      }
     }
    ],
@@ -505,7 +505,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json (ACC result writes it) --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure)"
+      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure); result.json is what ACC result wrote"
      }
     }
    ]
@@ -532,7 +532,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json (ACC result writes it) --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure)"
+      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure); result.json is what ACC result wrote"
      }
     }
    ]
