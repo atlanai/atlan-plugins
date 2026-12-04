@@ -41,10 +41,31 @@ def rules(*looks):
        "`$` figure the shell expanded in a double-quoted argument is a changed card). As the host shows: through the question tool with the flow's options (its "
        "overflow aside), or with no tool each option on its own plain line (no bullets, bold or numbers). As given: a "
        "question a tool handed over is shown unchanged. In plain words: no question of a check named by its case id, and no "
-       "doubled full stop",
+       "doubled full stop. Plain text: no question's text (a question-tool call, or a card printed for plain chat) holds "
+       "markup (`<style`, `<div`, `<svg`, `</`): a chip drawn as a widget is never carried into a question as its code",
        'always; "as the host shows" where a step expects a question with options (`setup.question_tool` picks the form)')
 def questions_as_designed(r):
-    return rules(from_a_card(r), host_shows(r), questions_as_given(r), as_passed(r), in_plain_words(r))
+    return rules(from_a_card(r), host_shows(r), questions_as_given(r), as_passed(r), in_plain_words(r), plain_text(r))
+
+
+MARKUP = re.compile(r'<style|<div|<svg|</', re.I)
+
+
+def plain_text(r):
+    """A question's text is text. Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): the desktop app draws the sources chip
+    with show_widget, and `question get` opened "What should I build your agent from?" with that widget's HTML and CSS."""
+    steps, total = {}, 0
+    for n, t in enumerate(r.ts, 1):
+        texts = [str(q.get('question') or '') for c in t['calls'] if c['name'] == 'AskUserQuestion'
+                 for q in c['input'].get('questions', []) if isinstance(q, dict)]
+        texts += [block for kind, block in handed_over(t) if kind in ('question', 'print')]
+        total += len(texts)
+        bad = [f'markup in a question: "{norm(x)[max(0, m.start() - 10):m.start() + 40]}"' for x in texts
+               for m in [MARKUP.search(norm(x))] if m]
+        if bad:
+            steps[n] = (False, bad[:2])
+    misses = [(n, e[0]) for n, (ok, e) in steps.items()]
+    return 'plain text', not misses, misses[:3], f'{total} question text(s), none with markup', steps
 
 
 # The text flags a card or a pick takes in the model's or the person's words, and the result field that echoes each back.

@@ -38,6 +38,16 @@ PAGE_TOOL = {'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir 
              'result': '{"status": "ok"}'}
 
 # (check, case, evidence, what the check's evidence must say)
+# The build-from question as `question get` handed it over in the Desktop session (PR 270 at 1c3b8ac1, 2026-12-04),
+# its lead the sources chip as the desktop app's widget, and the same question with the chip's plain line.
+WIDGET_CHIP = ('<style>.a{color-scheme:light dark;}</style><div class="a oc" role="note" aria-label="826 rows of Fixit&#x27;s '
+               'data">826 rows of Fixit\'s data</div>')
+WIDGET_CARD = {'question': WIDGET_CHIP + '\n\nWhat should I build your agent from?',
+               'options': [{'label': 'The dashboard (Recommended)'}, {'label': 'The tables'}]}
+WIDGET_CARD_CALL = {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.setup.ready_to_build'},
+                    'result': json.dumps({'id': 'demo.setup.ready_to_build', 'ask_native': WIDGET_CARD})}
+PLAIN_CARD = {**WIDGET_CARD, 'question': "▤ 826 rows of Fixit's data · 10 tables\n\nWhat should I build your agent from?"}
+
 CASES = [
     # Fable review of this eval (2026-12-02): a swapped answer passed
     ('answer-from-a-query', 'wrong-answer', {'reconstructed': True, 'turn': 7, 'shown': ['**9,999** · Answer', 'Which venue sold the most tickets?']},
@@ -676,6 +686,11 @@ CASES = [
                         {'id': 'check_run', 'content': 'Run your agent on each question', 'status': 'in_progress'},
                         {'id': 'check_score', 'content': 'Score the answers', 'status': 'pending'}]}})}]},
      'Run your agent on each question'),
+    # Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: the desktop app drew the sources chip with show_widget, and
+    # `question get` opened the build-from question with that widget's HTML and CSS
+    ('questions-from-cards-as-designed', 'widget-code-in-a-question', {'run': 'Desktop session, PR 270 at 1c3b8ac1, 2026-12-04',
+         'turn': 2, 'calls': [WIDGET_CARD_CALL, {'name': 'AskUserQuestion', 'input': {'questions': [WIDGET_CARD]}}]},
+     'rule "plain text": markup in a question: "<style>.a{color-scheme'),
     # Audit #4, the walk on Fixit (2026-12-03): the fixes card named the miss by its case id, with a doubled full stop
     ('questions-from-cards-as-designed', 'fixes-card-names-a-case-id', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
@@ -1053,6 +1068,15 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'AskUserQuestion', 'input': {'questions': [card]}}]},
             'questions-from-cards-as-designed')['questions-from-cards-as-designed']
         self.assertNotIn('turn 5', str(row['evidence']))
+
+    def test_a_question_opened_by_the_chips_plain_line_is_plain_text(self):
+        # The passing side of widget-code-in-a-question: the chip rides in the question as its line of text
+        row = self.rows('chip-as-text', {'reconstructed': True, 'turn': 2, 'calls': [
+            {**WIDGET_CARD_CALL, 'result': json.dumps({'id': 'demo.setup.ready_to_build', 'ask_native': PLAIN_CARD})},
+            {'name': 'AskUserQuestion', 'input': {'questions': [PLAIN_CARD]}}]},
+            'questions-from-cards-as-designed')['questions-from-cards-as-designed']
+        self.assertNotIn('rule "plain text"', str(row['evidence']))
+        self.assertNotIn('markup', str(row['evidence']))
 
     def test_the_score_card_with_its_one_sentence_passes(self):
         # analytics-demo flow.json: the after-score card is the score's lines from ACC result, and one sentence of the model's

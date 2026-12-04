@@ -5,7 +5,7 @@ import sys
 import time
 
 from kit.flow import FlowError, fill, holds, options_of, then_of
-from kit.job import back_to_open, current_stage, facts_file, load_job, picked_sample, project, reply, save_job, steps
+from kit.job import back_to_open, current_stage, facts_file, is_widget, load_job, picked_sample, project, reply, save_job, steps
 from kit.source import on_offer
 
 
@@ -273,7 +273,7 @@ def asked(folder, job, qid, q, result):
     command handed over (`lead`) opens it, in either host."""
     job.pop('again', None)
     lead = job.pop('lead', None)
-    if lead and result.get('print'):
+    if lead and result.get('print') and not is_widget(lead):   # a widget's HTML a job saved earlier stays out
         if 'ask_native' in result:
             result['ask_native']['question'] = lead + '\n\n' + result['ask_native']['question']
         result['print'] = lead + '\n\n' + result['print']
