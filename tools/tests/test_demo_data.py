@@ -1199,6 +1199,18 @@ class DemoFlow(unittest.TestCase):
         moved = run(True, [0.31, 0.27])['next']
         self.assertNotEqual(moved.get('kind') if isinstance(moved, dict) else moved, 'judgement')
 
+    def test_an_answer_on_the_edit_card_is_cut_at_a_word_with_an_ellipsis(self):
+        # Codex improve loop at aa79bcd8 (2026-12-04), turn 10: the edit card's "your agent answered" was cut at 160
+        # characters mid-word: "... (including venue facili." and "... test ve.".
+        answer = ('Monthly fee take rate, calculated as service, demand, processing and delivery fees divided by total '
+                  'primary ticket payments (including venue facility fees and order fees), month by month.')
+        cut = kit.metrics.clipped(answer)
+        self.assertTrue(cut.endswith('…'), cut)
+        self.assertLessEqual(len(cut), 161)
+        self.assertTrue(answer.startswith(cut[:-1]), 'cut, never reworded')
+        self.assertIn(answer[len(cut) - 1], ' ,', 'cut where a word ends')
+        self.assertEqual(kit.metrics.clipped('Two jobs lost money.'), 'Two jobs lost money')
+
     def test_a_fixs_refused_edit_names_the_way_on(self):
         # Codex final round 4, PR 270 at 66e6706a (2026-12-03), turn 10: `metrics edit` returned blocked, "The new rule
         # failed its test, so the old rule stays", with no way on, and the model sent the same edit again.
