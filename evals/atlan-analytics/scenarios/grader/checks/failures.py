@@ -26,11 +26,14 @@ def command(call):
 
 
 # The plugin's own commands: the toolkit, the run's helper, the metrics engine and the eval engine (its wrapper, or the
-# engine's module run by hand). A correct run never sees one fail.
-PLUGIN = re.compile(r'(toolkit|project|analytics_agent|side_view|demo_data|evalgen)\.py\b|eval_builder\.cli\b')
+# engine's module run by hand), and the check's and eval set's (CHECK, ACC, SCOPE, EVAL: a Desktop session's
+# `check.py start` failed on a missing --project and this check passed it, PR 270 at 2c94a2a9, 2026-12-04). A correct run
+# never sees one fail.
+PLUGIN = re.compile(r'(toolkit|project|analytics_agent|side_view|demo_data|evalgen|check|accuracy|scope|analytics_eval)\.py\b'
+                    r'|eval_builder\.cli\b')
 
 
-@check('plugin-commands-no-failures', 'failures', "No command of the plugin's own (toolkit, the run's helper, the metrics engine, the eval engine) fails, a pipe not hiding one")
+@check('plugin-commands-no-failures', 'failures', "No command of the plugin's own (toolkit, the run's helper, the metrics engine, the eval engine, the check's) fails, a pipe not hiding one")
 def plugin_commands(r):
     steps, failures = {}, []
     for n, t in enumerate(r.ts, 1):
@@ -45,7 +48,8 @@ def plugin_commands(r):
             # Behind a pipe, only an error that names the plugin's script is the plugin's: a filter of the model's
             # own can fail on the plugin's output (a KeyError in `| python3 -c ...`).
             # `--help` prints a usage line too: only the error line, or a traceback through the script, is a failure.
-            own = re.search(rf'{re.escape(script)}: error|Traceback \(most recent call last\)[\s\S]*File "[^"]*{re.escape(script)}"', text)
+            # A subcommand's error names it: "check.py start: error: ...".
+            own = re.search(rf'{re.escape(script)}(?: [\w-]+)?: error|Traceback \(most recent call last\)[\s\S]*File "[^"]*{re.escape(script)}"', text)
             # A traceback through another file is that file's: a script of the model's own that runs the plugin's
             # (Codex final round, PR 270 at 1d64d777, step 12: a SyntaxError in /tmp/build-...-dashboard.py).
             foreign = re.search(r'File "[^"]+"', text) and not own

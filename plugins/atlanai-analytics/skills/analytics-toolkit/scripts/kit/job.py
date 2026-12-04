@@ -83,6 +83,7 @@ def load_job(folder):
         raise FlowError(f'More than one job in this folder: {", ".join(p.name for p in found)}. Work in one folder per job.')
     job = json.loads(found[0].read_text())
     job['_flow'] = load_flow(job['flow'])
+    job['_folder'] = str(Path(folder).expanduser().resolve())
     return job
 
 
@@ -96,6 +97,7 @@ def start(folder, flow_path, samples=None):
     if samples:
         job['samples'] = str(Path(samples).expanduser().resolve())
     job['_flow'] = flow
+    job['_folder'] = str(Path(folder).expanduser().resolve())
     back = resume_check(job)
     save_job(folder, job)
     job['_resumed'] = bool(job['picks'])   # this call only: the whole list goes to the new session
@@ -486,6 +488,12 @@ def resolve(job, m):
     if m['kind'] == 'reference':
         path, _, anchor = m['run'].partition('#')
         m['run'] = str((Path(job['_flow']['_dir']) / path).resolve()) + ('#' + anchor if anchor else '')
+    if m.get('say'):
+        # A command a move names is given whole, the job's values filled: "--questions 8 to CHECK start" left out
+        # --project, and the call failed "the following arguments are required: --project" (Desktop session, PR 270
+        # at 2c94a2a9, 2026-12-04 19:41:48).
+        m['say'] = fill(m['say'], {'folder': job.get('_folder') or "<the working folder>",
+                                   'run': job.get('run_dir') or "<the job's run>"})
     if '{evals}' in str(m.get('say') or ''):
         # The check's eval folder, where its commands keep their results (ACC result's result.json): a relay that names
         # the file whole is followed as it is (walk at 75db274a, 2026-12-04).

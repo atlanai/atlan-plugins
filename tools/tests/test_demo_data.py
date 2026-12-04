@@ -1786,6 +1786,25 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')['next']['run'],
                          'demo.ask.after_answer')
 
+    def test_the_check_move_names_check_start_whole(self):
+        # Desktop session, PR 270 at 2c94a2a9 (2026-12-04 19:41:48): the move said "--questions 8 to CHECK start", and
+        # `check.py start --questions 8` failed "the following arguments are required: --project". A command a move names
+        # is given whole, with the job's folder and run filled in, as the `toolkit` field is.
+        run = self.folder / '.atlan-analytics' / 'run_x'
+        run.mkdir(parents=True)
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job.update(dataset='yard', run_dir=str(run), tasks_kept_recorded=True, tasks_kept=False,
+                   expect='demo.ask.after_answer')
+        job['picks']['demo.setup.ready_to_build'] = 'start'
+        kit.job.save_job(self.folder, job)
+        with mock.patch.object(kit.job, 'project', return_value={}), \
+                mock.patch.object(kit.questions, 'project', return_value={}):
+            say = kit.questions.choose(self.folder, 'demo.ask.after_answer.check')['next']['say']
+        folder = str(self.folder.resolve())
+        self.assertIn(f'CHECK start --project "{folder}" --run "{run}" --questions 8', say)
+        self.assertNotRegex(say, r'\{(?:folder|run)\}', 'every placeholder filled')
+
     def test_a_new_phase_replaces_the_task_list(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): the check's three items were appended under the build's eight,
         # "Ask your agent a question" still in progress. The owner's decision: a new phase replaces the list.
