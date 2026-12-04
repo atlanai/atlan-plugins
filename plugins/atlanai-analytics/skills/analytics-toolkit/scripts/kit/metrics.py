@@ -175,7 +175,8 @@ def edit(run_dir, request, folder=None, evals=None, misses=None):
                 f'{Path(evals) / "fixes-ask.json"})' if fixes else '') + '.'),
                 # Then the way on (validation of PR 270 at bfa8f098: the judgement named none).
                 'then': {'kind': 'skill', 'run': 'accuracy-check',
-                         'say': 'apply the next picked fix, in order; with none left, test the same questions again'}}
+                         'say': 'apply the next picked fix, in order, as job state names it with its command; with '
+                                'none left, test the same questions again'}}
             print(json.dumps(result))
             return 0
         if result.get('status') == 'ok' and folder is not None:

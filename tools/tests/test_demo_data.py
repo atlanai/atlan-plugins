@@ -742,6 +742,7 @@ class DemoFlow(unittest.TestCase):
         self.assertIn(f'question get demo.check.pick_fixes --options {ev / "fixes-ask.json"}', fixes['say'])
         kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(ev / 'fixes-ask.json'))
         kit.questions.choose(self.folder, 'demo.check.pick_fixes.1')
+        (ev / 'fixes.json').write_text(json.dumps([{'kind': 'metric', 'metric': 'Margin', 'misses': ['b'], 'changes': []}]))
         for moved in (start()['next'], kit.job.state(self.folder)['check']):
             self.assertIn('metrics edit', moved['say'])
             self.assertIn(str(ev / 'fixes.json'), moved['say'])
@@ -750,6 +751,42 @@ class DemoFlow(unittest.TestCase):
         (ev / 'hillclimb' / 'v1').mkdir()
         (ev / 'hillclimb' / 'v1' / 'results.jsonl').write_text('{"prompt_id": "a"}\n')
         self.assertIn('EVAL todo', start()['next']['say'], 'the test again started: it is the run that resumes')
+
+    def test_each_picked_fix_is_named_with_its_misses_until_every_one_is_applied(self):
+        # Validation of PR 270 at 4abe142f (2026-12-04), steps 31-44: the move said "apply the picked fixes (1+2)" with
+        # no --misses (the edit card named no missed question) and said it again after both were applied.
+        ev, result = self.in_check()
+        (ev / 'fixes.json').write_text('[]')   # the card is checked against the run's metrics, which this run has none of
+        fixes = json.dumps([
+            {'kind': 'metric', 'metric': 'Gross Sales', 'misses': ['q-01', 'q-11'], 'changes': []},
+            {'kind': 'shared', 'misses': ['q-12'], 'metrics': [{'metric': 'Sell-Through', 'changes': []}]},
+            {'kind': 'metric', 'metric': 'Not Picked', 'misses': ['q-04'], 'changes': []}])
+        asked = ev / 'fixes-ask.json'
+        asked.write_text(json.dumps({'question': 'Which fixes should I apply?', 'options': [
+            {'label': 'Fix 1', 'description': 'x'}, {'label': 'Fix 2', 'description': 'x'},
+            {'label': 'Fix 3', 'description': 'x'}, {'label': 'Keep the score', 'description': 'y'}]}))
+        kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(asked))
+        kit.questions.choose(self.folder, 'demo.check.pick_fixes.1+2')
+        (ev / 'fixes.json').write_text(fixes)
+        run = self.folder / '.atlan-analytics' / 'run_x'
+        say = kit.job.state(self.folder)['check']['say']
+        self.assertIn(f'metrics edit --run-dir {run} --evals {ev} --misses q-01,q-11 {ev / "fix-request.json"}', say)
+        self.assertIn('Gross Sales', say)
+        kept = self.folder / '.atlan-analytics' / 'metric-versions' / 'run_x'
+        kept.mkdir(parents=True)
+        (kept / 'gross-sales-v2.json').write_text('{}')
+        say = kit.job.state(self.folder)['check']['say']
+        self.assertIn('--misses q-12', say, 'fix 1 applied: the next picked fix, a shared one, by its metric')
+        self.assertIn('Sell-Through', say)
+        self.assertNotIn('Not Picked', say)
+        (kept / 'sell-through-v3.json').write_text('{}')
+        say = kit.job.state(self.folder)['check']['say']
+        self.assertNotIn('metrics edit', say)
+        self.assertIn('test the same questions again', say)
+        old = time.time() - 3600
+        os.utime(kept / 'gross-sales-v2.json', (old, old))
+        self.assertIn('--misses q-01,q-11', kit.job.state(self.folder)['check']['say'],
+                      'a version kept before the pick is an earlier change, not this fix')
 
     def test_a_scored_test_again_leads_to_the_score_never_to_the_old_fixes_card(self):
         # Validation of PR 270 at 4abe142f (2026-12-04), snap-after-fixed: the test again scored 100%, and `job state`
