@@ -1134,6 +1134,9 @@ def main():
     gs.add_argument('--gate', required=True, choices=('m2', 'x1')); gs.add_argument('--engine-dir', type=Path)
     due = sub.add_parser('checks-due', help='The metrics and queries whose current definition has not run, in shares')
     due.add_argument('--parts', type=int, default=1)
+    dash = sub.add_parser('dashboard-page', help="The dashboard: a tile per metric and one breakdown, each number from a query "
+                                               "this command runs; the page goes in the working folder")
+    dash.add_argument('request', type=Path, help='JSON request file, or - for stdin')
     publication = sub.add_parser('publication')
     publication.add_argument('request', type=Path, help='Readback JSON file, or - for complete inline MCP responses on stdin')
     for name in ('prepare', 'execute', 'retrieved', 'answer', 'scope', 'check-query', 'check-metric', 'acquisition', 'auth', 'engine-config',
@@ -1536,6 +1539,20 @@ def main():
                 request = project.read(safe_path(args.request))
             result = _with_answer_card(project.root, request, getattr(project, args.command)(request))
             _keep_rows(project.root, args.command, result)
+        elif args.command == 'dashboard-page':
+            import dashboard_page
+            if str(args.request) == '-':
+                request = json.loads(sys.stdin.read(1_000_001) or 'null')
+            else:
+                request = project.read(safe_path(args.request))
+            binding = project.execution_binding() or {}
+            try:
+                result = dashboard_page.build(
+                    project, request,
+                    lambda sql, parameters, limit: local_data.call(binding, 'execute', sql, parameters, limit),
+                    lambda rows: _keep_rows(project.root, 'dashboard-page', rows))
+            except dashboard_page.PageError as e:
+                raise ProjectError(str(e)) from e
         elif args.command == 'acquisition': result = acquisition.cached(project, project.read(safe_path(args.request)))
         else: result = getattr(project, args.command.replace('-', '_'))(project.read(safe_path(args.request)))
         if isinstance(result, dict) and args.command not in ('status', 'execute') and result.get('status') != 'execute_in_host':

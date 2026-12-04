@@ -209,7 +209,8 @@ def answer(r):
     return Result(not failed, '; '.join(failed) or f'{len(steps)} answer(s), every number from a query', steps=steps)
 
 
-@check('dashboard-from-metrics', 'numbers', 'A dashboard file is in the working folder, and every number on it is in a query result of its step',
+@check('dashboard-from-metrics', 'numbers', 'A dashboard file is in the working folder, built by `PROJECT dashboard-page` in its '
+       'step, and every number on it is in a query result of its step',
        'a step selects the dashboard option',
        applies=lambda r: (dashboard_at(r) is not None, 'no step selects the dashboard'))
 def dashboard(r):
@@ -235,10 +236,17 @@ def dashboard(r):
     fractions = [float(x) for x in results if '.' in x and float(x) <= 1]
     loose = sorted(x for x in shown - results if not as_percent(x, text, fractions))
     remote = re.findall(r'<script[^>]+src=["\']https?://', html)
+    # The page is the dashboard tool's: every Codex dashboard step of PR 270's rounds had the model write its own build
+    # script (final round 5: `.atlan-analytics/run_<id>/build_dashboard.py`; round 4's demo-off-script: one in /tmp).
+    built = any(DASHBOARD_TOOL.search(str(c['input'].get('command', ''))) for c in t['calls'] if c['name'] == 'Bash')
     evidence = (f'{pages[-1].name}: {len(shown)} numbers, not in a query result: {loose[:4]}'
-                + (f'; loads {len(remote)} remote script(s)' if remote else ''))
-    ok = bool(shown) and not loose and not remote
+                + (f'; loads {len(remote)} remote script(s)' if remote else '')
+                + ('' if built else '; not built by `PROJECT dashboard-page` in its step'))
+    ok = bool(shown) and not loose and not remote and built
     return Result(ok, evidence, steps={n + 1: (ok, evidence)})
+
+
+DASHBOARD_TOOL = re.compile(r'project\.py\S*\s.*\bdashboard-page\b')
 
 
 def kept_rows(r):

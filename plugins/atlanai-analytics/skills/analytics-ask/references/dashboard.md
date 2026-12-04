@@ -18,27 +18,27 @@ A request for a dashboard is the go-ahead: build it in this turn, with no layout
 and no questions first. Only when the person asks to see a plan before anything is built,
 give the layout in words and stop. Keep it real and small:
 
-- A tile for each of the context's metrics, one breakdown and one chart, chosen from what the
-  metrics and the person's questions so far say matters. When the context was built from a
-  dashboard, look at it for ideas, not as a template to copy: its tile titles, chart types,
-  sort and filters are in the engine's `fragments/` (a `*.widget.json` per tile with its
-  `title`, `visual_type`, `sort` and `filters`). Use what helps; the new one can look and
-  group things differently.
-- A tile's headline is one number only where adding up makes sense; a metric over several
-  periods shows its latest period, with the rest in the breakdown, never one total across
-  them all.
-- In Claude, build it as a Claude dashboard: where the `Artifact` tool is available, run its
-  quickstart with intent `other` and start from the Dashboard type it names, filled with the
-  numbers below; where it names none, a page published with that tool. In any other host, one
-  self-contained HTML file in the working folder with the name above, inline CSS and SVG, no
-  external scripts or fonts, readable in light and dark.
-- Every number comes from the same metrics and queries, run through the ask route. Do not
-  write new SQL for a number a metric already defines, and never type a number in by hand or
-  work one out in your own code: a total, difference or share on the page is a query's result
-  too.
-- Each tile names its metric, linked to its page in Atlan Trident when it has one.
-- Do not publish it anywhere. Then say where it is in one line: "[Open your dashboard](<file
-  URL>) in your browser. It's in this folder." for a file, as a link, never its path written
+- `PROJECT dashboard-page -` builds it: a tile for each of the context's metrics, each the
+  metric's own statement run by the command, and one breakdown with its chart and table. Send
+  the request on stdin (a heredoc): `{"title": "<firm>'s <focus>", "file": "<name above>",
+  "breakdown": {"metric": "<metric>", "by": "<one of its dimensions>", "order": "asc"|"desc",
+  "title": "<what it shows>"}, "links": {"<metric>": "<its page in Atlan Trident>"}}`. The
+  breakdown is your choice: the metric and dimension that the person's questions so far say
+  matter (a refusal lists the dimensions a metric has). When the context was built from a
+  dashboard, its tiles in the engine's `fragments/` (`*.widget.json`: `title`, `visual_type`,
+  `sort`, `filters`) are ideas, not a template. Links: only pages the ask route has resolved.
+- The command writes the page into the working folder, self-contained and readable in light
+  and dark, and keeps every query's rows in the run. Write no script, data file or page of your
+  own for it, anywhere, and type no number in: what the page shows is what the command ran. A
+  metric in `failed` is drawn as not available; name it and why in one line.
+- In Claude, where the `Artifact` tool is available, send the request without `file`, run the
+  tool's quickstart with intent `other` and fill the Dashboard type it names with the tiles and
+  breakdown the command returns, each number as its `shown`; where it names none, publish the
+  page the command writes with that tool.
+- On a warehouse the command returns `run_on_warehouse` with its statements: run each once with
+  the recorded read-only tool, then send the same request again with their rows as `results`.
+- Do not publish it anywhere. Then say where it is in one line: "[Open your dashboard](<the
+  command's url>) in your browser. It's in this folder." for a file, as a link, never its path written
   out, or "Your dashboard is the page beside this chat." for a Claude dashboard, and one line
   on what it shows ("Gross margin for the latest quarter, by job type, with every quarter in a
   table below.").
