@@ -30,6 +30,7 @@ import argparse
 import json
 import re
 import sys
+from pathlib import Path
 
 sys.dont_write_bytecode = True   # before kit is imported: an installed plugin keeps no __pycache__
 from kit.flow import FlowError  # noqa: E402
@@ -136,6 +137,11 @@ EDIT_REQUEST = ('The request file is {"name", "changes": [{"path", "value"}], "b
                 'it, then edit again with {"name", "result"} (the rows, or {"error": ...}).')
 
 
+# Every result names the exact command that runs this toolkit: a model starting a new turn rebuilt the path from a
+# variable it did not have and ran "undefined/analytics-toolkit/scripts/toolkit.py" (Codex, PR 270 at 1ba33428, turn 9).
+TOOLKIT = f'python3 "{Path(__file__).resolve()}"'
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser().parse_args(argv)
@@ -163,9 +169,10 @@ def main(argv=None):
         elif cmd == ('metrics', 'step'): result = step_metrics(f, args.model)
         elif cmd == ('milestone', 'show'): result = show_milestone(f, args.kind)
         else: result = record_answer(f, args.question)
-        print(json.dumps(result, ensure_ascii=False))
+        print(json.dumps({**result, 'toolkit': TOOLKIT}, ensure_ascii=False))
     except FlowError as error:
-        print(json.dumps({'status': 'refused', 'reason': str(error), **({'next': error.next} if error.next else {})}))
+        print(json.dumps({'status': 'refused', 'reason': str(error), **({'next': error.next} if error.next else {}),
+                          'toolkit': TOOLKIT}))
         return 0
     except (DemoError, ProjectError, OSError, ValueError) as error:
         print(json.dumps({'status': 'error', 'message': str(error)}))
