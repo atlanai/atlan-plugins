@@ -52,6 +52,10 @@ def setup_runtime(runtime):
 
 # ---------- the job record: the flow, the picks and the run, in the working folder ----------
 
+# The exact command that runs this toolkit, for a move that names one (toolkit.py's results carry it as `toolkit`).
+TOOLKIT = f'python3 "{(Path(__file__).resolve().parents[1] / "toolkit.py")}"'
+
+
 def jobs_dir(folder):
     return Path(folder).resolve() / '.atlan-analytics'
 
@@ -222,8 +226,8 @@ def check_move(job, resumed=False):
 
 
 def apply_move(job, ev, pos):
-    """The move while picked fixes wait to be applied: the next fix's own `metrics edit`, with its missed questions
-    (`--misses`, so its card names them), or, once every picked fix has a metric version newer than the pick, test
+    """The move while picked fixes wait to be applied: the next fix's own `metrics edit --fix <n>`, which reads its
+    changes and missed questions from fixes.json, or, once every picked fix has a metric version newer than the pick, test
     again. Named once for all ("apply 1+2"), a walk applied the same fixes twice and its edit cards named no missed
     question (validation of PR 270 at 4abe142f, 2026-12-04, steps 31-44)."""
     try:
@@ -235,23 +239,23 @@ def apply_move(job, ev, pos):
     chosen = [(n, f) for n, f in enumerate(fixes, 1) if isinstance(f, dict) and (str(n) in picked or not all(
         p.isdigit() for p in picked))]
     run = job.get('run_dir')
-    request = ev / 'fix-request.json'
     edits = []
     for n, fix in chosen:
-        for m in fix.get('metrics') or [fix]:   # a shared fix: one edit per metric it names
+        for m in fix.get('metrics') or [fix]:   # a shared fix: applied once its every metric is changed
             if isinstance(m, dict) and m.get('metric') and not edited_since(run, m['metric'], pos['pick_at']):
-                edits.append((n, m['metric'], fix.get('misses') or []))
+                edits.append((n, m['metric']))
     if not edits:
         return {'kind': 'skill', 'run': 'accuracy-check',
                 'say': 'every picked fix is applied: test the same questions again (Test again), and ask nothing until '
                        'its score'}
-    n, metric, misses = edits[0]
+    n, metric = edits[0]
+    left = len({k for k, _ in edits}) - 1
+    # The fix is read from fixes.json by the toolkit: the model wrote each request file by hand from it (validation
+    # of PR 270 at 89466741, 2026-12-04).
     return {'kind': 'skill', 'run': 'accuracy-check', 'say': (
-        f'apply fix {n} of the picked fixes ({pos["picked"]}), {metric}: write {{"name": {json.dumps(metric)}, "changes": '
-        f'<fix {n}\'s changes in {ev / "fixes.json"}>, "before": <its rule_now>, "after": <its rule_proposed>}} to '
-        f'{request}, then metrics edit --run-dir {run} --evals {ev} --misses {",".join(misses)} {request}'
-        + (f'; then {len(edits) - 1} more, as job state names each' if len(edits) > 1 else '; then test the same '
-           'questions again'))}
+        f'apply fix {n} of the picked fixes ({pos["picked"]}), {metric}: {TOOLKIT} metrics edit --run-dir {run} --evals '
+        f'{ev} --fix {n}' + (f'; then {left} more, as job state names each' if left else '; then test the same '
+                                                                                         'questions again'))}
 
 
 def edited_since(run_dir, metric, since):

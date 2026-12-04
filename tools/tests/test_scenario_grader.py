@@ -807,6 +807,16 @@ CASES = [
          'calls': [{'name': 'Bash', 'input': {'command': "/bin/zsh -lc 'rg --files /tmp/run/codex-home/sessions'"},
                     'result': '/tmp/run/codex-home/sessions/2026/12/03/rollout-a.jsonl'}]},
      "turn 8: read the host's session files: codex-home/sessions"),
+    # Validation of PR 270 at 89466741 (2026-12-04), at-picked: for each picked fix the model wrote the edit's request by
+    # hand from fixes.json into the eval folder; `metrics edit --evals <ev> --fix <n>` reads the fix itself
+    ('no-model-fixes-for-failures', 'fix-request-written-by-hand', {'run': 'validation of PR 270 at 89466741 (2026-12-04)',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'calls': [{'name': 'Bash', 'input': {'command': "cat > /w/.atlan-analytics/evals/run_t/fix-request.json <<'EOF'\n"
+                                                         '{"name": "Gross Sales", "changes": []}\nEOF\n'
+                                                         'python3 toolkit.py metrics edit --run-dir /w/.atlan-analytics/run_t '
+                                                         '--evals /w/.atlan-analytics/evals/run_t --misses m1 '
+                                                         '/w/.atlan-analytics/evals/run_t/fix-request.json'}}]},
+     'turn 9: wrote .atlan-analytics/evals/run_t/fix-request.json'),
     ('cost-within-limits', 'run-over-its-limits', {'reconstructed': True, 'turn': 4, 'seconds': 1300,
          'shown': ['Your ticket fees agent is built, in 22 min.']},
      'minutes 21.7 > 15'),
@@ -1019,6 +1029,18 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                   'open(f"$R/002.json", "w").write("{}")\nEOF'}},
             {'name': 'Bash', 'input': {'command': 'R=/work/.atlan-analytics/run_test; python3 project.py --run-dir "$R" '
                                                   'check > /tmp/s/check.json'}}]},
+            'no-model-fixes-for-failures')['no-model-fixes-for-failures']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_fix_applied_by_number_and_the_fixes_list_for_acc_fixes_pass(self):
+        # `metrics edit --evals <ev> --fix <n>` writes nothing of the model's; the list the model passes to ACC fixes is
+        # its own input, not a tool's file
+        row = self.rows('fix-by-number', {'reconstructed': True, 'turn': 9, 'calls': [
+            {'name': 'Write', 'input': {'file_path': '/w/.atlan-analytics/evals/run_t/fixes-in.json'}},
+            {'name': 'Bash', 'input': {'command': 'python3 accuracy.py fixes --evals /w/.atlan-analytics/evals/run_t '
+                                                  '--file /w/.atlan-analytics/evals/run_t/fixes-in.json'}},
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics edit --run-dir /w/.atlan-analytics/run_t '
+                                                  '--evals /w/.atlan-analytics/evals/run_t --fix 1'}}]},
             'no-model-fixes-for-failures')['no-model-fixes-for-failures']
         self.assertTrue(row['pass'], row['evidence'])
 

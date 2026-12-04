@@ -16,6 +16,7 @@
     toolkit.py source open <id> <folder> --samples <dir>    # low level: lay out a sample's working folder
     toolkit.py source requests <id> --run-dir R --samples <dir>
     toolkit.py [--folder F] metrics edit --run-dir R <request.json>   # change one metric or saved query; in a job, then the open card
+    toolkit.py [--folder F] metrics edit [--run-dir R] --evals <ev> --fix <n>   # apply fix n of <ev>/fixes.json as it is written
 
 A skill keeps its own data (flow.json, sample folders) and passes their paths in; the toolkit
 knows no skill. A text the model writes or copies (--free-text, --typed, --evidence, --question) is `-` for stdin, in a
@@ -116,10 +117,12 @@ def parser():
     st.add_argument('--model', required=True, help='your own model id, as the engine records it')
     ed = metrics.add_parser('edit', help='Change one metric or saved query by definition field; re-check it and hand over the edit card',
                             description=EDIT_REQUEST)
-    ed.add_argument('--run-dir', required=True)
+    ed.add_argument('--run-dir', help="the run to change; with --fix, the job's run when left out")
     ed.add_argument('--evals', help="a fix of an accuracy check: its eval folder, so the card shows the missed question")
     ed.add_argument('--misses', help='with --evals: the missed questions the fix is for, by case id, comma separated')
-    ed.add_argument('request', help='a JSON file outside the run')
+    ed.add_argument('--fix', type=int, help='with --evals: apply fix n of <evals>/fixes.json, its changes, rules and '
+                                            'misses as written there; no request file')
+    ed.add_argument('request', nargs='?', help='a JSON file outside the run (none with --fix)')
     milestone = verbs('milestone', 'What the person sees when work lands')
     v = milestone.add_parser('show', help='Draw the due chip or card')
     v.add_argument('kind', nargs='?')
@@ -150,7 +153,9 @@ def main(argv=None):
         texts_given(args)
         cmd = (args.noun, args.verb)
         if cmd == ('metrics', 'edit'):   # prints its own result: the edit card, or blocked with the reason
-            return edit(args.run_dir, args.request, f, args.evals, args.misses)
+            if args.fix is None and not (args.run_dir and args.request):
+                raise FlowError('metrics edit takes --run-dir and a request file, or --evals <eval folder> --fix <n>.')
+            return edit(args.run_dir, args.request, f, args.evals, args.misses, args.fix)
         if cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
         elif cmd in (('job', 'state'), ('job', 'status')):
             job = load_job(f)
