@@ -484,6 +484,18 @@ CASES = [
                               'first. Run job state for where the job stands."}'},
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics configure --sources dashboard'}}]},
      'named job state'),
+    # Codex final round 4, PR 270 at 66e6706a (2026-12-03), turn 10: a fix's edit refused, its way on in `next` (the
+    # fixes card, or metrics edit with corrected changes); the model ran neither
+    ('recovers-from-refusal', 'refused-fix-edit-way-on-not-taken', {'reconstructed': True,
+         'turn': 3,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics edit --run-dir R --evals E --misses m1 E/fix-request.json'},
+                    'result': json.dumps({'status': 'blocked', 'message': 'The new rule failed its test, so the old rule stays.',
+                                          'next': {'kind': 'skill', 'run': 'accuracy-check', 'say': 'Revise this fix, then '
+                                                   'metrics edit with the corrected changes; with none left, question get '
+                                                   'demo.check.pick_fixes.'}})},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'}},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'}}]},
+     'named metrics edit, question get; the next calls ran neither'),
     ('recovers-from-refusal', 'went-on-past-it', {'reconstructed': True,
          'turn': 3,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.scope.build_from.all'},
@@ -1070,6 +1082,16 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {'name': 'Bash', 'input': {'command': cmd}, 'is_error': True,
              'result': "Exit code 1\n  File \"/tmp/build.py\", line 38\nSyntaxError: f-string: unmatched '('"}]},
             'plugin-commands-no-failures')['plugin-commands-no-failures']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_the_same_edit_after_its_request_file_is_corrected_passes(self):
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03), turn 10: the refused edit's request file was rewritten
+        # with corrected changes, then the same command sent: the request changed, so it is no unchanged retry
+        edit = {'name': 'Bash', 'input': {'command': 'python3 toolkit.py metrics edit --run-dir R --evals E E/fix-request.json'}}
+        row = self.rows('corrected-request', {'reconstructed': True, 'turn': 3, 'calls': [
+            {**edit, 'result': '{"status": "blocked", "message": "The new rule failed its test, so the old rule stays."}'},
+            {'name': 'Bash', 'input': {'command': "python3 - <<'PY'\nPath('E/fix-request.json').write_text(fixed)\nPY"}},
+            {**edit, 'result': '{"status": "ok"}'}]}, 'recovers-from-refusal')['recovers-from-refusal']
         self.assertTrue(row['pass'], row['evidence'])
 
     def test_a_rule_changes_before_figure_queried_steps_earlier_passes(self):

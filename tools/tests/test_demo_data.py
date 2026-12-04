@@ -1115,6 +1115,51 @@ class DemoFlow(unittest.TestCase):
         moved = run(True, [0.31, 0.27])['next']
         self.assertNotEqual(moved.get('kind') if isinstance(moved, dict) else moved, 'judgement')
 
+    def test_a_fixs_refused_edit_names_the_way_on(self):
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03), turn 10: `metrics edit` returned blocked, "The new rule
+        # failed its test, so the old rule stays", with no way on, and the model sent the same edit again.
+        import contextlib
+        import io
+        self.at(['sources', 'test', 'save', 'ask'], **{'demo.setup.pick_demo': 'yard'})
+        (self.folder / 'request.json').write_text('{"name": "util", "changes": [{"path": "description", "value": "x"}]}')
+        out = io.StringIO()
+        with mock.patch.object(kit.metrics, 'Project'), mock.patch.object(kit.metrics, 'layout'), \
+                mock.patch.object(kit.metrics, 'edit_metric', side_effect=ProjectError('The new rule failed its test')), \
+                contextlib.redirect_stdout(out):
+            code = kit.metrics.edit('run', str(self.folder / 'request.json'), self.folder, str(self.folder / 'ev'), 'm2')
+        got = json.loads(out.getvalue())
+        self.assertEqual((code, got['status']), (2, 'blocked'))
+        say = got['next']['say']
+        for way in ('Revise this fix', 'ACC fixes', 'next picked fix', 'question get demo.check.pick_fixes'):
+            self.assertIn(way, say)
+
+    def test_a_fix_whose_new_rule_fails_its_test_is_refused_before_its_card_offers_it(self):
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03): a fix's example grouped by a dimension the metric does not
+        # declare; the fixes card offered it, and `metrics edit` refused it once picked.
+        from context_contracts import METRIC_SPEC
+        metric = {'name': 'Net Revenue', 'display_name': 'Net Revenue', 'description': 'Revenue after refunds.',
+                  'definition': {'spec_version': METRIC_SPEC, 'version': 1, 'dialect': 'sqlite',
+                                 'formula': 'SUM(S.ORDERS.AMOUNT)', 'aggregation': {'type': 'sum'},
+                                 'output': {'alias': 'net_revenue', 'datatype': 'decimal'},
+                                 'source': {'entity': 'S.ORDERS', 'alias': 'orders', 'table': 'S.ORDERS'},
+                                 'dimensions': [{'name': 'Region', 'kind': 'categorical', 'sql': 'S.ORDERS.REGION',
+                                                 'datatype': 'string'}]}}
+        fix = {'misses': ['q1'], 'why': 'Monthly', 'metric': 'Net Revenue', 'rule_now': 'one total', 'rule_proposed': 'by month'}
+        fixes = self.folder / 'fixes.json'
+
+        def check(example):
+            fixes.write_text(json.dumps([{**fix, 'changes': [{'path': 'examples', 'value': [example]}]}]))
+            with mock.patch.object(kit.metrics, 'Project'), mock.patch.object(kit.metrics, 'layout'), \
+                    mock.patch.object(kit.metrics, '_select', return_value=('metric', None, None, metric)):
+                kit.metrics.check_fixes('run', fixes, 'demo.check.pick_fixes')
+        with self.assertRaises(kit.flow.FlowError) as refused:
+            check({'source': 'past-query', 'sql': 'SELECT 1', 'group_by': ['Order Month']})
+        self.assertIn("Fix 1 would fail its test on Net Revenue", str(refused.exception))
+        self.assertIn("'Order Month', which is not a declared dimension", str(refused.exception))
+        self.assertIn('ACC fixes', refused.exception.next['say'])
+        self.assertIn('question get demo.check.pick_fixes', refused.exception.next['say'])
+        check({'source': 'past-query', 'sql': 'SELECT 1', 'group_by': ['Region']})   # a declared dimension: offered
+
     def test_the_fixes_card_is_composed_in_code(self):
         sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))
         import accuracy

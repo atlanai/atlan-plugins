@@ -480,7 +480,7 @@ class Project(ContextState):
         checker = mine.check_query if kind == 'sql_query' else mine.check_metric
         errors, warnings = checker(item['body'])
         if errors:
-            raise ProjectError('Correct the candidate schema errors before executing SQL.')
+            raise ProjectError('Correct the candidate schema errors before executing SQL: ' + '; '.join(map(str, errors[:3])) + '.')
         definition = item['body']['definition']
         binding = self.execution_binding()
         on_warehouse = bool(binding) and binding['kind'] == 'warehouse' and \

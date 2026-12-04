@@ -65,6 +65,7 @@ def given_options(qid, q, raw):
         raise FlowError(f'{qid}: the options are not readable JSON: {error}') from None
     # The composing command's whole result, as its flow move says to pipe it (`ACC fixes`, `CHECK show`): its `ask`
     # (audit #4, 2026-12-03: `ACC fixes` piped as it is was refused).
+    made_from = composed_file(raw, given)
     if isinstance(given, dict) and 'options' not in given and isinstance(given.get('ask'), dict):
         given = given['ask']
     text = given.get('text', '') if isinstance(given, dict) else ''
@@ -74,7 +75,15 @@ def given_options(qid, q, raw):
     given = given.get('options') if isinstance(given, dict) else given
     if not isinstance(given, list) or not given or not all(isinstance(o, dict) and o.get('label') for o in given):
         raise FlowError(f'{qid}: --options is a list of {{label, description}}, as its composing command returns it.')
-    return with_ids(qid, q, given), str(text or ''), str(asks or '').strip()
+    return with_ids(qid, q, given), str(text or ''), str(asks or '').strip(), made_from
+
+
+def composed_file(raw, given):
+    """The file the composing command wrote its result to: `file` in its whole result (ACC fixes' fixes.json), else the
+    one beside the card it saved (`<evals>/fixes-ask.json`)."""
+    if isinstance(given, dict) and isinstance(given.get('file'), str):
+        return given['file']
+    return str(Path(raw).with_name('fixes.json')) if raw != '-' else None
 
 
 def text_given(qid, raw, key='text'):
@@ -154,7 +163,10 @@ def get_question(folder, qid, free_text=None, options=None):
             return reply(folder, job, {'id': qid, 'needs_options': q.get('composed_from', 'its composing command')},
                          {'kind': 'question', 'run': qid, 'say': 'run its composing command, then question get again '
                                                                  'with --options - and that command\'s options on stdin'})
-        opts, given_text, given_question = given_options(qid, q, options)
+        opts, given_text, given_question, made_from = given_options(qid, q, options)
+        if 'ACC fixes' in str(q.get('composed_from') or '') and job.get('run_dir'):
+            from kit.metrics import check_fixes   # each fix's new rule passes its test before it is offered
+            check_fixes(job['run_dir'], made_from, qid)
         job.setdefault('given', {})[qid] = [o['id'].rpartition('.')[2] for o in opts]
         save_job(folder, job)
         # The composing command's own text (the fixes, one block per miss) comes first; the flow's text follows.

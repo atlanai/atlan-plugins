@@ -11,7 +11,7 @@ from kit.flow import FlowError
 from kit.job import ENGINE, back_to_open, call, current_stage, guard, jobs_dir, load_job, project, reply, save_job, steps
 from kit.milestone import chip_marks, due_chip
 # Calls into analytics-build: the run's own files, read and written through its modules.
-from project import Project, ProjectError, query_value  # noqa: E402
+from project import Project, ProjectError, mine, query_value  # noqa: E402  (mine: the contract a metric is checked against)
 from context_state import digest, ordinary  # noqa: E402
 import layout  # noqa: E402
 
@@ -189,8 +189,23 @@ def edit(run_dir, request, folder=None, evals=None, misses=None):
         print(json.dumps(result))
         return 0
     except (ProjectError, ValueError, OSError) as exc:
-        print(json.dumps({"status": "blocked", "message": str(exc)}))
+        blocked = {"status": "blocked", "message": str(exc)}
+        if evals:   # a fix of a check: the way on, never the same edit again (Codex final round 4, PR 270 at 66e6706a)
+            blocked['next'] = refused_fix(folder, Path(evals))
+        print(json.dumps(blocked))
         return 2
+
+
+def refused_fix(folder, ev):
+    """Where a fix's refused edit leads: the same request fails the same way, so revise the fix, go on with the next
+    picked one, or, with none left, back to the fixes card."""
+    fixes = fixes_card(folder)
+    card = (f'question get {fixes} --options {ev / "fixes-ask.json"}' if fixes else
+            f'ask {ev / "fixes-ask.json"} again as one multiple-choice question')
+    return {'kind': 'skill', 'run': 'accuracy-check', 'say': (
+        'The old rule stays, and this same edit is refused again as it is. Revise this fix: correct its changes as the '
+        'message says, write the fixes again with ACC fixes, then metrics edit with the corrected changes. Or apply the '
+        f'next picked fix with metrics edit, in order; with none left, the fixes card again: {card}.')}
 
 
 # A change to these fields moves no computed value: words, examples and the engine's own notes.
@@ -225,6 +240,42 @@ def _cell(value):
     if float(value).is_integer():
         return f'{int(value):,}'
     return f'{value:.3g}' if abs(value) < 1 else f'{value:,.2f}'.rstrip('0').rstrip('.')
+
+
+def check_fixes(run_dir, fixes, card):
+    """Each metric the check's fixes change, checked as `metrics edit` checks it, before the fixes card offers them: a
+    fix whose new rule fails its test is refused here, naming why. Offered and picked, it was refused at the edit, and the
+    model sent the same edit again (Codex final round 4, PR 270 at 66e6706a, 2026-12-03: an example's group_by named a
+    dimension the metric does not declare)."""
+    try:
+        listed = json.loads(Path(fixes).read_text())
+    except (OSError, ValueError, TypeError):
+        return   # no fixes file beside the card: `metrics edit` still checks each change before it keeps it
+    run = Project(layout.follow(run_dir))
+    for n, f in enumerate(listed if isinstance(listed, list) else [], 1):
+        parts = [(f.get('metric'), f.get('changes'))] if f.get('kind', 'metric') == 'metric' else \
+            [(m.get('metric'), m.get('changes')) for m in f.get('metrics') or [] if isinstance(m, dict)] \
+            if f.get('kind') == 'shared' else []
+        for name, changes in parts:
+            try:
+                kind, _, _, body = _select(run, name)
+            except ProjectError:
+                continue   # no such metric here: `metrics edit` names the ones it has
+            if kind != 'metric':
+                continue
+            changed = copy.deepcopy(body)
+            try:
+                _apply_changes(changed, [{**c, 'path': _field(c.get('path'))} for c in changes or [] if isinstance(c, dict)],
+                               kind, int(body['definition'].get('version') or 1))
+                was = set(mine.check_metric(body)[0])
+                errors = [e for e in mine.check_metric(changed)[0] if e not in was]   # the ones the fix brings
+            except ProjectError as error:
+                errors = [str(error)]
+            if errors:
+                raise FlowError(
+                    f"Fix {n} would fail its test on {name}, so it cannot be offered: {'; '.join(errors[:3])}.",
+                    {'kind': 'skill', 'run': 'accuracy-check', 'say': f'correct fix {n}\'s changes as the reason says, '
+                     f'write the fixes again with ACC fixes, then question get {card} with its output on stdin'})
 
 
 def fixes_card(folder):
