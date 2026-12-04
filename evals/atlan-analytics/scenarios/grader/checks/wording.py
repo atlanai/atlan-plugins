@@ -27,6 +27,10 @@ MACHINERY = r"|\b(?:engines?|batch(?:es)?|compilers?|prompts?|verdicts?)\b"
 # The shell under the plugin's commands (Desktop session, PR 270 at 2c94a2a9, 2026-12-04: "Zsh doesn't split the command
 # string, so I'll call the script directly.").
 SHELL = r"|\b(?:zsh|bash|shell|command strings?|scripts?)\b"
+# A helper's wake-up and the build's own steps, in the model's words (Desktop session, PR 270 at 2c94a2a9, 2026-12-04:
+# "Drafting helper is done (nothing to act on). Continuing: load the set.", "Now the result banner and the next card.",
+# and to a nudge "Two merges (gross margin, rework cost), then the single-source ones.").
+WAKE = r"|\bbanners?\b|\bmerges\b|\bsingle-source\b|\bnothing to act on\b|(?:^|[.!?)]\s+)continuing:"
 # The plugin's own word for what the person sees (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: "Now I'm getting the
 # next card."). Card as a data word stays: a payment by card, card fees (Ticketfuddle's payments).
 CARD = (r"|\b(?:next|this|that|another|each|every|the|a) cards?\b"
@@ -34,7 +38,7 @@ CARD = (r"|\b(?:next|this|that|another|each|every|the|a) cards?\b"
 # A note to itself from reading its own tool output (the same session: "Matched my own command. Exclude it.").
 NOTE = r"|\bmatched my own\b|\bmy own (?:command|grep|search|call)\b|(?:^|[.!?]\s+)exclude it\b"
 PROCESS = re.compile(r'\b(retry(ing)?|retried|request file|path restriction|stdin|traceback|exit code|the [\w-]+ reference)\b'
-                     r'|\b[\w-]+\.(md|py|json|yaml)\b' + ANNOUNCE + MACHINERY + SHELL + CARD + NOTE, re.I | re.M)
+                     r'|\b[\w-]+\.(md|py|json|yaml)\b' + ANNOUNCE + MACHINERY + SHELL + WAKE + CARD + NOTE, re.I | re.M)
 INTERNAL = ['PROJECT', 'toolkit', 'helper', 'subagent', 'flow.json', 'job state', 'gate', 'refused', 'demo_data',
             'checklist.py', 'TaskCreate']
 # Names a sample once had (Slack, pre-launch issues, 2026-11-10: Ticketfuddle still called TicketMonster).

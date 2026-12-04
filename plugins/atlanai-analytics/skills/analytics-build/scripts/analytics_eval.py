@@ -920,13 +920,19 @@ def cmd_todo(a) -> dict:
     other = {"baseline": "raw", "raw": "baseline"}.get(a.variant)
     return {"status": "ok", "variant": a.variant, "remaining": len(todo), "done": len(done), "todo": todo,
             "retries": sum(1 for t in todo if "retry" in t), "unresolved": unresolved,
-            **({"next": todo_next(other)} if todo else {})}
+            **({"next": todo_next(other), "relay": FINISH_NOTICE.format(wait="EVAL collect")} if todo else {})}
 
 
 # On Desktop every helper is launched in the background, whatever the call asks ("Async agent launched" for all 115 Agent
 # calls of 5 sessions), and each one's finish woke the model for a line of its own ("Raw mined-17 is in. Still waiting on
 # the other 5 answers.": Desktop session, PR 270 at b2624d3c, 2026-12-03). The move comes with the list, every time.
 COLLECT_WAIT_S = 240
+
+
+# Said last, as its own relay line, in every result that hands over helper work: inside `next` it did not hold on Desktop,
+# where each helper's finish woke the model for a line ("Drafting helper is done (nothing to act on). Continuing: load the
+# set.", "Prompts are identical apart from the file path. Launching the 9 judges.": PR 270 at 2c94a2a9, 2026-12-04).
+FINISH_NOTICE = "A helper's finish notice is not a turn: run {wait} again and write nothing."
 
 
 def todo_next(other) -> str:
@@ -1469,6 +1475,8 @@ def cmd_collect(a) -> dict:
             f"added for each and --wait {COLLECT_WAIT_S}, and write nothing: it waits for the judges itself, so never sleep.")
     else:
         out["status"], out["next"] = "done", "Every helper is scored. Go on to the summary."
+    if out["status"] in ("waiting", "judge"):   # the result's last line
+        out["relay"] = FINISH_NOTICE.format(wait="EVAL collect")
     return {k: v for k, v in out.items() if v or k in ("status", "recorded", "pending")}
 
 

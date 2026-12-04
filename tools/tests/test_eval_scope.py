@@ -317,9 +317,14 @@ class ScopeTest(unittest.TestCase):
         picked = self.scope("pick", "--gen", str(self.ev), "--spare", "0")
         self.assertIn(f"SCOPE wait --gen {self.ev} --wait 240", picked["next"])
         self.assertIn("ONE message", picked["next"])
+        # Desktop session, PR 270 at 2c94a2a9 (2026-12-04): "Drafting helper is done (nothing to act on). Continuing: load
+        # the set." The finish-notice rule is the result's own relay line, not only a clause of `next`.
+        self.assertEqual(picked["relay"], "A helper's finish notice is not a turn: run SCOPE wait again and write nothing.")
         waiting = self.scope("wait", "--gen", str(self.ev), "--wait", "0")
         self.assertEqual((waiting["status"], waiting["drafted"], waiting["of"]), ("waiting", 0, 2))
         self.assertIn("finish notice", waiting["next"])
+        self.assertIn("not a turn", waiting["relay"])
+        self.assertEqual((list(picked)[-1], list(waiting)[-1]), ("relay", "relay"), "the result's last line")
         (work / "answers.json").write_text(json.dumps({"m0": {**blank, "question_natural": "Total net revenue?"},
                                                        "m1": {**blank, "answerable": False}}))
         done = self.scope("wait", "--gen", str(self.ev), "--wait", "0")

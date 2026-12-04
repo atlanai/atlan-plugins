@@ -373,7 +373,8 @@ def cmd_pick(a) -> dict:
             "metrics_covered": len({s["metric"] for s in selection if s["metric"]}),
             "no_metric": sum(1 for s in selection if not s["metric"]), "selection": selection,
             "next": f"Start the drafting helper (step 4), in ONE message. Then, in the same turn, run SCOPE wait --gen "
-                    f"{ev} --wait {WAIT_S}, and again, at once, while it returns `waiting`. " + NO_WORDS}
+                    f"{ev} --wait {WAIT_S}, and again, at once, while it returns `waiting`. " + NO_WORDS,
+            "relay": FINISH_NOTICE}
 
 
 # On Desktop every helper runs in the background, whatever the call asks ("Async agent launched" for all 115 Agent calls
@@ -383,6 +384,9 @@ WAIT_S = 240
 WAIT_MAX_S = 540   # under a host's ten-minute tool limit, so no session improvises a `sleep`
 WAIT_POLL_S = 2
 NO_WORDS = "A helper's finish notice is no reason to write anything: write nothing, run SCOPE wait again."
+# Said last, as its own relay line: inside `next` it did not hold on Desktop ("Drafting helper is done (nothing to act on).
+# Continuing: load the set.": PR 270 at 2c94a2a9, 2026-12-04).
+FINISH_NOTICE = "A helper's finish notice is not a turn: run SCOPE wait again and write nothing."
 
 
 def _drafted(entry) -> bool:
@@ -410,7 +414,8 @@ def cmd_wait(a) -> dict:
         time.sleep(WAIT_POLL_S)
     if drafted < len(ids):
         return {"status": "waiting", "drafted": drafted, "of": len(ids),
-                "next": f"Run SCOPE wait --gen {a.gen} --wait {WAIT_S} again now, in this turn. " + NO_WORDS}
+                "next": f"Run SCOPE wait --gen {a.gen} --wait {WAIT_S} again now, in this turn. " + NO_WORDS,
+                "relay": FINISH_NOTICE}
     return {"status": "done", "drafted": drafted, "of": len(ids),
             "next": f"Every question is drafted: {evalgen(a.gen)} review --name <slug>, then SCOPE emit (step 5)."}
 
@@ -691,7 +696,11 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     try:
         result = a.func(a)
-        print(json.dumps({**result, "scope": SCOPE} if isinstance(result, dict) else result, indent=1))
+        if isinstance(result, dict):   # its command whole; a relay stays the result's last line
+            result = {**result, "scope": SCOPE}
+            if "relay" in result:
+                result["relay"] = result.pop("relay")
+        print(json.dumps(result, indent=1))
         return 0
     except Blocked as e:
         print(json.dumps({"status": "BLOCKED", "reason": str(e)}))
