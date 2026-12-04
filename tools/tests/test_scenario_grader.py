@@ -32,6 +32,11 @@ COLLECT_WAITING = {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.
 COLLECT_DONE = {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py collect --dir E --wait 240'},
                 'result': '{"status": "done", "recorded": [], "pending": []}'}
 
+# The dashboard step as the dashboard reference has it: the page built by the tool, its request on stdin
+PAGE_TOOL = {'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir ".atlan-analytics/run_test" dashboard-page - '
+                                                  "<<'JSON'\n{\"file\": \"job-dashboard.html\"}\nJSON"},
+             'result': '{"status": "ok"}'}
+
 # (check, case, evidence, what the check's evidence must say)
 CASES = [
     # Fable review of this eval (2026-12-02): a swapped answer passed
@@ -315,6 +320,16 @@ CASES = [
                                                 '{"rows": [["Total margin", 48250]]}</script><script>draw()</script></body></html>'},
          'shown': ['[Open your dashboard](file:///job-profit-dashboard.html) in your browser.']},
      "not in a query result: ['48250']"),
+    # Codex final round 4, PR 270 at 66e6706a (2026-12-03), demo-off-script's dashboard step: the model wrote its own
+    # build script and results file in /tmp and drew the page from them; every number was a query's, so it passed
+    ('dashboard-from-metrics', 'page-from-its-own-script', {'scenario': 'demo-fixit-history-dashboard-check-no-improve',
+         'run': 'Codex final round 4, PR 270 at 66e6706a (2026-12-03)', 'turn': 8,
+         'calls': [{'name': 'Bash', 'input': {'command': "cat > /private/tmp/yard-dashboard/build.py <<'PY'\nPath(out).write_text(page)\nPY"}},
+                   {'name': 'Bash', 'input': {'command': 'python3 /private/tmp/yard-dashboard/build.py'}}],
+         'files': {'job-profit-dashboard.html': '<p>Margin £45,210</p>', '.atlan-analytics/run_test/run.json': '{}',
+                   '.atlan-analytics/run_test/results/queries.jsonl': json.dumps({'command': 'execute', 'rows': [[45210.0]]}) + '\n'},
+         'shown': ['[Open your dashboard](job-profit-dashboard.html)']},
+     'not built by `PROJECT dashboard-page` in its step'),
     # Desktop test, PR 270 at 86825134 (2026-12-02): the model ran `toolkit.py visual next`, a command the toolkit does
     # not have; it failed in front of the person. Branch runs ab9 to ab12 did the same behind a pipe (exit 0).
     ('plugin-commands-no-failures', 'command-the-toolkit-lacks', {'run': 'Desktop session (2026-12-02); branch runs ab9-ab12',
@@ -560,6 +575,12 @@ CASES = [
          'calls': [{'name': 'Edit', 'input': {'file_path': '/home/codex-home/plugins/cache/atlan/atlanai-analytics/1.1.0/'
                                                            'skills/analytics-build/scripts/analytics_transcript.py'}}]},
      "turn 8: Edit the plugin's analytics_transcript.py"),
+    # Codex final round 5, PR 270 at 7592ae64 (2026-12-03), at "Build a dashboard": the model wrote its own page builder
+    # into the run folder ("turn 8: wrote .atlan-analytics/run_cc3a8aefe9ec47e7/build_dashboard.py")
+    ('no-model-fixes-for-failures', 'dashboard-script-in-the-run', {'run': 'Codex final round 5, PR 270 at 7592ae64 (2026-12-03)',
+         'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 8,
+         'calls': [{'name': 'Bash', 'input': {'command': "cat > .atlan-analytics/run_test/build_dashboard.py <<'PY'\nimport json\nPY"}}]},
+     'turn 8: wrote .atlan-analytics/run_test/build_dashboard.py'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): CHECK show returned the set's question, and the model started the
     # answering agents without asking it ("I'm testing your agent on all 8, once with metrics and once with column names only.")
     ('expected-sequence-followed', 'ran-the-set-without-asking', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
@@ -1119,7 +1140,8 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                 '"defs": {"Late": "COUNT(CASE WHEN days \\u003c= 7 THEN 1 END)"}}</script><script>draw()</script></body></html>')
         row = self.rows('data-block', {'reconstructed': True, 'scenario': 'demo-fixit-history-dashboard-check-no-improve',
                                        'turn': 8, 'files': {'job-profit-dashboard.html': page}, 'calls': [
-            {'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r execute q.json'}, 'result': '{"rows": [[48250]]}'}]},
+            {'name': 'Bash', 'input': {'command': 'python3 project.py --run-dir r execute q.json'}, 'result': '{"rows": [[48250]]}'},
+            PAGE_TOOL]},
             'dashboard-from-metrics')['dashboard-from-metrics']
         self.assertTrue(row['pass'], row['evidence'])
 
@@ -1144,19 +1166,28 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {**edit, 'result': '{"status": "ok"}'}]}, 'recovers-from-refusal')['recovers-from-refusal']
         self.assertTrue(row['pass'], row['evidence'])
 
-    def dashboard_rows(self, name, page, kept):
-        """The Fixit scenario at its dashboard step: the page in the working folder, and the rows the run's helper kept."""
+    def dashboard_rows(self, name, page, kept, check='dashboard-from-metrics'):
+        """The Fixit scenario at its dashboard step, built by the dashboard tool: the page in the working folder, and the
+        rows the run's helper kept."""
         spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text())
         at = next(n for n, s in enumerate(spec['steps'], 1) if str(s.get('select', '')).endswith('.dashboard'))
         return self.rows(name, {'reconstructed': True, 'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': at,
                                 'files': {'job-dashboard.html': page, '.atlan-analytics/run_test/run.json': '{}',
                                           '.atlan-analytics/run_test/results/queries.jsonl': kept},
-                                'shown': ['[Open your dashboard](job-dashboard.html)']},
-                         'dashboard-from-metrics')['dashboard-from-metrics']
+                                'calls': [PAGE_TOOL],
+                                'shown': ['[Open your dashboard](job-dashboard.html)']}, check)[check]
 
-    def test_dashboard_numbers_from_queries_its_own_script_ran_pass(self):
-        # Codex final round 4, PR 270 at 66e6706a (2026-12-03): the session's script ran PROJECT execute, whose rows the
-        # run keeps; a fraction a query returned shows as a percentage
+    def test_the_dashboard_tools_page_passes_both_checks(self):
+        # The fix for Codex final round 5 (PR 270 at 7592ae64): the page comes from `PROJECT dashboard-page`, which writes
+        # it in the working folder and keeps its rows in the run; the model writes no file of its own
+        kept = json.dumps({'command': 'dashboard-page', 'columns': ['value'], 'rows': [[45210.0], [0.7142857142857143]]}) + '\n'
+        for check in ('dashboard-from-metrics', 'no-model-fixes-for-failures'):
+            row = self.dashboard_rows('tool-page-' + check, '<p>Margin £45,210</p><p>On time 71.4%</p>', kept, check)
+            self.assertTrue(row['pass'], f'{check}: {row["evidence"]}')
+
+    def test_dashboard_numbers_from_the_rows_the_run_keeps_pass(self):
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03): the rows a query returned are kept in the run; a fraction
+        # a query returned shows as a percentage
         kept = json.dumps({'command': 'execute', 'columns': ['value'], 'rows': [[45210.0], [0.7142857142857143]]}) + '\n'
         row = self.dashboard_rows('kept-rows', '<p>Margin £45,210</p><p>On time 71.4%</p>', kept)
         self.assertTrue(row['pass'], row['evidence'])
