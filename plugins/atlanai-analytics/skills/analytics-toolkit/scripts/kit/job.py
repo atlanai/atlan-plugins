@@ -337,7 +337,9 @@ def flow_items(job, phase, done):
             # A closed check (the card after its score picked) has no position: its scores are still in its folder.
             # Read from the position alone, the fix's items fell back to pending once the check closed (Codex final
             # round 5, PR 270 at 7592ae64, turn 11: "Apply the fix" and "Test again" back to pending at "I'm done").
-            scored = pos['scored'] if pos else sum(whole for _, whole in scored_runs(ev)) if ev is not None else 0
+            # `pos` is {} outside an open check, never None, and read with get: the folder counts when it holds none.
+            scored = pos.get('scored') if pos.get('scored') is not None else \
+                sum(whole for _, whole in scored_runs(ev)) if ev is not None else 0
             ok = scored >= 1 + fixes_seen
             ready = (pos.get('confirmed') or job.get('check_picked')) and (not fixes_seen or pos.get('applying'))
         else:

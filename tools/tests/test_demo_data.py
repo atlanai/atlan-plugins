@@ -1211,6 +1211,23 @@ class DemoFlow(unittest.TestCase):
         self.assertIn(answer[len(cut) - 1], ' ,', 'cut where a word ends')
         self.assertEqual(kit.metrics.clipped('Two jobs lost money.'), 'Two jobs lost money')
 
+    def test_the_checks_items_read_a_closed_check_from_its_folder(self):
+        # Validation of aa79bcd8 (2026-12-04): flow_items read `pos.get('confirmed')` after a branch that allowed no
+        # position. Outside an open check the position is {}, and the items' statuses come from the check's folder.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        ev = self.folder / 'ev'
+        (ev / 'work').mkdir(parents=True)
+        (ev / 'work' / 'spec.json').write_text('{}')
+        for position in (None, {}):
+            with self.subTest(position=position), \
+                    mock.patch.object(kit.job, 'check_position', return_value=position), \
+                    mock.patch.object(kit.job, 'check_folder', return_value=ev), \
+                    mock.patch.object(kit.job, 'scored_runs', return_value=[(1.0, 1)]):
+                items = {i['id']: i['status'] for i in kit.job.flow_items(job, 'check', {})}
+            self.assertEqual(items['check_questions'], 'completed')
+            self.assertEqual(items['check_score'], 'completed', 'one full run in the folder: scored')
+
     def test_a_fixs_refused_edit_names_the_way_on(self):
         # Codex final round 4, PR 270 at 66e6706a (2026-12-03), turn 10: `metrics edit` returned blocked, "The new rule
         # failed its test, so the old rule stays", with no way on, and the model sent the same edit again.
