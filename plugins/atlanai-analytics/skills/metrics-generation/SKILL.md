@@ -21,7 +21,7 @@ returns: a script or filter of yours drops its chip. Your own words follow `anal
 Paths:
 - `<metrics-dir>` is this skill's directory (`${CLAUDE_PLUGIN_ROOT}/skills/metrics-generation`
   in Claude Code). `ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics
-  --runtime <runtime>`.
+  --runtime <runtime>`. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 - `<build-dir>` is the `analytics-build` skill's directory beside it. It holds the shared
   helpers: `PROJECT` is `<build-dir>/scripts/project.py` and `CONTEXT` is
   `<build-dir>/scripts/context_contracts.py`. `EDIT` is `TOOLKIT metrics edit --run-dir "<run>"`, the

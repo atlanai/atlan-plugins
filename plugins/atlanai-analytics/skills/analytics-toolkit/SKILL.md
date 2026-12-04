@@ -8,7 +8,7 @@ user-invocable: false
 
 `TOOLKIT` means `python3 "<skill-dir>/scripts/toolkit.py"`, where `<skill-dir>` is this skill's
 directory. Commands are `<noun> <verb>` on the job in the working folder (`--folder`, default the
-current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives their arguments. Every result names `toolkit`, the exact command to run the next one with: use it as written.
+current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives their arguments. Every result names `toolkit`, the exact command to run the next one with: use it as written. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 
 - Run each helper command on its own and read all it returns: a script or filter of yours drops its chip.
 - A result with a block (`show_first`, a card's `print`) says how to relay it in `relay`: do

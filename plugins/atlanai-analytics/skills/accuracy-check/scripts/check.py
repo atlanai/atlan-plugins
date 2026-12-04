@@ -390,7 +390,14 @@ def with_toolkit(result, a):
         job = job_of(pathlib.Path(a.evals)) if isinstance(result, dict) and getattr(a, "evals", None) else None
     except (OSError, ValueError):
         job = None
+    if isinstance(result, dict):   # CHECK and ACC whole, as `toolkit` is (Desktop session, PR 270 at 2c94a2a9, 2026-12-04)
+        result = {**result, "check": CHECK, "acc": ACC}
     return {**result, "toolkit": job["toolkit"]} if job and job.get("toolkit") else result
+
+
+# The commands this skill's results name whole: a model that kept one in a shell variable ran it as one program name.
+CHECK = f'python3 "{pathlib.Path(__file__).resolve()}"'
+ACC = f'python3 "{pathlib.Path(__file__).resolve().with_name("accuracy.py")}"'
 
 
 def job_of(ev: pathlib.Path):

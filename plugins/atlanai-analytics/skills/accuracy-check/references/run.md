@@ -6,7 +6,7 @@ Read when running a set, showing its score and testing again. `CHECK` is
 `python3 "<build-dir>/scripts/project.py" --run-dir "<run>"` (without `--run-dir` it refuses every
 query), with `<build-dir>` the `analytics-build` skill directory, `<run>` load's `run` and `<evals-run>`
 load's `evals`. `ACC` is `python3 "<check-dir>/scripts/accuracy.py"`: `ACC result --evals <evals-run>` gives
-the banner and the result's numbers on any check. Every case needs its trusted result in `<evals-run>/eval/gold/`, which
+the banner and the result's numbers on any check. Run each command as written, the whole command in the call itself, never kept in a shell variable. Every result of `CHECK` and `ACC` names it whole, as `check` and `acc`. Every case needs its trusted result in `<evals-run>/eval/gold/`, which
 `CHECK load` writes on a local run and `CHECK gold` writes on a warehouse run.
 
 ## Contents
