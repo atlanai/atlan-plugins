@@ -2279,29 +2279,40 @@ def _composite_form(formula: str, measures: dict[str, str], table_of: dict[str, 
         return len(_tables_read(f, measures, table_of, rows_only=True)) >= 2
 
     def expanded(t: list) -> list | None:
-        """A measure or CALCULATE that itself reads several tables, as its own composite
-        expression (variables inlined, CALCULATE distributed over its leaves), to be split
-        further; None where that does not apply."""
-        if home is None:
-            return None
+        """Inline a supported composite so its window or cross-table aggregates are
+        compiled as statements before the outer scalar expression reads their values."""
         if len(t) == 1 and t[0][0] == "col":
             key = _column_ref(t[0][1]).lower()
-            if key not in measures or key in row_formulas or key in expanding \
-                    or not several(measures[key]) or len(expanding) > 8:
+            if key not in measures or key in row_formulas or key in expanding or len(expanding) > 8:
+                return None
+            if home is None and "ISINSCOPE" not in measures[key].upper():
                 return None
             try:
                 inner = _strip_parens(tokenize(measures[key]))
             except CompileError:
                 return None
-            inner = _inline_vars(inner)
-            if inner is None:
-                return None
+            if home is not None and several(measures[key]):
+                inner = _inline_vars(inner)
+                if inner is None:
+                    return None
+                inner = _distributed(inner, measures, table_of, graph)
+            else:
+                # An outer expression may refer to a previous/rolling value which is
+                # blank outside the visual's axis. Keep its IF and scope test around
+                # the window result, including on a total where the test is false.
+                head, body = _call_head(inner)
+                args = _split_top(body) if head == "IF" else []
+                if (len(args) != 2 or _call_head(args[0])[0] != "ISINSCOPE"
+                        or not _window_form(_text_of(args[1]), measures, table_of, row_formulas)):
+                    return None
             expanding.append(key)
             try:
-                w = walk(_distributed(inner, measures, table_of, graph))
+                w = walk(inner)
             finally:
                 expanding.pop()
             return None if w is None else [("lparen", "(")] + w + [("rparen", ")")]
+        if home is None:
+            return None
         head, inner = _call_head(t)
         if head != "CALCULATE" or not several(_text_of(t)):
             return None
