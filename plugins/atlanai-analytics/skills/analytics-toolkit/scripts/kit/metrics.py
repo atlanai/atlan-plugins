@@ -165,6 +165,14 @@ def edit(run_dir, request, folder=None, evals=None, misses=None):
         if evals:   # a fix of a check: the card shows the missed question, not the rule words the model wrote
             asked = {**asked, **missed_words(Path(evals), [m.strip() for m in str(misses or '').split(',') if m.strip()])}
         result = edit_metric(run, asked)
+        if result.get('status') == 'no_change':
+            result['next'] = ({'kind': 'skill', 'run': 'accuracy-check', 'say': (
+                'this fix is already in place: apply the next picked fix, as job state names it with its command; with '
+                'none left, test the same questions again')} if evals else
+                back_to_open(load_job_or_none(folder), 'Nothing changed: question get the open card again.') or
+                'Nothing changed: say so in one line.')
+            print(json.dumps(result))
+            return 0
         if evals and result.get('status') == 'ok' and (not result.get('computed', True)
                                                            or len(set(map(str, result.get('checked') or [0, 1]))) == 1):
             # A declared reasoning point: the change moved no number the check can see, so it may not touch the miss.
@@ -195,6 +203,13 @@ def edit(run_dir, request, folder=None, evals=None, misses=None):
             blocked['next'] = refused_fix(folder, Path(evals))
         print(json.dumps(blocked))
         return 2
+
+
+def load_job_or_none(folder):
+    try:
+        return load_job(folder) if folder is not None else {}
+    except FlowError:
+        return {}
 
 
 def refused_fix(folder, ev):
@@ -324,6 +339,11 @@ def edit_metric(run, request):
                    ((old.get('extensions') or {}).get('atlan_analytics') or {}).get('edit_version')) or 1)
     body['definition'] = copy.deepcopy(old)
     _apply_changes(body, changes, kind, version)
+    if _unversioned(body['definition']) == _unversioned(old) and all(body.get(k) == v for k, v in old_text.items()):
+        # The same change again keeps its version: a repeat made a new version and showed "Definition changed" for a
+        # definition that had not (validation of PR 270 at 4abe142f, 2026-12-04, steps 40-44).
+        return {'status': 'no_change', 'name': body['name'], 'version': version,
+                'message': f'{body["name"]} already has this definition: nothing changed, and no new version.'}
     # Old versions live beside the run, never in it: an agent answering from the run must not
     # find the old rule there.
     kept = _version_file(run, kind, body['name'], version)
@@ -352,6 +372,14 @@ def edit_metric(run, request):
     return {**_edit_card(run, kind, body, request, old_text, was, computed), 'status': 'ok', 'name': body['name'],
             'version': version + 1, 'previous': str(kept), 'changed': [c['path'] for c in changes], 'next': DONE,
             'computed': computed, 'checked': [was, _checked(run, kind, body)]}
+
+
+def _unversioned(definition):
+    """A definition without the version an edit bumps, to compare two by what they say."""
+    out = copy.deepcopy(definition or {})
+    out.pop('version', None)
+    ((out.get('extensions') or {}).get('atlan_analytics') or {}).pop('edit_version', None)
+    return out
 
 
 # What a finished change tells the session: a reply named the old version's file (2026-11-27).
