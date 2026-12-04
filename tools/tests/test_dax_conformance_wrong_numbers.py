@@ -147,12 +147,12 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         self.assertNotEqual(got.coverage, 'translated', got.sql)
         self.assertIn(why, str(got.reason))
 
-    def rows(self, sql):
+    def rows(self, sql, extra=()):
         import duckdb
         db = duckdb.connect()
         db.execute("ATTACH ':memory:' AS shop")
         db.execute('CREATE SCHEMA shop.sales')
-        for statement in DATA:
+        for statement in [*DATA, *extra]:
             db.execute(statement)
         return sorted(db.execute(sql).fetchall(), key=lambda r: tuple(str(v) for v in r))
 
@@ -196,6 +196,30 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         self.assertRegex(sql, r'\) b_\nWHERE  \(b_\.\w+ IS NOT NULL\)$')
 
     # -- tests of the visual's context
+    @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
+    def test_grouped_one_value_obeys_related_group(self):
+        formula = 'HASONEVALUE(Shops[shop_id])'
+        unit = {'unit_id': 'u', 'warehouse_tables': [TABLE_OF['shops'], TABLE_OF['countries']],
+                'join_graph': GRAPH, 'filters': [], 'blank_rows': 'hidden',
+                'group_by': ['country', 'shop_id'],
+                'group_by_tables': [TABLE_OF['countries'], TABLE_OF['shops']],
+                'measures': [{'name': 'One Shop', 'formula_language': 'dax', 'formula': formula}]}
+        got = bicompile.compile_unit(unit, self.rules, 'duckdb', columns=COLUMNS,
+                                     table_of=TABLE_OF, measures={'one shop': formula},
+                                     model_graph=GRAPH)
+        self.assertEqual(got.coverage, 'translated', got.reason)
+        expected = {('North', 10), ('South', 20), ('East', 30)}
+        rows = self.rows(got.sql)
+        self.assertEqual(len(rows), 9)
+        self.assertEqual({(country, shop) for country, shop, one in rows if one}, expected)
+
+        # An order with an unknown shop adds precisely one matching blank pair.
+        orphan = 'INSERT INTO shop.sales.orders VALUES (5, 1, 999, 1, 9, 1)'
+        rows = self.rows(got.sql, [orphan])
+        self.assertEqual(len(rows), 16)
+        self.assertEqual({(country, shop) for country, shop, one in rows if one},
+                         expected | {(None, None)})
+
     @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
     def test_context_tests_read_the_grouping_whatever_table_is_first(self):
         names = ['Amount', 'Town Filtered', 'Orders Crossfiltered', 'Colour Filtered']

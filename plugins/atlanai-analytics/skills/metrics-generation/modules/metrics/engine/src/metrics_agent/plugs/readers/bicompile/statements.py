@@ -715,6 +715,8 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
     if not native:
         ctx.date_keys = _date_keys(graph, tables[0], ctx.types)
         ctx.graph = graph
+        ctx.test_source_members = (bool(rowless_names) and not mixed
+                                   and bool(_rows_not_on_source(ctx)))
 
     failed: list[str] = []
     ranked_by = None        # the first measure that compiled: what a Top-N ranks by
@@ -984,17 +986,26 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
         return res
     base_preds = [p for p in special["datasource"] if p not in ds_joined] + ctx_preds
     src = source
+    if "engine.dax_grouped_source_onevalue" in res.rules_used:
+        # VALUES includes the synthetic blank member when a referencing key is missing.
+        # Add its typed NULL row before the grouping and filters, so only the matching
+        # blank cell can have one value. This statement holds context tests, no aggregates.
+        blank = _blank_member_test(source, list(model_graph or graph or []))
+        if blank:
+            src = (f"(SELECT * FROM {source} UNION ALL SELECT b_.* "
+                   f"FROM (SELECT 1 AS one) z_ LEFT JOIN {source} b_ ON 1 = 0 "
+                   f"WHERE ({blank}))")
     if early_joined:
         # The semi-joins read the statement's own row by its alias.
         inner = "\n       AND ".join(base_preds + early_joined)
-        src = (f"(\n    SELECT {alias}.*\n    FROM   {source} {alias}\n"
+        src = (f"(\n    SELECT {alias}.*\n    FROM   {src} {alias}\n"
                f"    WHERE  {inner}\n  )")
     elif base_preds:
         # Data source and context filters narrow the population BEFORE anything downstream
         # is computed. The boundary is structural: flattening it into the outer WHERE
         # produces a statement that runs and returns a different number.
         inner = "\n       AND ".join(_strip_alias(p, alias) for p in base_preds)
-        src = f"(\n    SELECT *\n    FROM   {source}\n    WHERE  {inner}\n  )"
+        src = f"(\n    SELECT *\n    FROM   {src}\n    WHERE  {inner}\n  )"
     try:
         member_preds, top_done = _member_filters(
             special["members"], unit, rules, alias, dialect, res, src=src, plan=plan,

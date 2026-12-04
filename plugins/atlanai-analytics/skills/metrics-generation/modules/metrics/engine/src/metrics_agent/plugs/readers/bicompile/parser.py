@@ -3354,6 +3354,11 @@ class _Parser:
             if self.row_filter:
                 raise CompileError(f"{up} inside a CALCULATE filter is not compiled")
             return "TRUE" if grouped or filtered else "FALSE"
+        # In a cell grouped on this table and a related table, the two members
+        # can leave zero rows. Test the member on the source before padding the grid.
+        if grouped and self.ctx.test_source_members and _bare(table or self.ctx.source) == self.ctx.source:
+            self.used.append("engine.dax_grouped_source_onevalue")
+            return "FALSE" if self.empty else "TRUE"
         # HASONEVALUE
         if grouped:
             return "TRUE"
