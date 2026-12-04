@@ -1,0 +1,24 @@
+{
+  "name": "atlanai-cowork-skill-sync",
+  "version": "0.1.0",
+  "description": "Preview. Keeps the skills you create in claude.ai and Cowork synced to your personal Atlan Trident workspace: a daily Cowork scheduled task sends new and changed skills through the atlanai connection.",
+  "author": {
+    "name": "Atlan",
+    "url": "https://atlan.com"
+  },
+  "homepage": "https://github.com/atlanai/atlan-plugins",
+  "repository": "https://github.com/atlanai/atlan-plugins",
+  "license": "Apache-2.0",
+  "keywords": [
+    "atlan",
+    "trident",
+    "skills",
+    "sync",
+    "cowork",
+    "claude"
+  ],
+  "displayName": "Cowork Skill Sync",
+  "dependencies": [
+    "atlanai"
+  ]
+}

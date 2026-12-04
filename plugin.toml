@@ -224,6 +224,18 @@ troubleshooting = [
   ["There is nowhere to save for your team", "Keep the work on this machine, or ask for access to an existing Atlan workspace. An admin makes new ones."],
 ]
 
+# A Claude-only add-on: it reads the skills Claude keeps for the account and runs from a Cowork
+# scheduled task, so no other host could use it. `claude_only = true` lists it in the Claude
+# marketplace alone and writes only its Claude manifest; its README is written by hand.
+[[addons]]
+name = "atlanai-cowork-skill-sync"
+display_name = "Cowork Skill Sync"
+version = "0.1.0"
+description = "Preview. Keeps the skills you create in claude.ai and Cowork synced to your personal Atlan Trident workspace: a daily Cowork scheduled task sends new and changed skills through the atlanai connection."
+keywords = ["atlan", "trident", "skills", "sync", "cowork", "claude"]
+claude_category = "productivity"
+claude_only = true
+
 # Mods: Claude Code plugins whose hooks module changes how Claude Code handles the core's tools,
 # as its own plugin under plugins/<name>/. Only Claude Code loads a hooks module, so a mod is listed
 # in the Claude marketplace alone and needs no Codex or Cursor manifest. It depends on the core and
@@ -360,3 +372,12 @@ display_name = "Ask Your Data"
 short_description = "Answer data questions from your metrics and saved queries"
 prompt = "Use $analytics-ask to answer: what was revenue last quarter, by region?"
 
+[skills.cowork-skill-sync-setup]
+display_name = "Set Up Cowork Skill Sync"
+short_description = "Create the daily task that syncs your Claude skills to Atlan"
+prompt = "Use $cowork-skill-sync-setup to sync my Claude skills to my Atlan workspace every day."
+
+[skills.cowork-skill-sync-run]
+display_name = "Sync Claude Skills"
+short_description = "Send new and changed Claude skills to your Atlan workspace"
+prompt = "Use $cowork-skill-sync-run to send my new and changed Claude skills to Atlan now."

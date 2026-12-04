@@ -1,0 +1,11 @@
+interface:
+  display_name: "Set Up Cowork Skill Sync"
+  short_description: "Create the daily task that syncs your Claude skills to Atlan"
+  default_prompt: "Use $cowork-skill-sync-setup to sync my Claude skills to my Atlan workspace every day."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "atlan"
+      description: "Atlan's MCP server, signed in with OAuth"
+      transport: "streamable_http"
+      url: "https://api.atlan.com/mcp"

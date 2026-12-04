@@ -12,7 +12,9 @@ The repository is a marketplace: its root holds only the marketplace files, and 
 folder under plugins/. The core, `[plugin]` in plugin.toml, is plugins/<name>/ and holds the one
 `atlan` MCP server. An add-on (`[[addons]]`) is a workload built on Atlan Trident, in its own folder
 beside the core. It depends on the core and declares no MCP server, so it reaches Atlan through the
-core's one connection. A mod (`[[mods]]`) is a Claude Code plugin whose hooks module changes how
+core's one connection. An add-on with `claude_only = true` works only in Claude (claude.ai, Cowork,
+Claude Code): it gets the Claude manifest and the Claude marketplace entry alone, and its README is
+written by hand. A mod (`[[mods]]`) is a Claude Code plugin whose hooks module changes how
 Claude Code treats the core's tools; it is listed in the Claude marketplace alone, since no other
 host loads a hooks module. Every plugin folder gets the listing logo and the LICENSE copied in,
 because a plugin cannot point outside its own folder.
@@ -127,6 +129,10 @@ def validate(source: dict) -> None:
         names.add(addon["name"])
         if not SEMVER.match(addon["version"]):
             raise SystemExit(f"add-on {addon['name']} version {addon['version']!r} is not SemVer")
+        if not isinstance(addon.get("claude_only", False), bool):
+            raise SystemExit(f"add-on {addon['name']} claude_only must be true or false")
+        if addon.get("claude_only") and addon.get("readme"):
+            raise SystemExit(f"add-on {addon['name']} is claude_only: its README is written by hand, so it takes no [addons.readme]")
     for mod in source.get("mods", []):
         check_name(mod["name"], "mods.name")
         if not mod["name"].startswith(f"{plugin['name']}-"):
@@ -239,9 +245,22 @@ def addon_interface(source: dict, addon: dict) -> dict:
     }
 
 
+def portable_addons(source: dict) -> list[dict]:
+    """The add-ons every host lists: all but the `claude_only` ones."""
+    return [addon for addon in source.get("addons", []) if not addon.get("claude_only")]
+
+
 def addon_outputs(source: dict, addon: dict) -> dict[str, dict]:
-    """An add-on's manifests, by path in this repository. None declares an MCP server."""
+    """An add-on's manifests, by path in this repository. None declares an MCP server. A
+    `claude_only` add-on works only in Claude, so it gets the Claude manifest alone."""
     base = addon_dir(addon)
+    claude = {
+        **addon_core(source, addon),
+        "displayName": addon["display_name"],
+        "dependencies": [source["plugin"]["name"], *addon.get("claude_companions", [])],
+    }
+    if addon.get("claude_only"):
+        return {f"{base}/.claude-plugin/plugin.json": claude}
     interface = addon_interface(source, addon)
     return {
         f"{base}/plugin.json": {
@@ -251,11 +270,7 @@ def addon_outputs(source: dict, addon: dict) -> dict[str, dict]:
         },
         # Only Claude Code installs a dependency. Elsewhere the add-on's skills check for the
         # Atlan tools and say which plugin to add.
-        f"{base}/.claude-plugin/plugin.json": {
-            **addon_core(source, addon),
-            "displayName": addon["display_name"],
-            "dependencies": [source["plugin"]["name"], *addon.get("claude_companions", [])],
-        },
+        f"{base}/.claude-plugin/plugin.json": claude,
         f"{base}/.codex-plugin/plugin.json": {
             **addon_core(source, addon),
             "skills": "./skills/",
@@ -396,14 +411,14 @@ Report a problem in [Issues](https://github.com/{slug}/issues). For a vulnerabil
 
 
 def plugin_assets(source: dict) -> dict[str, str]:
-    """The shared files in every plugin folder, and each add-on's README. The core's and each
-    mod's README are written by hand."""
+    """The shared files in every plugin folder, and each add-on's README. The core's, each mod's
+    and each `claude_only` add-on's README are written by hand."""
     shared = {relative: (ROOT / relative).read_text(encoding="utf-8") for relative in SHARED}
     files = {}
     bases = (core_dir(source), *(addon_dir(a) for a in source.get("addons", [])), *(mod_dir(m) for m in source.get("mods", [])))
     for base in bases:
         files.update({f"{base}/{relative}": text for relative, text in shared.items()})
-    for addon in source.get("addons", []):
+    for addon in portable_addons(source):
         files[f"{addon_dir(addon)}/README.md"] = addon_readme(source, addon)
     return files
 
@@ -568,6 +583,7 @@ def outputs(source: dict) -> dict[str, dict]:
         }
         for addon in addons
     ]
+    # A `claude_only` add-on is listed in the Claude marketplace alone, as a mod is.
     codex_addons = [
         {
             "name": addon["name"],
@@ -575,11 +591,11 @@ def outputs(source: dict) -> dict[str, dict]:
             "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
             "category": addon["category"],
         }
-        for addon in addons
+        for addon in portable_addons(source)
     ]
     cursor_addons = [
         {"name": addon["name"], "source": f"./{addon_dir(addon)}", "description": addon["description"]}
-        for addon in addons
+        for addon in portable_addons(source)
     ]
     # Mods are Claude Code's alone: no other host loads a hooks module.
     claude_mods = [
