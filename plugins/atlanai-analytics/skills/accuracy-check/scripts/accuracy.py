@@ -325,6 +325,10 @@ def cmd_result(a) -> dict:
            "all_right": right, "fixed": len(runs) > 1, "from": frm, "to": to,
            # Where the questions came from is the set's own record (CHECK load writes it), else the caller's flag.
            "source": SOURCE if (load(ev / "work" / "spec.json", {}) or {}).get("generated", a.generated) else ""}
+    if compared.get("show_first"):
+        # The card it hands over draws the before and after: the same in a line of the text said it twice (Codex final
+        # round 4, PR 270 at 66e6706a, turns 8 and 10: "With column names only: 0%. With metrics: 63%." above the score).
+        out["lines"] = {**out["lines"], "before_after": ""}
     if len(runs) > 1:
         out["lines"] = {**out["lines"], "fixed": f"Up from {frm}% before the fix." if to > frm else
                         f"Down from {frm}% before the fix." if to < frm else "The same as before the fix."}
