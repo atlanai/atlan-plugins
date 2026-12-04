@@ -94,6 +94,19 @@ class NativeTopNTest(unittest.TestCase):
             'QUALIFY RANK() OVER (ORDER BY AVG(amount) DESC) <= 2')
         self.assertEqual(self.run_sql(result.sql), expected)
 
+    def test_native_window_reads_the_filtered_derived_values_at_each_member(self):
+        window = ('CALCULATE(SUM(Sales[Doubled]), OFFSET(-1, ALL(Sales[Region]), '
+                  'ORDERBY(Sales[Region], ASC)))')
+        m = {'name': 'Previous', 'formula_language': 'dax',
+             'formula': f'IF(ISINSCOPE(Sales[Region]), {window})'}
+        unit = native_unit([], measures=[m, {'name': 'Sales Value', 'formula_language': 'dax',
+                                             'formula': 'SUM(Sales[Doubled])'}])
+        unit['native_source']['sql'] += " WHERE region IS NOT NULL AND region <> 'west'"
+        got = self.compile(unit)
+        self.assertEqual(got.coverage, 'translated', got.reason)
+        self.assertCountEqual(self.run_sql(got.sql), [('east', None, 40), ('north', 40, 80),
+                                                      ('south', 80, 40)])
+
     def test_other_member_filters_over_a_native_query_stay_refused(self):
         result = self.compile(native_unit([top_n(population='all')], top_n=2, sort='[Avg Amount] DESC'))
         self.assertEqual(result.coverage, 'refused')

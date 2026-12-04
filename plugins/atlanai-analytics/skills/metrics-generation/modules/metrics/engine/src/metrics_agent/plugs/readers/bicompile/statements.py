@@ -330,6 +330,13 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
     # reader wrote, never from which tool the unit came from.
     calc_language = unit.get("expression_language") or None
     colmap = None
+    def again(u: dict) -> Result:
+        return _compile_unit(u, rules, dialect, alias=alias, columns=columns,
+                             measures=measures, table_of=table_of, logical=logical,
+                             model=model, model_graph=model_graph, types=types,
+                             row_formulas=row_formulas, text_key=text_key_in,
+                             renames=renames)
+
     if native:
         colmap = _native_colmap(native.get("columns") or {})
         # A calc used as a grouping column is compiled from its formula over the query's
@@ -341,6 +348,31 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                           f"query behind {native.get('logical')!r}, and a join across two "
                           f"native queries is not planned")
             return res
+        # A window over a single native projection reads its own members and values
+        # through that same projection. Never plan members of a second table against it.
+        if (not unit.get("top_n") and measures and table_of
+                and len(table_of) == 1 and str(native.get("logical") or "").lower() in table_of
+                and not unit.get("join_graph") and len(tables) == 1):
+            rows = set(row_formulas or ())
+            done = _composite_statement(unit, measures, table_of, [], rows, again, rules, dialect,
+                                        windows_only=True)
+            if done is not None:
+                return done
+            windows = []
+            rest = []
+            for m in unit.get("measures") or []:
+                w = (_window_form(m.get("formula") or "", measures, table_of, rows)
+                     if m.get("formula_language") == "dax" else None)
+                if w and w["fn"] in ("OFFSET", "INDEX", "WINDOW"):
+                    windows.append((dict(unit, measures=[m]),
+                                    _window_statement(unit, m, w, rules, dialect, again, measures)))
+                else:
+                    rest.append(m)
+            if windows:
+                if rest:
+                    other = dict(unit, measures=rest)
+                    windows.append((other, again(other)))
+                return _joined_statements(unit, windows, rules, dialect)
         source = "(\n" + native["sql"].strip().rstrip(";") + "\n)"
         joins, plan = [], _JoinPlan(alias)
         graph, userel = [], set()
@@ -350,22 +382,10 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
         # the rows of the rest of the unit after aggregation.
         blended = _blend_parts(unit, source, columns)
         if blended is not None:
-            def again(u: dict) -> Result:
-                return _compile_unit(u, rules, dialect, alias=alias, columns=columns,
-                                     measures=measures, table_of=table_of, logical=logical,
-                                     model=model, model_graph=model_graph, types=types,
-                                     row_formulas=row_formulas, text_key=text_key_in,
-                                     renames=renames)
             return _blend_statement(unit, blended, again, rules, dialect)
         # -- joins: a grouping column that does not live on the source needs one, and the
         # unit's join_graph is the evidence for it. Refusing outright (as the old draft did)
         # was correct only while that evidence did not reach here.
-        def again(u: dict) -> Result:
-            return _compile_unit(u, rules, dialect, alias=alias, columns=columns,
-                                 measures=measures, table_of=table_of, logical=logical,
-                                 model=model, model_graph=model_graph, types=types,
-                                 row_formulas=row_formulas, text_key=text_key_in,
-                                 renames=renames)
         # MEASURES THAT ITERATE MEMBERS (a table's rows, a column's values) and evaluate an
         # expression over other rows per member: each is a statement at the members' grain,
         # aggregated again, joined to the rest on the visual's rows.
@@ -2406,7 +2426,7 @@ def _composite_form(formula: str, measures: dict[str, str], table_of: dict[str, 
 
 def _composite_statement(unit: dict, measures: dict[str, str], table_of: dict[str, str],
                          graph: list[dict], row_formulas: set[str], again, rules,
-                         dialect: str) -> Result | None:
+                         dialect: str, *, windows_only: bool = False) -> Result | None:
     """The unit with each composite measure (`_composite_form`) split into its parts: the
     parts compiled as measures of their own (joined on the visual's rows), then each
     composite's expression over its parts' values, row by row with DAX's blank rules. A row
@@ -2416,7 +2436,8 @@ def _composite_statement(unit: dict, measures: dict[str, str], table_of: dict[st
         if m.get("formula_language") == "dax" and m.get("formula"):
             c = _composite_form(m["formula"], measures, table_of, graph, row_formulas,
                                 home=(unit.get("warehouse_tables") or [None])[0])
-            if c is not None:
+            if c is not None and (not windows_only or any(
+                    _window_form(part, measures, table_of, row_formulas) for part in c[1])):
                 comps[m["name"]] = c
     if not comps:
         return None
