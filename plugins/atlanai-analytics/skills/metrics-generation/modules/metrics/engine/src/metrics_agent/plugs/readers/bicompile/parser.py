@@ -2250,6 +2250,8 @@ class _Parser:
             return self._intersect_count()
         if self._dax and up == "SWITCH":
             return self._switch()
+        if self._dax and up in {"PERCENTILE.EXC", "PERCENTILE.INC", "PERCENTILEX.EXC", "PERCENTILEX.INC"}:
+            return self._percentile(up)
         if self._dax and up == "COUNTROWS":
             return self._countrows()
         if self._dax and up == "SELECTEDVALUE":
@@ -3514,6 +3516,67 @@ class _Parser:
             return sql
         raise CompileError(f"COUNTROWS of {head or 'that table'}: only the measure's own "
                            f"table, FILTER over it, or the VALUES of a column is compiled")
+
+    def _percentile(self, name: str) -> str:
+        """Evaluate a literal percentile at this statement's grain. Column percentiles omit
+        blanks; iterator percentiles retain them as the first ranked members."""
+        if self.dialect != "duckdb" or self.row_level:
+            raise CompileError(f"{name} needs a DuckDB aggregate over the statement's rows")
+        end, args = _call_args(self.t, self.i)
+        iterator = name.startswith("PERCENTILEX")
+        if end is None or len(args) != (3 if iterator else 2):
+            raise CompileError(f"{name}: wrong number of arguments")
+        k = args[-1]
+        if len(k) != 1 or k[0][0] != "num" or not re.fullmatch(r"(?:0|1)(?:\.[0-9]{1,15})?", k[0][1]):
+            raise CompileError(f"{name} needs a numeric literal percentile between zero and one")
+        fraction = k[0][1]
+        exclusive = name.endswith(".EXC")
+        if float(fraction) > 1 or (exclusive and float(fraction) in (0, 1)):
+            raise CompileError(f"{name}: percentile outside its supported range")
+        gates = [self.row_filter] if self.row_filter else []
+        src = _bare(self.home[1]) if self.home else None
+        if iterator:
+            tab = self._table_arg(args[0])
+            if tab is None:
+                head, inside = _call_head(args[0])
+                parts = _split_top(inside) if inside else []
+                if head == "FILTER" and len(parts) == 2:
+                    tab = self._table_arg(parts[0])
+                    gates.append(self._row_predicate(parts[1]))
+            if src is None or tab != src:
+                raise CompileError(f"{name} needs the rows of the statement's own table")
+        else:
+            col = self._column_arg(args[0])
+            if col is None or (col[1] and col[1] != src):
+                raise CompileError(f"{name} needs a column of the statement's own table")
+        tokens = args[-2]
+        sub = self._child(tokens, row_filter=None, inlining=self.inlining, share_vars=True)
+        sub.row_level = True
+        try:
+            value = sub.parse()
+        finally:
+            self._absorb(sub)
+        if not re.search(rf"\b{re.escape(self.alias)}\.", value) or self._blank_kind(value) in ("str", "bool"):
+            raise CompileError(f"{name} needs a numeric value depending on a source row")
+        if not iterator:
+            gates.append(f"({value}) IS NOT NULL")
+        # Keep filtering separate from the ranked value: FILTER removes a row entirely,
+        # whereas a BLANK iterator expression still occupies one rank.
+        population = f"LIST({value} ORDER BY {value} NULLS FIRST)"
+        if gates:
+            population += " FILTER (WHERE " + " AND ".join(f"({g})" for g in gates) + ")"
+        rank = (f"{fraction} * (n + 1)" if exclusive else f"1 + {fraction} * (n - 1)")
+        sql = ("(SELECT CASE WHEN n IS NULL OR n = 0 THEN NULL "
+               "WHEN r < 1 OR r > n THEN ERROR('percentile rank outside population') "
+               "WHEN r = FLOOR(r) THEN lo "
+               "ELSE COALESCE(lo, 0) + (r - FLOOR(r)) * (hi - COALESCE(lo, 0)) END "
+               "FROM (SELECT n, r, CAST(vals[CAST(FLOOR(r) AS BIGINT)] AS DOUBLE) AS lo, "
+               "CAST(vals[CAST(CEIL(r) AS BIGINT)] AS DOUBLE) AS hi "
+               f"FROM (SELECT vals, n, {rank} AS r FROM (SELECT vals, LEN(vals) AS n "
+               f"FROM (SELECT {population} AS vals) AS population) AS sized) AS ranked) AS bounds)")
+        self.i = end + 1
+        self.used.append("engine.dax_percentile")
+        return self._combine(name, {}, sql, [])
 
     def _row_iterator(self, up: str, emit: dict) -> str:
         """`SUMX(T, expr)` and the like over the measure's own table: the expression is

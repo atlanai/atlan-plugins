@@ -72,6 +72,28 @@ class DaxConformanceTest(unittest.TestCase):
         self.assertTrue(got.sql, got.reason)
         return ' '.join(got.sql.split())
 
+    @unittest.skipUnless(importlib.util.find_spec("duckdb"), "needs DuckDB")
+    def test_percentiles_interpolate_the_filtered_population(self):
+        import duckdb
+
+        with duckdb.connect() as db:
+            db.execute("ATTACH ':memory:' AS shop")
+            db.execute("CREATE SCHEMA shop.sales")
+            db.execute("CREATE TABLE shop.sales.orders(amount DOUBLE)")
+            db.execute("INSERT INTO shop.sales.orders VALUES (NULL), (NULL), (4), (10), (16)")
+            def value(formula):
+                with mock.patch.dict(MEASURES, {'quantile': formula}):
+                    return db.execute(self.sql('Quantile')).fetchone()[0]
+
+            self.assertEqual(value('PERCENTILE.EXC(Orders[Amount], 0.25)'), 4)
+            self.assertEqual(value('PERCENTILE.INC(Orders[Amount], 0.25)'), 7)
+            self.assertIsNone(value('PERCENTILEX.INC(Orders, Orders[Amount], 0.25)'))
+            self.assertEqual(value('PERCENTILEX.INC(Orders, Orders[Amount], 0.375)'), 2)
+            self.assertEqual(value('PERCENTILEX.EXC(Orders, Orders[Amount] * 2, 0.75)'), 26)
+            self.assertIsNone(value('PERCENTILEX.EXC(FILTER(Orders, FALSE()), Orders[Amount], 0.5)'))
+            with self.assertRaisesRegex(duckdb.Error, "percentile rank"):
+                value('PERCENTILE.EXC(Orders[Amount], 0.1)')
+
     # -- `^` before the sign
     def test_power_binds_tighter_than_unary_minus(self):
         self.assertIn('-POWER(2, 2)', self.sql('Neg Power'))
