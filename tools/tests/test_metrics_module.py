@@ -328,11 +328,15 @@ class SnapshotTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             with driver.operation_lock(root):
-                with self.assertRaisesRegex(ValueError, 'Another metrics build'):
+                with self.assertRaisesRegex(ValueError, 'Another metrics build') as busy:
                     with driver.operation_lock(root):
                         self.fail('Concurrent operation acquired the runtime lock.')
             with driver.operation_lock(root):
                 pass
+        # Codex final round 13, PR 270 at 1c3b8ac1, turn 3: the refusal said "This needs fixing", and the call was sent
+        # a third time; it names the way on, waiting for the call that holds the lock, never sending this one again.
+        self.assertIn('never send this one again', busy.exception.fix)
+        self.assertIn('job status', busy.exception.fix)
 
     def test_incomplete_skill_only_install_reports_missing_plugin_module(self):
         with tempfile.TemporaryDirectory() as temp:
