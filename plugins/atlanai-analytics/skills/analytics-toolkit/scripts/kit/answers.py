@@ -19,4 +19,11 @@ def record_answer(folder, text):
     if after:
         job['expect'] = after
     save_job(folder, job)
-    return reply(folder, job, {'recorded': text}, {'kind': 'question', 'run': after} if after else None)
+    # The card is named with how to get it: with a bare move, a Codex run wrote its own "What would you like next: another
+    # question, an accuracy check, ...?" and never got the card (demo-off-script at aa79bcd8, turn 13).
+    return reply(folder, job, {'recorded': text}, {'kind': 'question', 'run': after, 'say': AFTER.format(card=after)}
+                 if after else None)
+
+
+AFTER = ("question get {card} now, with the card's one sentence as --free-text - on stdin (<<'EOF'): its card carries "
+         "the answer card and asks what next. Show it as its relay says, with no question or words of your own around it.")

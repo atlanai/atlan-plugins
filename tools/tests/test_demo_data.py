@@ -1058,7 +1058,12 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(typed['next']['kind'], 'skill', 'their question at a card that takes it is its typed reply')
         self.assertIn("answer record --question - with it on stdin (<<'EOF')", typed['next']['say'])
         answered = kit.answers.record_answer(self.folder, 'How does that split by month?')
-        self.assertEqual(answered['next'], {'kind': 'question', 'run': 'demo.ask.after_answer'})
+        self.assertEqual((answered['next']['kind'], answered['next']['run']), ('question', 'demo.ask.after_answer'))
+        # demo-off-script at aa79bcd8 (2026-12-04), turn 13: with a bare move the model asked its own "What would you like
+        # next: ...?"; the move says to get the card, with its sentence on stdin, and to add no question of its own.
+        self.assertIn("question get demo.ask.after_answer now, with the card's one sentence as --free-text - on stdin",
+                      answered['next']['say'])
+        self.assertIn('no question or words of your own', answered['next']['say'])
 
     def test_an_aside_at_a_card_that_takes_typed_words_leaves_it_open(self):
         # demo-off-script at fc1e83f6 (2026-12-03), turn 7: "Can you use the past queries too?" (a change) went through
