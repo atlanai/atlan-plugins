@@ -391,6 +391,10 @@ def choose(folder, option_id, evidence=None, typed=None):
         known.update({d['id']: {'id': d['id'], 'leads_to': q.get('leads_to'), 'sets': 'sample'} for d in on_offer(job.get('samples'))})
     if known and opt not in known and not ('composed_by' in q and opt.isdigit()):
         raise FlowError(f'{qid} has no option {opt!r}. Options: {", ".join(sorted(known))}.')
+    if not known and not ('composed_by' in q and opt.isdigit() and (q.get('leads_to') or {}).get('kind') != 'stop'):
+        # A card that offers no options takes no pick: `question choose demo.wrap.close.x` was recorded (validation of
+        # PR 270 at 89466741, 2026-12-04).
+        raise FlowError(f'{qid} offers no options, so nothing is picked on it. Run job state for where the job stands.')
     picked = known.get(opt) or known.get(opt.split('+')[0], {})
     job['picks'][qid] = opt
     job.setdefault('picked_at', {})[qid] = time.time()
