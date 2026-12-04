@@ -1046,7 +1046,7 @@ class DemoFlow(unittest.TestCase):
 
     def test_a_shared_move_is_written_once_and_resolved_on_load(self):
         # PR 270 design review #7: the accuracy-check move was copied word for word into two options.
-        self.assertEqual((SKILL / 'flow.json').read_text().count("Check this demo's run on 8 questions"), 1)
+        self.assertEqual((SKILL / 'flow.json').read_text().count("Check this demo's run on its sample's own 8 questions"), 1)
         raw = json.loads((SKILL / 'flow.json').read_text())
         next(o for o in raw['questions']['demo.ask.after_answer']['options'] if o['id'] == 'check')['leads_to'] = \
             {'same_as': 'demo.ask.ready.nothing'}

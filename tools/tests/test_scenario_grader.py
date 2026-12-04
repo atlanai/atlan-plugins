@@ -699,6 +699,16 @@ CASES = [
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}}],
          'shown': ["The questions are loaded and each known answer runs on Fixit's data."]},
      'turn 9: demo.check.run_set: EVAL todo ran before the pick'),
+    # Design rule (the owner, 2026-12-04): the demo's check runs the sample's own set, shipped whole; drafting one with
+    # eval-generation (as every Codex final round did before it) is not the demo's path
+    ('expected-sequence-followed', 'demo-check-drafted-its-questions', {'reconstructed': True,
+         'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 9,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 scope.py inputs --project .'}},
+                   {'name': 'Bash', 'input': {'command': 'python3 scope.py pick --gen G --limit 8'}},
+                   {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
+                   {'name': 'Bash', 'input': {'command': 'python3 check.py show --evals E | python3 toolkit.py question get demo.check.run_set --options -'}}],
+         'shown': ['Test your agent on these 8 questions?']},
+     "turn 9: demo.check.run_set: SCOPE inputs drafted questions; the demo's check runs the sample's own set"),
     # Audit #5, the walk on Fixit (2026-12-03): after Test, ACC result's lines, misses and reply line were the model's
     # own assembly, with no card: a resumed session found none open
     ('expected-sequence-followed', 'score-assembled-without-its-card', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',

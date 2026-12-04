@@ -130,9 +130,27 @@ def checks(project: pathlib.Path, run: pathlib.Path) -> list:
     return found
 
 
+# A demo's sample ships the set its check runs, stored whole (questions, trusted SQL, the metric each tests, its class)
+# with no answers: the owner, 2026-12-04. The demo drafts no questions; own data still generates them.
+DEMO_SET = "demo-check.jsonl"
+
+
+def install_demo_set(project: pathlib.Path, run: pathlib.Path) -> None:
+    """In a demo's folder, put its sample's set in the project's sets, once: the job names the sample."""
+    job = job_for(project, run) or {}
+    if not (job.get("samples") and job.get("dataset")):
+        return
+    shipped = pathlib.Path(job["samples"]) / job["dataset"] / "evals" / DEMO_SET
+    dest = layout.evals(project) / "sets" / DEMO_SET
+    if shipped.is_file() and not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(shipped.read_bytes())
+
+
 def cmd_start(a) -> dict:
     project = pathlib.Path(a.project)
     run = find_run(project, a.run)
+    install_demo_set(project, run)
     found = sets(project)
     # Every check runs the raw-source pass beside the context pass, whoever starts it: a person
     # asking here directly, the build or the demo. There is no way to leave it out.
