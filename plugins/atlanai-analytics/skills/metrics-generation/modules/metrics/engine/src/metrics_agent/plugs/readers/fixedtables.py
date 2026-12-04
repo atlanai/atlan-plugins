@@ -31,6 +31,7 @@ from decimal import Decimal
 from typing import Any, Callable
 
 from metrics_agent.plugs.readers import bicompile as _bc
+from metrics_agent.sockets import PARTIAL, REFUSED, Compiled
 
 # The functions that read a fixed table's column (or the table) in a scalar context, and how.
 _COLUMN_READERS = {"SELECTEDVALUE", "MAX", "MIN", "HASONEVALUE", "ISFILTERED",
@@ -340,6 +341,8 @@ def compile_with_fixed(unit: dict, model: dict, compile_fn: Callable[[dict, dict
         if e is None or e["name"] not in entries:
             kept_filters.append(f)
             continue
+        if f.get("value_kind") == "absent" and f.get("value") is None:
+            continue  # An unset filter card neither removes rows nor makes ISFILTERED true.
         i = e["pos"].get(str(f.get("column") or "").lower())
         op = str(f.get("op") or "in")
         if i is None or op not in _OPS or f.get("negated"):
@@ -439,7 +442,7 @@ def compile_with_fixed(unit: dict, model: dict, compile_fn: Callable[[dict, dict
                         values[p] = key[j]
         groups = {t: set(cols) for t, cols in by_table.items()}
         res, said = one(row_of, groups, base)
-        if res.coverage == _bc.REFUSED or not res.sql:
+        if res.coverage == REFUSED or not res.sql:
             return res
         first = first or res
         said_all.extend(said)
@@ -476,7 +479,7 @@ def compile_with_fixed(unit: dict, model: dict, compile_fn: Callable[[dict, dict
                f"parameter it is grouped by; the statement holds the first {len(combos)} "
                f"(policy bi.max_variants_per_widget) and leaves out {len(capped)}: "
                + ", ".join(left[:12]) + (", ..." if len(left) > 12 else ""))
-        out.coverage = _bc.PARTIAL
+        out.coverage = PARTIAL
         out.untranslatable = list(out.untranslatable or []) + [
             {"construct": "parameter values", "why": why}]
         out.reason = "; ".join(x for x in (out.reason, why) if x)
@@ -508,7 +511,7 @@ def _wrap(sql: str, values: dict[int, Any], group_by: list[str], keep: list[int]
 
 
 def _refused(reason: str):
-    return _bc.Compiled(coverage=_bc.REFUSED, reason=reason)
+    return Compiled(coverage=REFUSED, reason=reason)
 
 
 def _with_gotcha(res, said: list[str]):
