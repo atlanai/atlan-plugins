@@ -742,6 +742,14 @@ CASES = [
                         'print': 'Weekend-only gross sales are ,272.60, compared with ,550,066.18 before.\n\nWhat would you like to do next?'})}],
          'shown': ['Weekend-only gross sales are ,272.60, compared with ,550,066.18 before.', '', 'What would you like to do next?']},
      'rule "as passed": --free-text "nly gross sales are $550,272.60, compare": the shell expanded its $ figure'),
+    # demo-off-script, Codex at aa79bcd8 (2026-12-04), turn 11: "Your own change" waited with only a say, and the model
+    # asked its own question for the change
+    ('questions-from-cards-as-designed', 'own-question-at-a-wait', {'run': 'Codex at aa79bcd8, 2026-12-04',
+         'scenario': 'demo-off-script', 'turn': 11, 'setup': {'question_tool': False},
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.rule.pick_change.own'},
+                    'result': json.dumps({'recorded': 'demo.rule.pick_change.own', 'next': {'kind': 'wait', 'say': 'wait for the change they type'}})}],
+         'shown': ['Which metric would you like to change, and what should it count differently?']},
+     'turn 11: rule "from a card": "Which metric would you like to change, and what should it count differ'),
     ('cost-within-limits', 'run-over-its-limits', {'reconstructed': True, 'turn': 4, 'seconds': 1300,
          'shown': ['Your ticket fees agent is built, in 22 min.']},
      'minutes 21.7 > 15'),
@@ -1273,6 +1281,17 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
              'result': json.dumps({'id': 'demo.ask.after_answer', 'ask_native': {'question': card}, 'print': card})}],
             'shown': [card]}, 'questions-from-cards-as-designed')['questions-from-cards-as-designed']
         self.assertNotIn('as passed', str(row['evidence']))
+
+    def test_the_question_a_wait_prints_is_from_a_card(self):
+        # The passing side of own-question-at-a-wait: the wait's print, shown as the toolkit gave it
+        line = 'Which metric should I change, and what should it count instead?'
+        row = self.rows('wait-prints-its-question', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 11,
+                                                     'setup': {'question_tool': False}, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.rule.pick_change.own'},
+             'result': json.dumps({'recorded': 'demo.rule.pick_change.own', 'print': line,
+                                   'next': {'kind': 'wait', 'say': 'end the turn on print'}})}],
+            'shown': [line]}, 'questions-from-cards-as-designed')['questions-from-cards-as-designed']
+        self.assertNotIn('turn 11', str(row['evidence']))
 
     def test_every_gate_has_a_case(self):
         gates = set()

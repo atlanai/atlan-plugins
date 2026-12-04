@@ -416,7 +416,8 @@
      "match": "Edit",
      "leads_to": {
       "kind": "wait",
-      "say": "ask in plain chat which questions to change and how, then change them with CHECK edit and CHECK drop, as accuracy-check says",
+      "print": "Which questions should I change, and how?",
+      "say": "end the turn on print; on their reply, change them with CHECK edit and CHECK drop, as accuracy-check says",
       "then": {
        "kind": "question",
        "run": "demo.check.run_set",
@@ -648,7 +649,8 @@
      "description": "Type the change you want.",
      "leads_to": {
       "kind": "wait",
-      "say": "wait for the change they type",
+      "print": "Which metric should I change, and what should it count instead?",
+      "say": "end the turn on print; their reply is the change to make",
       "then": {
        "same_as": "demo.rule.pick_change.proposed"
       }
