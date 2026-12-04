@@ -383,6 +383,16 @@ def job_for(project: pathlib.Path, run: pathlib.Path):
     return None
 
 
+def with_toolkit(result, a):
+    """A result in a toolkit job's folder names `toolkit`, the exact command that runs the toolkit, as the job records
+    it: results that name toolkit steps (question get ...) carried none (validation of PR 270 at 89466741, 2026-12-04)."""
+    try:
+        job = job_of(pathlib.Path(a.evals)) if isinstance(result, dict) and getattr(a, "evals", None) else None
+    except (OSError, ValueError):
+        job = None
+    return {**result, "toolkit": job["toolkit"]} if job and job.get("toolkit") else result
+
+
 def job_of(ev: pathlib.Path):
     """The toolkit's job that holds this check's run, or None."""
     run = run_of(ev)
@@ -889,7 +899,7 @@ def main(argv=None) -> int:
     c.set_defaults(func=cmd_link)
     a = p.parse_args(argv)
     try:
-        print(json.dumps(a.func(a), indent=1, default=str))
+        print(json.dumps(with_toolkit(a.func(a), a), indent=1, default=str))
         return 0
     except Blocked as e:
         print(json.dumps({"status": "BLOCKED", "reason": str(e)}))

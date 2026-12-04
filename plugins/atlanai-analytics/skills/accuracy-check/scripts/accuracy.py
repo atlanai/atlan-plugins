@@ -546,7 +546,8 @@ def main(argv=None) -> int:
     c.set_defaults(func=cmd_saved)
     a = p.parse_args(argv)
     try:
-        print(json.dumps(a.func(a), indent=1))
+        from check import with_toolkit  # this skill's own module, imported late: it imports this one
+        print(json.dumps(with_toolkit(a.func(a), a), indent=1))
         return 0
     except Blocked as e:
         print(json.dumps({"status": "BLOCKED", "reason": str(e)}))

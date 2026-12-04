@@ -32,5 +32,34 @@ class ToolkitPathTest(unittest.TestCase):
             self.assertEqual(g['toolkit'], f'python3 "{TOOLKIT.resolve()}"')
 
 
+class CheckResultsNameTheToolkit(unittest.TestCase):
+    def test_acc_and_check_results_in_a_job_name_the_toolkit_the_job_records(self):
+        # Validation of PR 270 at 89466741 (2026-12-04): ACC result, ACC fixes and CHECK show, confirm and load name
+        # toolkit steps (question get ...) and carried no toolkit command. The job records it; skills never share paths.
+        import contextlib
+        import io
+        from unittest import mock
+        sys.path.insert(0, str(TOOLKIT.parent))
+        sys.path.insert(0, str(TOOLKIT.parents[2] / 'accuracy-check' / 'scripts'))
+        import accuracy
+        import check
+        import kit.job
+        with tempfile.TemporaryDirectory() as folder:
+            kit.job.save_job(folder, {'name': 'demo', 'flow': 'f.json'})
+            job = json.loads(next((Path(folder) / '.atlan-analytics').glob('*-job.json')).read_text())
+        self.assertEqual(job['toolkit'], f'python3 "{TOOLKIT.resolve()}"')
+        for module, argv, func in ((accuracy, ['result', '--evals', 'ev'], 'cmd_result'),
+                                   (accuracy, ['fixes', '--evals', 'ev', '--file', 'f'], 'cmd_fixes')):
+            for found, named in ((job, True), (None, False)):
+                out = io.StringIO()
+                with mock.patch.object(module, func, return_value={'status': 'ok'}), \
+                        mock.patch.object(check, 'job_of', return_value=found), contextlib.redirect_stdout(out):
+                    module.main(argv)
+                self.assertEqual('toolkit' in json.loads(out.getvalue()), named, (argv, found))
+        with mock.patch.object(check, 'job_of', return_value=job):
+            self.assertEqual(check.with_toolkit({'status': 'ok'}, mock.Mock(evals='ev'))['toolkit'], job['toolkit'])
+            self.assertNotIn('toolkit', check.with_toolkit({'status': 'ok'}, mock.Mock(evals=None)))
+
+
 if __name__ == '__main__':
     unittest.main()

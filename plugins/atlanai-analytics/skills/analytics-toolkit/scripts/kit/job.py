@@ -65,6 +65,9 @@ def job_path(folder, name):
 
 
 def save_job(folder, job):
+    # The job names the command that runs this toolkit, so another skill's results in this folder can name it too: a
+    # skill reaches another by name and command, never by its path (accuracy-check's ACC and CHECK results carried none).
+    job['toolkit'] = TOOLKIT
     p = job_path(folder, job['name'])
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({k: v for k, v in job.items() if not k.startswith('_')}, indent=1))
