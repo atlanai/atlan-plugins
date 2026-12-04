@@ -320,6 +320,16 @@ def aside(folder, qid, typed):
     stage = current_stage(job, steps(job, [])[0])
     if qid != job.get('expect') and qid not in stage.get('questions', []):
         raise FlowError(f'Not now: {qid} is not the open card. Run job state for where the job stands.')
+    # Their words are one of the card's options: that is their pick, never a detour (Codex final round 13, PR 270 at
+    # 1c3b8ac1, turn 7: "Check how accurate it is" at demo.ask.after_answer went through aside, the check ran unpicked,
+    # its first card was refused and its task list never moved).
+    word = typed.strip().strip('."\'!').strip().lower()
+    named = next((o for o in options_of(q) if not o.get('hidden') and word in (
+        o['id'], str(o.get('label', '')).lower(), str(o.get('label', '')).lower().replace(' (recommended)', ''))), None)
+    if named:
+        raise FlowError(f'"{typed.strip()}" is the card\'s option {named.get("label") or named["id"]}: their pick, not a '
+                        f'detour. Record it with question choose {qid}.{named["id"]}, then do what its result says.',
+                        {'kind': 'command', 'run': f'question choose {qid}.{named["id"]}'})
     job.setdefault('asides', []).append({'question': qid, 'typed': typed})
     job['expect'] = qid
     job['again'] = qid
