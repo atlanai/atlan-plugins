@@ -170,7 +170,11 @@ def cmd_start(a) -> dict:
     # The one set is the questions written for this agent: the person picked the check, and "Which questions?" offered
     # only those (2026-11-26).
     if len(found) == 1 and found[0]["written"]:
-        return {**out, "next": "load", "load": found[0]["file"]}
+        # The next command whole, with this check's values filled: a bare "load" left --project for the model to
+        # remember, which is how CHECK start failed on Desktop (validation of PR 270 at 7dca52d0).
+        load = f'{CHECK} load --project "{project}" --file "{found[0]["file"]}" --run "{run}"'
+        return {**out, "next": "load", "load": found[0]["file"], "load_command": load,
+                "say": f"Load the set, drafting no questions: {load}"}
     # With a set the person brought, they choose, even when it is the only one: a caller that skips
     # this question tests questions nobody picked.
     q = lambda n: f"{n} question{'' if n == 1 else 's'}"  # noqa: E731
