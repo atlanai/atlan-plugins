@@ -228,9 +228,20 @@ def missed_words(ev, misses):
         known = ', '.join(_cell(x) for x in rows[0]) if rows and isinstance(rows[0], list) else 'not recorded'
         said = runs[-1] / 'answers' / f'{case}_rep0.json' if runs else None
         got = str((json.loads(said.read_text()) or {}).get('answer') or '').strip() if said and said.is_file() else ''
+        said = clipped(got) or 'nothing'
         lines.append(f'Question {n}' + (f', "{question}"' if question else '') + f': known answer {known}; your agent '
-                     f'answered {" ".join(got.split())[:160].rstrip(".") or "nothing"}.')
+                     f'answered {said}' + ('' if said.endswith('…') else '.'))
     return {'before': ' '.join(lines), 'after': 'On the next test.'} if lines else {}
+
+
+def clipped(text, limit=160):
+    """An answer cut to `limit` characters at a word, with an ellipsis: cut mid-word it read "including venue facili."
+    (Codex improve loop at aa79bcd8, turn 10)."""
+    text = ' '.join(str(text).split()).rstrip('.')
+    if len(text) <= limit:
+        return text
+    cut = text[:limit + 1].rsplit(' ', 1)[0] if ' ' in text[:limit + 1] else text[:limit]
+    return cut.rstrip(' ,;:.') + '…'
 
 
 def _cell(value):
