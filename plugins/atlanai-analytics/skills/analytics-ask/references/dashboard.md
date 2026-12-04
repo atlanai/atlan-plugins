@@ -33,7 +33,9 @@ give the layout in words and stop. Keep it real and small:
   self-contained HTML file in the working folder with the name above, inline CSS and SVG, no
   external scripts or fonts, readable in light and dark.
 - Every number comes from the same metrics and queries, run through the ask route. Do not
-  write new SQL for a number a metric already defines, and never type a number in by hand.
+  write new SQL for a number a metric already defines, and never type a number in by hand or
+  work one out in your own code: a total, difference or share on the page is a query's result
+  too.
 - Each tile names its metric, linked to its page in Atlan Trident when it has one.
 - Do not publish it anywhere. Then say where it is in one line: "[Open your dashboard](<file
   URL>) in your browser. It's in this folder." for a file, as a link, never its path written

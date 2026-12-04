@@ -229,13 +229,39 @@ def dashboard(r):
     results = set()
     for part in t['results']:
         results |= numbers_in(result_text(part))
+    results |= kept_rows(r)
     shown = {x for x in numbers_in(text, least=3) if not YEAR.match(x)}
-    loose = sorted(shown - results)
+    # A share a query returns as a fraction reads as a percentage on the page (0.714... as 71.4%).
+    fractions = [float(x) for x in results if '.' in x and float(x) <= 1]
+    loose = sorted(x for x in shown - results if not as_percent(x, text, fractions))
     remote = re.findall(r'<script[^>]+src=["\']https?://', html)
     evidence = (f'{pages[-1].name}: {len(shown)} numbers, not in a query result: {loose[:4]}'
                 + (f'; loads {len(remote)} remote script(s)' if remote else ''))
     ok = bool(shown) and not loose and not remote
     return Result(ok, evidence, steps={n + 1: (ok, evidence)})
+
+
+def kept_rows(r):
+    """The numbers of every query the run's helper ran, as it keeps them (`results/queries.jsonl`, and a large result's
+    own file): a session's script that runs `execute` shows its rows nowhere else (Codex final round 4, PR 270 at
+    66e6706a: 12 of the Fixit dashboard's 15 numbers came from queries its own script ran)."""
+    out = set()
+    for run in run_folders(r.path):
+        for f in [run / 'results' / 'queries.jsonl'] + sorted((run / 'results').glob('execute-*.json')) + \
+                sorted((run / 'results').glob('answer-*.json')):
+            try:
+                out |= numbers_in(f.read_text(errors='ignore'))
+            except OSError:
+                continue
+    return out
+
+
+def as_percent(number, text, fractions):
+    """Whether a number the page shows as a percentage is a fraction a query returned, rounded as shown."""
+    if not re.search(re.escape(number) + r'\s*%', text.replace(',', '')):
+        return False
+    places = len(number.partition('.')[2])
+    return any(abs(f * 100 - float(number)) <= 0.5 * 10 ** -places + 1e-9 for f in fractions)
 
 
 # A value printed as the machine holds it: six decimals or more.

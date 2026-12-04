@@ -87,6 +87,10 @@ class CardExecution(unittest.TestCase):
         # a file named "-" and came back blocked; this test accepted blocked and could not fail.
         self.assertEqual(result['status'], 'ok', result)
         self.assertEqual(len(result['rows']), 1, result)
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03): a session's own script ran execute for a dashboard and its
+        # rows were seen nowhere else; every query's rows are kept in the run, as they came back
+        kept = [json.loads(line) for line in (self.run.root / 'results' / 'queries.jsonl').read_text().splitlines()]
+        self.assertEqual(kept[-1], {'command': 'execute', 'columns': result.get('columns'), 'rows': result['rows']})
 
     def test_edit_metric_reaches_the_embedded_card_notes(self):
         card = self.card()
