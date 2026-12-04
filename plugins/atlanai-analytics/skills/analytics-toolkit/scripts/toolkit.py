@@ -2,6 +2,7 @@
 """Analytics Toolkit: the commands the Atlan Analytics skills run, as <noun> <verb>.
 
     toolkit.py [--folder F] job start --flow <flow.json> [--samples <dir>]   # a skill's stages, questions, chips
+                                                            # (--folder before the noun or after the verb)
     toolkit.py [--folder F] job state                       # stage, open, next question, due chips, tracker
     toolkit.py [--folder F] job tasks --kept yes|no         # whether this session keeps a task list
     toolkit.py [--folder F] question get <id> [--free-text T|-] [--options <file>|-]   # --options: a composed card's options, or a text_from card's result
@@ -81,9 +82,16 @@ def parser():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--folder', default='.', help='The working folder the job lives in')
     nouns = p.add_subparsers(dest='noun', required=True)
+    # --folder after the verb too: `toolkit.py job state --folder .` was refused "unrecognized arguments" (Desktop
+    # session, PR 270 at 2c94a2a9, 2026-12-04 19:48:09). SUPPRESS keeps the one given before the noun when none follows.
+    folder = argparse.ArgumentParser(add_help=False)
+    folder.add_argument('--folder', default=argparse.SUPPRESS, help='The working folder the job lives in')
 
     def verbs(noun, help_):
-        return nouns.add_parser(noun, help=help_).add_subparsers(dest='verb', required=True)
+        sub = nouns.add_parser(noun, help=help_).add_subparsers(dest='verb', required=True)
+        add = sub.add_parser
+        sub.add_parser = lambda *a, **k: add(*a, parents=[folder], **k)
+        return sub
 
     job = verbs('job', "A skill's job: its flow, picks and run")
     s = job.add_parser('start', help="Start or resume the job from a skill's flow.json")

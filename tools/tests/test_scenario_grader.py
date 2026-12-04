@@ -385,6 +385,15 @@ CASES = [
                               'check.py start: error: the following arguments are required: --project'}],
          'shown': ['Six of Fixit\'s nine jobs made money.']},
      'check.py start: error: the following arguments are required: --project'),
+    # Desktop session, PR 270 at 2c94a2a9 (2026-12-04 19:48:09): `--folder` after the subcommand was refused. The toolkit
+    # now takes it in either place; a run of an older toolkit still fails here.
+    ('plugin-commands-no-failures', 'toolkit-folder-after-the-verb', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04',
+         'turn': 6,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 /p/analytics-toolkit/scripts/toolkit.py job state --folder . 2>&1 | head -c 2500'},
+                    'result': 'usage: toolkit.py [-h] [--folder FOLDER]\n                  {job,question,source,metrics,milestone,answer} ...\n'
+                              'toolkit.py: error: unrecognized arguments: --folder .'}],
+         'shown': ['Your agent got all 7 questions right.']},
+     'toolkit.py: error: unrecognized arguments: --folder .'),
     # design: a card the run composes (ready, save) comes from its helper, never written by the model
     ('expected-sequence-followed', 'card-written-by-model', {'reconstructed': True, 'turn': 5, 'calls': [],
          'shown': ['Your ticket fees agent is ready. Ask it anything.']},

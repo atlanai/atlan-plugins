@@ -18,6 +18,16 @@ class ToolkitPathTest(unittest.TestCase):
         result = json.loads(out.stdout)
         self.assertEqual(result['toolkit'], f'python3 "{TOOLKIT.resolve()}"')
 
+    def test_folder_is_taken_before_the_noun_or_after_the_verb(self):
+        # Desktop session, PR 270 at 2c94a2a9 (2026-12-04 19:48:09): `toolkit.py job state --folder .` failed
+        # "unrecognized arguments: --folder .". Both places name the same folder; one before the noun stays when none follows.
+        sys.path.insert(0, str(TOOLKIT.parent))
+        import toolkit
+        for argv in (['--folder', 'F', 'job', 'state'], ['job', 'state', '--folder', 'F'],
+                     ['question', 'choose', 'demo.x.y', '--folder', 'F'], ['--folder', 'F', 'metrics', 'step', '--model', 'm']):
+            self.assertEqual(toolkit.parser().parse_args(argv).folder, 'F', argv)
+        self.assertEqual(toolkit.parser().parse_args(['job', 'state']).folder, '.')
+
     def test_metrics_edit_and_an_error_name_it_too(self):
         # Validation of PR 270 at 89466741 (2026-12-04): metrics edit's results (ok, judgement, no_change, blocked) and
         # the status:error path carried no `toolkit`.
