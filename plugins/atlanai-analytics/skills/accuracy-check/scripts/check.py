@@ -539,6 +539,13 @@ def table(asked: dict) -> str:
 NO_ANNOUNCE = ("Write no line of your own about the questions or the question to come, before or after them: the chip "
                "and the table say it, and the question asks it.")
 
+# A reword keeps the question's trusted SQL and known answer, so it may change the words, never what is asked: a reword
+# that changes the meaning is scored against the old answer (validation of PR 270 at 4abe142f, 2026-12-04). Said where
+# an edit is made and in its result.
+REWORD = ("A reword keeps the question's meaning: its trusted SQL and known answer stay as they are. A change that asks "
+          "for something else (another period, measure, filter or grouping) is not a reword: drop that question with "
+          "CHECK drop instead.")
+
 # How the set and its question reach the person, said with them: a check ran its set with this question never asked,
 # and a Desktop run (PR 270 at 1d64d777, 2026-12-03) asked it with the questions never shown.
 ASK_NOW = ("Show `show_first` as it is, as its own chat message: the same words, the table exactly as printed, nothing "
@@ -546,7 +553,7 @@ ASK_NOW = ("Show `show_first` as it is, as its own chat message: the same words,
            "passed to that card as it is), else as one native question, its `text` first in the question's text, with "
            "its options unchanged. Run "
            "nothing until they pick: no answering agent, no collect. On Test, record it with CHECK confirm; on Edit, "
-           "change the set (CHECK edit, CHECK drop) and show it again; on Skip, stop the check. " + NO_ANNOUNCE)
+           "change the set (CHECK edit, CHECK drop) and show it again. " + REWORD + " On Skip, stop the check. " + NO_ANNOUNCE)
 
 
 def cmd_confirm(a) -> dict:
@@ -644,7 +651,8 @@ def cmd_edit(a) -> dict:
     (ev / "work" / CONFIRMED).unlink(missing_ok=True)   # the yes was to the set as it stood: show it and ask again
     number = next(n for n, r in enumerate(records, 1) if r is rec)
     return {"status": "ok", "evals": str(ev), "question": number, "id": rec["id"], "from": before, "to": text,
-            "set_file": str(set_file) if set_file.is_file() else None, "next": changed_next(ev)}
+            "set_file": str(set_file) if set_file.is_file() else None, "keeps": REWORD,
+            "next": f"{REWORD} {changed_next(ev)}"}
 
 
 def cmd_drop(a) -> dict:
