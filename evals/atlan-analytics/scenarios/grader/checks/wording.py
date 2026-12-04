@@ -93,9 +93,40 @@ def blocks(r):
 
 
 # Codex's own agent instructions ask for a short preamble before tool calls, and its runs do so: a line before the first
-# command in each of 10 turns of a saved Fixit run. Failing that would grade the host, not the skill.
-CODEX_PREAMBLE = ('rule "between steps": n/a on Codex: the host asks for a short preamble before tool calls (a line before '
-                  'the first command in every turn of a saved run) and sends no nudge')
+# command in each of 10 turns of a saved Fixit run. A preamble says what comes next; one that reports how the work stands
+# (a question's result, the scoring, differences found) is narration between steps all the same (Codex improve loop at
+# aa79bcd8, turn 8: "The checks found differences in the monthly fee take rate ...", turn 10: "Both previously missed
+# questions now match their known answers.").
+CODEX_PREAMBLE = ('rule "between steps" on Codex: a preamble before tool calls is allowed (the host asks for one), one that '
+                  "reports the work's state is not")
+STATE = re.compile(r"\b(?:are|is) back\b|\bfound\b|\bmatch(?:es|ed)?\b|\bmiss(?:es|ed)?\b|\bdifferences?\b"
+                   r"|\bscor(?:e|es|ed|ing)\b|\b\d+ of \d+\b|\b(?:right|wrong|correct)\b|\bpass(?:es|ed)\b|\bfail(?:s|ed)?\b"
+                   r"|\b\d+%|\bremaining\b", re.I)
+
+
+PLAN = re.compile(r"\s*(?:I['’]ll|I will|I['’]m going to|Next,? I)\b", re.I)
+
+
+def codex_between(t, fixed):
+    """On Codex, the model's own lines before a tool call: a preamble passes, a line on how the work stands fails."""
+    events = t.get('events') or []
+    last_call = max((i for i, (kind, _) in enumerate(events) if kind == 'call'), default=-1)
+    bad, aside = [], False
+    for i, (kind, text) in enumerate(events):
+        if kind == 'call':
+            aside = bool(ASIDE.search(text)) or (aside and not CARD_AGAIN.search(text))
+            continue
+        if i > last_call or aside:
+            continue
+        own = ' '.join(line for line in text.splitlines() if line.strip() and norm(line) not in fixed)
+        # A sentence of what the model will do is the preamble ("I'll find the metric changes behind both misses"); a
+        # report of how things stand is not.
+        found = next((m for x in re.split(r'(?<=[.!?])\s+', own) if not PLAN.match(x) for m in [STATE.search(x)] if m), None)
+        if found:
+            bad.append(f'between steps, how the work stands ("{found.group(0)}"): "{norm(own)[:60]}"')
+    return bad
+
+
 ASIDE = re.compile(r'question aside\b')
 CARD_AGAIN = re.compile(r'question get\b')
 
@@ -134,15 +165,15 @@ def between_steps(t, fixed):
 
 @check('own-words-follow-voice', 'wording', "The model's own words: no internals, process talk, Voice breaks or a sample's "
        "retired name, no case id or pass name, and none between steps: between tool calls only one line answering the host's "
-       "nudge, or an aside's answer, and no turn ending on its own line while helpers are pending (n/a on Codex, whose "
-       "instructions ask for a preamble before tool calls, said in the evidence)")
+       "nudge, or an aside's answer, and no turn ending on its own line while helpers are pending (on Codex, whose "
+       "instructions ask for a preamble before tool calls, a preamble line passes and one on how the work stands fails)")
 def own_words(r):
     fixed = {norm(line) for _, b in blocks(r) for line in b.splitlines()} | {norm(line) for line in r.x['welcome']}
     steps = {}
     codex = host(r.path).get('host') == 'codex'
     ids = case_ids(r)
     for n, t in enumerate(r.ts, 1):
-        between = [] if codex else between_steps(t, fixed)
+        between = codex_between(t, fixed) if codex else between_steps(t, fixed)
         if between:
             steps[n] = (False, between[:4])
         own = '\n'.join(line for line in t['shown'].splitlines() if norm(line) not in fixed)
