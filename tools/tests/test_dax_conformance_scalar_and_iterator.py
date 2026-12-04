@@ -72,6 +72,46 @@ class DaxConformanceTest(unittest.TestCase):
         self.assertTrue(got.sql, got.reason)
         return ' '.join(got.sql.split())
 
+    @unittest.skipUnless(importlib.util.find_spec('duckdb'), 'needs DuckDB')
+    def test_literal_lookup_is_one_context_independent_scalar(self):
+        import duckdb
+        unit = {'unit_id': 'u', 'warehouse_tables': ['items'], 'group_by': [],
+                'group_by_tables': [], 'filters': [], 'join_graph': [],
+                'measures': [{'name': 'Lookup', 'formula_language': 'dax',
+                              'formula': 'LOOKUPVALUE(Items[Price], Items[Name], "Bolt")'}]}
+
+        def sql():
+            got = bicompile.compile_unit(unit, self.rules, 'duckdb',
+                                        columns={'items': {'price', 'name', 'colour'}},
+                                        table_of={'items': 'items'},
+                                        types={('items', 'price'): 'double', ('items', 'name'): 'string'},
+                                        measures={}, text_key=True)
+            self.assertTrue(got.sql, got.reason)
+            return got.sql
+
+        with duckdb.connect() as db:
+            db.execute('CREATE TABLE items(price DOUBLE, name VARCHAR, colour VARCHAR)')
+            self.assertEqual(db.execute(sql()).fetchall(), [(None,)])
+            db.execute("INSERT INTO items VALUES (3, 'Bolt', 'Red'), (3, 'BOLT', 'Blue'), "
+                       "(9, 'Nut', 'Green')")
+            self.assertEqual(db.execute(sql()).fetchall(), [(3,)])
+            unit.update(group_by=['colour'], group_by_tables=['items'])
+            self.assertCountEqual(db.execute(sql()).fetchall(), [('Red', 3), ('Blue', 3), ('Green', 3)])
+            unit['measures'][0]['formula'] = (
+                'CALCULATE(LOOKUPVALUE(Items[Price], Items[Name], "Bolt"), Items[Colour] = "Green")')
+            self.assertCountEqual(db.execute(sql()).fetchall(), [('Red', 3), ('Blue', 3), ('Green', 3)])
+            db.execute("CREATE TABLE orders(item_name VARCHAR)")
+            db.execute("INSERT INTO orders VALUES ('Unlisted')")
+            unit.update(blank_rows='hidden', join_graph=[
+                {'from_table': 'orders', 'from_column': 'item_name', 'to_table': 'items',
+                 'to_column': 'name', 'cardinality': 'M:1', 'cross_filter': 'single',
+                 'is_active': True, 'kind': 'relationship'}])
+            self.assertCountEqual(db.execute(sql()).fetchall(),
+                                  [('Red', 3), ('Blue', 3), ('Green', 3), (None, 3)])
+            db.execute("INSERT INTO items VALUES (NULL, 'bolt', 'Red')")
+            with self.assertRaises(duckdb.Error):
+                db.execute(sql()).fetchall()
+
     # -- `^` before the sign
     def test_power_binds_tighter_than_unary_minus(self):
         self.assertIn('-POWER(2, 2)', self.sql('Neg Power'))

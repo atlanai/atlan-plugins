@@ -2252,6 +2252,8 @@ class _Parser:
             return self._switch()
         if self._dax and up == "COUNTROWS":
             return self._countrows()
+        if self._dax and up == "LOOKUPVALUE":
+            return self._literal_lookup()
         if self._dax and up == "SELECTEDVALUE":
             out = self._selected_dimension()
             if out is not None:
@@ -3296,6 +3298,57 @@ class _Parser:
                                "keep": None if self.slot_keep is None
                                else tuple(self.slot_keep)})
             return f"MAX(u.s{len(self.slots)})"
+        return sql
+
+    def _literal_lookup(self) -> str:
+        """A numeric result looked up by a literal text key on the measure's own table."""
+        end, args = _call_args(self.t, self.i)
+        if (end is None or len(args) != 3 or self.ctx is None or self.home is None
+                or self.dialect not in ("duckdb", "snowflake") or self.row_level
+                or self.error_conds is not None or self.date_set or self.slots is not None
+                or self.colmap is not None or self.ctx.top_n or self.ctx.measure_filtered
+                or any(len(a) != 1 for a in args)
+                or any(a[0][0] not in ("qualified", "quoted_qualified") for a in args[:2])
+                or args[2][0][0] != "str" or not args[2][0][1].startswith('"')
+                or len(args[2][0][1]) == 2):
+            raise CompileError("LOOKUPVALUE requires a numeric result and one literal text search "
+                               "on the same table in a supported dialect")
+        result, search = (a[0][1] for a in args[:2])
+        table = (_table_ref(result) or "").lower()
+        physical = self.home[0].get(table)
+        if (not physical or physical != self.home[1] or table != (_table_ref(search) or "").lower()
+                or any(not t or _bare(t) != _bare(physical) for _, t in self.ctx.filters)
+                or any(not t or _bare(t) != _bare(physical) for _, t, _ in self.ctx.groups)
+                or self.row_filter and (re.search(r"\bSELECT\b", self.row_filter, re.I)
+                    or any(a != self.alias for a in re.findall(r"\b(\w+)\.", self.row_filter)))):
+            raise CompileError("LOOKUPVALUE with another table's filter context is not compiled")
+        value, key = _column_ref(result), _column_ref(search)
+        value_type = str(self.ctx.types.get((table, value.lower())) or "").lower()
+        if (value_type not in {"int64", "double", "decimal", "currency", "integer", "decimalnumber"}
+                or not self.ctx.is_text(table, key) or not self.ctx.text_key
+                or any(f"{table}[{c.lower()}]" in self.ctx.row_formulas for c in (value, key))):
+            raise CompileError("LOOKUPVALUE needs an imported text search column and a physical numeric result")
+
+        def column(name: str) -> str:
+            name = self.ctx.renames.get((_bare(physical), name.lower()), name)
+            return f"lk.{_legal(name)}"
+
+        value, key = column(value), column(key)
+        literal = _sql_string(args[2][0][1], self.dialect)
+        predicate = f"{self._text_key(key)} = UPPER({literal})"
+        # A scalar SELECT DISTINCT preserves both BLANK and duplicate equal values; multiple
+        # distinct results are an error. DuckDB can be configured to silently pick one row,
+        # so make that error explicit there.
+        if self.dialect == "duckdb":
+            expr = (f"CASE WHEN COUNT(DISTINCT {value}) + "
+                    f"CASE WHEN COUNT(*) > COUNT({value}) THEN 1 ELSE 0 END > 1 "
+                    f"THEN ERROR('LOOKUPVALUE has multiple results') ELSE MIN({value}) END")
+        else:
+            expr = f"DISTINCT {value}"
+        sql = f"(SELECT {expr} FROM {physical} lk WHERE {predicate})"
+        self.ctx.lookup_scalars.add(sql)
+        self.i = end + 1
+        self.used.append("engine.dax_literal_lookup")
         return sql
 
     def _is_text_column(self, toks) -> bool:

@@ -869,6 +869,14 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
             and unit.get("blank_rows") == "hidden" and measures is not None and table_of:
         own_blank = {}
         for m in unit.get("measures", []):
+            name = _measure_alias(m["name"])
+            if ctx.lookup_scalars:
+                item = next((x for x in select if x.endswith(f" AS {name}")), "")
+                if any(lookup in item for lookup in ctx.lookup_scalars) and _constant_item(
+                        item, alias, ctx.lookup_scalars):
+                    # The virtual blank member sees the same unfiltered lookup as a stored member.
+                    own_blank[name] = item.rsplit(" AS ", 1)[0]
+                    continue
             if m.get("formula_language") != "dax" or not m.get("formula") \
                     or m["name"] in placed \
                     or _tables_read(m["formula"], measures, table_of, rows_only=True):
@@ -883,6 +891,14 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                 own_blank = None
                 break
             own_blank[_measure_alias(m["name"])] = empty
+
+    if (ctx.lookup_scalars and unit.get("group_by") and unit.get("blank_rows") == "hidden"
+            and _blank_member_test(source, list(model_graph or graph or []))
+            and (not own_blank or unit.get("top_n") or unit.get("distinct_rows")
+                 or any(_blank_in(f) is None for f in unit.get("filters") or []))):
+        res.coverage = REFUSED
+        res.reason = "the grouped LOOKUPVALUE may expose a blank member whose full row is not compiled"
+        return res
 
     if failed and not any(" AS " in x for x in select):
         # Nothing was translated. PARTIAL means "a statement, with a named gap"; with no
@@ -1436,7 +1452,8 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
             res.gotchas.append("the table's blank member is not listed: a filter of the "
                                "visual whose test of a blank is not read here")
     if not n_groups and select and not windowed and not unit.get("top_n") \
-            and not unit.get("distinct_rows") and all(_constant_item(x, alias) for x in select):
+            and not unit.get("distinct_rows") and all(
+                _constant_item(x, alias, ctx.lookup_scalars) for x in select):
         # A card of measures that read no row (a constant, a parameter written in as its
         # value, a context test): one value, as the visual shows it, never one per row of the
         # table the statement would otherwise read.
@@ -2503,10 +2520,12 @@ def _composite_statement(unit: dict, measures: dict[str, str], table_of: dict[st
     return r
 
 
-def _constant_item(item: str, alias: str) -> bool:
+def _constant_item(item: str, alias: str, lookup_scalars=()) -> bool:
     """Whether one select item reads no row of the statement: no column of any alias, no
-    aggregate, no subquery."""
+    aggregate, or subquery correlated to that row. A literal lookup reads its own table."""
     expr = item.rsplit(" AS ", 1)[0] if " AS " in item else item
+    for lookup in lookup_scalars:
+        expr = expr.replace(lookup, "0")
     if re.search(r"\b[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_\"]", expr) or "SELECT" in expr.upper() \
             or "__" in expr:
         # A column, a subquery, or a placeholder another statement fills (`__LODAGG1__`).
