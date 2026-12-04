@@ -122,6 +122,9 @@ def cmd_fixes(a) -> dict:
                               "with its own changes.")
             for m in each:
                 _check_changes(n, m["changes"])
+    problem = fix_problem(ev, fixes)
+    if problem:
+        raise Blocked(f"{problem} Correct it, then write the fixes again.")
     if (ev / "fixes.json").exists() and load(ev / "fixes.json", []) != fixes:
         # Each round's fixes, kept: a new miss is compared with what earlier fixes already changed. The same fixes
         # written again (a resumed session) are no new round (audit #14, 2026-12-03).
@@ -142,6 +145,12 @@ def cmd_fixes(a) -> dict:
                        "ask": ask, "next": after},
                       [(c, "completed") for c in CHECK_TASKS]
                       + list(zip(FIX_TASKS, ("completed", "pending", "pending"))), job_here(ev))
+
+
+def fix_problem(ev: pathlib.Path, fixes: list):
+    """Why a fix cannot be applied to the check's run as written, checked where it is written, or None."""
+    from check import fix_problem as checked, job_of  # this skill's own module, imported late: it imports this one
+    return checked(ev, fixes, (job_of(ev) or {}).get("run_dir"))
 
 
 def set_numbers(ev: pathlib.Path) -> dict:

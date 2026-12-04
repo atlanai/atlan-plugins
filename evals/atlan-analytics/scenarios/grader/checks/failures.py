@@ -79,12 +79,22 @@ def refusal(text):
     return None
 
 
-def rewritten(calls, refused, again):
+# A skill's helper a refusal can name as the way on, by the name its skill gives it, and the script that runs it.
+HELPERS = {'ACC': 'accuracy.py', 'CHECK': 'check.py', 'EVAL': 'analytics_eval.py'}
+
+
+def rewritten(calls, refused, again, reason=''):
     """Whether a call between a refused call and the same command again rewrote a file it names (a fix's request file,
-    corrected): then the command is the same but the request is not (Codex final round 4, PR 270 at 66e6706a, turn 10)."""
+    corrected), or ran the helper the refusal named to write it again: then the command is the same but the request is
+    not (Codex final round 4, PR 270 at 66e6706a, turn 10; final round 5 at 7592ae64, turn 9: the fixes card refused,
+    `ACC fixes` run as it said, rewriting the card's options file, then the card asked again)."""
     names = {p.rsplit('/', 1)[-1] for p in re.findall(r'[\w./-]+\.(?:json|jsonl|sql)\b', refused['input'].get('command', ''))}
     between = calls[calls.index(refused) + 1:calls.index(again)]
+    helpers = [re.compile(rf'{re.escape(HELPERS[who])}"?\s+{re.escape(what)}\b')
+               for who, what in re.findall(r'\b(ACC|CHECK|EVAL) (\w[\w-]*)', reason or '')]
     for c in between:
+        if c['name'] == 'Bash' and any(h.search(c['input'].get('command', '')) for h in helpers):
+            return True
         text = c['input'].get('command', '') if c['name'] == 'Bash' else str(c['input'].get('file_path') or '')
         writes = c['name'] in EDITS_ or SCRIPT_WRITES.search(text) or REDIRECT.search(text)
         if writes and any(name in text for name in names):
@@ -111,7 +121,7 @@ def recovers(r):
             named = sorted(set(NAMED.findall(reason)))
             if not after:
                 problem = f'refused {command(c)}, then no plugin call: went on past it'
-            elif cmd in after and not rewritten(t['calls'], c, own[i + 1 + after.index(cmd)]):
+            elif cmd in after and not rewritten(t['calls'], c, own[i + 1 + after.index(cmd)], reason):
                 problem = f'sent the refused {command(c)} again unchanged'
             elif named and not any(name in a for name in named for a in after):
                 problem = f'refused {command(c)} named {", ".join(named)}; the next calls ran neither'

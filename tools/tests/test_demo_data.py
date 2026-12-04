@@ -1155,7 +1155,7 @@ class DemoFlow(unittest.TestCase):
         def check(example):
             fixes.write_text(json.dumps([{**fix, 'changes': [{'path': 'examples', 'value': [example]}]}]))
             with mock.patch.object(kit.metrics, 'Project'), mock.patch.object(kit.metrics, 'layout'), \
-                    mock.patch.object(kit.metrics, '_select', return_value=('metric', None, None, metric)):
+                    mock.patch.object(kit.metrics, '_context', return_value=([metric], [])):
                 kit.metrics.check_fixes('run', fixes, 'demo.check.pick_fixes')
         with self.assertRaises(kit.flow.FlowError) as refused:
             check({'source': 'past-query', 'sql': 'SELECT 1', 'group_by': ['Order Month']})
@@ -1164,6 +1164,43 @@ class DemoFlow(unittest.TestCase):
         self.assertIn('ACC fixes', refused.exception.next['say'])
         self.assertIn('question get demo.check.pick_fixes', refused.exception.next['say'])
         check({'source': 'past-query', 'sql': 'SELECT 1', 'group_by': ['Region']})   # a declared dimension: offered
+
+    def test_acc_fixes_refuses_a_fix_that_would_fail_its_test_so_the_card_is_never_refused(self):
+        # Codex final round 5, PR 270 at 7592ae64 (2026-12-03), turn 9: `ACC fixes` wrote a fix whose example had no
+        # `source`; only the fixes card refused it ("the toolkit refused the expected card"). The check runs where the
+        # fixes are written, against the run's metrics, and names the fix and the error.
+        sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))
+        import accuracy
+        import argparse
+        from context_contracts import METRIC_SPEC
+        project = self.folder / 'proj'
+        run = project / '.atlan-analytics' / 'run_a'
+        ev = project / '.atlan-analytics' / 'evals' / 'run_a'
+        (run / 'context').mkdir(parents=True)
+        (ev / 'eval').mkdir(parents=True)
+        (ev / 'eval' / 'cases.jsonl').write_text('{"case_id": "q1"}\n')
+        metric = {'name': 'Net Revenue', 'display_name': 'Net Revenue', 'description': 'Revenue after refunds.',
+                  'definition': {'spec_version': METRIC_SPEC, 'version': 1, 'dialect': 'sqlite',
+                                 'formula': 'SUM(S.ORDERS.AMOUNT)', 'aggregation': {'type': 'sum'},
+                                 'output': {'alias': 'net_revenue', 'datatype': 'decimal'},
+                                 'source': {'entity': 'S.ORDERS', 'alias': 'orders', 'table': 'S.ORDERS'}}}
+        (run / 'context' / 'metrics.json').write_text(json.dumps([metric]))
+        fix = {'misses': ['q1'], 'why': 'Monthly', 'metric': 'Net Revenue', 'rule_now': 'one total', 'rule_proposed': 'by month'}
+        given = self.folder / 'proposed.json'
+
+        def write(example):
+            given.write_text(json.dumps([{**fix, 'changes': [{'path': 'examples', 'value': [example]}]}]))
+            with mock.patch.object(accuracy, 'job_here', return_value=None), \
+                    mock.patch.object(accuracy, 'score_cards_fixes', return_value=None), \
+                    mock.patch('check.job_of', return_value={'run_dir': str(run)}):
+                return accuracy.cmd_fixes(argparse.Namespace(evals=str(ev), file=str(given), workspace=None))
+        with self.assertRaises(accuracy.Blocked) as refused:
+            write({'sql': 'SELECT 1'})
+        self.assertIn('Fix 1 would fail its test on Net Revenue: definition.examples[0].source is required',
+                      str(refused.exception))
+        self.assertIn('write the fixes again', str(refused.exception))
+        self.assertFalse((ev / 'fixes.json').exists())   # nothing written, so no card offers it
+        self.assertEqual(write({'sql': 'SELECT 1', 'source': 'accuracy-check'})['status'], 'ok')
 
     def test_the_fixes_card_is_composed_in_code(self):
         sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))

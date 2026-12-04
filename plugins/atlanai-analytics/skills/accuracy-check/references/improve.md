@@ -32,7 +32,8 @@ failed and, when the set gave a note, the question's `question_spec` in
   period that moves with the calendar and the trusted SQL fixes its dates, the question is wrong:
   write a redraft whose why says the period is relative. It changes nothing in the context.
 - **Write them** with `ACC fixes --evals <evals-run> --file <a JSON list>` (`--help` gives the
-  shape), the one that turns the most misses first. It checks them, writes
+  shape), the one that turns the most misses first. It checks each against the run's metrics as the
+  edit will (a refusal names the fix and the error: correct it and write them again), writes
   `<evals-run>/fixes.json` and returns `ask`, "Which fixes should I apply?": ask it as one
   multiple-choice native question, as it is, with nothing after its options. A caller with its own
   card passes `ask` through it.

@@ -598,6 +598,46 @@ def check_metric(body: dict) -> tuple:
     return errs, warns
 
 
+def changed_errors(body: dict, changes: list) -> list:
+    """The contract errors a metric's changes bring, as `metrics edit` applies them (a definition field, dotted, or the
+    metric's description or display_name): the ones it had before are not the change's."""
+    changed = copy.deepcopy(body)
+    for c in changes or []:
+        if not isinstance(c, dict):
+            continue
+        path = str(c.get("path") or "")
+        keys = (path[len("definition."):] if path.startswith("definition.") else path).split(".")
+        if not all(keys) or keys[0] in ("version", "spec_version"):
+            return ["a change names a definition field, description or display_name, never version or spec_version"]
+        node = changed if keys in (["description"], ["display_name"]) else changed.setdefault("definition", {})
+        for key in keys[:-1]:
+            node = node.setdefault(key, {}) if isinstance(node, dict) else None
+        if not isinstance(node, dict):
+            return [f"{path} is not a field inside a definition object"]
+        node[keys[-1]] = c.get("value")
+    was = set(check_metric(body)[0])
+    return [e for e in check_metric(changed)[0] if e not in was]
+
+
+def fix_problem(fixes: list, metrics: list, queries: list = ()):
+    """Why a check's fix cannot be applied as written, as its number and the reason, or None: each metric's changes pass
+    its contract as `metrics edit` will check them. Checked where the fixes are written (`ACC fixes`) and again before
+    the fixes card offers them. Codex final round 5 (PR 270 at 7592ae64, 2026-12-03): a fix's example had no `source`,
+    and only the fixes card refused it, after `ACC fixes` had written it."""
+    for n, f in enumerate(fixes or [], 1):
+        if not isinstance(f, dict):
+            continue
+        parts = [(f.get("metric"), f.get("changes"))] if f.get("kind", "metric") == "metric" else \
+            [(m.get("metric"), m.get("changes")) for m in f.get("metrics") or [] if isinstance(m, dict)] \
+            if f.get("kind") == "shared" else []
+        for name, changes in parts:
+            body = next((b for b in metrics if isinstance(b, dict) and name in (b.get("name"), b.get("display_name"))), None)
+            errors = changed_errors(body, changes) if body is not None else []
+            if errors:
+                return n, f"Fix {n} would fail its test on {name}: {'; '.join(errors[:3])}."
+    return None
+
+
 def check_query(body: dict) -> tuple:
     errs, warns = [], []
     if not isinstance(body, dict):
