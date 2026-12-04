@@ -140,6 +140,19 @@ class CollectedInTheForeground(unittest.TestCase):
         self.assertEqual(waited['status'], 'waiting')
         self.assertLessEqual(slept.call_count, analytics_eval.COLLECT_MAX_WAIT_S // 100 + 1, 'the wait is bounded')
 
+    def test_a_waiting_collect_says_its_wait_and_to_write_nothing(self):
+        # Codex improve loop at aa79bcd8 (2026-12-04), turn 8: told to run "this same command" again, the model kept its
+        # own --wait 20 or 30 and ran collect about ten times in one turn. The waiting result names the wait, and a
+        # collect with no --wait waits that long.
+        a = handed_back(self.root / 't' / 'a.output', '', stop=False)
+        with self.runner({}):
+            out = self.collect('baseline:a=%s' % a)
+        self.assertEqual(out['status'], 'waiting')
+        self.assertIn('Run EVAL collect --wait 240 again now', out['next'])
+        self.assertIn('write nothing', out['next'])
+        parsed = analytics_eval.build_parser().parse_args(['collect', '--dir', 'E', '--run', 'R', '--via', 'local'])
+        self.assertEqual(parsed.wait, analytics_eval.COLLECT_WAIT_S)
+
     def test_todo_says_to_start_every_helper_at_once_and_wait_in_the_same_turn(self):
         # Desktop session, PR 270 at b2624d3c (2026-12-03): every Agent call returned "Async agent launched", and each
         # helper's finish woke the model for a line ("Raw mined-17 is in. Still waiting on the other 5 answers."). The
