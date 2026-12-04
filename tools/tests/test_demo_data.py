@@ -309,6 +309,17 @@ class DemoFlow(unittest.TestCase):
         self.assertIn("unknown condition 'finished:sources'", problems)
         self.assertIn("unknown effect 'storage.upload'", problems)
 
+    def test_a_pick_on_a_card_that_offers_no_options_is_refused(self):
+        # Validation of PR 270 at 89466741 (2026-12-04): `question choose demo.wrap.close.x` was recorded.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.wrap.close'
+        kit.job.save_job(self.folder, job)
+        for pick in ('x', '1'):
+            with self.assertRaisesRegex(kit.flow.FlowError, 'offers no options'):
+                kit.questions.choose(self.folder, f'demo.wrap.close.{pick}')
+        self.assertNotIn('demo.wrap.close', kit.job.load_job(self.folder)['picks'])
+
     def test_a_pick_the_question_does_not_offer_is_refused(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, "has no option 'nope'"):
