@@ -58,7 +58,7 @@ def plugin_commands(r):
 
 
 # A toolkit command a refusal can name as the way forward.
-NAMED = re.compile(r'\b(job (?:start|state|tasks)|question (?:get|choose)|source (?:samples|add|open|requests)'
+NAMED = re.compile(r'\b(job (?:start|state|status|tasks)|question (?:get|choose)|source (?:samples|add|open|requests)'
                    r'|metrics (?:configure|step|edit)|milestone show|answer record)\b')
 
 
