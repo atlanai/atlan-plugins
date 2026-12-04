@@ -545,7 +545,11 @@ def check_metric(body: dict) -> tuple:
     for i, ex in enumerate(d.get("examples") or []):
         for g in (ex.get("group_by") or []) if isinstance(ex, dict) else []:
             if g not in names["dimensions"]:
-                errs.append(f"definition.examples[{i}].group_by names {g!r}, which is not a declared dimension")
+                # The way on with the refusal: the dimensions it may name (walk at 75db274a, 2026-12-04: a fix named
+                # 'Promoter', then 'Order Month', guessing).
+                declared = ", ".join(sorted(str(x) for x in names["dimensions"] if x)) or "none"
+                errs.append(f"definition.examples[{i}].group_by names {g!r}, which is not a declared dimension "
+                            f"(this metric declares: {declared})")
     agg = (d.get("aggregation") or {}).get("type") if isinstance(d.get("aggregation"), dict) else None
     formula = d.get("formula") or ""
     if agg == "avg":
@@ -626,7 +630,9 @@ def fix_problem(fixes: list, metrics=None, queries=()):
     before the fixes card offers them. Codex final round 5 (PR 270 at 7592ae64, 2026-12-03): a fix's example had no
     `source`, refused only at the card; and the card offered "I change Fee Take Rate", a new metric (`new_metric`) that
     no step applies, so `metrics edit` could not select it."""
-    names = [str(b.get("name") or "") for b in [*(metrics or []), *queries] if isinstance(b, dict)]
+    # The targets a refusal offers are metrics: a fix changes a metric's rule, and the saved queries listed beside them
+    # read as metrics to pick (walk at 75db274a, 2026-12-04).
+    names = [str(b.get("name") or "") for b in metrics or [] if isinstance(b, dict)]
     for n, f in enumerate(fixes or [], 1):
         if not isinstance(f, dict):
             continue

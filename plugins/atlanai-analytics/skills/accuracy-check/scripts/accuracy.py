@@ -125,6 +125,7 @@ def cmd_fixes(a) -> dict:
                               "with its own changes.")
             for m in each:
                 _check_changes(n, m["changes"])
+    sourced(ev, fixes)
     problem = fix_problem(ev, fixes)
     if problem:
         raise Blocked(f"{problem} Correct it, then write the fixes again.")
@@ -148,6 +149,20 @@ def cmd_fixes(a) -> dict:
                        "ask": ask, "next": after},
                       [(c, "completed") for c in CHECK_TASKS]
                       + list(zip(FIX_TASKS, ("completed", "pending", "pending"))), job_here(ev))
+
+
+def sourced(ev: pathlib.Path, fixes: list) -> None:
+    """Each example a fix adds without a `source` gets this check's own (`accuracy_check:<set>`): the contract needs one,
+    and a fix's example comes from the check, so there is nothing for the model to look up (walk at 75db274a,
+    2026-12-04: a fix refused for a missing source, rewritten by hand)."""
+    name = str((load(ev / "work" / "spec.json", {}) or {}).get("name") or ev.name)
+    for f in fixes:
+        parts = [f] + [m for m in f.get("metrics") or [] if isinstance(m, dict)] if isinstance(f, dict) else []
+        for c in (c for part in parts for c in part.get("changes") or [] if isinstance(c, dict)):
+            if str(c.get("path") or "") in ("examples", "definition.examples") and isinstance(c.get("value"), list):
+                for ex in c["value"]:
+                    if isinstance(ex, dict) and not ex.get("source"):
+                        ex["source"] = f"accuracy_check:{name}"
 
 
 def fix_problem(ev: pathlib.Path, fixes: list):

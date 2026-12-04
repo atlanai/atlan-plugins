@@ -1380,12 +1380,17 @@ class DemoFlow(unittest.TestCase):
                     mock.patch('check.job_of', return_value={'run_dir': str(run)}):
                 return accuracy.cmd_fixes(argparse.Namespace(evals=str(ev), file=str(given), workspace=None))
         with self.assertRaises(accuracy.Blocked) as refused:
-            write({'sql': 'SELECT 1'})
-        self.assertIn('Fix 1 would fail its test on Net Revenue: definition.examples[0].source is required',
+            write({'sql': 'SELECT 1', 'source': 'accuracy-check', 'group_by': ['Order Month']})
+        self.assertIn("Fix 1 would fail its test on Net Revenue: definition.examples[0].group_by names 'Order Month'",
                       str(refused.exception))
+        # Walk at 75db274a (2026-12-04): the refusal names the dimensions the metric declares, the way on
+        self.assertIn('(this metric declares: none)', str(refused.exception))
         self.assertIn('write the fixes again', str(refused.exception))
         self.assertFalse((ev / 'fixes.json').exists())   # nothing written, so no card offers it
-        self.assertEqual(write({'sql': 'SELECT 1', 'source': 'accuracy-check'})['status'], 'ok')
+        # The same walk: an example with no source was refused, and the model had to make one up. It is the check's own.
+        self.assertEqual(write({'sql': 'SELECT 1'})['status'], 'ok')
+        self.assertEqual(json.loads((ev / 'fixes.json').read_text())[0]['changes'][0]['value'][0]['source'],
+                         'accuracy_check:run_a')
 
     def test_acc_fixes_refuses_a_new_metric_and_a_metric_the_run_does_not_have(self):
         # Codex final round 5, PR 270 at 7592ae64 (2026-12-03), turn 10: the fixes card offered "I change Fee Take Rate",
@@ -1399,12 +1404,11 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(n, 1)
         self.assertIn('nothing applies a new metric', why)
         self.assertIn('in its examples with the SQL that answers it', why)
-        self.assertIn('Gross Sales, sales-by-month', why)
+        self.assertIn('The run has: Gross Sales.', why, 'metrics only (walk at 75db274a): a saved query is no fix target to offer')
         self.assertIn('nothing applies a new metric', fix_problem([{**fix, 'kind': 'new_metric'}], None)[1])   # no run: still
         n, why = fix_problem([{**fix, 'kind': 'metric', 'metric': 'Gross Sales'},
                               {**fix, 'kind': 'metric', 'metric': 'Fee Take Rate'}], metrics, queries)
-        self.assertEqual((n, why), (2, 'Fix 2 changes Fee Take Rate, which the run does not have: name one of Gross Sales, '
-                                       'sales-by-month.'))
+        self.assertEqual((n, why), (2, 'Fix 2 changes Fee Take Rate, which the run does not have: name one of Gross Sales.'))
         self.assertIsNone(fix_problem([{**fix, 'kind': 'metric', 'metric': 'sales-by-month'}], metrics, queries))
 
     def test_the_fixes_card_is_composed_in_code(self):
