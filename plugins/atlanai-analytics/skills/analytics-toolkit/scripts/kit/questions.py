@@ -260,12 +260,18 @@ def get_question(folder, qid, free_text=None, options=None):
     result = card(qid, q.get('header', ''), text_of(q.get('text', ''), ctx, sample), q.get('question', ''), opts, default, native,
                   q.get('overflow_line'), again=again)
     answer = last_answer_card(job) if qid == job['_flow']['stages'].get('after_answer') else None
-    if answer:
-        # The card rides in the question itself: a question tool shows only ask_native, and runs on main and this
-        # branch showed the question without the card (scenario run ab10). Plain chat opens with it, as print does.
+    return asked(folder, job, qid, q, with_answer(result, answer))
+
+
+def with_answer(result, answer):
+    """The answer card rides in the question itself: a question tool shows only ask_native, and runs on main and this
+    branch showed the question without the card (scenario run ab10). Plain chat opens with it, as print does. A card
+    drawn as a widget never rides in a question as its code: the question tool shows it as raw HTML (Desktop session,
+    PR 270 at 1c3b8ac1, 2026-12-04); the answer step drew the widget already."""
+    if answer and not is_widget(answer):
         result['ask_native']['question'] = answer + '\n\n' + result['ask_native']['question']
         result['print'] = answer + '\n\n' + result['print']
-    return asked(folder, job, qid, q, result)
+    return result
 
 
 def asked(folder, job, qid, q, result):
