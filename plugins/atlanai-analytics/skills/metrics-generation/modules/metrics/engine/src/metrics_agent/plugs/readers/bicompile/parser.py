@@ -145,6 +145,10 @@ def _table_ref(token: str) -> str | None:
     return head or None
 
 
+_FilterColumn = tuple[str, str | None]
+_FilterGroup = list[tuple[str, set[_FilterColumn]]]
+
+
 class _Parser:
     """Recursive descent over the subset above. Emits SQL text, not an AST.
 
@@ -168,6 +172,9 @@ class _Parser:
         self.inlining = inlining
         # Set inside CALCULATE: the SQL condition every aggregate's argument is gated by.
         self.row_filter = row_filter
+        # Keep the arguments of each enclosing CALCULATE and the columns they filter.
+        # A nested call can replace some arguments without replacing the whole SQL gate.
+        self.calculate_filters: list[_FilterGroup] = []
         # Set when the statement reads a NATIVE QUERY's result set: model column name
         # (lower) -> the query's own output column. None means a physical table, where the
         # model name is emitted as written (unchanged behaviour).
@@ -245,6 +252,8 @@ class _Parser:
         sub = _Parser(tokens, self.rules, self.language, self.alias, self.dialect, self.colmap,
                       self.measures, row_filter, inlining)
         sub.home, sub.ctx, sub.row_level = self.home, self.ctx, self.row_level
+        if row_filter is not None:
+            sub.calculate_filters = self.calculate_filters
         sub.window, sub.date_set, sub.slots = self.window, self.date_set, self.slots
         sub.window_drop = self.window_drop
         sub.slot_drops = self.slot_drops
@@ -906,15 +915,18 @@ class _Parser:
         # What the filters record is kept only if every one of them is simple: a richer one
         # anywhere means the declared limit, and an unknown named on the way would be noise.
         kept = (len(self.used), len(self.unknown), set(self.calc_columns))
-        conds, errors = [], []
-        overrides: list[tuple[str, str | None]] = []       # (column, table) a filter replaces
+        conditions: _FilterGroup = []
+        errors = []
+        overrides: list[_FilterColumn] = []               # (column, table) a filter replaces
         removal: list[tuple[str, Any]] = []                # (modifier, what it removes)
         date_sets: list[_DateSet] = []
+        source = _bare(self.home[1]) if self.home else None
         for toks in args[1:]:
             head, inner = _call_head(toks)
+            condition, columns = None, []
             try:
                 if head == "KEEPFILTERS":
-                    conds.append(self._filter_condition(inner, keep=True))
+                    condition, columns = self._filter_condition(inner, keep=True)
                 elif head in _REMOVERS:
                     removal.append((head, self._removed(head, inner)))
                 elif head in ("USERELATIONSHIP", "CROSSFILTER"):
@@ -928,7 +940,7 @@ class _Parser:
                 elif (treated := self._treatas_dates(toks)) is not None:
                     date_sets.append(treated)
                 elif head == "FILTER":
-                    conds.append(self._filter_table(inner, overrides))
+                    condition, columns = self._filter_table(inner)
                 elif head == "TREATAS":
                     # TREATAS({values}, T[c]): the values as a filter on T[c], replacing the
                     # visual's own filter on it (seen live), i.e. `T[c] IN {values}`.
@@ -937,15 +949,11 @@ class _Parser:
                             or self._column_arg(parts[1]) is None
                             or any(k == "lparen" for k, _v in parts[0])):
                         raise _NotSimple
-                    self._last_cols = []
-                    conds.append(self._filter_condition(parts[1] + [("func", "IN")]
-                                                        + parts[0]))
-                    overrides += self._last_cols
+                    condition, columns = self._filter_condition(parts[1] + [("func", "IN")]
+                                                                + parts[0])
                     self.used.append("engine.dax_treatas_values")
                 else:
-                    self._last_cols = []
-                    conds.append(self._filter_condition(toks))
-                    overrides += self._last_cols
+                    condition, columns = self._filter_condition(toks)
             except _NotSimple:
                 del self.used[kept[0]:]
                 del self.unknown[kept[1]:]
@@ -955,6 +963,10 @@ class _Parser:
                 # A filter this dialect or this statement cannot express. Named, but only once
                 # every filter is known to be one the compiler reads (above).
                 errors.append(exc)
+            if condition:
+                conditions.append((condition, {(col, table or source) for col, table in columns}))
+                if head != "KEEPFILTERS":
+                    overrides.extend(columns)
         if errors:
             raise errors[0]
         self._drops = []
@@ -962,13 +974,14 @@ class _Parser:
         window = self._window_for(removal, overrides)
         drops = self._drops
         slot_drops = self._slot_drops
-        cond = _all_of([c for c in conds if c])
-        if self.row_filter and cond:
-            cond = f"({self.row_filter}) AND {_grouped(cond)}"
-        elif self.row_filter:
-            cond = self.row_filter
-        sub = self._child(args[0], row_filter=cond or None, inlining=self.inlining,
+        filters = self._calculate_filters(conditions, {(c, t or source) for c, t in overrides})
+        gate = ""
+        for group in filters:
+            cond = _all_of([sql for sql, _columns in group])
+            gate = f"({gate}) AND {_grouped(cond)}" if gate else cond
+        sub = self._child(args[0], row_filter=gate or None, inlining=self.inlining,
                           share_vars=True)
+        sub.calculate_filters = filters
         # A date set in THIS CALCULATE is read from the row's own dates, before its other
         # filters apply (seen live: DATESYTD beside MONTH <= 6 of March is January to March);
         # what they do to the date table's columns the date set replaces, so they neither
@@ -1023,6 +1036,24 @@ class _Parser:
             self.calc_columns |= sub.calc_columns
         self.i = end + 1
         return f"({sql})"
+
+    def _calculate_filters(self, conditions: _FilterGroup,
+                           overrides: set[_FilterColumn]) -> list[_FilterGroup]:
+        inherited = self.calculate_filters
+        if inherited and overrides:
+            inherited = []
+            for group in self.calculate_filters:
+                kept = []
+                for sql, columns in group:
+                    if not columns or columns.isdisjoint(overrides):
+                        kept.append((sql, columns))
+                    elif columns - overrides:
+                        raise CompileError("nested CALCULATE replaces only part of an inherited "
+                                           "multi-column predicate")
+                if kept:
+                    inherited.append(kept)
+        # Only enclosing predicates can be replaced: arguments of this call intersect.
+        return inherited + [conditions] if conditions else inherited
 
     # -- CALCULATE modifiers -------------------------------------------------------------
     def _table_arg(self, toks) -> str | None:
@@ -1249,7 +1280,7 @@ class _Parser:
         raise CompileError(f"CROSSFILTER {how.title()} on a relationship that is not "
                            f"many-to-one: no exact rule")
 
-    def _filter_table(self, inner, overrides) -> str:
+    def _filter_table(self, inner) -> tuple[str, list[_FilterColumn]]:
         """`FILTER(T, predicate)` as a CALCULATE filter. Over the measure's own table it is
         evaluated in the visual's context, so it is a row condition and replaces nothing.
         Over `ALL(T[c])` with a predicate on that column it is the simple filter on it, which
@@ -1260,18 +1291,16 @@ class _Parser:
         table = self._table_arg(parts[0])
         source = _bare(self.home[1]) if self.home else None
         if table is not None and (source is None or table == source):
-            return self._row_predicate(parts[1])
+            return self._row_predicate(parts[1]), []
         head, cols = _call_head(parts[0])
         if head == "ALL":
             col = self._column_arg(cols)
             if col is None:
                 raise _NotSimple
-            self._last_cols = []
-            cond = self._filter_condition(parts[1])
-            if any(c != col[0] for c, _t in self._last_cols):
+            cond, columns = self._filter_condition(parts[1])
+            if any(c != col[0] for c, _t in columns):
                 raise _NotSimple
-            overrides += self._last_cols
-            return cond
+            return cond, columns
         raise _NotSimple
 
     def _row_predicate(self, toks) -> str:
@@ -1285,7 +1314,8 @@ class _Parser:
             self._absorb(sub)
         return f"COALESCE({sql}, FALSE)"
 
-    def _filter_condition(self, toks: list[tuple[str, str]], keep: bool = False) -> str:
+    def _filter_condition(self, toks: list[tuple[str, str]],
+                          keep: bool = False) -> tuple[str, list[_FilterColumn]]:
         """One CALCULATE filter argument -> a SQL row condition, or `_NotSimple`.
 
         The forms, each with DAX's BLANK semantics made explicit (SQL's NULL differs):
@@ -1310,13 +1340,12 @@ class _Parser:
 
         T may be another table than the measure's: the column is read on that table, joined
         along the relationship that carries its filter to the measure's rows (`foreign_ok`).
-        Each column read is recorded in `_last_cols`, so the caller knows which of the
-        visual's columns the filter replaces (`keep`: KEEPFILTERS, which replaces none).
+        Return the columns along with the predicate for use by enclosing and nested calls.
+        Without KEEPFILTERS they can also replace filters from the visual.
 
         A measure, a variable, a table or any other function is not simple."""
         pos = 0
-        if not keep:
-            self._last_cols = []
+        columns = []
 
         def peek(o: int = 0):
             return toks[pos + o] if pos + o < len(toks) else (None, None)
@@ -1347,9 +1376,9 @@ class _Parser:
             table = None
             if k != "col":
                 on, table = self._bind(v, foreign=True)
+            columns.append((col.lower(), table))
             if not keep:
                 self.calc_columns.add(col.lower())
-                self._last_cols.append((col.lower(), table))
             if self.colmap is not None:
                 if col.lower() not in self.colmap:
                     raise _NotSimple
@@ -1483,7 +1512,7 @@ class _Parser:
         out = disj()
         if pos != len(toks):
             raise _NotSimple
-        return out
+        return out, columns
 
     def _intersect_count(self) -> str:
         """`COUNTROWS(INTERSECT(CALCULATETABLE(VALUES(T[k]), A…), CALCULATETABLE(VALUES(T[k]),
