@@ -245,7 +245,8 @@ def apply_move(job, ev, pos):
     edits = []
     for n, fix in chosen:
         for m in fix.get('metrics') or [fix]:   # a shared fix: applied once its every metric is changed
-            if isinstance(m, dict) and m.get('metric') and not edited_since(run, m['metric'], pos['pick_at']):
+            if isinstance(m, dict) and m.get('metric') and not edited_since(run, m['metric'], pos['pick_at']) \
+                    and not fix_in_place(run, m['metric'], m.get('changes') or fix.get('changes')):
                 edits.append((n, m['metric']))
     if not edits:
         return {'kind': 'skill', 'run': 'accuracy-check',
@@ -259,6 +260,11 @@ def apply_move(job, ev, pos):
         f'apply fix {n} of the picked fixes ({pos["picked"]}), {metric}: {TOOLKIT} metrics edit --run-dir {run} --evals '
         f'{ev} --fix {n}' + (f'; then {left} more, as job state names each' if left else '; then test the same '
                                                                                          'questions again'))}
+
+
+def fix_in_place(run, metric, changes):
+    from kit.metrics import fix_in_place as holds   # kit.metrics imports this module
+    return holds(run, metric, changes)
 
 
 def edited_since(run_dir, metric, since):

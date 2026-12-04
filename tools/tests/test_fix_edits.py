@@ -75,6 +75,25 @@ class FixByNumber(unittest.TestCase):
         self.assertIn('No fix 3', refused['message'])
         self.assertIn('next', refused)
 
+    def test_fixes_picked_again_after_they_were_applied_lead_to_the_test_again(self):
+        # Validation of PR 270 at 89466741 (2026-12-04): fixes 1 and 2 picked again after both were applied; the edit
+        # changed nothing and wrote no version, so job state named fix 1 forever.
+        import time
+        from kit import job as jobs
+        ev = self.check_folder()
+        with contextlib.redirect_stdout(io.StringIO()):
+            for n in (1, 2):
+                metrics.edit(str(self.run.root), None, None, str(ev), None, n)
+        job, later = {'run_dir': str(self.run.root)}, {'picked': '1+2', 'pick_at': time.time() + 60}
+        self.assertTrue(metrics.fix_in_place(str(self.run.root), 'Cost', [{'path': 'description', 'value': 'Cost of rework.'}]))
+        self.assertFalse(metrics.fix_in_place(str(self.run.root), 'Cost', [{'path': 'description', 'value': 'Other.'}]))
+        self.assertIn('test the same questions again', jobs.apply_move(job, ev, later)['say'])
+        self.assertNotIn('--fix', jobs.apply_move(job, ev, later)['say'])
+        bodies = self.run.read(self.run.context / 'metrics.json')
+        bodies[1]['description'] = 'Changed back.'
+        self.run.write(self.run.context / 'metrics.json', bodies)
+        self.assertIn('--fix 2', jobs.apply_move(job, ev, later)['say'], 'a fix its metric no longer holds is named')
+
 
 if __name__ == '__main__':
     unittest.main()
