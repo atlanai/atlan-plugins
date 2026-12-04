@@ -146,14 +146,17 @@ def unpack(root):
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     for name, item in data['files'].items():
         target = ordinary(root / name)
+        # The bytes the snapshot hashed, on every platform. Text mode would write CRLF in the
+        # machine's code page on Windows, and the worker compares installed bytes with that hash.
+        content = item['text'].encode()
         if target.exists():
-            if target.read_text() != item['text']:
+            if target.read_bytes() != content:
                 raise ValueError('The metric tools in this folder are out of date. I\'ll set up a fresh copy in a new folder.')
             continue
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with target.open('x') as handle:
+        with target.open('xb') as handle:
             os.chmod(target, 0o600)
-            handle.write(item['text'])
+            handle.write(content)
     return data, sha
 
 

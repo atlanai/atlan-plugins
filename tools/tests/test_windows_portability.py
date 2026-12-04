@@ -4,6 +4,7 @@ CI runs on Linux, so these tests load the Windows branches with a stand-in `msvc
 check the sources for Unix-only modules imported where every platform loads them.
 """
 import ast
+import hashlib
 import importlib.util
 import io
 import os
@@ -111,6 +112,42 @@ class WindowsPortabilityTests(unittest.TestCase):
             with driver.operation_lock(root):
                 pass
             self.assertEqual(fake.held, {})
+
+    def windows_text_files(self, code_page):
+        """Text files as CPython opens them on Windows: a write turns "\\n" into "\\r\\n", and an
+        open that names no encoding uses the machine's code page (UTF-8 in Python's UTF-8 mode)."""
+        import _pyio
+        import builtins
+        import contextlib
+
+        def opened(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None,
+                   closefd=True, opener=None):
+            if 'b' not in mode and encoding in (None, 'locale'):
+                encoding = code_page
+            return _pyio.open(file, mode, buffering, encoding, errors, newline, closefd, opener)
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(os, 'linesep', '\r\n'))
+        stack.enter_context(mock.patch.object(io, 'open', opened))
+        stack.enter_context(mock.patch.object(builtins, 'open', opened))
+        stack.enter_context(mock.patch.object(io, 'text_encoding',
+                                              lambda encoding, stacklevel=2: encoding or 'locale'))
+        return stack
+
+    def test_windows_setup_writes_the_engine_as_the_bytes_the_worker_checks(self):
+        # The worker refuses an installed file whose bytes differ from the snapshot's hash. Written
+        # as text, every file would hold CRLF, or fail to encode, and no fresh setup could pass.
+        driver = self.load_driver_as_windows(FakeMsvcrt())
+        for code_page in ('cp1252', 'utf-8'):
+            with self.subTest(code_page=code_page), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                with self.windows_text_files(code_page):
+                    data, _ = driver.unpack(root)
+                    driver.unpack(root)
+                self.assertTrue(any(not item['text'].isascii() for item in data['files'].values()))
+                for name, item in data['files'].items():
+                    self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(),
+                                     item['sha256'], name)
 
     def piped(self, code, timeout=10):
         sys.path.insert(0, str(MODULE))
