@@ -512,6 +512,28 @@ class DemoFlow(unittest.TestCase):
         again = kit.questions.get_question(self.folder, 'demo.setup.ready_to_build')
         self.assertFalse(again['print'].startswith('▤'), 'a chip opens one question once')
 
+    def test_a_chip_drawn_as_a_widget_never_rides_in_a_question_as_its_code(self):
+        # Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: the desktop app draws the chip with show_widget, so `source
+        # add` returned it as HTML, and the native question "What should I build your agent from?" began with its CSS.
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
+        job = kit.job.load_job(self.folder)
+        widget = ('<style>.a{color-scheme:light dark}</style><div class="a oc" role="note" '
+                  'aria-label="826 rows of Fixit&#x27;s data">826 rows of Fixit\'s data</div>')
+        added = kit.job.reply(self.folder, job, {'status': 'ok', 'show_first': widget},
+                              {'kind': 'question', 'run': 'demo.setup.ready_to_build'})
+        self.assertIn('draw it as side_view says', added['relay'])
+        self.assertNotIn('lead', kit.job.load_job(self.folder))
+        card = kit.questions.get_question(self.folder, 'demo.setup.ready_to_build')
+        for text in (card['print'], card['ask_native']['question']):
+            self.assertNotIn('<', text)
+        # A job a session saved with the widget as its lead still opens the question as text.
+        job = kit.job.load_job(self.folder)
+        job['lead'] = widget
+        kit.job.save_job(self.folder, job)
+        card = kit.questions.get_question(self.folder, 'demo.setup.ready_to_build')
+        self.assertNotIn('<', card['ask_native']['question'])
+
     def test_a_composed_card_prints_the_composing_tools_own_plain_words(self):
         # Review of #270 (finding 9): the toolkit edited analytics-build's question text for plain chat by string
         # replace. The composing tool now gives both forms; the toolkit prints its plain one and edits neither.

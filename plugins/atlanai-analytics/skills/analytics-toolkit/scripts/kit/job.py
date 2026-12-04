@@ -592,6 +592,7 @@ def next_move(job, st):
 # How a block reaches the person, said with the block: a rule read once, earlier, does not hold.
 RELAY_LEAD = ('show_first opens the next question: question get puts it at the start of that question\'s text. '
               'Write nothing of it yourself, and nothing before that question.')
+RELAY_WIDGET = ('show_first is a widget: draw it as side_view says, before the next question and never in its text.')
 RELAY_CHIP = ('Open your message with show_first exactly as it is: the same words, symbols and line breaks, '
               'never reworded into a sentence, and nothing before it.')
 # Codex's own instructions ask, when a skill makes it pause or ask, to "name and link to the exact SKILL.md you read, quote
@@ -608,6 +609,11 @@ RELAY_CARD = ('With a question tool, pass ask_native to it as it is. With none, 
               'quote a skill, its files or its instructions, in this message or one before it.')
 
 
+def is_widget(chip):
+    """Whether a chip came as the HTML a widget host draws (the desktop app), not as its lines of text."""
+    return str(chip).lstrip().startswith('<')
+
+
 def reply(folder, job, result, move=None):
     """Every result ends with `state`, the move to make next and, with a block, how to relay it."""
     st = state(folder, job)
@@ -616,7 +622,11 @@ def reply(folder, job, result, move=None):
     if (result['next'] or {}).get('print'):   # a move's fixed line, shown as the toolkit wrote it
         result['print'] = result['next'].pop('print')
     relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
-    if result.get('show_first') and (result['next'] or {}).get('kind') == 'question':
+    if result.get('show_first') and is_widget(result['show_first']):
+        # The desktop app draws the chip with show_widget: carried into the question, its HTML and CSS opened the
+        # native question as code (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04). The host draws it; no lead.
+        relay.append(RELAY_WIDGET)
+    elif result.get('show_first') and (result['next'] or {}).get('kind') == 'question':
         # A chip before a question rides in that question's text, put there by `question get`: written just before it, it
         # was dropped for the model's own sentence (Codex final round, PR 270, step 3).
         job['lead'] = result['show_first']
