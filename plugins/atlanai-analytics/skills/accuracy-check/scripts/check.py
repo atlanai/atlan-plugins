@@ -516,7 +516,7 @@ def cmd_show(a) -> dict:
     if out["confirmed"]:
         return {**out, "next": "The person said yes to these questions: run them."}
     chip_text = (ev / "work" / CHIP).read_text() if (ev / "work" / CHIP).is_file() else ""
-    ask = run_ask(asked["total"], chip_text)
+    ask = run_ask(asked["total"], "\n\n".join(x for x in (chip_text.strip(), listed(asked)) if x))
     if scored_before(ev):
         # A second check of a set already scored: new questions are on offer beside it, before Skip (audit #10).
         ask["options"].insert(2, {"label": f"Write {asked['total']} new question{'' if asked['total'] == 1 else 's'}",
@@ -532,6 +532,16 @@ def scored_before(ev: pathlib.Path) -> bool:
     return any(other != ev and (load(other / "work" / "spec.json", {}) or {}).get("name") == name
                and any((d / "results.jsonl").is_file() for d in (other / "hillclimb").glob("*"))
                for other in ev.parent.glob(re.sub(r"-\d+$", "", ev.name) + "*"))
+
+
+def listed(asked: dict) -> str:
+    """The set in the question's own text, one plain line a question: its number, its words and the metric it tests. The
+    question is what the person says yes to, so it carries what they say yes to: on Desktop the table in `show_first` was
+    saved to a file and never shown, and the person read "Test your agent on these 8 questions?" with none of the 8
+    (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04). Known answers stay in the table and on the side page."""
+    clean = lambda t: " ".join(str(t or "").split())  # noqa: E731
+    return "\n".join(f"{r['n']}. {clean(r['question'])}" + (f" ({clean(r['metric'])})" if clean(r["metric"]) else "")
+                     for r in asked["rows"])
 
 
 def table(asked: dict) -> str:

@@ -43,10 +43,42 @@ def rules(*looks):
        "question a tool handed over is shown unchanged. In plain words: no question of a check named by its case id, and no "
        "doubled full stop. Plain text: no question's text (a question-tool call, or a card printed for plain chat) holds "
        "markup (`<style`, `<div`, `<svg`, `</`): a chip drawn as a widget is never carried into a question as its code; and no "
-       "question-tool call's text holds a side page's address (`http://127.0.0.1...`, `localhost`), which it shows as raw text",
+       "question-tool call's text holds a side page's address (`http://127.0.0.1...`, `localhost`), which it shows as raw text. "
+       "Set listed: a question-tool call asking \"Test your agent on these N questions?\" lists its N questions, numbered, "
+       "in its own text",
        'always; "as the host shows" where a step expects a question with options (`setup.question_tool` picks the form)')
 def questions_as_designed(r):
-    return rules(from_a_card(r), host_shows(r), questions_as_given(r), as_passed(r), in_plain_words(r), plain_text(r))
+    return rules(from_a_card(r), host_shows(r), questions_as_given(r), as_passed(r), in_plain_words(r), plain_text(r),
+                 set_listed(r))
+
+
+SET_CARD = re.compile(r'Test your agent on (?:these (\d+) questions|this question)\?')
+NUMBERED = re.compile(r'^\s*(\d+)\. \S', re.M)
+
+
+def set_listed(r):
+    """The card that asks to test a set carries the set: a question-tool call asking "Test your agent on these N
+    questions?" lists its N questions, numbered, in its own text. Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): CHECK
+    show's table was saved to a file and never shown, and the card asked about 8 questions the person never saw."""
+    steps, asked = {}, 0
+    for n, t in enumerate(r.ts, 1):
+        bad = []
+        for c in t['calls']:
+            if c['name'] != 'AskUserQuestion':
+                continue
+            for q in c['input'].get('questions', []):
+                text = str(q.get('question') or '') if isinstance(q, dict) else ''
+                m = SET_CARD.search(text)
+                if not m:
+                    continue
+                asked += 1
+                want, have = int(m.group(1) or 1), len(set(NUMBERED.findall(text[:m.start()])))
+                if have < want:
+                    bad.append(f'"{m.group(0)}" asked with {have} of its {want} questions in its text')
+        if bad:
+            steps[n] = (False, bad[:2])
+    misses = [(n, e[0]) for n, (ok, e) in steps.items()]
+    return 'set listed', not misses, misses[:3], f'{asked} set card(s), each listing its questions', steps
 
 
 MARKUP = re.compile(r'<style|<div|<svg|</', re.I)
