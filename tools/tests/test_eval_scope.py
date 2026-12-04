@@ -617,6 +617,9 @@ class ScopeTest(unittest.TestCase):
         finally:
             check.gold_local, check.stage, check.page_url = real
         self.assertTrue(self.check("show", "--evals", loaded["evals"])["ask"].get("text"), "the chip reaches the set's card")
+        # Walk at 75db274a (2026-12-04): its side_view said to show `show_first`, which the result had moved to the card
+        self.assertNotIn("show_first", loaded)
+        self.assertNotIn("side_view", loaded, "no instruction about a block the result does not carry")
 
     def test_in_a_jobs_folder_a_written_set_waits_for_test_on_the_jobs_card(self) -> None:
         # The owner, 2026-12-03 (audit #1): after "Check how accurate it is", the written set is shown and one question,
