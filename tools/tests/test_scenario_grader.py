@@ -708,6 +708,15 @@ CASES = [
     ('questions-from-cards-as-designed', 'widget-code-in-a-question', {'run': 'Desktop session, PR 270 at 1c3b8ac1, 2026-12-04',
          'turn': 2, 'calls': [WIDGET_CARD_CALL, {'name': 'AskUserQuestion', 'input': {'questions': [WIDGET_CARD]}}]},
      'rule "plain text": markup in a question: "<style>.a{color-scheme'),
+    # Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: the save card, through the question tool, carried the side page's
+    # address twice as raw text ("From 2 tiles: http://127.0.0.1:...", "Every metric and how it's calculated: http://...")
+    ('questions-from-cards-as-designed', 'side-page-address-in-a-question', {'run': 'Desktop session, PR 270 at 1c3b8ac1, 2026-12-04',
+         'turn': 4, 'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'header': 'Save', 'question':
+             "Your job profit agent is built, in 5 min.\n\nFor example, gross margin\n  From 2 tiles: "
+             "http://127.0.0.1:63743/k/#m=Gross%20margin\n\nEvery metric and how it's calculated: http://127.0.0.1:63743/k/"
+             "\n\nWhere do you want to store your context?",
+             'options': [{'label': 'Save to Atlan Trident (Recommended)'}, {'label': 'Keep it on this machine'}]}]}}]},
+     'address in a question tool'),
     # Audit #4, the walk on Fixit (2026-12-03): the fixes card named the miss by its case id, with a doubled full stop
     ('questions-from-cards-as-designed', 'fixes-card-names-a-case-id', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
