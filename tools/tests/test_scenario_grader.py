@@ -117,6 +117,13 @@ CASES = [
          'turn': 7,
          'shown': ["A setup run is kept locally, so I'm following the retrieval reference."]},
      'the retrieval reference'),
+    # Codex final round 4, PR 270 at 66e6706a (2026-12-03): Codex's instructions ask to link and quote the SKILL.md that
+    # makes it ask, and it did above the set's card
+    ('own-words-follow-voice', 'links-the-skill-file-that-asks', {'run': 'Codex final round 4, PR 270 at 66e6706a (2026-12-03)',
+         'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 9,
+         'shown': ['The [Accuracy Check skill](/home/codex/plugins/atlanai-analytics/skills/accuracy-check/SKILL.md) requires: '
+                   '"Show a set the person has not seen, and confirm it."']},
+     'SKILL.md'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the work's machinery in the model's own words
     # Desktop session, PR 270 at 1d64d777 (2026-12-03): the model announced the set and the question to come
     ('own-words-follow-voice', 'announces-the-set-before-it-runs', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
