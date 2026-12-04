@@ -1198,13 +1198,22 @@ class TestedIsTestOnTheSetsCard(unittest.TestCase):
         # The owner, 2026-12-03 (audit #1): the set runs on Test at its card (composed from CHECK show), not on the pick of
         # the check; a run that skips at that card scores nothing, so first-score-below-full does not apply.
         from grader.expect import expand
-        for name in ('demo-ticketfuddle-input-agent-only-improve-loop', 'demo-fixit-history-dashboard-check-no-improve'):
-            spec = yaml.safe_load((SCENARIOS / name / 'scenario.yaml').read_text())
-            with self.subTest(scenario=name):
-                self.assertTrue(expand(spec, ROOT / 'plugins')['outcome']['tested'])
-                at = next(i for i, s in enumerate(spec['steps']) if s.get('select') == 'demo.check.run_set.test')
-                spec['steps'] = spec['steps'][:at] + [{'select': 'demo.check.run_set.skip', 'expect': 'demo.ask.after_answer'}]
-                self.assertFalse(expand(spec, ROOT / 'plugins')['outcome']['tested'])
+        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        self.assertTrue(expand(spec, ROOT / 'plugins')['outcome']['tested'])
+        at = next(i for i, s in enumerate(spec['steps']) if s.get('select') == 'demo.check.run_set.test')
+        spec['steps'] = spec['steps'][:at] + [{'select': 'demo.check.run_set.skip', 'expect': 'demo.ask.after_answer'}]
+        self.assertFalse(expand(spec, ROOT / 'plugins')['outcome']['tested'])
+
+    def test_the_check_without_improving_skips_at_the_sets_card_then_is_done(self):
+        # The owner, 2026-12-03: Fixit's set often scores 100% first, so its scenario is the path that checks without
+        # improving: Skip at the set's card, back to the card after an answer, then done; the improve loop covers misses
+        from grader.catalog import plan
+        from grader.expect import expand
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text())
+        tail = [(s.get('select'), s['expect']) for s in spec['steps'][-2:]]
+        self.assertEqual(tail, [('demo.check.run_set.skip', 'demo.ask.after_answer'), ('demo.ask.after_answer.done', 'demo.wrap.close')])
+        self.assertFalse(expand(spec, ROOT / 'plugins')['outcome']['tested'])
+        self.assertIn('the improve loop covers misses', plan(spec)['skip']['first-score-below-full'])
 
 
 class TheRunnerAnswersTheCardAsked(unittest.TestCase):

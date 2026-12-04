@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-fixit-history-dashboard-check-no-improve
-summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a suggested question, a typed question, a dashboard, then the accuracy check on a set written for it, tested at its card, ending at the score without a fix.
+summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a suggested question, a typed question, a dashboard, then the accuracy check on a set written for it, skipped at its card, then done.
 
 setup:
   sample: yard                # Fixit & Co.: Power BI, with 110 past queries
@@ -35,8 +35,13 @@ steps:
   # "Test your agent on these 8 questions?", asks before anything of it runs.
   - select: demo.ask.after_answer.check   # no set yet: one is written for this agent, shown, and asked before it runs
     expect: demo.check.run_set
-  - select: demo.check.run_set.test       # "Test them", as the card words it
-    expect: demo.check.score              # the score with a miss, printed, ends the turn on its reply line; no fix. #8 (first score of 100%, open)
+  # A change from main's journey, agreed by the owner (2026-12-03): this is the path that checks without improving, so
+  # it ends at the set's card with Skip, and covers the Skip path. Fixit's written set has one hard question, so its
+  # first score is often 100% (owner accepted); the improve loop scenario covers testing, misses and fixes.
+  - select: demo.check.run_set.skip       # "Skip for now", as the card words it: the questions stay on this machine
+    expect: demo.ask.after_answer
+  - select: demo.ask.after_answer.done
+    expect: demo.wrap.close
 
 # Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
 checks:
@@ -53,8 +58,8 @@ checks:
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
-    score-rises-after-fix: {skip: "no fix: the journey ends at the score; demo-ticketfuddle-input-agent-only-improve-loop covers it"}
-    first-score-below-full: run
+    score-rises-after-fix: {skip: "no fix: the journey skips the set at its card; demo-ticketfuddle-input-agent-only-improve-loop covers it"}
+    first-score-below-full: {skip: "the improve loop covers misses: this journey skips the set at its card"}
   numbers:
     answer-from-a-query: run
     dashboard-from-metrics: run
