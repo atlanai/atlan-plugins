@@ -172,7 +172,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `own-words-follow-voice` | The model's own words: no internals, process talk, Voice breaks or a sample's retired name, no case id or pass name, and none between steps: between tool calls only one line answering the host's nudge, or an aside's answer, and no turn ending on its own line while helpers are pending (n/a on Codex, whose instructions ask for a preamble before tool calls, said in the evidence) | always |  |
+| `own-words-follow-voice` | The model's own words: no internals, process talk, Voice breaks or a sample's retired name, no case id or pass name, and none between steps: between tool calls only one line answering the host's nudge, or an aside's answer, and no turn ending on its own line while helpers are pending (on Codex, whose instructions ask for a preamble before tool calls, a preamble line passes and one on how the work stands fails) | always |  |
 
 **cost**
 

@@ -1068,23 +1068,50 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertNotIn('between steps', str(row['evidence']))
 
-    def test_on_codex_the_between_steps_rule_says_na_with_its_reason(self):
-        # Codex's instructions ask for a preamble before tool calls: the rule is n/a there, said in the evidence, never a
-        # silent pass (principles review of PR 270, 2026-12-03)
-        into = Path(self.tmp.name) / 'codex'
+    def codex_turn_lines(self, *lines):
+        """A Codex run whose second turn writes each line before a command of its own, as Codex's events give them, then
+        ends on a card: own-words-follow-voice's row."""
+        into = Path(self.tmp.name) / f'codex-{len(lines)}-{abs(hash(lines))}'
         run = into / 'run'
         run.mkdir(parents=True)
         (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
         for n in range(1, 3):
-            (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in [
-                {'type': 'item.completed', 'item': {'id': f'a{n}', 'type': 'agent_message', 'text': "I'll load the demo data."}},
-                {'type': 'item.completed', 'item': {'id': f'c{n}', 'type': 'command_execution', 'command': 'python3 toolkit.py job state',
-                                                    'exit_code': 0, 'aggregated_output': '{}'}},
-                {'type': 'item.completed', 'item': {'id': f'b{n}', 'type': 'agent_message', 'text': 'Which demo should I build?'}}]))
+            said = lines if n == 2 else ["I'll load the demo data."]
+            events = []
+            for i, line in enumerate(said):
+                events += [{'type': 'item.completed', 'item': {'id': f'a{n}{i}', 'type': 'agent_message', 'text': line}},
+                           {'type': 'item.completed', 'item': {'id': f'c{n}{i}', 'type': 'command_execution',
+                                                               'command': 'python3 toolkit.py job state', 'exit_code': 0,
+                                                               'aggregated_output': '{}'}}]
+            events.append({'type': 'item.completed', 'item': {'id': f'b{n}', 'type': 'agent_message', 'text': 'Which demo should I build?'}})
+            (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
             (run / f'turn{n}.json').write_text('{}')
-        spec = copy.deepcopy(self.spec)
-        rows = {r['id']: r for r in grade.grade(spec, run, ROOT / 'plugins').rows}
-        self.assertIn('n/a on Codex', rows['own-words-follow-voice']['evidence'])
+        return {r['id']: r for r in grade.grade(copy.deepcopy(self.spec), run, ROOT / 'plugins').rows}['own-words-follow-voice']
+
+    def test_on_codex_a_preamble_passes_and_the_rule_says_so(self):
+        # Codex's instructions ask for a preamble before tool calls: a line of what comes next passes, said in the evidence
+        # (principles review of PR 270, 2026-12-03)
+        row = self.codex_turn_lines("I'll test all 8 questions with your metrics and with column names alone, then compare "
+                                    'both sets of answers with the known results.',
+                                    "I'll find the metric changes behind both misses, check them against the known answers, "
+                                    'and show you the fixes to choose from.')
+        self.assertTrue(row['pass'], row['evidence'])
+        self.assertIn('rule "between steps" on Codex: a preamble before tool calls is allowed', row['evidence'])
+
+    def test_on_codex_a_line_on_how_the_work_stands_fails(self):
+        # Codex improve loop at aa79bcd8 (2026-12-04): turn 8 reported per-question results between steps, turn 10 that
+        # the missed questions now match; the between-steps rule was n/a on Codex, so both passed
+        for line, word in (('The first answers are back. I’m checking percentage formats and grouped results before '
+                            'reporting a score for the full set.', 'are back'),
+                           ('The remaining questions test monthly rates and breakdowns by show and fee type. I’ll report '
+                            'the full score once both passes are complete.', 'remaining'),
+                           ('The checks found differences in the monthly fee take rate and sell-through grouped by show. '
+                            'I’m finishing the comparisons so each miss has a clear explanation.', 'found'),
+                           ('Both previously missed questions now match their known answers.', 'missed')):
+            with self.subTest(word=word):
+                row = self.codex_turn_lines(line)
+                self.assertFalse(row['pass'])
+                self.assertIn(f'between steps, how the work stands ("{word}")', str(row['evidence']))
 
     def codex_score_turn(self, card_message):
         """A Codex run of the improve loop up to its score (turn 8): a preamble, a progress line, ACC result, then the
