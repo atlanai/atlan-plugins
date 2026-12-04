@@ -151,7 +151,12 @@ def check_position(job):
             # A run written since the pick: the test again has started.
             'retest': any(at > pick_at for at, _ in runs),
             # Fixes picked to apply (not Keep the score): a test again follows.
-            'applying': chosen and job['picks'].get(fixes_card(job)) != 'keep'}
+            'applying': chosen and job['picks'].get(fixes_card(job)) != 'keep',
+            # The test again is scored: a full run newer than the fixes pick. Its fixes card is answered, and its
+            # fixes-ask.json is that round's (a new round's is written after this score).
+            'rescored': bool(pick_at) and last_score > pick_at and not (
+                (ev / 'fixes-ask.json').is_file() and (ev / 'fixes-ask.json').stat().st_mtime > last_score),
+            'last_score': last_score}
 
 
 def records_of(ev):
@@ -206,6 +211,8 @@ def check_move(job, resumed=False):
         return {'kind': 'skill', 'run': 'accuracy-check',
                 'say': 'the set is running: go on with the step the check\'s last result named (EVAL collect, then ACC '
                        'result), and ask no card until a result names one'}
+    if pos['rescored'] and not pos['partial']:
+        return rescored_move(job, ev, pos['last_score'])
     asked = ev / 'fixes-ask.json'
     fixes = fixes_card(job)
     if fixes and asked.is_file() and not pos['fixes_picked']:
@@ -213,6 +220,26 @@ def check_move(job, resumed=False):
         return {'kind': 'question', 'run': fixes, 'say': f'question get {fixes} --options {asked}'}
     return {'kind': 'skill', 'run': 'accuracy-check',
             'say': 'the check is under way: go on with the step its last result named, and ask no card until one names it'}
+
+
+def rescored_move(job, ev, scored_at):
+    """The move once the test again is scored: what ACC result returns (the score card while misses remain, else the
+    card after the score), read from its result.json when it was written after the score; before that, ACC result.
+    The fixes pick is older than the score, and `job state` named that round's fixes card again after 100% (validation
+    of PR 270 at 4abe142f, 2026-12-04, steps 50-55)."""
+    result = ev / 'result.json'
+    try:
+        got = json.loads(result.read_text()) if result.stat().st_mtime >= scored_at else {}
+    except (OSError, ValueError):
+        got = {}
+    move = got.get('next') if isinstance(got, dict) else None
+    if isinstance(move, dict) and move.get('kind') == 'question' and move.get('run') in job['_flow']['questions']:
+        job['expect'] = move['run']
+        return move
+    if isinstance(move, dict) and move.get('kind') and move.get('run') != 'job state':
+        return move
+    return {'kind': 'skill', 'run': 'accuracy-check',
+            'say': f'the test again is scored: ACC result --evals {ev}, then the card its next names'}
 
 
 def adopt(folder, flow):

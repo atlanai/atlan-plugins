@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 import shutil
 import tempfile
+import time
 import unittest
 from unittest import mock
 import zipfile
@@ -749,6 +750,41 @@ class DemoFlow(unittest.TestCase):
         (ev / 'hillclimb' / 'v1').mkdir()
         (ev / 'hillclimb' / 'v1' / 'results.jsonl').write_text('{"prompt_id": "a"}\n')
         self.assertIn('EVAL todo', start()['next']['say'], 'the test again started: it is the run that resumes')
+
+    def test_a_scored_test_again_leads_to_the_score_never_to_the_old_fixes_card(self):
+        # Validation of PR 270 at 4abe142f (2026-12-04), snap-after-fixed: the test again scored 100%, and `job state`
+        # named that round's fixes card (demo.check.pick_fixes) again, because the pick is older than the new score.
+        ev, result = self.in_check()
+        (ev / 'fixes.json').write_text('[]')
+        asked = ev / 'fixes-ask.json'
+        asked.write_text(json.dumps({'question': 'Which fixes should I apply?', 'text': 'Miss 2: a rule.',
+            'options': [{'label': 'Fix 1: Margin (Recommended)', 'description': 'x'}, {'label': 'Keep the score', 'description': 'y'}]}))
+        kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(asked))
+        kit.questions.choose(self.folder, 'demo.check.pick_fixes.1')
+        later = time.time() + 60
+        (ev / 'hillclimb' / 'v1').mkdir()
+        (ev / 'hillclimb' / 'v1' / 'results.jsonl').write_text('{"prompt_id": "a"}\n{"prompt_id": "b"}\n')
+        os.utime(ev / 'hillclimb' / 'v1' / 'results.jsonl', (later, later))
+        os.utime(result, (later - 30, later - 30))   # the first round's result, older than the test again
+        moved = kit.job.state(self.folder)['check']
+        self.assertNotEqual(moved.get('run'), 'demo.check.pick_fixes')
+        self.assertIn(f'ACC result --evals {ev}', moved['say'], 'the new score is read first')
+        for card, misses in (('demo.check.after_score', False), ('demo.check.score', True)):
+            with self.subTest(card=card):
+                job = kit.job.load_job(self.folder)
+                job.pop('expect', None)
+                kit.job.save_job(self.folder, job)
+                result.write_text(json.dumps({'status': 'ok', 'next': {'kind': 'question', 'run': card,
+                                                                       'say': f'question get {card} --options {result}'}}))
+                os.utime(result, (later + 5, later + 5))
+                self.assertEqual(kit.job.state(self.folder)['next_question'], card, 'what ACC result returned')
+        asked.write_text(asked.read_text())
+        os.utime(asked, (later + 10, later + 10))
+        job = kit.job.load_job(self.folder)
+        job.pop('expect', None)
+        kit.job.save_job(self.folder, job)
+        self.assertEqual(kit.job.state(self.folder)['next_question'], 'demo.check.pick_fixes',
+                         "a new round's fixes, written after the score, are asked")
 
     def test_a_flow_never_reads_another_skills_files(self):
         # The owner, 2026-12-02: a flow hands off to another skill by name, never to its references.
