@@ -151,6 +151,8 @@ class CollectedInTheForeground(unittest.TestCase):
         self.assertEqual(out['status'], 'waiting')
         self.assertIn('Run EVAL collect --wait 240 again now', out['next'])
         self.assertIn('write nothing', out['next'])
+        self.assertEqual(list(out)[-1], 'relay', 'the finish-notice line comes last')
+        self.assertIn('not a turn', out['relay'])
         parsed = analytics_eval.build_parser().parse_args(['collect', '--dir', 'E', '--run', 'R', '--via', 'local'])
         self.assertEqual(parsed.wait, analytics_eval.COLLECT_WAIT_S)
 
@@ -185,6 +187,10 @@ class CollectedInTheForeground(unittest.TestCase):
         for words in ('ONE message', 'EVAL todo --variant raw', 'collect', '--wait 240', 'waiting',
                       'finish notice', 'write nothing'):
             self.assertIn(words, nxt)
+        # Desktop session, PR 270 at 2c94a2a9 (2026-12-04): inside `next` the rule did not hold ("Drafting helper is done
+        # (nothing to act on). Continuing: load the set."). It is the result's last line, as its relay.
+        notice = "A helper's finish notice is not a turn: run EVAL collect again and write nothing."
+        self.assertEqual((list(out)[-1], out['relay']), ('relay', notice))
         self.assertLess(240, analytics_eval.COLLECT_MAX_WAIT_S)
         self.assertLess(analytics_eval.COLLECT_MAX_WAIT_S, 600, "under a host's ten-minute tool limit")
 

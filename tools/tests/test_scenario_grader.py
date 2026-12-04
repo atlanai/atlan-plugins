@@ -175,6 +175,28 @@ CASES = [
     ('own-words-follow-voice', 'explains-the-shell', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04', 'turn': 6,
          'shown': ["Zsh doesn't split the command string, so I'll call the script directly."]},
      'Zsh'),
+    # Desktop session, PR 270 at 2c94a2a9 (2026-12-04): each background helper's finish woke the model for a line, and a
+    # nudge was answered with the build's own steps
+    ('own-words-follow-voice', 'helper-wake-up-carries-on', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04', 'turn': 6,
+         'sequence': [{'call': DRAFTER}, {'text': 'Drafting helper is done (nothing to act on). Continuing: load the set.'}, {'call': STEP}],
+         'shown': ['Test your agent on these 8 questions?']},
+     'nothing to act on'),
+    ('own-words-follow-voice', 'helper-wake-up-continuing', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04', 'turn': 6,
+         'shown': ['Done. Continuing: load the set.']},
+     'Continuing:'),
+    ('own-words-follow-voice', 'judges-launched', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04', 'turn': 6,
+         'shown': ['Prompts are identical apart from the file path. Launching the 9 judges.']},
+     'Prompts'),
+    ('own-words-follow-voice', 'result-banner', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04', 'turn': 6,
+         'shown': ['Now the result banner.']},
+     'banner'),
+    ('own-words-follow-voice', 'nudge-names-merges', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04', 'turn': 4,
+         'sequence': [{'nudge': NUDGE}, {'text': 'Two merges (gross margin, rework cost), then the single-source ones.'}, {'call': STEP}],
+         'shown': ['Your job profit agent is built.']},
+     'merges'),
+    ('own-words-follow-voice', 'nudge-names-single-source', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04', 'turn': 4,
+         'shown': ['Two of them, then the single-source ones.']},
+     'single-source'),
     # Desktop session, PR 270 at f0845597, 2026-12-03: lines between the build's steps with no nudge from the host before
     # them (each nudge that run had was answered by an earlier line)
     ('own-words-follow-voice', 'between-steps-answer-file', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,
