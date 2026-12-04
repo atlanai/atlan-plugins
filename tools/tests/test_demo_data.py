@@ -788,6 +788,29 @@ class DemoFlow(unittest.TestCase):
         self.assertIn('--fix 1', kit.job.state(self.folder)['check']['say'],
                       'a version kept before the pick is an earlier change, not this fix')
 
+    def picked_fixes(self, pick='1+2'):
+        """In a check with two fixes offered and `pick` chosen on the fixes card: (eval folder, the choose result)."""
+        ev, _ = self.in_check()
+        (ev / 'fixes.json').write_text(json.dumps([
+            {'kind': 'metric', 'metric': 'Gross Sales', 'misses': ['q-01'], 'changes': []},
+            {'kind': 'metric', 'metric': 'Sell-Through', 'misses': ['q-12'], 'changes': []}]))
+        asked = ev / 'fixes-ask.json'
+        asked.write_text(json.dumps({'question': 'Which fixes should I apply?', 'options': [
+            {'label': 'Fix 1', 'description': 'x'}, {'label': 'Fix 2', 'description': 'x'},
+            {'label': 'Keep the score', 'description': 'y'}]}))
+        with mock.patch.object(kit.metrics, 'check_fixes'):   # the run has no metrics: the card's own check is elsewhere
+            kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(asked))
+        return ev, kit.questions.choose(self.folder, f'demo.check.pick_fixes.{pick}')
+
+    def test_picking_fixes_returns_the_first_fixs_exact_command(self):
+        # Validation of PR 270 at 89466741 (2026-12-04): `question choose demo.check.pick_fixes.1+2` returned only "apply
+        # only the fixes picked, in order"; job state alone named the command.
+        ev, picked = self.picked_fixes()
+        self.assertIn(f'metrics edit --run-dir {self.folder / ".atlan-analytics" / "run_x"} --evals {ev} --fix 1',
+                      picked['next']['say'])
+        self.assertIn('toolkit.py"', picked['next']['say'])
+        self.assertEqual(picked['next'], kit.job.state(self.folder)['check'], 'the same move job state names')
+
     def test_a_scored_test_again_leads_to_the_score_never_to_the_old_fixes_card(self):
         # Validation of PR 270 at 4abe142f (2026-12-04), snap-after-fixed: the test again scored 100%, and `job state`
         # named that round's fixes card (demo.check.pick_fixes) again, because the pick is older than the new score.
