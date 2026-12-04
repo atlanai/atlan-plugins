@@ -811,6 +811,23 @@ class DemoFlow(unittest.TestCase):
         self.assertIn('toolkit.py"', picked['next']['say'])
         self.assertEqual(picked['next'], kit.job.state(self.folder)['check'], 'the same move job state names')
 
+    def test_keep_the_score_after_a_fix_changed_a_metric_leads_to_the_test_again(self):
+        # Validation of PR 270 at 89466741 (2026-12-04): back at the fixes card after fixes were applied, Keep the score
+        # opened the after-score card on the pre-fix result.
+        kept = self.folder / '.atlan-analytics' / 'metric-versions' / 'run_x'
+        kept.mkdir(parents=True)
+        (kept / 'gross-sales-v1.json').write_text('{}')
+        later = time.time() + 60
+        os.utime(kept / 'gross-sales-v1.json', (later, later))
+        _, keep = self.picked_fixes('keep')
+        self.assertNotEqual(keep['next'].get('run'), 'demo.check.after_score')
+        self.assertIn('test the same questions again', keep['next']['say'])
+        self.assertIn('test the same questions again', kit.job.state(self.folder)['check']['say'])
+
+    def test_keep_the_score_with_no_change_since_it_opens_the_after_score_card(self):
+        _, keep = self.picked_fixes('keep')
+        self.assertIn('question get demo.check.after_score', keep['next']['say'])
+
     def test_a_scored_test_again_leads_to_the_score_never_to_the_old_fixes_card(self):
         # Validation of PR 270 at 4abe142f (2026-12-04), snap-after-fixed: the test again scored 100%, and `job state`
         # named that round's fixes card (demo.check.pick_fixes) again, because the pick is older than the new score.

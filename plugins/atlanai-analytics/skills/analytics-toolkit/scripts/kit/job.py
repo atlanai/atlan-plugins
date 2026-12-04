@@ -153,13 +153,18 @@ def check_position(job):
     last_score = max((at for at, whole in runs if whole), default=0)
     pick_at = picked.get(fixes_card(job)) or 0
     chosen = bool(fixes_at) and pick_at > max(last_score, since)
+    # A metric changed since the score (a fix applied, then back at the fixes card): that score is no longer the run's
+    # (validation of PR 270 at 89466741, 2026-12-04: Keep the score opened the after-score card on the pre-fix result).
+    stale = changed_since(job.get('run_dir'), max(last_score, since))
     return {'ev': ev, 'records': records_of(ev), 'runs': len(full), 'scored': sum(full),
             'partial': bool(full) and not full[-1], 'confirmed': (ev / 'work' / 'confirmed.json').is_file(),
             'fixes_at': fixes_at, 'fixes_picked': chosen, 'picked': job['picks'].get(fixes_card(job)),
             # A run written since the pick: the test again has started.
             'retest': any(at > pick_at for at, _ in runs),
-            # Fixes picked to apply (not Keep the score): a test again follows.
-            'applying': chosen and job['picks'].get(fixes_card(job)) != 'keep',
+            # Fixes picked to apply (not Keep the score): a test again follows. Keep, picked once a fix changed a metric
+            # since the score, keeps a stale score: a test again follows too.
+            'applying': chosen and (job['picks'].get(fixes_card(job)) != 'keep' or stale),
+            'stale_keep': chosen and job['picks'].get(fixes_card(job)) == 'keep' and stale,
             # The test again is scored: a full run newer than the fixes pick. Its fixes card is answered, and its
             # fixes-ask.json is that round's (a new round's is written after this score).
             'rescored': bool(pick_at) and last_score > pick_at and not (
@@ -238,7 +243,7 @@ def apply_move(job, ev, pos):
     except (OSError, ValueError):
         fixes = []
     fixes = fixes if isinstance(fixes, list) else []
-    picked = str(pos['picked'] or '').split('+')
+    picked = [] if pos['picked'] == 'keep' else str(pos['picked'] or '').split('+')
     chosen = [(n, f) for n, f in enumerate(fixes, 1) if isinstance(f, dict) and (str(n) in picked or not all(
         p.isdigit() for p in picked))]
     run = job.get('run_dir')
@@ -265,6 +270,13 @@ def apply_move(job, ev, pos):
 def fix_in_place(run, metric, changes):
     from kit.metrics import fix_in_place as holds   # kit.metrics imports this module
     return holds(run, metric, changes)
+
+
+def changed_since(run_dir, since):
+    """Whether any metric or saved query of the run was changed since a time: its kept old versions, by when written."""
+    run = Path(run_dir or '')
+    return bool(run.name) and any(p.stat().st_mtime > since for folder in ('metric-versions', 'query-versions')
+                                  for p in (run.parent / folder / run.name).glob('*-v*.json'))
 
 
 def edited_since(run_dir, metric, since):
