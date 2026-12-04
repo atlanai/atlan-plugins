@@ -92,6 +92,28 @@ class CardExecution(unittest.TestCase):
         kept = [json.loads(line) for line in (self.run.root / 'results' / 'queries.jsonl').read_text().splitlines()]
         self.assertEqual(kept[-1], {'command': 'execute', 'columns': result.get('columns'), 'rows': result['rows']})
 
+    def test_a_request_file_under_the_systems_tmp_alias_is_read_and_a_link_of_ones_own_is_not(self):
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03), demo-off-script turn 9: `execute
+        # /tmp/ticketfuddle-dashboard/2.json` was refused six times, "Use an ordinary local path without symlinks.":
+        # on macOS /tmp is the system's link to /private/tmp, so every working folder under /tmp or the temp folder was.
+        import json, shutil, subprocess, tempfile, uuid
+        import layout
+        tmp = Path('/tmp')
+        if not tmp.is_symlink():
+            self.skipTest('/tmp is no system alias here')
+        self.save(self.card())
+        folder = tmp / ('atlan-test-' + uuid.uuid4().hex[:8])
+        folder.mkdir()
+        self.addCleanup(shutil.rmtree, folder, True)
+        request = folder / 'q.json'
+        request.write_text(json.dumps({'sql': 'SELECT COUNT(*) AS n FROM site.work'}))
+        out = subprocess.run([sys.executable, str(SCRIPTS / 'project.py'), '--run-dir', str(self.run.root), 'execute',
+                              str(request)], capture_output=True, text=True)
+        self.assertEqual(json.loads(out.stdout)['status'], 'ok', out.stdout)
+        self.assertFalse(layout.linked(request))
+        (folder / 'link').symlink_to(Path(tempfile.gettempdir()), target_is_directory=True)
+        self.assertTrue(layout.linked(folder / 'link' / 'q.json'))   # a link someone made is still refused
+
     def test_edit_metric_reaches_the_embedded_card_notes(self):
         card = self.card()
         card['definition']['extensions']['metrics_agent'] = {'card': {'gotchas': ['rework is not billable'], 'formula': 'x'}}

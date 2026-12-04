@@ -10,6 +10,7 @@ from pathlib import Path
 import stat
 
 import context_contracts
+import layout
 from project import Project, _saved_card
 from retrieval import releases
 
@@ -19,7 +20,7 @@ MAX_FILES = 128
 
 def read(path):
     path = Path(path).absolute()
-    if any(p.is_symlink() for p in (path, *path.parents)) or not path.is_file() or path.stat().st_size > MAX_BYTES:
+    if layout.linked(path) or not path.is_file() or path.stat().st_size > MAX_BYTES:
         raise ValueError('Receipt files must be bounded ordinary files inside this run.')
     # Windows lacks both flags; the symlink and regular-file checks still hold there.
     fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
@@ -63,7 +64,7 @@ def slot_matches(kind, item, artifact):
 def assemble(run_dir, receipt_dir, workspace, finalize=False):
     run = Path(run_dir).absolute()
     directory = Path(receipt_dir).absolute()
-    if not directory.is_relative_to(run) or any(p.is_symlink() for p in (directory, *directory.parents)):
+    if not directory.is_relative_to(run) or layout.linked(directory):
         raise ValueError('Select receipts inside the existing run, without symbolic links.')
     project = Project(run)
     context = project.context
