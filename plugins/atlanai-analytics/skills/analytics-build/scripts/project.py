@@ -954,6 +954,19 @@ def _answer_card(run, given, result, sql=None):
     return side_view.handed(side_view.show_card(run, 'answer', data)) if data else {}
 
 
+def _keep_rows(run, command, result):
+    """Every query's rows, kept in the run as they came back (`results/queries.jsonl`): a number on a page the session
+    built is checked against them wherever the query ran. A session's own script ran `execute` for a dashboard, and its
+    rows were seen nowhere else (Codex final round 4, PR 270 at 66e6706a, the Fixit dashboard)."""
+    if not isinstance(result, dict) or not isinstance(result.get('rows'), list):
+        return
+    path = Path(run) / 'results' / 'queries.jsonl'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('a', encoding='utf-8') as fh:
+        fh.write(json.dumps({'command': command, 'columns': result.get('columns'), 'rows': result['rows'][:500]},
+                            default=str) + '\n')
+
+
 def _with_answer_card(run, request, result):
     """A query's result with its answer card ahead of it, when the request names the question and rows came back. A plan
     for the warehouse has no rows yet: its card comes with `visual answer` once they have run."""
@@ -1522,6 +1535,7 @@ def main():
             else:
                 request = project.read(safe_path(args.request))
             result = _with_answer_card(project.root, request, getattr(project, args.command)(request))
+            _keep_rows(project.root, args.command, result)
         elif args.command == 'acquisition': result = acquisition.cached(project, project.read(safe_path(args.request)))
         else: result = getattr(project, args.command.replace('-', '_'))(project.read(safe_path(args.request)))
         if isinstance(result, dict) and args.command not in ('status', 'execute') and result.get('status') != 'execute_in_host':

@@ -1144,6 +1144,31 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {**edit, 'result': '{"status": "ok"}'}]}, 'recovers-from-refusal')['recovers-from-refusal']
         self.assertTrue(row['pass'], row['evidence'])
 
+    def dashboard_rows(self, name, page, kept):
+        """The Fixit scenario at its dashboard step: the page in the working folder, and the rows the run's helper kept."""
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text())
+        at = next(n for n, s in enumerate(spec['steps'], 1) if str(s.get('select', '')).endswith('.dashboard'))
+        return self.rows(name, {'reconstructed': True, 'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': at,
+                                'files': {'job-dashboard.html': page, '.atlan-analytics/run_test/run.json': '{}',
+                                          '.atlan-analytics/run_test/results/queries.jsonl': kept},
+                                'shown': ['[Open your dashboard](job-dashboard.html)']},
+                         'dashboard-from-metrics')['dashboard-from-metrics']
+
+    def test_dashboard_numbers_from_queries_its_own_script_ran_pass(self):
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03): the session's script ran PROJECT execute, whose rows the
+        # run keeps; a fraction a query returned shows as a percentage
+        kept = json.dumps({'command': 'execute', 'columns': ['value'], 'rows': [[45210.0], [0.7142857142857143]]}) + '\n'
+        row = self.dashboard_rows('kept-rows', '<p>Margin £45,210</p><p>On time 71.4%</p>', kept)
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_a_dashboard_total_its_own_code_worked_out_fails(self):
+        # The same page: the losses added up in the script, "Their combined loss is £7,186.50", no query's result
+        kept = json.dumps({'command': 'execute', 'columns': ['job', 'margin'], 'rows': [['A', -6360.0], ['B', -646.5], ['C', -180.0]]}) + '\n'
+        row = self.dashboard_rows('summed-in-script', '<p>A −£6,360</p><p>B −£646.50</p><p>C −£180</p>'
+                                  '<p>Their combined loss is £7,186.50.</p>', kept)
+        self.assertFalse(row['pass'])
+        self.assertIn("not in a query result: ['7186.5']", row['evidence'])
+
     def test_a_rule_changes_before_figure_queried_steps_earlier_passes(self):
         # Codex final round, PR 270 at 1d64d777, 2026-12-03 (demo-off-script step 12): the answer after a rule change
         # gave the old total, queried for the dashboard at step 9, and the change card's before figure; only this
