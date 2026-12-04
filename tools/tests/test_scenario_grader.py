@@ -750,6 +750,15 @@ CASES = [
                     'result': json.dumps({'recorded': 'demo.rule.pick_change.own', 'next': {'kind': 'wait', 'say': 'wait for the change they type'}})}],
          'shown': ['Which metric would you like to change, and what should it count differently?']},
      'turn 11: rule "from a card": "Which metric would you like to change, and what should it count differ'),
+    # demo-off-script, Codex at aa79bcd8 (2026-12-04), turn 13: answer record named the card after an answer with a bare
+    # move; the model never got it and asked its own "What would you like next: ...?"
+    ('expected-sequence-followed', 'own-question-after-an-answer', {'run': 'Codex at aa79bcd8, 2026-12-04',
+         'scenario': 'demo-off-script', 'turn': 13, 'setup': {'question_tool': False},
+         'calls': [{'name': 'Bash', 'input': {'command': "python3 toolkit.py answer record --question - <<'EOF'\nHow does that split?\nEOF"},
+                    'result': json.dumps({'recorded': 'How does that split?',
+                                          'next': {'kind': 'question', 'run': 'demo.ask.after_answer'}})}],
+         'shown': ['What would you like next: another question, an accuracy check, another rule change, or finish?']},
+     "turn 13 (demo.ask.after_answer): missing ['What would you like to do next?']"),
     ('cost-within-limits', 'run-over-its-limits', {'reconstructed': True, 'turn': 4, 'seconds': 1300,
          'shown': ['Your ticket fees agent is built, in 22 min.']},
      'minutes 21.7 > 15'),
