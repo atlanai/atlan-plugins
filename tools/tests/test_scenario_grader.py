@@ -685,6 +685,14 @@ CASES = [
                     'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask.'})}],
          'shown': ['Which fixes should I apply?']},
      'turn 9 (demo.check.pick_fixes): no card composed'),
+    # Codex final round 4, PR 270 at 66e6706a (2026-12-03), turn 10: misses were left after the fix, so the toolkit
+    # handed over the score again, not the card after it; the evidence named only what was missing
+    ('expected-sequence-followed', 'ended-on-another-card', {'run': 'Codex final round 4, PR 270 at 66e6706a, 2026-12-03',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E | python3 toolkit.py question get demo.check.score --options -'},
+                    'result': json.dumps({'id': 'demo.check.score', 'print': 'Accuracy: 75%.\n\n2 still wrong. Reply "fix".'})}],
+         'shown': ['Accuracy: 75%.', '2 still wrong. Reply "fix".']},
+     "missing ['What would you like to do next?']: ended on demo.check.score"),
     # design rule (flow.json's moves): a command of a card's move runs only after that card is answered; here the
     # build's sources were added on the turn that should end on the card asking to start
     ('expected-sequence-followed', 'card-work-ran-before-the-pick', {'reconstructed': True,
