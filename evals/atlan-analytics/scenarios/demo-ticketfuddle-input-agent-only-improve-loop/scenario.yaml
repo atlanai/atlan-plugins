@@ -11,9 +11,8 @@ setup:
   sample: box-office          # Ticketfuddle: Tableau
   question_tool: true         # Claude Code and Desktop: a question goes through the question tool, a select clicks an option
   model: sonnet
-  # Copied into the working folder's .atlan-analytics/ before step 1 (seed/evals/sets/): a written set of three
-  # questions from Ticketfuddle's own past queries, which the dashboard-only build does not all answer the same way.
-  seed: seed
+  # No seeded set (a change, 2026-12-03): the check writes its own questions, as in the demo, with up to two
+  # hard questions per metric from Ticketfuddle's own history, so the first score leaves something to fix.
 
 steps:
   - say: "Show me how Atlan Analytics works on sample data."
@@ -30,7 +29,7 @@ steps:
   - select: demo.ask.ready.1              # the first question the ready card suggests
     expect: demo.ask.after_answer
   # A change from main's journey, agreed by the owner (2026-12-03): the written set is shown, and one question,
-  # "Test your agent on these 8 questions?", asks before anything of it runs.
+  # "Test your agent on these N questions?", asks before anything of it runs.
   - select: demo.ask.after_answer.check   # the set is shown, and one question asks before anything runs
     expect: demo.check.run_set
   - select: demo.check.run_set.test       # "Test them", as the card words it
