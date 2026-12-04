@@ -243,6 +243,65 @@ class ScopeTest(unittest.TestCase):
         (work / "answers.json").write_text(json.dumps({"m0": {}}))
         self.assertEqual(self.scope("pick", "--gen", str(self.ev), "--limit", "2", "--spare", "0")["status"], "BLOCKED")
 
+    def mix_gen(self) -> Path:
+        """A drafting folder whose pool holds two hard splits, easy questions on three tables and rule questions."""
+        gen = Path(self.scope("inputs", "--project", str(self.tmp))["gen"])
+        scope = json.loads((gen / "scope.json").read_text())
+        for vq in ("s-1", "s-2"):
+            scope["pool"][vq] = {"source": "split", "metrics": [], "runs": 3, "tile": None, "contests": {
+                "metric": "net-revenue" if vq == "s-1" else "refund-rate", "kind": "breakdown", "asked": ["channel"],
+                "defined": [], "why": "it splits the metric by channel"}}
+        for vq in ("u-1", "u-2", "u-3", "u-4", "u-5"):
+            scope["pool"][vq] = {"source": "unkept", "metrics": [], "runs": int(vq[-1]), "tile": None}
+        (gen / "scope.json").write_text(json.dumps(scope))
+        rule = "SELECT SUM(CASE WHEN state <> 'void' THEN amount END) / SUM(amount) FROM s.orders"
+        cands = [{"id": "h1", "query_id": "s-1", "sql": "SELECT channel, SUM(amount) FROM s.orders GROUP BY channel"},
+                 {"id": "h2", "query_id": "s-2", "sql": "SELECT channel, SUM(refunded) FROM s.orders GROUP BY channel"},
+                 {"id": "e1", "query_id": "u-1", "sql": "SELECT COUNT(*) FROM s.orders"},          # a bare count: last
+                 {"id": "e2", "query_id": "u-2", "sql": "SELECT region, COUNT(*) FROM s.orders GROUP BY region"},
+                 {"id": "e3", "query_id": "u-3", "sql": "SELECT state, COUNT(*) FROM s.orders GROUP BY state"},
+                 {"id": "e4", "query_id": "u-4", "sql": "SELECT SUM(hours) FROM s.shifts"},
+                 {"id": "e5", "query_id": "u-5", "sql": "SELECT team, COUNT(*) FROM s.people GROUP BY team"},
+                 {"id": "r1", "query_id": "tile-rev", "sql": rule}, {"id": "r2", "query_id": "h-rev", "sql": rule},
+                 {"id": "r3", "query_id": "h-refund", "sql": rule}, {"id": "r4", "query_id": "h-mix", "sql": rule},
+                 {"id": "r5", "query_id": "h-head", "sql": "SELECT COUNT(*) FROM s.staff"}]   # easy, though a metric's
+        (gen / "work").mkdir(parents=True, exist_ok=True)
+        (gen / "work" / "candidates.json").write_text(json.dumps(cands))
+        return gen
+
+    def test_a_demo_pick_mixes_easy_rule_and_hard_questions(self) -> None:
+        # The owner, 2026-12-04: the demo's 8 hold ~3 a column-names-only agent answers, ~3 that need a metric's rule
+        # and ~2 hard, so column names only score ~40% (0% in every run before), metrics ~70%, a fix round ~80%.
+        gen = self.mix_gen()
+        res = self.scope("pick", "--gen", str(gen), "--limit", "8", "--spare", "0", "--mix", "3,3,2")
+        self.assertEqual(res["classes"], {"easy": 3, "rule": 3, "hard": 2}, res)
+        cls = {s["id"]: s["class"] for s in res["selection"]}
+        easy = [i for i in cls if cls[i] == "easy"]
+        self.assertEqual(easy, ["e5", "e4", "e3"], "one per table, the most run first, a bare count last")
+        self.assertEqual([i for i in cls if cls[i] == "hard"], ["h1", "h2"])
+        self.assertTrue(all(cls[i] == "rule" for i in cls if i.startswith("r")))
+        self.assertNotIn("r5", cls, "a metric's question the column names answer is not a rule question")
+        # The class rides on each set row.
+        (gen / "work" / "spec.json").write_text(json.dumps({"records": [
+            {"id": i, "question": f"q {i}", "golden_sql": "select 1", "review_status": "approved"} for i in cls]}))
+        out = self.scope("emit", "--gen", str(gen), "--name", "mix")
+        rows = {json.loads(l)["id"]: json.loads(l)["class"] for l in Path(out["set"]).read_text().splitlines()}
+        self.assertEqual(rows, cls)
+
+    def test_a_short_class_is_filled_from_the_rule_questions(self) -> None:
+        gen = self.mix_gen()
+        res = self.scope("pick", "--gen", str(gen), "--limit", "8", "--spare", "0", "--mix", "6,0,2")
+        self.assertEqual(res["classes"], {"easy": 4, "rule": 2, "hard": 2}, "four tables hold easy questions")
+
+    def test_a_demos_run_takes_the_mix_and_another_run_the_metric_first_pick(self) -> None:
+        gen = self.mix_gen()
+        res = self.scope("pick", "--gen", str(gen), "--limit", "8", "--spare", "0")
+        self.assertFalse([s["id"] for s in res["selection"] if s["id"].startswith("e")], "own data: hard, then the metrics")
+        (self.tmp / ".atlan-analytics" / "demo-job.json").write_text(json.dumps({"flow": "flow.json", "run_dir": str(self.run)}))
+        gen = self.mix_gen()
+        res = self.scope("pick", "--gen", str(gen), "--limit", "8", "--spare", "0")
+        self.assertEqual(res["classes"], {"easy": 3, "rule": 3, "hard": 2})
+
     def test_the_draft_is_waited_for_by_a_command_not_by_the_model(self) -> None:
         # Desktop session, PR 270 at b2624d3c (2026-12-03): the drafting helper ran in the background whatever the skill
         # said ("in the foreground"), and its finish woke the model for a line ("The test questions are being written;
@@ -1283,7 +1342,7 @@ class HardQuestionsFromTheSamples(unittest.TestCase):
                                                   "sources": [{"kind": "query_history", "path": f"history/{h}"} for h in history]}))
         return tmp, run
 
-    def pick(self, sample: str, limit: int = 8) -> tuple:
+    def pick(self, sample: str, limit: int = 8, extra=()) -> tuple:
         tmp, run = self.project(sample)
         res = json.loads(subprocess.run([sys.executable, str(SCOPE), "inputs", "--project", str(tmp)],
                                         capture_output=True, text=True).stdout)
@@ -1297,7 +1356,7 @@ class HardQuestionsFromTheSamples(unittest.TestCase):
         (work / "candidates.json").write_text(json.dumps(cands))
         for c in cands:
             (work / "prompts" / f"{c['id']}.txt").write_text("Draft a question for this SQL.")
-        out = json.loads(subprocess.run([sys.executable, str(SCOPE), "pick", "--gen", str(gen), "--limit", str(limit)],
+        out = json.loads(subprocess.run([sys.executable, str(SCOPE), "pick", "--gen", str(gen), "--limit", str(limit), *extra],
                                         capture_output=True, text=True).stdout)
         self.assertEqual(out["status"], "ok", out)
         return out, run, gen, {c["id"]: c for c in cands}
@@ -1330,6 +1389,21 @@ class HardQuestionsFromTheSamples(unittest.TestCase):
                     self.assertIn("in the words the team's analysts", prompt, "the draft names the deciding condition")
                 self.assertEqual(out["selection"][:len(hard)], hard, "hard questions first, so a spare never replaces one")
                 self.assertEqual(len(out["selection"]), len({s["id"] for s in out["selection"]}))
+
+    def test_the_demos_mix_per_sample(self) -> None:
+        # Measured on each sample's own pool (2026-12-04): Fixit (yard) holds one hard question, so a rule question takes
+        # the second place; Ticketfuddle (box-office) holds both. Each easy one is read as easy, from its SQL alone.
+        sys.path.insert(0, str(SCOPE.parent))
+        import contested
+        expect = {"yard": {"easy": 3, "rule": 4, "hard": 1}, "box-office": {"easy": 3, "rule": 3, "hard": 2}}
+        for sample, classes in expect.items():
+            with self.subTest(sample=sample):
+                out, _, gen, cands = self.pick(sample, extra=("--mix", "3,3,2"))
+                self.assertEqual(out["classes"], classes)
+                scope = json.loads((gen / "scope.json").read_text())
+                for s in out["selection"][:8]:
+                    want = "hard" if s.get("contests") else contested.difficulty(cands[s["id"]]["sql"], scope["slices"])
+                    self.assertEqual(s["class"], want, cands[s["id"]]["sql"])
 
     def test_a_metric_takes_two_hard_questions_contested_before_breakdown(self) -> None:
         # The owner, 2026-12-03 (audit #15, option A): one hard question per metric left each sample with one; up to two
@@ -1399,6 +1473,44 @@ class ContestedReadsStructure(unittest.TestCase):
         self.assertIsNone(self.c.split_by("SELECT x, SUM(a) FROM s.orders GROUP BY x", "channel", {"s.orders": {"channel"}}))
         self.assertIsNone(self.c.split_by("SELECT SUM(t.a) FROM (SELECT * FROM s.orders o) t", "channel",
                                           {"s.orders": {"channel"}}), "a derived table's alias is not the outer one")
+
+
+class DifficultyReadsStructure(unittest.TestCase):
+    """contested.difficulty on made-up SQL: what a reader of the column names alone likely writes the same way."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        sys.path.insert(0, str(SCOPE.parent))
+        import contested
+        cls.c = contested
+
+    def test_a_plain_count_or_total_is_easy(self) -> None:
+        for sql in ("SELECT state, COUNT(*) AS n FROM s.orders GROUP BY state ORDER BY 2 DESC",
+                    "SELECT COUNT(*) FROM s.orders",
+                    "SELECT r.name, COUNT(*) FROM s.visits v JOIN s.rooms r ON r.room_id = v.room_id GROUP BY 1",
+                    "SELECT SUM(amount) FROM s.orders WHERE day >= '2026-07-01'",
+                    "SELECT COUNT(o.id) FROM s.orders o WHERE o.shop = 'a'"):
+            self.assertEqual(self.c.difficulty(sql, {"shop"}), "easy", sql)
+
+    def test_a_rule_the_column_names_do_not_say_is_a_rule(self) -> None:
+        for sql in ("SELECT COUNT(*) FROM s.orders WHERE state = 'settled'",                  # a status filter
+                    "SELECT COUNT(*) FROM s.orders WHERE shop <> 'test'",                     # leaving a value out
+                    "SELECT SUM(amount) FROM s.orders WHERE amount > 100",                    # a threshold
+                    "SELECT SUM(refunded) / SUM(amount) FROM s.orders",                       # a formula
+                    "SELECT SUM(hours * rate) FROM s.shifts",
+                    "SELECT COUNT(CASE WHEN late THEN 1 END) FROM s.jobs",                    # a bucket
+                    "SELECT COUNT(*) FROM s.jobs WHERE julianday(done) - julianday(due) > 7",  # a date gap
+                    "SELECT region, COUNT(*) FROM s.orders GROUP BY region HAVING COUNT(*) > 3",
+                    "WITH t AS (SELECT * FROM s.orders) SELECT COUNT(*) FROM t",
+                    "SELECT COUNT(*) FROM (SELECT DISTINCT id FROM s.orders) t",
+                    "SELECT SUM(a) FROM s.x UNION ALL SELECT SUM(b) FROM s.y",
+                    "SELECT COUNT(*) FROM s.a JOIN s.b ON b.id = a.id JOIN s.c ON c.id = b.id",
+                    "SELECT id, amount FROM s.orders"):                                       # no aggregate
+            self.assertEqual(self.c.difficulty(sql, {"shop"}), "rule", sql)
+
+    def test_a_bare_count_is_a_tables_size(self) -> None:
+        self.assertTrue(self.c.bare_count("SELECT COUNT(*) FROM s.orders"))
+        self.assertFalse(self.c.bare_count("SELECT state, COUNT(*) FROM s.orders GROUP BY state"))
 
 
 class LocalBuildHints(unittest.TestCase):
