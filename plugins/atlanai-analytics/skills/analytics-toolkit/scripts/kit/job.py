@@ -147,7 +147,9 @@ def check_position(job):
     chosen = bool(fixes_at) and pick_at > max(last_score, since)
     return {'ev': ev, 'records': records_of(ev), 'runs': len(full), 'scored': sum(full),
             'partial': bool(full) and not full[-1], 'confirmed': (ev / 'work' / 'confirmed.json').is_file(),
-            'fixes_at': fixes_at, 'fixes_picked': chosen,
+            'fixes_at': fixes_at, 'fixes_picked': chosen, 'picked': job['picks'].get(fixes_card(job)),
+            # A run written since the pick: the test again has started.
+            'retest': any(at > pick_at for at, _ in runs),
             # Fixes picked to apply (not Keep the score): a test again follows.
             'applying': chosen and job['picks'].get(fixes_card(job)) != 'keep'}
 
@@ -189,6 +191,12 @@ def check_move(job, resumed=False):
         job['expect'] = card
         return {'kind': 'question', 'run': card,
                 'say': f'CHECK show --evals {ev}, then question get {card} --options - with its result on stdin'}
+    if pos['applying'] and pos['scored'] < 2 and not pos['retest']:
+        # Fixes picked, none tested yet: they are applied first. Read as "the set was running", a resumed session ran the
+        # same set again on the old rules (walk at 75db274a, 2026-12-04).
+        return {'kind': 'skill', 'run': 'accuracy-check',
+                'say': f"apply the picked fixes ({pos['picked']}) in {ev / 'fixes.json'} with metrics edit --run-dir "
+                       f"{job.get('run_dir')} --evals {ev}, one at a time in order, then test the same questions again"}
     if (pos['confirmed'] or job.get('check_picked')) and (not pos['runs'] or pos['partial'] or (pos['applying'] and pos['scored'] < 2)):
         if resumed:
             return {'kind': 'skill', 'run': 'accuracy-check',
@@ -468,7 +476,14 @@ def next_move(job, st):
     if st['due']:
         return {'kind': 'command', 'run': f"milestone show {st['due'][0]}"}
     if st['next_question']:
-        return {'kind': 'question', 'run': st['next_question']}
+        qid = st['next_question']
+        q = job['_flow']['questions'].get(qid) or {}
+        if q.get('text_from') or q.get('options_from') == 'given':
+            # A composed card names the command that composes it and how its result comes in: on resume, "question get
+            # demo.check.score" alone left the model to find its options (walk at 75db274a, 2026-12-04).
+            from kit.questions import compose_say
+            return {'kind': 'question', 'run': qid, 'say': compose_say(job, qid, q)}
+        return {'kind': 'question', 'run': qid}
     if st.get('check'):
         return st['check']
     stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == st['stage'])

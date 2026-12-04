@@ -720,6 +720,36 @@ class DemoFlow(unittest.TestCase):
         self.assertTrue(card['ask_native']['question'].startswith('Accuracy: 50%.\nSell-Through\'s rule cost $5.00.'),
                         got.stdout[:400])
 
+    def test_a_resumed_job_with_fixes_picked_applies_them_and_each_card_names_its_command(self):
+        # Walk at 75db274a (2026-12-04): resumed between picking fixes and applying them, the job said the set was
+        # running and to start both passes again, on the old rules; a resumed card named no command that composes it.
+        ev, result = self.in_check()
+        start = lambda: kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')  # noqa: E731
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.score'
+        kit.job.save_job(self.folder, job)
+        score = start()['next']
+        self.assertEqual(score['run'], 'demo.check.score')
+        self.assertIn(f'ACC result --evals {ev}', score['say'])
+        self.assertIn(f'question get demo.check.score --options {result}', score['say'])
+        kit.questions.get_question(self.folder, 'demo.check.score', options=str(result))
+        kit.questions.choose(self.folder, 'demo.check.score', typed='fix')
+        (ev / 'fixes.json').write_text('[]')
+        (ev / 'fixes-ask.json').write_text(json.dumps({'question': 'Which fixes should I apply?', 'text': 'Miss 2: a rule.',
+            'options': [{'label': 'Fix 1: Margin (Recommended)', 'description': 'x'}, {'label': 'Keep the score', 'description': 'y'}]}))
+        fixes = start()['next']
+        self.assertIn(f'question get demo.check.pick_fixes --options {ev / "fixes-ask.json"}', fixes['say'])
+        kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(ev / 'fixes-ask.json'))
+        kit.questions.choose(self.folder, 'demo.check.pick_fixes.1')
+        for moved in (start()['next'], kit.job.state(self.folder)['check']):
+            self.assertIn('metrics edit', moved['say'])
+            self.assertIn(str(ev / 'fixes.json'), moved['say'])
+            self.assertNotIn('EVAL todo', moved['say'])
+            self.assertNotIn('set is running', moved['say'])
+        (ev / 'hillclimb' / 'v1').mkdir()
+        (ev / 'hillclimb' / 'v1' / 'results.jsonl').write_text('{"prompt_id": "a"}\n')
+        self.assertIn('EVAL todo', start()['next']['say'], 'the test again started: it is the run that resumes')
+
     def test_a_flow_never_reads_another_skills_files(self):
         # The owner, 2026-12-02: a flow hands off to another skill by name, never to its references.
         flow = json.loads((SKILL / 'flow.json').read_text())
