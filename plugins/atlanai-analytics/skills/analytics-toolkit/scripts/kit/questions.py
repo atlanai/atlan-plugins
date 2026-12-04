@@ -115,6 +115,12 @@ def text_given(qid, raw, key='text'):
     try:
         given = json.loads(sys.stdin.read() if raw == '-' else Path(raw).read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
+        if raw != '-' and Path(raw).name == 'result.json' and not Path(raw).is_file():
+            # ACC result writes it: the refusal named no way on (validation of PR 270 at 89466741, 2026-12-04).
+            ev = Path(raw).parent
+            raise FlowError(f'{qid}: {raw} is not written yet: ACC result --evals {ev} writes it.',
+                            {'kind': 'skill', 'run': 'accuracy-check',
+                             'say': f'ACC result --evals {ev}, then question get {qid} --options {raw}'}) from None
         raise FlowError(f'{qid}: the command\'s result is not readable JSON: {error}') from None
     text = given.get(key) if isinstance(given, dict) else None
     if not isinstance(text, str) or not text.strip():
