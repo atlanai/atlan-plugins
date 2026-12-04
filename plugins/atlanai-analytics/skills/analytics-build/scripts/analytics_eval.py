@@ -1708,9 +1708,11 @@ def cmd_before_after(a) -> dict:
     width = min(n, 20)
     bar = lambda k: ("\u2588" * round(k / n * width)).ljust(width, "\u2591")  # noqa: E731
     lines = [f"Your agent got {kb} of {n} right, against {ka} of {n} from column names only.", ""]
-    for label, k, c in (("With column names only", ka, ca), ("With metrics", kb, cb)):
+    rows_ = (("With column names only", ka, ca), ("With metrics", kb, cb))
+    pad = max(len(label) for label, _, _ in rows_)   # the bars start in one column (walk at 75db274a: padded to 18)
+    for label, k, c in rows_:
         t = secs(c)
-        lines.append(f"  {label:<18} {bar(k)}  {k:>{len(str(n))}} of {n}  {str(whole_percent(k, n)) + '%':>4}" + (f"   {t}" if t else ""))
+        lines.append(f"  {label:<{pad}} {bar(k)}  {k:>{len(str(n))}} of {n}  {str(whole_percent(k, n)) + '%':>4}" + (f"   {t}" if t else ""))
     # Every line stays under 76 characters, so an 80-column terminal never wraps one mid-sentence.
     lines += ["", f"  Right with metrics, wrong with column names only: {len(only_after)}."]
     if only_before:
