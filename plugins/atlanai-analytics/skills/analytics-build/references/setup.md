@@ -9,8 +9,7 @@ An input folder is ordinary customer context. Never depend on a particular repos
 sample schema or database name. Explicit agent and evaluation modes remain separate.
 
 `PROJECT` means `python3 "<skill-dir>/scripts/project.py" --run-dir "<run-dir>"`.
-It is command notation, not a shell string variable. Use separate argv entries or a shell
-function; zsh does not split a scalar containing an executable and its arguments. Write its
+Run each command as written, the whole command in the call itself, never kept in a shell variable. Write its
 request files inside `<run-dir>`: it refuses paths through a symlink, such as `/tmp` on macOS.
 Use the metrics engine's pinned Python 3.11/3.12 runtime for generation and CSV
 preparation. The project helper retains local checks and publication state.

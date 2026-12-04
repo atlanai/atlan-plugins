@@ -26,7 +26,7 @@ command.
 
 Never edit a metric, a saved query or the run's files from here.
 
-Paths. Pass each command as separate argv entries; zsh does not split a string holding one.
+Paths. Run each command as written, the whole command in the call itself, never kept in a shell variable. Every result of `SCOPE` names it whole as `scope`.
 - `<evals-dir>` is this skill's directory (`${CLAUDE_PLUGIN_ROOT}/skills/eval-generation` in
   Claude Code). `<build-dir>` is `analytics-build` beside it.
 - `<run>` is the analytics run and `<gen>` the drafting folder, both as `SCOPE inputs` returns
@@ -37,8 +37,7 @@ Paths. Pass each command as separate argv entries; zsh does not split a string h
 - `EVALGEN` is `python3 "<evals-dir>/scripts/evalgen.py" --work "<gen>/work"` (`SCOPE inputs`
   returns it as `evalgen`), one command: the first time it sets up the eval engine's own
   interpreter in the eval folder's `runtime` (one pinned package; later it is reused), then runs
-  the engine on it. Never build it as a string in a variable: zsh runs a quoted string as one
-  program name. When it returns `blocked`, say its `message` and stop.
+  the engine on it. When it returns `blocked`, say its `message` and stop.
 
 ## `generate`: use case first, metric aware
 

@@ -170,6 +170,11 @@ CASES = [
     ('own-words-follow-voice', 'note-to-itself', {'run': 'Desktop session, PR 270 at 1c3b8ac1, 2026-12-04', 'turn': 8,
          'shown': ['Matched my own command. Exclude it.']},
      'Matched my own'),
+    # Desktop session, PR 270 at 2c94a2a9 (2026-12-04 19:41:58): after a command kept in a shell variable failed, the
+    # model explained the shell to the person
+    ('own-words-follow-voice', 'explains-the-shell', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04', 'turn': 6,
+         'shown': ["Zsh doesn't split the command string, so I'll call the script directly."]},
+     'Zsh'),
     # Desktop session, PR 270 at f0845597, 2026-12-03: lines between the build's steps with no nudge from the host before
     # them (each nudge that run had was answered by an earlier line)
     ('own-words-follow-voice', 'between-steps-answer-file', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,

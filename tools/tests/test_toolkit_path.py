@@ -71,6 +71,47 @@ class CheckResultsNameTheToolkit(unittest.TestCase):
             self.assertNotIn('toolkit', check.with_toolkit({'status': 'ok'}, mock.Mock(evals=None)))
 
 
+class ResultsNameTheirCommandWhole(unittest.TestCase):
+    def test_scope_check_and_acc_results_name_their_own_command(self):
+        # Desktop session, PR 270 at 2c94a2a9 (2026-12-04 19:41:57): the model kept EVALGEN in a shell variable, zsh ran
+        # "$E" as one program name, and it said "Zsh doesn't split the command string, so I'll call the script directly."
+        # Every result names its own command whole, as the toolkit's name `toolkit`.
+        import contextlib
+        import io
+        from unittest import mock
+        scripts = TOOLKIT.parents[2]
+        sys.path.insert(0, str(scripts / 'accuracy-check' / 'scripts'))
+        sys.path.insert(0, str(scripts / 'eval-generation' / 'scripts'))
+        import accuracy
+        import check
+        import scope
+        out = io.StringIO()
+        with mock.patch.object(scope, 'cmd_ready', return_value={'status': 'ok'}), contextlib.redirect_stdout(out):
+            scope.main(['ready', '--set', 's.jsonl'])
+        self.assertEqual(json.loads(out.getvalue())['scope'],
+                         f'python3 "{(scripts / "eval-generation" / "scripts" / "scope.py").resolve()}"')
+        out = io.StringIO()
+        with mock.patch.object(accuracy, 'cmd_result', return_value={'status': 'ok'}), \
+                mock.patch.object(check, 'job_of', return_value=None), contextlib.redirect_stdout(out):
+            accuracy.main(['result', '--evals', 'ev'])
+        got = json.loads(out.getvalue())
+        here = (scripts / 'accuracy-check' / 'scripts').resolve()
+        self.assertEqual((got['check'], got['acc']), (f'python3 "{here / "check.py"}"', f'python3 "{here / "accuracy.py"}"'))
+
+    def test_every_skill_that_defines_a_command_says_to_run_it_as_written(self):
+        # The same session: the definitions explained zsh's word splitting instead of saying how to run the command, and
+        # the model repeated the explanation to the person. Each file that defines one says it in the same words.
+        import re
+        rule = 'Run each command as written, the whole command in the call itself, never kept in a shell variable.'
+        defines = re.compile(r'`[A-Z]+` (?:below )?(?:means|is)\s+`python3')
+        files = [f for f in TOOLKIT.parents[2].rglob('*.md') if defines.search(f.read_text())]
+        self.assertGreater(len(files), 5)
+        for f in files:
+            text = f.read_text()
+            self.assertIn(rule, ' '.join(text.split()), f)
+            self.assertNotIn('zsh does not split', text, f)
+
+
 class AnsweredScore(unittest.TestCase):
     def test_after_keep_acc_result_offers_fix_or_keep_no_more(self):
         # Validation of PR 270 at 89466741 (2026-12-04): after keep, ACC result's reply_line still offered fix or keep.

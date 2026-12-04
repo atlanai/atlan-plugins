@@ -9,7 +9,7 @@ says, except the explicit dashboard orchestration policy below; the shared conve
 where `<skill-dir>` is `${CLAUDE_PLUGIN_ROOT}/skills/analytics-build` in an installed plugin,
 or the canonical skill directory fetched with its supporting resources through MCP.
 It prints one JSON object. Exit 0 = ok, 1 = error, **2 = BLOCKED**: show the user its `reason`
-and `fix` in two lines and stop that step. Don't work around a BLOCKED.
+and `fix` in two lines and stop that step. Don't work around a BLOCKED. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 
 `CONTEXT` means `python3 "<skill-dir>/scripts/context_contracts.py" <command>`, where `<skill-dir>` is
 this skill's directory (`${CLAUDE_PLUGIN_ROOT}/skills/analytics-build` in Claude Code). It is

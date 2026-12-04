@@ -415,6 +415,11 @@ def cmd_wait(a) -> dict:
             "next": f"Every question is drafted: {evalgen(a.gen)} review --name <slug>, then SCOPE emit (step 5)."}
 
 
+# Every result names SCOPE whole, as the toolkit's results name `toolkit`: a Desktop session kept a skill's command in a
+# shell variable and zsh ran "$E" as one program name (PR 270 at 2c94a2a9, 2026-12-04 19:41:57).
+SCOPE = f'python3 "{pathlib.Path(__file__).resolve()}"'
+
+
 def evalgen(gen: str) -> str:
     """EVALGEN as the one command to run: the engine's wrapper, never `env PYTHONPATH=... python -m ...` built as a string
     (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: run as "$E", zsh read it as one program name)."""
@@ -685,7 +690,8 @@ def main(argv=None) -> int:
     c.set_defaults(func=cmd_ready)
     a = p.parse_args(argv)
     try:
-        print(json.dumps(a.func(a), indent=1))
+        result = a.func(a)
+        print(json.dumps({**result, "scope": SCOPE} if isinstance(result, dict) else result, indent=1))
         return 0
     except Blocked as e:
         print(json.dumps({"status": "BLOCKED", "reason": str(e)}))

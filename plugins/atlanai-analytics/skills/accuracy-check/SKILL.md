@@ -29,8 +29,8 @@ command.
 | Proposing fixes for the misses, applying the ones picked, releasing and withdrawing them | this skill, [improve the score](references/improve.md) |
 | Choosing a set | whoever called it |
 
-`CHECK`, `EVAL` and `PROJECT` are as [run and score a set](references/run.md) names them. Pass each
-command as separate argv entries; zsh does not split a string holding one.
+`CHECK`, `EVAL` and `PROJECT` are as [run and score a set](references/run.md) names them. Run each command as written, the whole command in the call itself, never kept in a shell variable.
+Every result of `CHECK` and `ACC` names it whole as `check` and `acc`.
 
 ## Run a set
 
