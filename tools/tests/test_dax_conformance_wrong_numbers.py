@@ -125,16 +125,16 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         with mock.patch.object(evidence, 'sources', lambda: (*languages, *evidence.CORE_SOURCES)):
             cls.rules = R.load(bicompile.RULES)
 
-    def compile(self, names, group=None, first='orders'):
+    def compile(self, names, group=None, first='orders', row_formulas=None, graph=GRAPH):
         tables = [f'shop.sales.{first}'] + [t for t in COLUMNS if t != f'shop.sales.{first}']
-        unit = {'unit_id': 'u', 'warehouse_tables': tables, 'filters': [], 'join_graph': GRAPH,
+        unit = {'unit_id': 'u', 'warehouse_tables': tables, 'filters': [], 'join_graph': graph,
                 'group_by': [group[1]] if group else [],
                 'group_by_tables': [f'shop.sales.{group[0]}'] if group else [],
                 'blank_rows': 'hidden',
                 'measures': [{'name': name, 'aggregation': None, 'formula_language': 'dax',
                               'formula': MEASURES[name.lower()]} for name in names]}
         return bicompile.compile_unit(unit, self.rules, 'duckdb', columns=COLUMNS,
-                                      table_of=TABLE_OF, measures=MEASURES)
+                                      table_of=TABLE_OF, measures=MEASURES, row_formulas=row_formulas)
 
     def sql(self, names, **kw):
         got = self.compile(names, **kw)
@@ -155,6 +155,23 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         for statement in DATA:
             db.execute(statement)
         return sorted(db.execute(sql).fetchall(), key=lambda r: tuple(str(v) for v in r))
+
+    @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
+    def test_calculate_tests_the_related_value_but_filters_the_calculated_column(self):
+        formulas = {'shops[country]': 'RELATED(Countries[country])',
+                    'shop north': 'CALCULATE([Amount], Shops[country] = "North")',
+                    'country north': 'CALCULATE([Amount], Countries[country] = "North")'}
+        with mock.patch.dict(MEASURES, formulas):
+            options = {'row_formulas': {'shops[country]'}}
+            # The related value must be planned even when no other projection needs it.
+            self.assertEqual(self.rows(self.sql(['Shop North'], **options)), [(70,)])
+            rows = self.rows(self.sql(['Amount', 'Shop North', 'Country North'],
+                                      group=('countries', 'country'), **options))
+            self.assertIn(('North', 70, 70, 70), rows)
+            self.assertIn(('South', 80, None, 70), rows)
+            # Reading the country on a direct path from Orders would bypass the shop row.
+            shortcut = GRAPH + [_edge('orders', 'shop_id', 'countries', 'country_id')]
+            self.refused(['Shop North'], 'through the calculated column', graph=shortcut, **options)
 
     # -- CROSSFILTER's one-way directions
     def test_one_way_on_a_one_to_one_relationship_is_refused(self):
