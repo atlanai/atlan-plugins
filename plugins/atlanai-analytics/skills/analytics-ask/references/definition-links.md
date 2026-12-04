@@ -69,17 +69,19 @@ roles, permissions and credentials are unnecessary for composing a link.
 
 Use the host's existing authenticated API transport for this fixed GET when available.
 Do not invent an MCP tool name: the current Atlan Trident MCP catalog does not expose this
-self-profile read. In Codex and Claude Code with the Atlan CLI, the bundled helper uses:
+self-profile read. In Codex and Claude Code with `aireg`, the Atlan Trident CLI, and its Atlan
+adapter, the bundled helper uses:
 
 ```
-atlanai api get registry:/users/me --jq '{org_id, orgs: [.orgs[] | {id, slug}]}'
+aireg --json atlan api get /registry/v1/users/me --registry <registry>
 ```
 
-The CLI handles authentication internally. The helper first checks its non-secret auth
-status against the current MCP gateway, resolves the active organization, and reads the
-exact artifact to verify its id and workspace against the MCP receipt. It checks auth
-status again before returning a link, so an account switch cannot mix organizations.
-A separate CLI login by itself is insufficient; the artifact/workspace check is required.
+aireg handles authentication itself: its own `aireg auth login`, else the Atlan desktop app's
+session. The helper picks the registry aireg declares at the current MCP gateway's address,
+resolves the active organization, and reads the exact artifact to verify its id and workspace
+against the MCP receipt. It reads the organization again before returning a link, so an
+account switch cannot mix organizations. A separate CLI sign-in by itself is insufficient;
+the artifact/workspace check is required.
 
 For `https://api.atlan.com`, use dashboard origin `https://app.atlan.com`. Other environments
 must pass their configured gateway and dashboard origins to the helper. Resolve again
@@ -90,7 +92,7 @@ In particular, `org_default.name` can be `org-workspace`; it is not an organizat
 Do not read credential files, call a token-printing command or decode tokens in the agent.
 Do not rely on a pasted address or a saved user-supplied slug.
 
-If neither the host's authenticated HTTP transport nor a matching signed-in CLI is
+If neither the host's authenticated HTTP transport nor a matching signed-in aireg is
 available, say "I couldn't make links to Atlan. <reason> The names above are what I used.",
 with the helper's message as <reason>. Keep the answer with named proof. Do not substitute a URL/slug question or pretend the proof has a working link.
 Never offer Skip links or Paste later. A transport failure is a connection issue to fix,
@@ -122,9 +124,10 @@ This returns a URL of the form:
 https://app.atlan.com/example-org/apps/metric?path=%2Fm%2Fmetric_example%3Fworkspace%3Dworkspace_example&ws=workspace_example
 ```
 
-When the helper says the CLI is signed in to another of the person's organizations, the
-answer keeps its named proof and the reply names the one step: "To get links, sign the Atlan
-CLI in to the organization that holds these, with `atlanai auth login`." Render a returned URL as `[Gross margin](<returned URL>)`. For a saved query, use `--kind sql_query`
+When the helper says aireg is signed in to another of the person's organizations, the
+answer keeps its named proof and the reply names the one step the helper's message gives:
+"To get links, sign aireg in to the organization that holds these: declare it with
+`aireg registry add`, then run `aireg auth login`." Render a returned URL as `[Gross margin](<returned URL>)`. For a saved query, use `--kind sql_query`
 and the returned `sql_query_...` handle. The helper verifies the active organization and exact artifact workspace before composing
 the link. Use the workspace returned with that artifact, not a guessed default.
 

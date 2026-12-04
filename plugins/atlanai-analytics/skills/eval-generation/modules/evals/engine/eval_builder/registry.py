@@ -1,10 +1,10 @@
 """Push and pull eval datasets against Atlan Trident.
 
-Auth rides on the `atlanai` CLI rather than a token this package manages. The
-CLI is already authenticated wherever the workflow runs — Trident triggers the
-skill into a harness on a machine where `atlanai auth login` has happened — so
-minting a second credential path would add something the doctor has to check
-and the user has to rotate, for no capability gain.
+Auth rides on aireg, the Atlan Trident CLI, rather than a token this package
+manages: `aireg atlan api` signs each call in with `AIREG_TOKEN_<NAME>`, else
+aireg's own `aireg auth login`, else the Atlan desktop app's session. Minting a
+second credential path would add something the doctor has to check and the
+user has to rotate, for no capability gain.
 
 Field names come from the gateway's own OpenAPI (`/eval/v1/openapi.json`), not
 the prose docs. They disagree, and the docs lose: the body takes `expected` and
@@ -18,7 +18,6 @@ it, launders that provenance away.
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from dataclasses import dataclass, field
 
@@ -38,44 +37,70 @@ class RegistryError(RuntimeError):
 # --------------------------------------------------------------------------
 
 def api(method: str, path: str, body: dict | None = None, timeout: int = 60) -> dict:
-    """One authenticated gateway call via the CLI.
+    """One authenticated gateway call via `aireg atlan api`.
 
-    The body goes in over stdin (`--input -`). There is no `--body` flag; the
-    alternatives are `-f key=value` pairs, which cannot express the nested
-    objects a record needs.
+    The body goes in over stdin (`--input -`), which carries the nested objects
+    a record needs. `--json` wraps the answer as `{"ok", "data": {"status",
+    "body"}}`, or `{"ok": false, "error": {"code", "message", "hint"}}`.
+    aireg calls the one Atlan registry it declares; with several, it refuses
+    and its message names the `--registry` choice.
     """
-    cmd = ["atlanai", "api", method.upper(), path]
+    cmd = ["aireg", "--json", "atlan", "api", method.lower(), path]
     stdin = None
     if body is not None:
         cmd += ["--input", "-"]
         stdin = json.dumps(body)
-    proc = subprocess.run(cmd, capture_output=True, text=True,
-                          input=stdin, timeout=timeout)
-    out = (proc.stdout or "").strip()
-
-    if proc.returncode != 0:
-        detail = (proc.stderr or out or "").strip()
-        raise RegistryError(f"{method} {path} failed: {detail[:400]}")
-    if not out:
-        return {}
     try:
-        return json.loads(out)
-    except json.JSONDecodeError as e:
-        raise RegistryError(f"{method} {path} returned non-JSON: {out[:200]}") from e
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              input=stdin, timeout=timeout)
+    except FileNotFoundError as e:
+        raise RegistryError("aireg is not on PATH; run `eval-builder doctor`") from e
+    out = (proc.stdout or "").strip()
+    try:
+        envelope = json.loads(out) if out else None
+    except json.JSONDecodeError:
+        envelope = None
+
+    if proc.returncode != 0 or not isinstance(envelope, dict) or envelope.get("ok") is not True:
+        error = envelope.get("error") if isinstance(envelope, dict) else None
+        if isinstance(error, dict):
+            detail = f"{error.get('code', 'error')}: {error.get('message', '')}"
+            if error.get("hint"):
+                detail += f" ({error['hint']})"
+        else:
+            detail = (proc.stderr or out or "").strip()
+        raise RegistryError(f"{method} {path} failed: {detail[:400]}")
+    answer = (envelope.get("data") or {}).get("body")
+    return answer if answer is not None else {}
 
 
 def list_workspaces() -> list[dict]:
     """Every workspace the caller can see, as {id, display_name}."""
-    proc = subprocess.run(
-        ["atlanai", "workspace", "list", "--json", "id,display_name"],
-        capture_output=True, text=True, timeout=30,
-    )
-    if proc.returncode != 0 or not proc.stdout.strip():
-        raise RegistryError(f"could not list workspaces: {(proc.stderr or '')[:200]}")
-    try:
-        return json.loads(proc.stdout)
-    except json.JSONDecodeError as e:
-        raise RegistryError(f"workspace list returned non-JSON: {proc.stdout[:200]}") from e
+    spaces: list[dict] = []
+    offset, limit = 0, 200
+    while True:
+        page = api("GET", f"/registry/v1/workspaces?limit={limit}&offset={offset}")
+        items = page.get("items", [])
+        spaces += [{"id": w.get("id"), "display_name": w.get("display_name")} for w in items]
+        total = (page.get("page") or {}).get("total")
+        offset += limit
+        if not items or (total is not None and offset >= total):
+            return spaces
+
+
+def _list_agents() -> list[dict]:
+    """Every agent the caller can see, as {id, name, workspace_id}."""
+    agents: list[dict] = []
+    offset, limit = 0, 100
+    while True:
+        page = api("GET", f"/registry/v1/artifacts/agent?limit={limit}&offset={offset}")
+        items = page.get("items", [])
+        agents += [{"id": a.get("id"), "name": a.get("name"),
+                    "workspace_id": a.get("workspace_id")} for a in items]
+        total = (page.get("page") or {}).get("total")
+        offset += limit
+        if not items or (total is not None and offset >= total) or offset >= 500:
+            return agents
 
 
 def resolve_workspace(name_or_id: str) -> str:
@@ -122,16 +147,10 @@ def agent_exists(name: str, workspace_id: str) -> tuple[bool, str]:
 
     Returns (found_here, detail).
     """
-    proc = subprocess.run(
-        ["atlanai", "agent", "list", "--json", "name,workspace_id", "-L", "500"],
-        capture_output=True, text=True, timeout=45,
-    )
-    if proc.returncode != 0 or not proc.stdout.strip():
-        raise RegistryError(f"could not list agents: {(proc.stderr or '')[:160]}")
     try:
-        agents = json.loads(proc.stdout)
-    except json.JSONDecodeError as e:
-        raise RegistryError("agent list returned non-JSON") from e
+        agents = _list_agents()
+    except RegistryError as e:
+        raise RegistryError(f"could not list agents: {str(e)[:160]}") from e
     here = [a for a in agents
             if a.get("name") == name and a.get("workspace_id") == workspace_id]
     if here:
@@ -202,21 +221,14 @@ def active_workspace() -> str:
     """The workspace new artifacts are created in.
 
     `workspace_id` is required on every create and the gateway never infers it,
-    so getting it wrong files an eval set where nobody looks. There is no
-    machine-readable accessor: `atlanai context show` takes no flags and prints
-    nothing when no context is set, so a caller with no context must name the
-    workspace rather than have one guessed for them.
+    so getting it wrong files an eval set where nobody looks. aireg keeps no
+    active workspace: it names one in each address or API path. So a caller
+    must name the workspace rather than have one guessed for them.
     """
-    proc = subprocess.run(["atlanai", "context", "show"],
-                          capture_output=True, text=True, timeout=30)
-    if proc.returncode == 0 and proc.stdout.strip():
-        m = re.search(r"\bworkspace_[a-z0-9]+\b", proc.stdout)
-        if m:
-            return m.group(0)
     raise RegistryError(
-        "no active workspace. Either run `atlanai context use <workspace>`, or "
-        "pass workspace= explicitly — a dataset filed under the wrong workspace "
-        "is invisible to the people meant to review it."
+        "no workspace given. Pass workspace= explicitly, or bind the run with "
+        "`eval-builder init --workspace <name>`: a dataset filed under the wrong "
+        "workspace is invisible to the people meant to review it."
     )
 
 
@@ -419,16 +431,9 @@ def link_dataset_to_agent(dataset_id: str, agent_name: str,
 
 
 def _agents_in(workspace_id: str) -> list[dict]:
-    proc = subprocess.run(
-        ["atlanai", "agent", "list", "--json", "id,name,workspace_id", "-L", "500"],
-        capture_output=True, text=True, timeout=45,
-    )
-    if proc.returncode != 0 or not proc.stdout.strip():
-        return []
     try:
-        return [a for a in json.loads(proc.stdout)
-                if a.get("workspace_id") == workspace_id]
-    except json.JSONDecodeError:
+        return [a for a in _list_agents() if a.get("workspace_id") == workspace_id]
+    except RegistryError:
         return []
 
 

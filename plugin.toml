@@ -183,8 +183,8 @@ This plugin has no hooks and ships no executable binaries.
   in its own virtual environment, with exact package versions pip installs from your package index
   (PyPI unless pip is set otherwise). The eval tools' one package is also checked against its hash.
   Reading a Power BI file uses a pinned, hash-checked PBIXRay environment in
-  `~/.trident/runtimes/`. It also calls two command-line tools when they're installed: `atlanai`
-  (Atlan Trident, signed in as you) and Snowflake's `snow`.
+  `~/.trident/runtimes/`. It also calls two command-line tools when they're installed: `aireg`
+  (Atlan Trident's CLI, signed in as you) and Snowflake's `snow`.
 - **When:** nothing runs when the plugin installs. A helper runs when you start the skill that uses
   it, as a command in the conversation that you can see; the environments are set up the first
   time a skill needs them.
