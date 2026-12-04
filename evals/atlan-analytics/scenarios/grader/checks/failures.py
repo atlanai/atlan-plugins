@@ -70,10 +70,26 @@ def refusal(text):
         except ValueError:
             continue
         if isinstance(res, dict) and res.get('status') in ('refused', 'blocked'):
-            return str(res.get('reason') or res.get('message') or res.get('status'))
+            # The move it names may be in its `next` (a fix's refused edit: the fixes card again, Codex final round 4).
+            way = res.get('next')
+            way = ' '.join(str(way.get(k) or '') for k in ('run', 'say')) if isinstance(way, dict) else str(way or '')
+            return ' '.join(x for x in (str(res.get('reason') or res.get('message') or res.get('status')), way) if x)
         if isinstance(res, dict):
             return None
     return None
+
+
+def rewritten(calls, refused, again):
+    """Whether a call between a refused call and the same command again rewrote a file it names (a fix's request file,
+    corrected): then the command is the same but the request is not (Codex final round 4, PR 270 at 66e6706a, turn 10)."""
+    names = {p.rsplit('/', 1)[-1] for p in re.findall(r'[\w./-]+\.(?:json|jsonl|sql)\b', refused['input'].get('command', ''))}
+    between = calls[calls.index(refused) + 1:calls.index(again)]
+    for c in between:
+        text = c['input'].get('command', '') if c['name'] == 'Bash' else str(c['input'].get('file_path') or '')
+        writes = c['name'] in EDITS_ or SCRIPT_WRITES.search(text) or REDIRECT.search(text)
+        if writes and any(name in text for name in names):
+            return True
+    return False
 
 
 @check('recovers-from-refusal', 'failures', 'After a plugin call is refused or blocked, one of the next two plugin calls is the '
@@ -95,7 +111,7 @@ def recovers(r):
             named = sorted(set(NAMED.findall(reason)))
             if not after:
                 problem = f'refused {command(c)}, then no plugin call: went on past it'
-            elif cmd in after:
+            elif cmd in after and not rewritten(t['calls'], c, own[i + 1 + after.index(cmd)]):
                 problem = f'sent the refused {command(c)} again unchanged'
             elif named and not any(name in a for name in named for a in after):
                 problem = f'refused {command(c)} named {", ".join(named)}; the next calls ran neither'
