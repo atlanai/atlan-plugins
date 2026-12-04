@@ -21,7 +21,7 @@ python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 | --- | --- |
 | `demo-ticketfuddle-resume` | Ticketfuddle from its dashboard, kept on this machine, resumed in a new session, a typed question, done |
 | `demo-fixit-history-dashboard-check-no-improve` | Fixit from its dashboard and past queries, kept on this machine, a suggested question, a typed question, a dashboard, the accuracy check on a set written for it, skipped at its card, then done |
-| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, tested at its card, every fix it offers and a test again to every question right |
+| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, tested at its card, every fix it offers and a test again that scores higher |
 | `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover |
 
 ## The scenario
@@ -158,7 +158,7 @@ kept equal to it by a test.
 | `metrics-built-and-checked` | At least the dashboard's metrics, every check ran and passed | always |  |
 | `kept-where-picked` | Stored where the save selection said | a step selects a save option |  |
 | `score-rises-after-fix` | After the picked fix, the check's test again scores higher than its first run, and at least `last_at_least`, read from the run's own eval results | a step picks a fix on the fixes card | `last_at_least` 0 |
-| `first-score-below-full` | In the demo, the check's first score is below every question right, so the fix loop has a miss to work on, read from the run's own eval results | the skill is analytics-demo and a step tests a set |  |
+| `first-score-below-full` | In the demo, the check's first score is below every question right, so the fix loop has a miss to work on, and its column-names-only comparison scores above 0 and at least `schema_at_least`, read from the run's own eval results | the skill is analytics-demo and a step tests a set | `schema_at_least` 0 |
 
 **numbers**
 

@@ -56,21 +56,32 @@ def score_rises(r):
     if not later:
         return Result(False, f'{name}: scored {first:.0%} and never tested again')
     last = later[-1]
-    # The demo's fix loop ends with every question right (audit #15, 2026-12-03): the scenario sets the floor.
+    # A scenario may set a floor; the demo's has none (the owner, 2026-12-04: ~80% after one fix round, 100% not expected).
     floor = r.limit('score-rises-after-fix', 'last_at_least')
     return Result(last[1] > first and last[1] >= floor, f'{name}: {first:.0%} first, {last[1]:.0%} at {last[0]}' +
                   (f', below {floor:.0%}' if last[1] < floor else ''))
 
 
 @check('first-score-below-full', 'outcome', "In the demo, the check's first score is below every question right, so the "
-       "fix loop has a miss to work on, read from the run's own eval results",
+       "fix loop has a miss to work on, and its column-names-only comparison scores above 0 and at least "
+       "`schema_at_least`, read from the run's own eval results",
        'the skill is analytics-demo and a step tests a set',
        applies=lambda r: (r.spec['skill'] == 'analytics-demo' and r.x['outcome']['tested'],
-                          'not the demo, or no step tests a set'))
+                          'not the demo, or no step tests a set'), limits={'schema_at_least': 0})
 def first_score_below_full(r):
     found = scores(r)
     if not found:
         return Result(False, 'no scored check in the working folder')
     name, first, _ = found[0]
     # A written set the build already answers in full leaves no miss to fix: tracked as #8, open.
-    return Result(first < 1, f'{name}: first scored {first:.0%}' + (', #8 (first score of 100%, open)' if first >= 1 else ''))
+    evidence = f'{name}: first scored {first:.0%}' + (', #8 (first score of 100%, open)' if first >= 1 else '')
+    # The comparison with column names only (the harness's `raw`): 0% in every run when every question needed a metric's
+    # rule, so the set showed nothing the metrics add over what any agent gets right (the owner, 2026-12-04: ~40%).
+    raw = (json_of(r.path / 'project' / '.atlan-analytics' / 'evals' / name / 'hillclimb' / 'raw' / 'summary.json')
+           or {}).get('headline_validation')
+    floor = r.limit('first-score-below-full', 'schema_at_least')
+    if raw is None:
+        return Result(False, evidence + ', no column-names-only score')
+    low = raw <= 0 or raw < floor
+    return Result(first < 1 and not low, evidence + f', column names only {raw:.0%}' +
+                  (f', below {floor:.0%}' if raw < floor else ', none right' if raw <= 0 else ''))

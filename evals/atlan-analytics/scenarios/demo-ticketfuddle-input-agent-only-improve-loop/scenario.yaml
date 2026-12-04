@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-ticketfuddle-input-agent-only-improve-loop
-summary: Ticketfuddle from its dashboard only, kept on this machine, a suggested question, then the accuracy check, every fix it offers and a test again to every question right.
+summary: Ticketfuddle from its dashboard only, kept on this machine, a suggested question, then the accuracy check, every fix it offers and a test again that scores higher.
 
 setup:
   sample: box-office          # Ticketfuddle: Tableau
@@ -62,8 +62,8 @@ checks:
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
-    score-rises-after-fix: {last_at_least: 1.0}   # audit #15: the fix loop reaches every question right
-    first-score-below-full: run
+    score-rises-after-fix: run   # the owner, 2026-12-04: higher than the first score, ~80%; 100% is not expected
+    first-score-below-full: {schema_at_least: 0.2}   # the owner, 2026-12-04: column names only ~40%, 20-50%, never 0%
   numbers:
     answer-from-a-query: run
     dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard-check-no-improve covers it"}

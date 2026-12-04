@@ -493,12 +493,12 @@ CASES = [
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
      'first scored 100%, #8 (first score of 100%, open)'),
-    # Audit #15 (the owner, 2026-12-03): the demo's fix loop ends with every question right
-    ('score-rises-after-fix', 'fix-loop-stops-short', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-         'turn': 10,
-         'evals': {'baseline': 0.375, 'v1': 0.875},
-         'shown': ['Accuracy: 88%.']},
-     '38% first, 88% at v1, below 100%'),
+    # Codex final rounds 5-13 and a Desktop session, PR 270 (2026-12-04): every question needed a metric's rule, so the
+    # column-names-only comparison scored 0% in every run; the owner expects ~40%, 20-50%, never 0%
+    ('first-score-below-full', 'column-names-only-none-right', {'run': 'Codex final round 13, PR 270 at 0ae7d70c (2026-12-04)',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'evals': {'raw': 0.0, 'baseline': 0.75}, 'shown': ['Accuracy: 75%.']},
+     'first scored 75%, column names only 0%, below 20%'),
     # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
     ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
          'turn': 8,
@@ -1128,9 +1128,18 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
     def test_a_low_first_score_fixed_to_full_passes(self):
         # Audit #15 (the owner, 2026-12-03): hard questions start the demo near 40%, and the fix loop reaches 100%
         rows = self.rows('low-then-full', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-                                           'turn': 10, 'evals': {'baseline': 0.375, 'v1': 1.0}, 'shown': ['Accuracy: 100%.']})
+                                           'turn': 10, 'evals': {'raw': 0.25, 'baseline': 0.375, 'v1': 1.0}, 'shown': ['Accuracy: 100%.']})
         for check in ('first-score-below-full', 'score-rises-after-fix'):
             self.assertTrue(rows[check]['pass'], rows[check]['evidence'])
+
+    def test_the_owners_target_scores_pass_short_of_every_question_right(self):
+        # The owner, 2026-12-04: column names only ~40%, metrics first ~70%, one fix round ~80%; 100% is not expected
+        rows = self.rows('target', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+                                    'turn': 10, 'evals': {'raw': 0.375, 'baseline': 0.75, 'v1': 0.875},
+                                    'shown': ['Accuracy: 88%.']})
+        for check in ('first-score-below-full', 'score-rises-after-fix'):
+            self.assertTrue(rows[check]['pass'], rows[check]['evidence'])
+        self.assertIn('column names only 38%', rows['first-score-below-full']['evidence'])
 
     def test_a_suggested_answer_led_by_its_sources_column_passes(self):
         # answer-from-a-query: the suggested question's card leads with the total of the column its tile returns
@@ -1634,12 +1643,14 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
                    'Fix 2: Sell-Through: I change Sell-Through so y.\nKeep the score: Apply nothing.')
         self.assertEqual(printed_picks(printed, 'Fix'), ['Fix 1', 'Fix 2'])
 
-    def test_the_improve_loop_ticks_every_fix_and_ends_with_every_question_right(self):
+    def test_the_improve_loop_ticks_every_fix_and_ends_higher_than_it_began(self):
         # The owner's journey (2026-12-03): score with misses, fix, test again, 100%, done
         spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         pick = next(s for s in spec['steps'] if str(s.get('select', '')).startswith('demo.check.pick_fixes.'))
         self.assertEqual((pick['select'], pick.get('every')), ('demo.check.pick_fixes.fix', True))
-        self.assertEqual(spec['checks']['outcome']['score-rises-after-fix'], {'last_at_least': 1.0})
+        # The owner, 2026-12-04: higher than the first score, with no 100% floor; column names only at least 20%
+        self.assertEqual(spec['checks']['outcome']['score-rises-after-fix'], 'run')
+        self.assertEqual(spec['checks']['outcome']['first-score-below-full'], {'schema_at_least': 0.2})
 
     def test_every_scenario_plans_its_checks_and_reads_its_steps_from_the_flow(self):
         from grader.catalog import plan
