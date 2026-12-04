@@ -315,6 +315,14 @@ class QuietWork(unittest.TestCase):
         run = self.text('accuracy-check/references/run.md')
         self.assertIn('Write nothing while their answers are scored', run)
 
+    def test_the_score_guide_shows_no_before_and_after_line_to_copy(self):
+        # Codex final round 13, PR 270 at 1c3b8ac1, turn 8: with the card drawn and `lines.before_after` empty, the
+        # model wrote "With column names only: 0%. With metrics: 75%." above the score, as the guide's examples read.
+        import re
+        run = self.text('accuracy-check/references/run.md')
+        self.assertIsNone(re.search(r'With column names only: \d+%', run))
+        self.assertIn('<lines.before_after, where no card is drawn>', run)
+
 
 class ColumnNamesOnly(unittest.TestCase):
     """The dry run, 2026-11-25: told DESCRIBE was quickest, two of six column-names-only helpers found every schema read

@@ -191,8 +191,8 @@ again, each to a fresh agent with only the source tables' schema and no addition
    every number the person reads: `accuracy` and `baseline` (percentages), `lift` (points),
    `outcome` (`ahead`, `tie` or `behind`), `questions`, `small_set` (under 5), `turned_around`
    and `lost` (question numbers), `misses`, and `lines`, the number lines worded once:
-   `accuracy` ("Accuracy: 100%."), `before_after` ("With column names only: 40%. With
-   metrics: 100%.") and `small_set`. Write the result from these, as [show the
+   `accuracy` ("Accuracy: 100%."), `before_after` (both passes' scores in one line, empty
+   where a card draws them) and `small_set`. Write the result from these, as [show the
    score](#show-the-score) describes. Never work a number out yourself, and never show one pass's
    score without the other. Its `show_first` is the result's card, shown as [show the
    score](#show-the-score) says; its `report` and `bars` are for a reader who asks for detail.
@@ -246,31 +246,31 @@ for a reader who asks.
 - **behind**: stay upbeat and say what to fix. Never explain it away.
 
 Examples, each a whole result as it reads where no card is drawn (with a card, drop the banner and
-the before-and-after line):
+the before-and-after line; `lines.before_after` is then empty, and no line says the scores again):
 
 ```
 Ahead (8 questions):
 Accuracy: 88%. Your agent gets 7 of 8 right.
-With column names only: 25%. With metrics: 88%.
+<lines.before_after, where no card is drawn>
 Net revenue's rule, after refunds, turned five answers around.
 <misses_text>
 
 Tie (5 questions, every one right):
 <banner>
 Accuracy: 100%. Your metrics held up on every question.
-With column names only: 100%. With metrics: 100%.
+<lines.before_after, where no card is drawn>
 Your tables already name these clearly, and your agent answered each from the metric your team uses.
 
 Behind (6 questions):
 Accuracy: 50%. A good base, and the misses show exactly what to fix.
-With column names only: 67%. With metrics: 50%.
+<lines.before_after, where no card is drawn>
 Two answers used an older rule for active accounts. Fixing it should win them back.
 <misses_text>
 
 Small set (2 questions, ahead):
 <banner>
 Accuracy: 100%. Both questions right.
-With column names only: 50%. With metrics: 100%.
+<lines.before_after, where no card is drawn>
 Gross margin came out right because your agent used the dashboard's own rule.
 Based on 2 questions. Add more for a sharper score.
 ```
