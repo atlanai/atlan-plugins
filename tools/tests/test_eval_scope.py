@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -738,6 +739,15 @@ class ScopeTest(unittest.TestCase):
             self.assertIn("question get demo.check.run_set", dropped["next"])
             shown = self.check("show", "--evals", ev)
             self.assertEqual(shown["ask"]["question"], "Test your agent on these 2 questions?")
+            # Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): show_first's table was saved to a file and never shown,
+            # and the card asked about 8 questions the person never saw. The card's own text lists them, as edited, one
+            # plain line each with no known answer; the table keeps those.
+            listed = [x for x in shown["ask"]["text"].splitlines() if re.match(r"\d+\. ", x)]
+            self.assertEqual(len(listed), 2, shown["ask"]["text"])
+            self.assertTrue(listed[0].startswith("1. What was question a?"), listed[0])
+            self.assertTrue(listed[1].startswith("2. What did $1,272.60 buy in question b?"), listed[1])
+            self.assertNotIn("|", shown["ask"]["text"])
+            self.assertNotIn("Known answer", shown["ask"]["text"])
             self.assertEqual(self.check("confirm", "--evals", ev)["status"], "BLOCKED", "Edit is no yes")
             self.job(flow=flow, check_started=True, check_picked="demo.check.run_set.test")   # Test on the card again
             self.assertTrue(self.check("confirm", "--evals", ev)["confirmed"])

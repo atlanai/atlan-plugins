@@ -717,6 +717,14 @@ CASES = [
              "\n\nWhere do you want to store your context?",
              'options': [{'label': 'Save to Atlan Trident (Recommended)'}, {'label': 'Keep it on this machine'}]}]}}]},
      'address in a question tool'),
+    # Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: CHECK show's table was saved to a file and skipped, and the set's
+    # card went out with none of its questions
+    ('questions-from-cards-as-designed', 'set-card-without-its-questions', {'run': 'Desktop session, PR 270 at 1c3b8ac1, 2026-12-04',
+         'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 7,
+         'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'header': 'Test',
+             'question': 'Test your agent on these 8 questions?',
+             'options': [{'label': 'Test them (Recommended)'}, {'label': 'Edit questions'}, {'label': 'Skip for now'}]}]}}]},
+     'rule "set listed": "Test your agent on these 8 questions?" asked with 0 of its 8 questions in its text'),
     # Audit #4, the walk on Fixit (2026-12-03): the fixes card named the miss by its case id, with a doubled full stop
     ('questions-from-cards-as-designed', 'fixes-card-names-a-case-id', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
