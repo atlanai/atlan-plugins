@@ -25,13 +25,17 @@
     "atlanai-analytics:analytics-toolkit",
     "atlanai-analytics:eval-generation",
     "atlanai-analytics:metrics-generation",
-    "atlanai-analytics:source-survey"
+    "atlanai-analytics:source-survey",
+    "atlanai-cowork-skill-sync:cowork-skill-sync-run",
+    "atlanai-cowork-skill-sync:cowork-skill-sync-setup"
   ],
   "commands": [
     "atlanai:continue",
     "atlanai:feedback",
     "atlanai:get-started",
     "atlanai:share",
-    "atlanai:use-skill"
+    "atlanai:use-skill",
+    "atlanai-cowork-skill-sync:setup",
+    "atlanai-cowork-skill-sync:sync"
   ]
 }
