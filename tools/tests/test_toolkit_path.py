@@ -18,6 +18,19 @@ class ToolkitPathTest(unittest.TestCase):
         result = json.loads(out.stdout)
         self.assertEqual(result['toolkit'], f'python3 "{TOOLKIT.resolve()}"')
 
+    def test_metrics_edit_and_an_error_name_it_too(self):
+        # Validation of PR 270 at 89466741 (2026-12-04): metrics edit's results (ok, judgement, no_change, blocked) and
+        # the status:error path carried no `toolkit`.
+        with tempfile.TemporaryDirectory() as folder:
+            runs = [[sys.executable, str(TOOLKIT), '--folder', folder, 'metrics', 'edit', '--run-dir', folder,
+                     str(Path(folder) / 'missing.json')],
+                    [sys.executable, str(TOOLKIT), '--folder', folder, 'source', 'open', 'nope', folder,
+                     '--samples', folder]]
+            got = [json.loads(subprocess.run(argv, capture_output=True, text=True).stdout) for argv in runs]
+        self.assertEqual([g['status'] for g in got], ['blocked', 'error'])
+        for g in got:
+            self.assertEqual(g['toolkit'], f'python3 "{TOOLKIT.resolve()}"')
+
 
 if __name__ == '__main__':
     unittest.main()
