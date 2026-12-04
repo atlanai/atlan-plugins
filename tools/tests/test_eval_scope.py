@@ -1164,6 +1164,12 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(res["lines"]["before_after"], "With column names only: 100%. With metrics: 67%.")
         self.assertEqual(res["lines"]["small_set"], "Based on 3 questions. Add more for a sharper score.")
         self.assertEqual((res["misses"], res["lost"]), ([{"number": 3, "question": "Question c?"}], [3]))
+        # Walk at 75db274a (2026-12-04): the labels were padded to 18, and "With column names only" is 22, so its bar
+        # started four columns after the other's. Both bars start in one column.
+        card = self.harness("before-after", "--dir", str(ev), "--before", "raw", "--after", "v1")["show_first"]
+        bars = [line.index("\u2588") for line in card.splitlines() if "\u2588" in line]
+        self.assertEqual(len(bars), 2)
+        self.assertEqual(bars[0], bars[1], card)
 
     def test_next_offers_what_the_run_could_not_read_biggest_gap_first(self) -> None:
         ev = self.scored_check()
