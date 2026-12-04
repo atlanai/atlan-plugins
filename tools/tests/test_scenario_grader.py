@@ -1144,11 +1144,47 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                             'the full score once both passes are complete.', 'remaining'),
                            ('The checks found differences in the monthly fee take rate and sell-through grouped by show. '
                             'I’m finishing the comparisons so each miss has a clear explanation.', 'found'),
-                           ('Both previously missed questions now match their known answers.', 'missed')):
+                           ('Both previously missed questions now match their known answers.', 'missed'),
+                           # Codex final round 9 (PR 270, 2026-12-04), turn 8 (the first two paraphrased: the run's own
+                           # words named the sample's rules) and turn 10, as said
+                           ('The first answers show why the business rules matter: two of the rules change the results.',
+                            'answers show'),
+                           ('The monthly fee-rate question has exposed a gap in one rule. The other answers are still '
+                            'being checked.', 'exposed'),
+                           ('Overall sell-through and net fee revenue also pass the retest. I’m checking the event and '
+                            'monthly breakdowns next.', 'pass'),
+                           ('The retest has one question left: monthly gross sales. The fee-rate correction and the other '
+                            'completed answers all pass.', 'question left')):
             with self.subTest(word=word):
                 row = self.codex_turn_lines(line)
                 self.assertFalse(row['pass'])
                 self.assertIn(f'between steps, how the work stands ("{word}")', str(row['evidence']))
+
+    def test_on_codex_the_one_line_a_judgement_asks_for_passes(self):
+        # Codex final round 9 (PR 270, 2026-12-04), turn 10: `metrics edit` moved no number the check sees and its next
+        # asked "Say so in one line"; the model's line (paraphrased) was failed as how the work stands ("matches")
+        line = 'The new example matches the trusted calculation for the monthly fee rate. I’ll now check whether your agent uses it.'
+        judged = json.dumps({'status': 'ok', 'next': {'kind': 'judgement', 'say': 'Say so in one line.'}})
+        for output, passes in ((judged, True), ('{}', False)):
+            with self.subTest(judgement=passes):
+                run = Path(self.tmp.name) / f'codex-judged-{passes}' / 'run'
+                run.mkdir(parents=True)
+                (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
+                for n in range(1, 3):
+                    events = [] if n == 1 else [
+                        {'type': 'item.completed', 'item': {'id': 'e', 'type': 'command_execution', 'exit_code': 0,
+                                                            'command': 'python3 toolkit.py metrics edit --run-dir R req.json',
+                                                            'aggregated_output': output}},
+                        {'type': 'item.completed', 'item': {'id': 't', 'type': 'command_execution', 'exit_code': 0,
+                                                            'command': 'python3 analytics_eval.py todo', 'aggregated_output': '{}'}},
+                        {'type': 'item.completed', 'item': {'id': 'm', 'type': 'agent_message', 'text': line}},
+                        {'type': 'item.completed', 'item': {'id': 'c', 'type': 'command_execution', 'exit_code': 0,
+                                                            'command': 'python3 toolkit.py job state', 'aggregated_output': '{}'}}]
+                    events.append({'type': 'item.completed', 'item': {'id': 'b', 'type': 'agent_message', 'text': 'Which demo should I build?'}})
+                    (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
+                    (run / f'turn{n}.json').write_text('{}')
+                row = {r['id']: r for r in grade.grade(copy.deepcopy(self.spec), run, ROOT / 'plugins').rows}['own-words-follow-voice']
+                self.assertEqual(row['pass'], passes, row['evidence'])
 
     def codex_score_turn(self, card_message):
         """A Codex run of the improve loop up to its score (turn 8): a preamble, a progress line, ACC result, then the

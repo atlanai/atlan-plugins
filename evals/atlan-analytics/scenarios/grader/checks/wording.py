@@ -100,8 +100,11 @@ def blocks(r):
 CODEX_PREAMBLE = ('rule "between steps" on Codex: a preamble before tool calls is allowed (the host asks for one), one that '
                   "reports the work's state is not")
 STATE = re.compile(r"\b(?:are|is) back\b|\bfound\b|\bmatch(?:es|ed)?\b|\bmiss(?:es|ed)?\b|\bdifferences?\b"
-                   r"|\bscor(?:e|es|ed|ing)\b|\b\d+ of \d+\b|\b(?:right|wrong|correct)\b|\bpass(?:es|ed)\b|\bfail(?:s|ed)?\b"
-                   r"|\b\d+%|\bremaining\b", re.I)
+                   r"|\bscor(?:e|es|ed|ing)\b|\b\d+ of \d+\b|\b(?:right|wrong|correct)\b|\bpass(?:es|ed)?\b|\bfail(?:s|ed)?\b"
+                   r"|\b\d+%|\bremaining\b"
+                   # Results so far, as a Codex improve loop worded them (final round 9, turns 8 and 10): "The first answers
+                   # show why ...", "... has exposed a gap", "... also pass the retest", "The retest has one question left".
+                   r"|\banswers (?:so far )?show\b|\bexposed\b|\bgaps?\b|\bquestions? left\b|\bso far\b", re.I)
 
 
 PLAN = re.compile(r"\s*(?:I['’]ll|I will|I['’]m going to|Next,? I)\b", re.I)
@@ -111,14 +114,23 @@ def codex_between(t, fixed):
     """On Codex, the model's own lines before a tool call: a preamble passes, a line on how the work stands fails."""
     events = t.get('events') or []
     last_call = max((i for i, (kind, _) in enumerate(events) if kind == 'call'), default=-1)
-    bad, aside = [], False
+    outputs = call_outputs(t)
+    bad, aside, judged, k = [], False, False, 0
     for i, (kind, text) in enumerate(events):
         if kind == 'call':
             aside = bool(ASIDE.search(text)) or (aside and not CARD_AGAIN.search(text))
+            judged = judged or bool(JUDGEMENT.search(outputs[k] if k < len(outputs) else ''))
+            k += 1
             continue
         if i > last_call or aside:
             continue
-        own = ' '.join(line for line in text.splitlines() if line.strip() and norm(line) not in fixed)
+        lines = [line for line in text.splitlines() if line.strip() and norm(line) not in fixed]
+        if judged and lines:
+            # The one line a `metrics edit` judgement asks for ("Say so in one line"): the first words after it.
+            judged = False
+            if len(lines) == 1:
+                continue
+        own = ' '.join(lines)
         # A sentence of what the model will do is the preamble ("I'll find the metric changes behind both misses"); a
         # report of how things stand is not.
         found = next((m for x in re.split(r'(?<=[.!?])\s+', own) if not PLAN.match(x) for m in [STATE.search(x)] if m), None)
@@ -127,6 +139,14 @@ def codex_between(t, fixed):
     return bad
 
 
+def call_outputs(t):
+    """Each shell call's output, in the order of the turn's call events."""
+    out = {p.get('tool_use_id'): result_text(p) for p in t.get('results') or []}
+    return [out.get(c.get('id'), '') for c in t.get('calls') or [] if c.get('name') == 'Bash']
+
+
+# A `metrics edit` result whose next asks for a judgement in one line.
+JUDGEMENT = re.compile(r'"kind":\s*"judgement"')
 ASIDE = re.compile(r'question aside\b')
 CARD_AGAIN = re.compile(r'question get\b')
 
