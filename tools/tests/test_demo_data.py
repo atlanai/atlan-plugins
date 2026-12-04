@@ -1339,6 +1339,22 @@ class DemoFlow(unittest.TestCase):
                       'demo.ask.ready --typed instead.', aside['detour'])
         self.assertEqual(kit.job.state(self.folder)['next_question'], 'demo.ask.ready')
 
+    def test_an_aside_in_the_words_of_one_of_the_card_s_options_is_refused_as_that_pick(self):
+        # Codex final round 13, PR 270 at 1c3b8ac1, turn 7: "Check how accurate it is" at demo.ask.after_answer went
+        # through question aside, the check ran unpicked, demo.check.run_set was refused, and the task list never moved.
+        self.at(['sources', 'test', 'save', 'ask'], **{'demo.setup.pick_demo': 'yard'})
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.ask.after_answer'
+        kit.job.save_job(self.folder, job)
+        with self.assertRaises(kit.flow.FlowError) as refused:
+            kit.questions.aside(self.folder, 'demo.ask.after_answer', 'Check how accurate it is')
+        self.assertIn('question choose demo.ask.after_answer.check', str(refused.exception))
+        self.assertEqual(refused.exception.next['run'], 'question choose demo.ask.after_answer.check')
+        job = kit.job.load_job(self.folder)
+        self.assertFalse(job.get('asides'), 'nothing is recorded as an aside')
+        aside = kit.questions.aside(self.folder, 'demo.ask.after_answer', 'Which venue sold the most?')
+        self.assertEqual(aside['aside'], 'Which venue sold the most?', 'a real detour is still an aside')
+
     def test_an_out_of_stage_get_is_refused_with_the_open_card_as_next(self):
         # demo-off-script at fc1e83f6 (2026-12-03), turn 7: "Not now: the job is at ask, ..." with no way forward,
         # and the model went on past it.
