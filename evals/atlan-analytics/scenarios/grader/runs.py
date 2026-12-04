@@ -149,7 +149,17 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
     """The blocks tools handed over in a turn: chips and cards (show_first), printed questions (print), and
     cards a helper composed (a question with options, or a closing message)."""
     blocks = []
-    for part in t['results']:
+    # A card got again in the same turn replaces the one before it: the model rewrote its sentence and got the card
+    # again, and only the second reached the person (demo-off-script at aa79bcd8, turn 9). The last of each card counts.
+    latest = {}
+    for i, part in enumerate(t['results']):
+        try:
+            res = json.loads(result_text(part).strip())
+        except ValueError:
+            continue
+        if isinstance(res, dict) and isinstance(res.get('id'), str) and (res.get('print') or res.get('ask_native')):
+            latest[res['id']] = i
+    for i, part in enumerate(t['results']):
         text = result_text(part).strip()
         if 'side view: ' in text and not text.lstrip().startswith('{'):
             # A renderer that prints its chip as text: the paragraph just before its side-view line.
@@ -167,6 +177,8 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
                 shown = (res.get('show_first') or '').split('side view: ')[0].strip()
                 if shown:
                     blocks.append(('show_first', shown))
+                if isinstance(res.get('id'), str) and latest.get(res['id'], i) != i:
+                    break   # a card got again later in the turn
                 native = res.get('ask_native')
                 if isinstance(native, dict) and any(c['name'] == 'AskUserQuestion' for c in t['calls']):
                     # Through the question tool the person sees ask_native, not print.

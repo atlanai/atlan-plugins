@@ -759,6 +759,17 @@ CASES = [
                                           'next': {'kind': 'question', 'run': 'demo.ask.after_answer'}})}],
          'shown': ['What would you like next: another question, an accuracy check, another rule change, or finish?']},
      "turn 13 (demo.ask.after_answer): missing ['What would you like to do next?']"),
+    # demo-off-script, Codex at aa79bcd8 (2026-12-04), turn 5: the save card asked again after a data question; the model
+    # cut its summary and reworded its options
+    ('questions-from-cards-as-designed', 'card-again-cut-and-reworded', {'run': 'Codex at aa79bcd8, 2026-12-04',
+         'scenario': 'demo-off-script', 'turn': 5, 'setup': {'question_tool': False},
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.save.where_to_keep'},
+                    'result': json.dumps({'id': 'demo.save.where_to_keep', 'print': 'Your ticket fees agent is built.\n\n'
+                                          'Where do you want to store your context?\nKeep it on this machine: Ask from a chat '
+                                          'opened in the project folder.'})}],
+         'shown': ['Where do you want to store your context?',
+                   'Keep it on this machine: Continue using them in this project folder.']},
+     'turn 5: rule "as given": "Your ticket fees agent is built. Where do you want'),
     ('cost-within-limits', 'run-over-its-limits', {'reconstructed': True, 'turn': 4, 'seconds': 1300,
          'shown': ['Your ticket fees agent is built, in 22 min.']},
      'minutes 21.7 > 15'),
@@ -1301,6 +1312,20 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                    'next': {'kind': 'wait', 'say': 'end the turn on print'}})}],
             'shown': [line]}, 'questions-from-cards-as-designed')['questions-from-cards-as-designed']
         self.assertNotIn('turn 11', str(row['evidence']))
+
+    def test_a_card_got_again_in_the_same_turn_counts_once_as_shown(self):
+        # demo-off-script, Codex at aa79bcd8 (2026-12-04), turn 9: the model rewrote its sentence and got the card again;
+        # only the second reached the person, and the first is no changed card
+        card = lambda first: json.dumps({'id': 'demo.ask.after_answer', 'print': first + '\n\nWhat would you like to do next?'})  # noqa: E731
+        row = self.rows('card-got-again', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 9,
+                                           'setup': {'question_tool': False}, 'calls': [
+            {'name': 'Bash', 'input': {'command': "python3 toolkit.py question get demo.ask.after_answer --free-text 'Draft one.'"},
+             'result': card('Draft one.')},
+            {'name': 'Bash', 'input': {'command': "python3 toolkit.py question get demo.ask.after_answer --free-text 'The page is saved.'"},
+             'result': card('The page is saved.')}],
+            'shown': ['The page is saved.', '', 'What would you like to do next?']},
+            'questions-from-cards-as-designed')['questions-from-cards-as-designed']
+        self.assertNotIn('turn 9', str(row['evidence']))
 
     def test_every_gate_has_a_case(self):
         gates = set()

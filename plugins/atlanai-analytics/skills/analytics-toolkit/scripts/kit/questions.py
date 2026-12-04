@@ -18,9 +18,16 @@ def on_stdin(call, what):
     return f"{call} - <<'EOF' with {what} on the lines before EOF (never in double quotes: the shell drops a $ figure)"
 
 
-def card(qid, header, text, question, options, default=None, native=None, tail=None, multiple=False, plain=None):
+def card(qid, header, text, question, options, default=None, native=None, tail=None, multiple=False, plain=None,
+         again=False):
     """The card: `ask_native` for a question tool, `print` for plain chat (with `plain`, the question's own words
-    there, as the tool that composed it wrote them). Options' ids are the pick to record."""
+    there, as the tool that composed it wrote them). Options' ids are the pick to record. Asked `again` after a detour,
+    it is its question and options only: the rest was shown before it."""
+    if again and options:   # a printed card with no options (a score) is its lines: shown whole again
+        # demo-off-script at aa79bcd8, turn 5: the save card asked again after a data question repeated the whole build
+        # summary, and the model cut it and reworded its options; the card itself now leaves out what was shown.
+        text, question = '', last_line(question)
+        plain = last_line(plain) if plain is not None else None
     shown = options if native is None else native
     body = '\n\n'.join(x for x in (text, question) if x)
     printed_body = '\n\n'.join(x for x in (text, plain if plain is not None else question) if x)
@@ -42,6 +49,11 @@ def card(qid, header, text, question, options, default=None, native=None, tail=N
     if default:
         out['default'] = default
     return out
+
+
+def last_line(text):
+    """A card's question: the last line of its text that has words."""
+    return ([x for x in str(text or '').splitlines() if x.strip()] or [''])[-1].strip()
 
 
 def last_answer_card(job):
@@ -142,10 +154,13 @@ def get_question(folder, qid, free_text=None, options=None):
     demo = job.get('dataset')
     ctx = {}
     sample = picked_sample(job)
+    again = job.get('again') == qid   # the card asked again after a detour (`question aside`)
     # A fixed sentence the move here carried, in place of one the model writes.
     free_text = free_text or (job.get('free_text_for') or {}).get(qid)
     if q.get('free_text'):
-        if not free_text:
+        if not free_text and again:   # asked again, the card leaves its sentence out: none is needed
+            free_text = ''
+        elif not free_text:
             return reply(folder, job, {'id': qid, 'needs_free_text': q['free_text']},
                          {'kind': 'question', 'run': qid, 'say': 'write the sentence, then '
                                                                + on_stdin(f'question get {qid} --free-text', 'it')})
@@ -168,7 +183,7 @@ def get_question(folder, qid, free_text=None, options=None):
                          q.get('leads_to') or {'kind': 'stop'})
         opts = with_ids(qid, q, made['options'])
         result = card(qid, made.get('header', ''), text_of(q.get('text', ''), ctx, sample), made['question'], opts,
-                      plain=made.get('plain'))
+                      plain=made.get('plain'), again=again)
         return asked(folder, job, qid, q, result)
     if q.get('options_from') == 'given':
         if not options:
@@ -188,7 +203,7 @@ def get_question(folder, qid, free_text=None, options=None):
             raise FlowError(f'{qid}: no question: neither the flow nor its composing command gave one. Pass the command\'s '
                             'result whole, with its "question", on stdin.')
         result = card(qid, q.get('header', ''), text, q.get('question') or given_question, opts,
-                      multiple=bool(q.get('multiple')))
+                      multiple=bool(q.get('multiple')), again=again)
         return asked(folder, job, qid, q, result)
     opts = []
     if q.get('options_from') == 'samples':
@@ -208,7 +223,7 @@ def get_question(folder, qid, free_text=None, options=None):
         left_out = set(q.get('overflow', []))
         native = [o for o in opts if o['id'].rpartition('.')[2] not in left_out][:limit]
     result = card(qid, q.get('header', ''), text_of(q.get('text', ''), ctx, sample), q.get('question', ''), opts, default, native,
-                  q.get('overflow_line'))
+                  q.get('overflow_line'), again=again)
     answer = last_answer_card(job) if qid == job['_flow']['stages'].get('after_answer') else None
     if answer:
         # The card rides in the question itself: a question tool shows only ask_native, and runs on main and this
@@ -221,6 +236,7 @@ def get_question(folder, qid, free_text=None, options=None):
 def asked(folder, job, qid, q, result):
     """A card handed over: it stays open in the job (`expect`) until a pick, whatever comes between. A chip the last
     command handed over (`lead`) opens it, in either host."""
+    job.pop('again', None)
     lead = job.pop('lead', None)
     if lead and result.get('print'):
         if 'ask_native' in result:
@@ -271,6 +287,7 @@ def aside(folder, qid, typed):
         raise FlowError(f'Not now: {qid} is not the open card. Run job state for where the job stands.')
     job.setdefault('asides', []).append({'question': qid, 'typed': typed})
     job['expect'] = qid
+    job['again'] = qid
     save_job(folder, job)
     detour = DETOUR
     if q.get('typed'):   # their reply to this card belongs in choose --typed (demo-off-script at 418aa5eb, turn 8: a data question sent as an aside)
@@ -295,6 +312,7 @@ def choose(folder, option_id, evidence=None, typed=None):
     job = load_job(folder)
     job.pop('answered_last', None)   # a pick is the last step now: the answer card is not drawn again
     job.pop('free_text_for', None)   # a move's fixed sentence holds for the one question it leads to
+    job.pop('again', None)
     questions = job['_flow']['questions']
     if typed is not None:  # their own words instead of an option, where the question takes them
         q = questions.get(option_id)
