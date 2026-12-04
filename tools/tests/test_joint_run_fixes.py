@@ -300,6 +300,17 @@ class AfterAnAnswer(unittest.TestCase):
         self.assertIn('Check how accurate it is', own, 'own data keeps its ready card')
         self.assertEqual(own[-1], "I'm done")
 
+    def test_a_demo_s_ready_question_offers_its_questions_when_every_one_runs_long(self):
+        # Codex final round 13, PR 270 at 1c3b8ac1, turn 5: every question the build wrote ran past the 120-character
+        # cap, the ready card went out with no suggestion, and the pick of its first one had nothing to pick.
+        demo = make_run(self.root / 'demo', local=True, demo=True)
+        offered = [o['label'] for o in questions.ready(demo)['options']]
+        with mock.patch.object(questions, 'LONGEST', 10), \
+                mock.patch.object(questions._supported, '__defaults__', (3, None, 10)):
+            long = [o['label'] for o in questions.ready(demo)['options']]
+        self.assertTrue(long, 'with every question past the cap, the card still offers questions')
+        self.assertEqual(sorted(long), sorted(offered))
+
     def test_the_check_option_reads_the_same_after_an_answer_as_at_the_ready_question(self):
         ready = next(o for o in questions.ready(self.run, accuracy=True)['options'] if o['label'] == 'Check how accurate it is')
         after = next(o for o in questions.after_answer(self.run, accuracy=True)['options'] if o['label'] == 'Check how accurate it is')

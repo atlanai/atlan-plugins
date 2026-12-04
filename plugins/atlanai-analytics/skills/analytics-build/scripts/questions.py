@@ -323,10 +323,19 @@ def _one_metric(run, f, demo, widget=False):
 LONGEST = 120
 
 
-def _supported(made, limit=3, answered=None):
+def _supported(made, limit=3, answered=None, longest=LONGEST):
     """Questions the checked context answers, in the words the build wrote for each: the dashboard's tiles first,
     then the past queries asked most, each only when its metric passed its check. Not the metrics or the question the
-    answer just used: after gross sales, the next offer was gross sales again (2026-11-27)."""
+    answer just used: after gross sales, the next offer was gross sales again (2026-11-27). When every question runs
+    past `longest`, the shortest are offered all the same: a card that drops them all offers nothing to pick (Codex
+    final round 13, PR 270 at 1c3b8ac1, turn 5: each question the build wrote ran 125 to 175 characters, the ready card
+    went out with no suggestion, and the pick of the first one had nothing to pick)."""
+    picked = _offered(made, limit, answered, longest)
+    return picked or (_offered(made, limit, answered, None) if longest else picked)
+
+
+def _offered(made, limit, answered, longest):
+    fits = (lambda text: True) if longest is None else (lambda text: len(text) <= longest)
     used, asked = answered or (set(), '')
     passed = [m for m in made['metrics'] if m.get('status') == 'checked' and str(m.get('name') or '').lower() not in used]
     picked, seen = [], {asked} if asked else set()
@@ -335,7 +344,7 @@ def _supported(made, limit=3, answered=None):
         # A question in words only: an engine label such as "sum:amount:ok" is not one.
         # Up to 120 characters: a tile's own question ran 95 (a live run, 2026-11-22) and a 90 cap offered nothing.
         ranked = sorted((s for s in m.get('sources') or [] if str(s.get('question') or '').strip().endswith('?')
-                         and len(str(s.get('question')).strip()) <= LONGEST),
+                         and fits(str(s.get('question')).strip())),
                         key=lambda s: (s['kind'] != 'tile', len(str(s.get('question')))))
         for s in ranked[:1]:
             q = str(s.get('question') or '').strip()
@@ -349,7 +358,7 @@ def _supported(made, limit=3, answered=None):
     # Then the saved queries that passed their check, in their own words.
     for q in made['queries']:
         text = str(q.get('question') or '').strip()
-        if len(picked) < limit and q.get('status') == 'checked' and text.endswith('?') and len(text) <= LONGEST and text.lower() not in seen:
+        if len(picked) < limit and q.get('status') == 'checked' and text.endswith('?') and fits(text) and text.lower() not in seen:
             seen.add(text.lower())
             picked.append({'label': text, 'description': '%s · a saved query' % q['name']})
     return picked
