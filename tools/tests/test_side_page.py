@@ -448,12 +448,17 @@ class Questions(unittest.TestCase):
         self.assertLess(text.index('For example'), text.index('Where do you want to store your context?'),
                         'the question comes last')
 
-    def test_the_save_question_carries_the_page_address_only_in_a_terminal(self):
+    def test_the_save_question_carries_the_page_address_only_in_plain_chat(self):
         # In the desktop app a link in the question opens an outside browser, never the page beside the chat.
         run = make_run(self.root, saved=False)
         (run / 'view').mkdir(exist_ok=True)
         (run / 'view' / 'server.json').write_text(json.dumps({'url': 'http://127.0.0.1:5/key/'}), encoding='utf-8')
-        self.assertIn('http://127.0.0.1:5/key/#m=', questions.save(run)['question'])
+        # Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): a question tool shows the address as raw text, so only the
+        # card's plain-chat form, where a link opens, carries it; the question says where the page is.
+        asked = questions.save(run)
+        self.assertIn('http://127.0.0.1:5/key/#m=', asked['plain'])
+        self.assertNotIn('http', asked['question'])
+        self.assertIn('From 1 tile and 1 past query.', asked['question'])
         desktop = questions.save(run, widget=True)['question']
         self.assertNotIn('http', desktop)
         self.assertIn('From 1 tile and 1 past query.', desktop)
