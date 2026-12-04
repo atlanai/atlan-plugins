@@ -87,5 +87,18 @@ class AnsweredScore(unittest.TestCase):
         self.assertNotIn('Reply', lines[True][1])
 
 
+class AnswerCardInQuestionTest(unittest.TestCase):
+    def test_an_answer_card_drawn_as_a_widget_never_rides_in_the_question(self):
+        # Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): the after-answer question began with the answer card's HTML
+        sys.path.insert(0, str(TOOLKIT.parent))
+        from kit.questions import with_answer
+        card = lambda: {'ask_native': {'question': 'What would you like to do next?'}, 'print': 'What would you like to do next?'}
+        widget = with_answer(card(), '<style>.a{color-scheme:light dark}</style><div class="a">answer</div>')
+        self.assertEqual(widget['ask_native']['question'], 'What would you like to do next?')
+        self.assertNotIn('<', widget['print'])
+        text = with_answer(card(), 'Gross margin: 12 jobs')
+        self.assertTrue(text['ask_native']['question'].startswith('Gross margin: 12 jobs'))
+
+
 if __name__ == '__main__':
     unittest.main()
