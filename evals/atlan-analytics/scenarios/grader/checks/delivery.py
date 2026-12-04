@@ -3,6 +3,7 @@ card a tool handed over is shown as given, a computed card with the tool's lines
 skill's flow.json has it and follows the tools' tracker turn by turn, through a hand-off to the accuracy check too."""
 import json
 import re
+import shlex
 
 from ..catalog import Result, check
 from ..codex_runs import host
@@ -35,13 +36,67 @@ def rules(*looks):
 @check('questions-from-cards-as-designed', 'delivery',
        "Every question put to the person is asked as designed. From a card: each question (a question-tool call, or "
        "with no tool a line of the model's own that asks one) is worded as a card a tool returned in that turn, no "
-       "question of the model's own making. As the host shows: through the question tool with the flow's options (its "
+       "question of the model's own making. As passed: a card's text holds the words the model passed for it (a "
+       "`$` figure the shell expanded in a double-quoted argument is a changed card). As the host shows: through the question tool with the flow's options (its "
        "overflow aside), or with no tool each option on its own plain line (no bullets, bold or numbers). As given: a "
        "question a tool handed over is shown unchanged. In plain words: no question of a check named by its case id, and no "
        "doubled full stop",
        'always; "as the host shows" where a step expects a question with options (`setup.question_tool` picks the form)')
 def questions_as_designed(r):
-    return rules(from_a_card(r), host_shows(r), questions_as_given(r), in_plain_words(r))
+    return rules(from_a_card(r), host_shows(r), questions_as_given(r), as_passed(r), in_plain_words(r))
+
+
+# The text flags a card or a pick takes in the model's or the person's words, and the result field that echoes each back.
+TEXT_FLAGS = {'--free-text': ('ask_native', 'print'), '--typed': ('typed', 'aside')}
+
+
+def words(command):
+    """A shell command's words as the shell reads them, unwrapped from Codex's `/bin/zsh -lc '...'`, with no expansion:
+    a `$` figure in double quotes stays as the model wrote it. None for what shlex cannot read (a heredoc)."""
+    try:
+        argv = shlex.split(command)
+        if len(argv) == 3 and argv[0].endswith('sh') and argv[1] in ('-lc', '-c'):
+            argv = shlex.split(argv[2])
+        return argv
+    except ValueError:
+        return None
+
+
+def as_passed(r):
+    """Each text the model passed to the toolkit reaches the card or the record as it wrote it. Codex at aa79bcd8, demo-off-
+    script turn 12: `--free-text "Weekend-only gross sales are $550,272.60 ..."` in double quotes, and the card read
+    "are ,272.60": the shell expanded $550."""
+    steps, passed = {}, 0
+    for n, t in enumerate(r.ts, 1):
+        results = {p.get('tool_use_id'): result_text(p) for p in t['results']}
+        bad = []
+        for c in t['calls']:
+            command = c['input'].get('command', '') if c['name'] == 'Bash' else ''
+            if 'toolkit.py' not in command and 'TOOLKIT' not in command:
+                continue
+            argv = words(command) or []
+            for flag, fields in TEXT_FLAGS.items():
+                if flag not in argv[:-1] or argv[argv.index(flag) + 1] == '-':
+                    continue
+                text = argv[argv.index(flag) + 1]
+                try:
+                    res = json.loads(results.get(c.get('id'), ''))
+                except ValueError:
+                    continue
+                if not isinstance(res, dict):
+                    continue
+                got = norm(' '.join(x for f in fields for x in strings(res.get(f))))
+                if not got:
+                    continue
+                passed += 1
+                if norm(text) not in got:
+                    at = text.find('$')
+                    bad.append(f'{flag} "{norm(text[max(0, at - 20):at + 20])}": the shell expanded its $ figure' if at >= 0
+                               else f'{flag} changed on its way: passed "{norm(text)[:50]}"')
+        if bad:
+            steps[n] = (False, bad[:2])
+    misses = [(n, e[0]) for n, (ok, e) in steps.items()]
+    return 'as passed', not misses, misses[:3], f'{passed} text(s) passed, each as written', steps
 
 
 # A doubled full stop, never an ellipsis, nor a path's parent folder: a link to "../skills/..." read as one (Codex final

@@ -404,7 +404,7 @@ class DemoFlow(unittest.TestCase):
         kit.job.save_job(self.folder, job)
         typed = kit.questions.choose(self.folder, 'demo.ask.ready', typed='Which job lost the most?')
         self.assertEqual(typed['next']['kind'], 'skill')
-        self.assertIn('answer record --question "Which job lost the most?"', typed['next']['say'])
+        self.assertIn("answer record --question - with it on stdin (<<'EOF')", typed['next']['say'])
 
 
     def test_the_question_after_an_answer_carries_that_answer_card(self):
@@ -454,6 +454,36 @@ class DemoFlow(unittest.TestCase):
         self.assertTrue(card['ask_native']['question'].startswith('**4** · Answer'))
         self.assertTrue(card['print'].startswith('**4** · Answer'))
         self.assertNotIn('show_first', card)
+
+    def test_a_free_text_with_a_dollar_figure_reaches_the_card_intact_on_stdin(self):
+        # demo-off-script, Codex at aa79bcd8 (2026-12-04), turn 12: `--free-text "... $550,272.60 ..."` in double quotes,
+        # and the card read "are ,272.60". The call form every relay shows (stdin, a quoted heredoc) keeps it; a text the
+        # shell already cut is refused with that form as the way forward.
+        import subprocess
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job['picks'].update({'demo.setup.pick_demo': 'yard'})
+        job.update(dataset='yard', expect='demo.ask.after_answer')
+        kit.job.save_job(self.folder, job)
+        tool = TOOLKIT / 'scripts' / 'toolkit.py'
+        sentence = 'Weekend sales are $1,272.60, against $5.00 a ticket.'
+        call = (f'"{sys.executable}" "{tool}" --folder "{self.folder}" question get demo.ask.after_answer --free-text - '
+                f"<<'EOF'\n{sentence}\nEOF\n")
+        for shell in ('bash', 'zsh'):
+            if not shutil.which(shell):
+                continue
+            card = json.loads(subprocess.run([shell, '-c', call], capture_output=True, text=True).stdout)
+            self.assertIn(sentence, card['print'], shell)
+            self.assertIn(sentence, card['ask_native']['question'], shell)
+        cut = json.loads(subprocess.run([sys.executable, str(tool), '--folder', str(self.folder), 'question', 'get',
+                                         'demo.ask.after_answer', '--free-text', 'Weekend sales are ,272.60.'],
+                                        capture_output=True, text=True).stdout)
+        self.assertEqual(cut['status'], 'refused')
+        self.assertIn("--free-text - <<'EOF'", cut['reason'])
+        needs = kit.questions.get_question(self.folder, 'demo.ask.after_answer')
+        self.assertIn("question get demo.ask.after_answer --free-text - <<'EOF'", needs['next']['say'])
+        self.assertIn("--typed - <<'EOF'", kit.questions.wait_for('demo.ask.after_answer',
+                                                                    kit.job.load_job(self.folder)['_flow']['questions']['demo.ask.after_answer'])['say'])
 
     def test_a_chip_handed_over_before_a_question_opens_that_question(self):
         # Codex final round, PR 270 at 1d64d777, 2026-12-03: `source add` handed over its chip with the next question,
@@ -1013,7 +1043,7 @@ class DemoFlow(unittest.TestCase):
         kit.job.save_job(self.folder, job)
         typed = kit.questions.choose(self.folder, 'demo.ask.after_answer', typed='How does that split by month?')
         self.assertEqual(typed['next']['kind'], 'skill', 'their question at a card that takes it is its typed reply')
-        self.assertIn('answer record --question "How does that split by month?"', typed['next']['say'])
+        self.assertIn("answer record --question - with it on stdin (<<'EOF')", typed['next']['say'])
         answered = kit.answers.record_answer(self.folder, 'How does that split by month?')
         self.assertEqual(answered['next'], {'kind': 'question', 'run': 'demo.ask.after_answer'})
 

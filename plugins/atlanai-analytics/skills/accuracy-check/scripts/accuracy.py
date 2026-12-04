@@ -413,7 +413,8 @@ def after_result(ev: pathlib.Path, misses: bool) -> dict:
     card = score_cards(ev).get("score" if misses else "after")
     if card:
         return {"kind": "question", "run": card, "say": f"question get {card} --options - with this result on stdin"
-                + ("" if misses else ", and the one sentence its card asks for as --free-text")}
+                + ("" if misses else ", and the one sentence its card asks for as --free-text in single quotes (stdin holds "
+                                     "the result; in double quotes the shell drops a $ figure)")}
     if misses:
         return {"kind": "wait", "say": "show score_text as it is, as the last message of the turn: it ends on reply_line. "
                                        "On \"fix\", improve the score; on \"keep\", ask for more (CHECK next)."}

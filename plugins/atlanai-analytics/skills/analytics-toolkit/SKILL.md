@@ -14,10 +14,12 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
 - A result with a block (`show_first`, a card's `print`) says how to relay it in `relay`: do
   exactly that. `needs_free_text` wants one sentence of yours, like its example, passed back with
   `--free-text`.
+- Pass every text you write or copy (`--free-text`, `--typed`, `--question`) as `-` with the text on stdin, in a
+  quoted heredoc (`--typed - <<'EOF'`, the text, `EOF`): in double quotes the shell drops a `$` figure.
 - `next` is the move to make: a `command` to run, a `question` to get, a `skill` to load, a
   `reference` to read and follow, `wait` for their reply, or `stop`. Its `say` adds what to do there, and its `then`
   where the flow goes after it.
-- A reply off the open card (a question it does not take, a request, a change) is a detour: `question aside <card> --typed "<their words>"`,
+- A reply off the open card (a question it does not take, a request, a change) is a detour: `question aside <card> --typed -` with their words on stdin,
   handle it, then go back to the card its `next` names.
 - Never count the task list's steps aloud.
 - A `refused` result names the reason and the way forward: follow it, never work around it.

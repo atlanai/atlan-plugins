@@ -730,6 +730,18 @@ CASES = [
     ('gate-retries-within-limit', 'no-engine-log', {'reconstructed': True, 'turn': 4},
      'no engine log'),
     # design: a run within the scenario's own limits (Ticketfuddle: 15 minutes in turns)
+    # demo-off-script, Codex at aa79bcd8 (2026-12-04), turn 12: the card's sentence passed in double quotes, and the shell
+    # expanded "$550" out of it: the card read "are ,272.60"
+    ('questions-from-cards-as-designed', 'free-text-cut-by-the-shell', {'run': 'Codex at aa79bcd8, 2026-12-04',
+         'scenario': 'demo-off-script', 'turn': 12,
+         'calls': [{'name': 'Bash', 'input': {'command': "/bin/zsh -lc 'python3 toolkit.py question get demo.ask.after_answer "
+                                                         "--free-text \"Weekend-only gross sales are $550,272.60, compared with "
+                                                         "$1,550,066.18 before.\"'"},
+                    'result': json.dumps({'id': 'demo.ask.after_answer', 'ask_native': {'question':
+                        'Weekend-only gross sales are ,272.60, compared with ,550,066.18 before.\n\nWhat would you like to do next?'},
+                        'print': 'Weekend-only gross sales are ,272.60, compared with ,550,066.18 before.\n\nWhat would you like to do next?'})}],
+         'shown': ['Weekend-only gross sales are ,272.60, compared with ,550,066.18 before.', '', 'What would you like to do next?']},
+     'rule "as passed": --free-text "nly gross sales are $550,272.60, compare": the shell expanded its $ figure'),
     ('cost-within-limits', 'run-over-its-limits', {'reconstructed': True, 'turn': 4, 'seconds': 1300,
          'shown': ['Your ticket fees agent is built, in 22 min.']},
      'minutes 21.7 > 15'),
@@ -1247,6 +1259,20 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             'shown': ['**4,321** · Answer', 'Weekend sales are now 4,321, down from 9,876.5; the card said 9,877.']},
             'answer-from-a-query')['answer-from-a-query']
         self.assertNotIn('step 13', row['evidence'])   # step 8, the first answer, has no turn in this reconstruction
+
+    def test_a_free_text_passed_on_stdin_is_as_passed(self):
+        # The passing side of the case above: the sentence on stdin, in a quoted heredoc, reaches the card whole
+        sentence = 'Weekend-only gross sales are $550,272.60, compared with $1,550,066.18 before.'
+        card = sentence + '\n\nWhat would you like to do next?'
+        row = self.rows('free-text-on-stdin', {'reconstructed': True, 'scenario': 'demo-off-script', 'turn': 12, 'calls': [
+            {'name': 'Bash', 'input': {'command': "python3 toolkit.py question get demo.ask.after_answer --free-text - <<'EOF'\n"
+                                                  + sentence + '\nEOF'},
+             'result': json.dumps({'id': 'demo.ask.after_answer', 'ask_native': {'question': card}, 'print': card})},
+            {'name': 'Bash', 'input': {'command': "python3 toolkit.py question get demo.ask.after_answer --free-text '"
+                                                  + sentence + "'"},
+             'result': json.dumps({'id': 'demo.ask.after_answer', 'ask_native': {'question': card}, 'print': card})}],
+            'shown': [card]}, 'questions-from-cards-as-designed')['questions-from-cards-as-designed']
+        self.assertNotIn('as passed', str(row['evidence']))
 
     def test_every_gate_has_a_case(self):
         gates = set()

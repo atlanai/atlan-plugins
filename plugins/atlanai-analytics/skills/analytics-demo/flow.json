@@ -285,12 +285,12 @@
    "leads_to": {
     "kind": "skill",
     "run": "analytics-ask",
-    "say": "Answer the question they picked or typed, then answer record --question \"<it>\". The next question carries the answer card, so write nothing before it."
+    "say": "Answer the question they picked or typed, then answer record --question - with it on stdin (<<'EOF'). The next question carries the answer card, so write nothing before it."
    },
    "typed": {
     "kind": "skill",
     "run": "analytics-ask",
-    "say": "Answer \"{typed}\", then answer record --question \"{typed}\". The next question carries the answer card, so write nothing before it."
+    "say": "Answer \"{typed}\", then answer record --question - with it on stdin (<<'EOF'). The next question carries the answer card, so write nothing before it."
    }
   },
   "demo.ask.after_answer": {
@@ -305,7 +305,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "analytics-ask",
-      "say": "Answer it, then answer record --question \"<it>\". The next question carries the answer card, so write nothing before it."
+      "say": "Answer it, then answer record --question - with it on stdin (<<'EOF'). The next question carries the answer card, so write nothing before it."
      }
     },
     {
@@ -393,7 +393,7 @@
    "typed": {
     "kind": "skill",
     "run": "analytics-ask",
-    "say": "Answer \"{typed}\", then answer record --question \"{typed}\". The next question carries the answer card, so write nothing before it."
+    "say": "Answer \"{typed}\", then answer record --question - with it on stdin (<<'EOF'). The next question carries the answer card, so write nothing before it."
    }
   },
   "demo.check.run_set": {
@@ -480,7 +480,7 @@
    "typed": {
     "kind": "skill",
     "run": "accuracy-check",
-    "say": "\"{typed}\" is no fix or keep: a reply that asks to improve the score is fix (question choose demo.check.score --typed fix), one that accepts it keep; anything else, question aside demo.check.score --typed \"{typed}\""
+    "say": "\"{typed}\" is no fix or keep: a reply that asks to improve the score is fix (question choose demo.check.score --typed fix), one that accepts it keep; anything else, question aside demo.check.score --typed - with their words on stdin (<<'EOF')"
    }
   },
   "demo.check.pick_fixes": {
@@ -606,7 +606,7 @@
    "leads_to": {
     "kind": "skill",
     "run": "accuracy-check",
-    "say": "save the check to Atlan Trident in the workspace picked (CHECK workspaces' workspaces, in the card's order), then question get demo.ask.after_answer with what ACC saved printed as --free-text"
+    "say": "save the check to Atlan Trident in the workspace picked (CHECK workspaces' workspaces, in the card's order), then question get demo.ask.after_answer with what ACC saved printed as --free-text - on stdin (<<'EOF')"
    }
   },
   "demo.rule.pick_change": {
@@ -628,7 +628,7 @@
      "leads_to": {
       "kind": "command",
       "run": "metrics edit --run-dir <run> <request.json>",
-      "say": "Write the change as `metrics edit --help` says, to a file outside the run, and run it: it re-checks the rule and hands over the edit card. A failed check keeps the old rule: say so in one line and ask this again with another change. Then re-ask, through analytics-ask, one question the person already asked that uses this metric (with none, the first one offered), and write one sentence with the new answer beside the old. Then question get the question in then, with that sentence as --free-text (for demo.rule.save_to_trident, the edit card's lines before it).",
+      "say": "Write the change as `metrics edit --help` says, to a file outside the run, and run it: it re-checks the rule and hands over the edit card. A failed check keeps the old rule: say so in one line and ask this again with another change. Then re-ask, through analytics-ask, one question the person already asked that uses this metric (with none, the first one offered), and write one sentence with the new answer beside the old. Then question get the question in then, with that sentence as --free-text - on stdin (<<'EOF'; for demo.rule.save_to_trident, the edit card's lines before it).",
       "then": [
        {
         "kind": "question",

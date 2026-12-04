@@ -12,6 +12,12 @@ from kit.source import on_offer
 PICK_SEVERAL = 'Pick one or more.'
 
 
+def on_stdin(call, what):
+    """How to pass a text the model writes or copies: on stdin, in a quoted heredoc. In double quotes the shell expanded
+    "$1,272.60" and the card read ",272.60" (demo-off-script, Codex at aa79bcd8, turn 12)."""
+    return f"{call} - <<'EOF' with {what} on the lines before EOF (never in double quotes: the shell drops a $ figure)"
+
+
 def card(qid, header, text, question, options, default=None, native=None, tail=None, multiple=False, plain=None):
     """The card: `ask_native` for a question tool, `print` for plain chat (with `plain`, the question's own words
     there, as the tool that composed it wrote them). Options' ids are the pick to record."""
@@ -141,7 +147,8 @@ def get_question(folder, qid, free_text=None, options=None):
     if q.get('free_text'):
         if not free_text:
             return reply(folder, job, {'id': qid, 'needs_free_text': q['free_text']},
-                         {'kind': 'question', 'run': qid, 'say': 'write the sentence, then question get again with --free-text'})
+                         {'kind': 'question', 'run': qid, 'say': 'write the sentence, then '
+                                                               + on_stdin(f'question get {qid} --free-text', 'it')})
         ctx['free_text'] = free_text
     if q.get('text_from'):   # lines a tool computed (a score's), in place of lines the model writes
         if not options:
@@ -230,15 +237,17 @@ def wait_for(qid, q, card=None):
     offered = (card or {}).get('options') if card is not None else [o for o in options_of(q) if not o.get('hidden')]
     if not offered and q.get('typed'):
         # A printed card: its words are the reply (a score's "fix" or "keep").
-        return {'kind': 'wait', 'say': f'end the turn on it; on their reply, question choose {qid} --typed "<their words>"'}
+        return {'kind': 'wait', 'say': 'end the turn on it; on their reply, '
+                                       + on_stdin(f'question choose {qid} --typed', 'their words')}
     say = 'ask it; on their reply, question choose <option id>'
     if q.get('multiple'):
         say += f' (several picks together: question choose {qid}.<a>+<b>, in the order shown)'
     if q.get('typed'):
-        say += (f'; when they type their own words instead, question choose {qid} --typed "<their words>"; a change or '
-                f'comment that is no reply to it, question aside {qid} --typed "<their words>"')
+        say += (f'; when they type their own words instead, question choose {qid} --typed; a change or comment that is no '
+                f'reply to it, question aside {qid} --typed; either with ' + on_stdin('--typed', 'their words'))
     else:
-        say += f'; when they reply with anything else (a question, a request), question aside {qid} --typed "<their words>"'
+        say += ('; when they reply with anything else (a question, a request), '
+                + on_stdin(f'question aside {qid} --typed', 'their words'))
     return {'kind': 'wait', 'say': say}
 
 

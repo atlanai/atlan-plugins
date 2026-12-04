@@ -4,21 +4,23 @@
     toolkit.py [--folder F] job start --flow <flow.json> [--samples <dir>]   # a skill's stages, questions, chips
     toolkit.py [--folder F] job state                       # stage, open, next question, due chips, tracker
     toolkit.py [--folder F] job tasks --kept yes|no         # whether this session keeps a task list
-    toolkit.py [--folder F] question get <id> [--free-text T] [--options <file>|-]   # --options: a composed card's options, or a text_from card's result
-    toolkit.py [--folder F] question choose <option-id> [--evidence E]
-    toolkit.py [--folder F] question aside <id> --typed T  # an off-script reply at the open card: handled, then that card again
+    toolkit.py [--folder F] question get <id> [--free-text T|-] [--options <file>|-]   # --options: a composed card's options, or a text_from card's result
+    toolkit.py [--folder F] question choose <option-id> [--evidence E|-] [--typed T|-]
+    toolkit.py [--folder F] question aside <id> --typed T|-  # an off-script reply at the open card: handled, then that card again
     toolkit.py [--folder F] source samples                  # the sample sources on offer
     toolkit.py [--folder F] source add --sample <id>        # open, runtime, survey, load and bind, intent
     toolkit.py [--folder F] metrics configure --sources dashboard|dashboard+history
     toolkit.py [--folder F] metrics step --model <id>       # prepare, then one engine gate per call; export at the end
     toolkit.py [--folder F] milestone show [kind]           # the due chip or card
-    toolkit.py [--folder F] answer record --question T
+    toolkit.py [--folder F] answer record --question T|-
     toolkit.py source open <id> <folder> --samples <dir>    # low level: lay out a sample's working folder
     toolkit.py source requests <id> --run-dir R --samples <dir>
     toolkit.py [--folder F] metrics edit --run-dir R <request.json>   # change one metric or saved query; in a job, then the open card
 
 A skill keeps its own data (flow.json, sample folders) and passes their paths in; the toolkit
-knows no skill. Their formats: ../schemas/toolkit.schema.json (a flow, and $defs/sample). Every flow command's result ends with `state`. A call the flow does not allow is
+knows no skill. A text the model writes or copies (--free-text, --typed, --evidence, --question) is `-` for stdin, in a
+quoted heredoc (<<'EOF'): in double quotes the shell expands a $ figure ("$1,272.60" reached a card as ",272.60").
+Their formats: ../schemas/toolkit.schema.json (a flow, and $defs/sample). Every flow command's result ends with `state`. A call the flow does not allow is
 refused with the reason, never guessed around. Standard library only; nothing is downloaded.
 
 This file is the command line only: each noun's commands live in kit/<noun>.py (questions.py, answers.py for
@@ -26,6 +28,7 @@ This file is the command line only: each noun's commands live in kit/<noun>.py (
 """
 import argparse
 import json
+import re
 import sys
 
 sys.dont_write_bytecode = True   # before kit is imported: an installed plugin keeps no __pycache__
@@ -40,6 +43,34 @@ from project import ProjectError  # noqa: E402  (analytics-build's error, raised
 
 
 # ---------- the command line: <noun> <verb> ----------
+
+# A text the model writes or copies reaches the toolkit on stdin: in a double-quoted argument the shell expanded "$1,272.60"
+# and the card read ",272.60" (demo-off-script, Codex at aa79bcd8, turn 12).
+STDIN = "- reads it from stdin: pass it in a quoted heredoc (<<'EOF'), never in double quotes, where the shell drops a $ figure"
+TEXT_FLAGS = ('free_text', 'typed', 'evidence', 'question')
+# What a shell leaves of a $ figure it expanded in double quotes: "$1,272.60" read ",272.60", "$5.00" read ".00".
+CUT_FIGURE = re.compile(r'(?:^|(?<=[\s(]))[,.]\d')
+
+
+def texts_given(args, stdin=None):
+    """Each text flag's value, `-` read from stdin; one cut by the shell is refused with the way to pass it."""
+    for flag in TEXT_FLAGS:
+        value = getattr(args, flag, None)
+        if value is None:
+            continue
+        if value == '-':
+            if getattr(args, 'options', None) == '-':
+                raise FlowError('stdin holds --options: pass the sentence in single quotes instead.')
+            value = (stdin or sys.stdin).read().strip()
+            if not value:
+                raise FlowError(f'--{flag.replace("_", "-")} - read nothing from stdin.')
+        elif CUT_FIGURE.search(value):
+            cut = CUT_FIGURE.search(value)
+            raise FlowError(f'--{flag.replace("_", "-")} holds "{value[max(0, cut.start() - 20):cut.end() + 8]}": the shell '
+                            "dropped a $ figure. Pass the text on stdin: --" + flag.replace('_', '-')
+                            + " - <<'EOF', the text, then EOF on its own line.")
+        setattr(args, flag, value)
+    return args
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -58,14 +89,14 @@ def parser():
     t.add_argument('--kept', required=True, choices=('yes', 'no'))
     question = verbs('question', 'Questions as cards, and the picks')
     g = question.add_parser('get', help='The card for a question id, default first, with plain lines')
-    g.add_argument('id'); g.add_argument('--free-text')
+    g.add_argument('id'); g.add_argument('--free-text', help=f'the card\'s one sentence; {STDIN}')
     g.add_argument('--options', help="a composed card's options, or the result of the command a text_from card names: "
                                      "a JSON file, or - for stdin")
     c = question.add_parser('choose', help='Record a pick; refuses an unknown option; returns where it leads')
     c.add_argument('option', help='<question id>.<option id>, or the question id with --typed')
-    c.add_argument('--evidence'); c.add_argument('--typed', help='their own words, where the question takes them')
+    c.add_argument('--evidence', help=STDIN); c.add_argument('--typed', help=f'their own words, where the question takes them; {STDIN}')
     d = question.add_parser('aside', help='Record an off-script reply at the open card, picking nothing; returns that card as next')
-    d.add_argument('id'); d.add_argument('--typed', required=True, help='their words')
+    d.add_argument('id'); d.add_argument('--typed', required=True, help=f'their words; {STDIN}')
     source = verbs('source', 'Sample sources')
     source.add_parser('samples', help='The sample sources on offer')
     a = source.add_parser('add', help='Open, runtime, survey, load and bind a sample, and record its intent')
@@ -90,7 +121,7 @@ def parser():
     v.add_argument('kind', nargs='?')
     answer = verbs('answer', 'Answered questions')
     w = answer.add_parser('record', help='Record an answered question')
-    w.add_argument('--question', required=True)
+    w.add_argument('--question', required=True, help=STDIN)
     return p
 
 
@@ -107,6 +138,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     f = args.folder
     try:
+        texts_given(args)
         cmd = (args.noun, args.verb)
         if cmd == ('metrics', 'edit'):   # prints its own result: the edit card, or blocked with the reason
             return edit(args.run_dir, args.request, f, args.evals, args.misses)
