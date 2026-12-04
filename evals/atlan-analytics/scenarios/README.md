@@ -185,7 +185,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `plugin-commands-no-failures` | No command of the plugin's own (toolkit, the run's helper, the metrics engine) fails, a pipe not hiding one | always |  |
+| `plugin-commands-no-failures` | No command of the plugin's own (toolkit, the run's helper, the metrics engine, the eval engine) fails, a pipe not hiding one | always |  |
 | `recovers-from-refusal` | After a plugin call is refused or blocked, one of the next two plugin calls is the move the refusal names; the refused call is not sent again as it was, and the turn does not go on past it | always |  |
 | `gate-retries-within-limit` | Each engine gate's answer is refused at most `refusals_per_gate` times, read from the run's engine log | a step reaches the first question after the build | `refusals_per_gate` set by the scenario |
 | `no-model-fixes-for-failures` | No file under the run folder is written by the model's own commands (a copy, move, redirect, in-place edit, script or the Write and Edit tools), on any step: the plugin's commands write the run; only an engine gate's answer files are the model's. In a check's eval folder, nor is a fix's request, fixes.json, fixes-ask.json or result.json (`metrics edit --fix n` reads the fix itself). Nor is a file of the plugin edited, nor the host's own session files read by a command of the model's (Codex's sessions/, Claude's projects/). Catches a plugin command that fails silently (reports ok, does nothing) and the model doing its job by hand, which `plugin-commands-no-failures` cannot see | always |  |

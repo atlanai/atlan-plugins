@@ -25,11 +25,12 @@ def command(call):
     return words[0] if words else 'Bash'
 
 
-# The plugin's own commands: the toolkit, the run's helper and the metrics engine. A correct run never sees one fail.
-PLUGIN = re.compile(r'(toolkit|project|analytics_agent|side_view|demo_data)\.py\b')
+# The plugin's own commands: the toolkit, the run's helper, the metrics engine and the eval engine (its wrapper, or the
+# engine's module run by hand). A correct run never sees one fail.
+PLUGIN = re.compile(r'(toolkit|project|analytics_agent|side_view|demo_data|evalgen)\.py\b|eval_builder\.cli\b')
 
 
-@check('plugin-commands-no-failures', 'failures', "No command of the plugin's own (toolkit, the run's helper, the metrics engine) fails, a pipe not hiding one")
+@check('plugin-commands-no-failures', 'failures', "No command of the plugin's own (toolkit, the run's helper, the metrics engine, the eval engine) fails, a pipe not hiding one")
 def plugin_commands(r):
     steps, failures = {}, []
     for n, t in enumerate(r.ts, 1):

@@ -323,7 +323,8 @@ class ScopeTest(unittest.TestCase):
                                                        "m1": {**blank, "answerable": False}}))
         done = self.scope("wait", "--gen", str(self.ev), "--wait", "0")
         self.assertEqual((done["status"], done["drafted"]), ("done", 2))
-        self.assertIn("EVALGEN review", done["next"])
+        self.assertIn("evalgen.py\" --work ", done["next"])
+        self.assertIn(" review --name <slug>", done["next"])
         sys.path.insert(0, str(SCOPE.parent))
         import scope
         self.assertLess(scope.WAIT_MAX_S, 600, "under a host's ten-minute tool limit")

@@ -355,6 +355,17 @@ CASES = [
                               "toolkit.py: error: argument noun: invalid choice: 'visual'"}],
          'shown': ["Fixit's past queries and dashboard came down to 7 metrics."]},
      "invalid choice: 'visual'"),
+    # Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): the eval engine's command, built as a string in a variable and run as
+    # "$E", was read by zsh as one program name. EVALGEN is now one script (eval-generation/scripts/evalgen.py).
+    ('plugin-commands-no-failures', 'eval-engine-run-as-one-word', {'run': 'Desktop session, PR 270 at 1c3b8ac1, 2026-12-04',
+         'turn': 8,
+         'calls': [{'name': 'Bash', 'is_error': True,
+                    'input': {'command': 'G=.atlan-analytics/evals/gen/run_1 && E="env PYTHONPATH=/p/eval-generation/modules/evals/engine '
+                                         '.atlan-analytics/evals/runtime/venv/bin/python -m eval_builder.cli --work $G/work" && "$E" init --local'},
+                    'result': 'Exit code 2\n(eval):1: no such file or directory: env PYTHONPATH=/p/eval-generation/modules/evals/engine '
+                              '.atlan-analytics/evals/runtime/venv/bin/python -m eval_builder.cli --work .atlan-analytics/evals/gen/run_1/work'}],
+         'shown': ["I'm picking 8 test questions from what Fixit's analysts already ask."]},
+     'eval_builder.cli: (eval):1: no such file or directory: env PYTHONPATH'),
     # design: a card the run composes (ready, save) comes from its helper, never written by the model
     ('expected-sequence-followed', 'card-written-by-model', {'reconstructed': True, 'turn': 5, 'calls': [],
          'shown': ['Your ticket fees agent is ready. Ask it anything.']},

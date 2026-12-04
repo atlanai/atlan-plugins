@@ -34,13 +34,11 @@ Paths. Pass each command as separate argv entries; zsh does not split a string h
   from the run must never see an answer. Never use `PROJECT location` here: it names a new run.
 - `SCOPE` is `python3 "<evals-dir>/scripts/scope.py"`. `EVAL` is
   `python3 "<build-dir>/scripts/analytics_eval.py" <command> --dir "<gen>"`.
-- `<python>` is the eval engine's own interpreter: before the first `EVALGEN`, run
-  `python3 "<evals-dir>/scripts/setup_runtime.py" --runtime "<runtime>"`, with `<runtime>` as
-  `SCOPE inputs` returns it, and take its `python`. The first time it installs one pinned
-  package into that folder; later it reuses it. When it returns `blocked`, say its `message`
-  and stop.
-- `EVALGEN` is `env PYTHONPATH="<evals-dir>/modules/evals/engine" "<python>" -m eval_builder.cli
-  --work "<gen>/work"`.
+- `EVALGEN` is `python3 "<evals-dir>/scripts/evalgen.py" --work "<gen>/work"` (`SCOPE inputs`
+  returns it as `evalgen`), one command: the first time it sets up the eval engine's own
+  interpreter in the eval folder's `runtime` (one pinned package; later it is reused), then runs
+  the engine on it. Never build it as a string in a variable: zsh runs a quoted string as one
+  program name. When it returns `blocked`, say its `message` and stop.
 
 ## `generate`: use case first, metric aware
 
