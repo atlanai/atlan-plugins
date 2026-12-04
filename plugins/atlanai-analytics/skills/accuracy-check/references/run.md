@@ -277,7 +277,8 @@ Based on 2 questions. Add more for a sharper score.
 
 **Where it goes.** `ACC result`'s `next` names it, by outcome. With misses, the result is a chat message that ends the turn on `ACC
 result`'s `reply_line`, as it is, with no question after it (`score_text` holds the lines, the misses and that
-line, as a caller's card shows them); "fix" is [improve](improve.md). At the end of a check it is the text of the
+line, as a caller's card shows them; when a caller's card shows it, that card is the whole result, and none of the
+lines above is yours to write, the scores in other words least of all); "fix" is [improve](improve.md). At the end of a check it is the text of the
 [ask for more](#ask-for-more) question, with the card drawn just before it: plain lines, no
 Markdown, and the banner only where no card is drawn.
 

@@ -636,6 +636,8 @@ class DemoFlow(unittest.TestCase):
         self.assertNotIn('ask_native', card, 'a printed card: no question tool holds it')
         self.assertTrue(card['print'].endswith('Reply "fix" and I\'ll find it.'))
         self.assertIn('End your message with print exactly', card['relay'])
+        # Codex final round 15, PR 270 at 75cbb2cb, turn 8: a bolded line restating the score above the card
+        self.assertIn('no line of yours just before it that says its content again', card['relay'])
         self.assertEqual(kit.job.state(self.folder)['next_question'], 'demo.check.score', 'a resumed session lands on it')
         fix = kit.questions.choose(self.folder, 'demo.check.score', typed='fix')
         self.assertEqual((fix['next']['kind'], fix['next']['run']), ('skill', 'accuracy-check'))
