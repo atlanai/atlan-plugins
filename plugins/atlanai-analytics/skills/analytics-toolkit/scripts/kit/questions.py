@@ -134,6 +134,41 @@ def text_of(text, ctx, sample=None):
     return fill('\n'.join(text) if isinstance(text, list) else text, ctx, sample).strip()
 
 
+def composed_by(job, q):
+    """How a card's composing command hands its result over, from the check's eval folder: (`--options` value, the
+    command to run first or None). A file the command keeps (`ACC result`'s result.json, `ACC fixes`' fixes-ask.json)
+    is named as its path; `CHECK show` is piped. A resumed relay that named only "its composing command" left the
+    model to find it (walk at 75db274a, 2026-12-04)."""
+    from kit.job import check_folder
+    named = str(q.get('text_from') or q.get('composed_from') or '')
+    ev = check_folder(job) if 'CHECK ' in named or 'ACC ' in named else None
+    where = str(ev) if ev else '<the check\'s eval folder>'
+    if 'ACC result' in named:
+        return f'{where}/result.json', f'ACC result --evals {where}'
+    if 'ACC fixes' in named:
+        return f'{where}/fixes-ask.json', None
+    if 'CHECK show' in named:
+        return '-', f'CHECK show --evals {where}'
+    return '-', None
+
+
+def compose_say(job, qid, q, options=None):
+    """The one call that asks a composed card: its options as the file or pipe its command gives, and its sentence, when
+    it has one, on stdin. Only one of them can be stdin, so a sentence goes with a file."""
+    source, first = composed_by(job, q)
+    if options and options != '-':
+        source, first = options, None   # the file it was given
+    composed = q.get('text_from') or (q.get('options_from') == 'given' and q.get('composed_from'))
+    call = f'question get {qid}' + (f' --options {source}' if composed else '')
+    if q.get('free_text') and (source != '-' or not composed):
+        call = 'write the one sentence its card asks for, then ' + on_stdin(call + ' --free-text', 'the sentence')
+    if not first:
+        return call
+    if source == '-':
+        return f'{first}, then {call} with its result on stdin'
+    return f'{first} writes {source} (run it if it has not yet), then {call}'
+
+
 def get_question(folder, qid, free_text=None, options=None):
     job = load_job(folder)
     questions = job['_flow']['questions']
@@ -157,19 +192,17 @@ def get_question(folder, qid, free_text=None, options=None):
     again = job.get('again') == qid   # the card asked again after a detour (`question aside`)
     # A fixed sentence the move here carried, in place of one the model writes.
     free_text = free_text or (job.get('free_text_for') or {}).get(qid)
+    # What the card still needs, said in one move: its composing command's result and its sentence. Asked one at a
+    # time, each relay named stdin for its own part and the model went back and forth (walk at 75db274a, 2026-12-04).
+    composed = q.get('text_from') or (q.get('options_from') == 'given' and q.get('composed_from'))
+    lacks = {k: v for k, v in (('needs_free_text', q.get('free_text') if not free_text and not again else None),
+                               ('needs_options', composed if not options else None)) if v}
+    if lacks:
+        return reply(folder, job, {'id': qid, **lacks}, {'kind': 'question', 'run': qid,
+                                                         'say': compose_say(job, qid, q, options)})
     if q.get('free_text'):
-        if not free_text and again:   # asked again, the card leaves its sentence out: none is needed
-            free_text = ''
-        elif not free_text:
-            return reply(folder, job, {'id': qid, 'needs_free_text': q['free_text']},
-                         {'kind': 'question', 'run': qid, 'say': 'write the sentence, then '
-                                                               + on_stdin(f'question get {qid} --free-text', 'it')})
-        ctx['free_text'] = free_text
+        ctx['free_text'] = free_text or ''   # asked again, the card leaves its sentence out: none is needed
     if q.get('text_from'):   # lines a tool computed (a score's), in place of lines the model writes
-        if not options:
-            return reply(folder, job, {'id': qid, 'needs_options': q['text_from']},
-                         {'kind': 'question', 'run': qid, 'say': 'run that command, then question get again with '
-                                                                 '--options - and its result on stdin'})
         ctx['given'] = text_given(qid, options, q.get('text_key') or 'text')
     if 'composed_by' in q:  # a helper composes it from the run's files
         c = q['composed_by']
@@ -186,10 +219,6 @@ def get_question(folder, qid, free_text=None, options=None):
                       plain=made.get('plain'), again=again)
         return asked(folder, job, qid, q, result)
     if q.get('options_from') == 'given':
-        if not options:
-            return reply(folder, job, {'id': qid, 'needs_options': q.get('composed_from', 'its composing command')},
-                         {'kind': 'question', 'run': qid, 'say': 'run its composing command, then question get again '
-                                                                 'with --options - and that command\'s options on stdin'})
         opts, given_text, given_question, made_from = given_options(qid, q, options)
         if 'ACC fixes' in str(q.get('composed_from') or '') and job.get('run_dir'):
             from kit.metrics import check_fixes   # each fix's new rule passes its test before it is offered

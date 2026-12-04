@@ -66,6 +66,9 @@ def with_tasks(result: dict, statuses: list, job=None) -> dict:
     return result
 
 
+RESULT_FILE = "result.json"   # ACC result's whole result, kept in the eval folder
+
+
 class Blocked(Exception):
     pass
 
@@ -360,7 +363,13 @@ def cmd_result(a) -> dict:
     out.update({k: compared[k] for k in ("show_first", "visual", "side_view") if k in compared})
     if a.widget:
         out["widget"] = compared.get("widget") or ""
-    return with_tasks(out, [(c, "completed") for c in CHECK_TASKS + (FIX_TASKS if len(runs) > 1 else ())], job_here(ev))
+    # The result kept as a file, as `ACC fixes` keeps its card: the card after the score takes it as --options <file>
+    # and its one sentence on stdin. Both on stdin cannot be, and the walk at 75db274a (2026-12-04) went back and forth
+    # between "--options -" (the flow) and "--free-text -" (the toolkit).
+    out["file"] = str(ev / RESULT_FILE)
+    done = with_tasks(out, [(c, "completed") for c in CHECK_TASKS + (FIX_TASKS if len(runs) > 1 else ())], job_here(ev))
+    dump(ev / RESULT_FILE, done)
+    return done
 
 
 def job_here(ev: pathlib.Path):
@@ -409,17 +418,44 @@ def score_cards(ev: pathlib.Path) -> dict:
 
 def after_result(ev: pathlib.Path, misses: bool) -> dict:
     """Where the check goes after its result, by outcome: with misses the score ends the turn on its reply line, else
-    the check asks what next. In a job's folder, the job's own card, with this result on stdin."""
-    card = score_cards(ev).get("score" if misses else "after")
+    the check asks what next. In a job's folder, the job's own card, with this result's file as its options. A score
+    already answered is not asked again: after "keep" the card after the score, and once that is answered the job's
+    next (walk at 75db274a, 2026-12-04: ACC result run again after "keep" named the score card once more)."""
+    cards = score_cards(ev)
+    answered = answered_since_score(ev, cards)
+    if cards.get("after") and cards["after"] in answered:
+        return {"kind": "command", "run": "job state",
+                "say": "the score is answered: go on with the job's next, which job state names"}
+    card = cards.get("after" if not misses or answered else "score")
+    result = ev / RESULT_FILE
+    if card and card == cards.get("after"):
+        return {"kind": "question", "run": card,
+                "say": f"write the one sentence its card asks for, then question get {card} --options {result} "
+                       "--free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the "
+                       "shell drops a $ figure)"}
     if card:
-        return {"kind": "question", "run": card, "say": f"question get {card} --options - with this result on stdin"
-                + ("" if misses else ", and the one sentence its card asks for as --free-text in single quotes (stdin holds "
-                                     "the result; in double quotes the shell drops a $ figure)")}
+        return {"kind": "question", "run": card, "say": f"question get {card} --options {result}"}
     if misses:
         return {"kind": "wait", "say": "show score_text as it is, as the last message of the turn: it ends on reply_line. "
                                        "On \"fix\", improve the score; on \"keep\", ask for more (CHECK next)."}
     return {"kind": "command", "run": f"CHECK next --evals {ev} --run <the run CHECK load returned>",
             "say": "ask for more, with the score's lines as its question's text"}
+
+
+def answered_since_score(ev: pathlib.Path, cards: dict) -> set:
+    """The job's score cards picked since the check's latest scored run: the score's "keep" (or the fixes card's Keep the
+    score), and the card after the score."""
+    from check import job_of  # this skill's own module, imported late: it imports this one
+    job = job_of(ev) or {}
+    runs = [ev / "hillclimb" / r / "results.jsonl" for r in _runs(ev)]
+    scored_at = max((r.stat().st_mtime for r in runs if r.is_file()), default=0)
+    picks, at = job.get("picks") or {}, job.get("picked_at") or {}
+    fixes = score_cards_fixes(ev)
+    kept = {cards.get("score"): "keep", fixes: "keep"}
+    out = {c for c, opt in kept.items() if c and picks.get(c) == opt and (at.get(c) or 0) > scored_at}
+    if cards.get("after") and cards["after"] in picks and (at.get(cards["after"]) or 0) > scored_at:
+        out.add(cards["after"])
+    return out
 
 
 def reply_line(misses: int) -> str:

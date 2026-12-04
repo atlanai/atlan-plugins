@@ -673,6 +673,53 @@ class DemoFlow(unittest.TestCase):
         with self.assertRaisesRegex(kit.flow.FlowError, 'whose `text` holds its lines'):
             get(free_text='x', options=str(result))
 
+    def in_check(self, misses=True):
+        """A job inside a check on its set, with ACC result's file in the check's eval folder: (the folder, the file)."""
+        run = self.folder / '.atlan-analytics' / 'run_x'
+        run.mkdir(parents=True)
+        self.set_card()
+        job = kit.job.load_job(self.folder)
+        job['run_dir'] = str(run)
+        kit.job.save_job(self.folder, job)
+        kit.questions.choose(self.folder, 'demo.check.run_set.test')
+        ev = self.folder / '.atlan-analytics' / 'evals' / 'run_x'
+        (ev / 'work').mkdir(parents=True)
+        (ev / 'work' / 'spec.json').write_text(json.dumps({'records': [{'id': 'a'}, {'id': 'b'}]}))
+        (ev / 'work' / 'confirmed.json').write_text('{}')
+        (ev / 'hillclimb' / 'baseline').mkdir(parents=True)
+        (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{"prompt_id": "a"}\n{"prompt_id": "b"}\n')
+        result = ev / 'result.json'
+        result.write_text(json.dumps({'status': 'ok', 'text': 'Accuracy: 50%.', 'file': str(result), 'score_text':
+                                      'Accuracy: 50%.\n\n  2. Question b?\n\n1 still wrong. Reply "fix" or "keep".'}))
+        return ev, result
+
+    def test_following_the_relays_after_keep_composes_the_score_card_in_one_call(self):
+        # Walk at 75db274a (2026-12-04), steps 33-35: the flow said `--options -` with ACC result on stdin, the toolkit
+        # then asked for the sentence as `--free-text -` on stdin, and its next relay for `--options -` again. The card's
+        # result is a file in the eval folder, the sentence on stdin: the relay, run as it says, asks the card.
+        import subprocess
+        ev, result = self.in_check()
+        kit.questions.get_question(self.folder, 'demo.check.score', options=str(result))
+        keep = kit.questions.choose(self.folder, 'demo.check.score', typed='keep')
+        say = keep['next']['say']
+        self.assertIn(f'--options {result}', say)
+        self.assertIn("--free-text - <<'EOF'", say)
+        self.assertNotIn('--options -', say)
+        needs = kit.questions.get_question(self.folder, 'demo.check.after_score')
+        self.assertEqual({'needs_free_text', 'needs_options'} & set(needs), {'needs_free_text', 'needs_options'},
+                         'what the card lacks, asked in one move')
+        self.assertIn(f'--options {result}', needs['next']['say'])
+        self.assertIn("--free-text - <<'EOF'", needs['next']['say'])
+        call = re.search(r'question get (\S+) --options (\S+) --free-text -', needs['next']['say'])
+        tool = TOOLKIT / 'scripts' / 'toolkit.py'
+        got = subprocess.run([sys.executable, str(tool), '--folder', str(self.folder), 'question', 'get', call[1],
+                              '--options', call[2], '--free-text', '-'], input='Sell-Through\'s rule cost $5.00.\n',
+                             capture_output=True, text=True, env={k: v for k, v in os.environ.items()
+                                                                  if k != 'CLAUDE_CODE_ENTRYPOINT'})
+        card = json.loads(got.stdout)
+        self.assertTrue(card['ask_native']['question'].startswith('Accuracy: 50%.\nSell-Through\'s rule cost $5.00.'),
+                        got.stdout[:400])
+
     def test_a_flow_never_reads_another_skills_files(self):
         # The owner, 2026-12-02: a flow hands off to another skill by name, never to its references.
         flow = json.loads((SKILL / 'flow.json').read_text())
