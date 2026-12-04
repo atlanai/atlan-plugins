@@ -294,10 +294,17 @@ def cmd_pick(a) -> dict:
     # Hard questions first: a past query on a built metric's measure whose rule differs (contested), at most one per
     # metric (two at most); with fewer than `hard`, a split of a metric by a column it does not group by (breakdown). Each is a miss a
     # change to that metric fixes, so a demo's first score leaves the fix loop something to fix.
-    hard_rows = _hard(cands, scope, focus, relevance, min(max(0, a.hard), a.limit), max(1, a.hard_per_metric))
+    mix = _mix(a, ev, scope)
+    hard_rows = _hard(cands, scope, focus, relevance, min(max(0, mix["hard"] if mix else a.hard), a.limit),
+                      max(1, a.hard_per_metric))
     hard_refs = {m for m, _, _ in hard_rows}
     hard_ids = {c["id"] for _, c, _ in hard_rows}
     normal = [c for c in cands if (pool.get(c.get("query_id")) or {}).get("source") not in ("unkept", "split")]
+    slices = scope.get("slices") or []
+    easy = _easy(cands, pool, hard_ids, slices, mix["easy"]) if mix else []
+    if mix:   # the rest test a metric's rule: a question the column names alone answer is not one of them
+        normal = [c for c in normal if c["id"] not in {e["id"] for e in easy}
+                  and contested.difficulty(c.get("sql") or "", slices) == "rule"]
 
     by_metric: dict = {}
     for c in normal:
@@ -312,7 +319,7 @@ def cmd_pick(a) -> dict:
                key=lambda m: (-relevance.get(m, 0), strength(by_metric[m][0])))
     # The rest come from the other metrics first: a metric a hard question contests comes last.
     order = [m for m in order if m not in hard_refs] + [m for m in order if m in hard_refs]
-    chosen, taken = [(m, c) for m, c, _ in hard_rows], {m: 0 for m in by_metric}
+    chosen, taken = [(m, c) for m, c, _ in hard_rows] + [(metric_of(c), c) for c in easy], {m: 0 for m in by_metric}
     if focus in by_metric and focus not in hard_refs:
         for c in by_metric[focus][:a.focus_count]:
             chosen.append((focus, c))
@@ -333,6 +340,9 @@ def cmd_pick(a) -> dict:
     loose = sorted((c for c in normal if not metric_of(c) and c["id"] not in hard_ids), key=strength)
     chosen += [(None, c) for c in loose[:max(0, want - len(chosen))]]
     why = {c["id"]: info for _, c, info in hard_rows}
+    easy_ids = {c["id"] for c in easy}
+    kind = {c["id"]: "hard" if c["id"] in why else "easy" if c["id"] in easy_ids else
+            contested.difficulty(c.get("sql") or "", slices) for _, c in chosen}
 
     keep = {c["id"] for _, c in chosen}
     answers = load(work / "answers.json", {}) or {}
@@ -346,7 +356,7 @@ def cmd_pick(a) -> dict:
         if p.stem not in keep:
             p.unlink()
     selection = [{"id": c["id"], "metric": names.get(m, m) or "", "focus": bool(m) and m == focus,
-                  "from": _from(pool.get(c["query_id"]) or {}),
+                  "from": _from(pool.get(c["query_id"]) or {}), "class": kind[c["id"]],
                   **({"contests": {"metric": names.get(m, m), "kind": why[c["id"]]["kind"], "why": why[c["id"]]["why"]}}
                      if c["id"] in why else {})}
                  for m, c in chosen]
@@ -358,6 +368,7 @@ def cmd_pick(a) -> dict:
     dump(work / "pick.json", {"limit": a.limit})
     return {"status": "ok", "picked": len(selection), "limit": a.limit, "of": len(cands), "skipped": skipped,
             "hard": sum(1 for s in selection if s.get("contests")),
+            "classes": {k: sum(1 for s in selection[:a.limit] if s["class"] == k) for k in ("easy", "rule", "hard")},
             "metrics_covered": len({s["metric"] for s in selection if s["metric"]}),
             "no_metric": sum(1 for s in selection if not s["metric"]), "selection": selection,
             "next": f"Start the drafting helper (step 4), in ONE message. Then, in the same turn, run SCOPE wait --gen "
@@ -401,6 +412,44 @@ def cmd_wait(a) -> dict:
                 "next": f"Run SCOPE wait --gen {a.gen} --wait {WAIT_S} again now, in this turn. " + NO_WORDS}
     return {"status": "done", "drafted": drafted, "of": len(ids),
             "next": "Every question is drafted: EVALGEN review --name <slug>, then SCOPE emit (step 5)."}
+
+
+# The demo's 8 (the owner, 2026-12-04): about 3 a reader of the column names alone answers (easy), 3 that need a metric's
+# rule (rule) and 2 that even the metrics miss until a fix (hard), so its first test scores ~40% on column names only,
+# ~70% with metrics and ~80% after one round of fixes. Before, every question needed a rule: 0% on column names only in
+# every run (Codex final rounds 5-13 and a Desktop session, PR 270, 2026-12-04).
+MIX = {"easy": 3, "rule": 3, "hard": 2}
+
+
+def _mix(a, gen: pathlib.Path, scope: dict):
+    """How many easy, rule and hard questions to pick, or None for the metric-first pick. `--mix easy,rule,hard` sets
+    it; a demo's run (one a toolkit job holds) takes MIX, scaled to the limit."""
+    if a.mix:
+        e, r, h = (int(x) for x in a.mix.split(","))
+        return {"easy": e, "rule": r, "hard": h}
+    if not _caller_job(gen.parents[3], scope.get("run")):
+        return None
+    total = sum(MIX.values())
+    easy, hard = round(a.limit * MIX["easy"] / total), round(a.limit * MIX["hard"] / total)
+    return {"easy": easy, "rule": max(0, a.limit - easy - hard), "hard": hard}
+
+
+def _easy(cands: list, pool: dict, hard_ids: set, slices, quota: int) -> list:
+    """Up to `quota` questions a reader of the column names alone likely answers right (contested.difficulty), one per
+    table: a split or a filtered total before a table's bare row count, then the most run."""
+    found, tables = [], set()
+    ranked = sorted((c for c in cands if c["id"] not in hard_ids
+                     and (pool.get(c.get("query_id")) or {}).get("source") != "split"
+                     and contested.difficulty(c.get("sql") or "", slices) == "easy"),
+                    key=lambda c: (contested.bare_count(c.get("sql") or ""),
+                                   -((pool.get(c.get("query_id")) or {}).get("runs") or 0), c["id"]))
+    for c in ranked:
+        words = [t for t, _ in contested.tokens(c.get("sql") or "")]
+        table = words[words.index("from") + 1] if "from" in words[:-1] else c["id"]   # the table it counts or sums
+        if len(found) < quota and table not in tables:
+            found.append(c)
+            tables.add(table)
+    return found
 
 
 def _from(p: dict) -> str:
@@ -464,6 +513,7 @@ def cmd_emit(a) -> dict:
     rows = [{"id": r["id"], "question": r.get("question"), "sql": r.get("golden_sql"),
              "tests": (selection.get(r["id"]) or {}).get("metric") or "",
              "from": (selection.get(r["id"]) or {}).get("from") or "", "generated": True,
+             **({"class": selection[r["id"]]["class"]} if (selection.get(r["id"]) or {}).get("class") else {}),
              **({"contests": selection[r["id"]]["contests"]} if (selection.get(r["id"]) or {}).get("contests") else {})}
             for r in spec.get("records") or []
             if r.get("review_status") != "rejected" and r.get("question") and r.get("golden_sql")]
@@ -609,6 +659,7 @@ def main(argv=None) -> int:
     c.add_argument("--focus-count", type=int, default=2)
     c.add_argument("--hard", type=int, default=5, help="at most this many hard questions")
     c.add_argument("--hard-per-metric", type=int, default=2, help="at most this many hard questions on one metric")
+    c.add_argument("--mix", help="easy,rule,hard counts (a demo's run takes 3,3,2 of 8 by default)")
     c.set_defaults(func=cmd_pick)
     c = s.add_parser("wait", help="wait for the drafting helper: until answers.json is filled, at most --wait seconds")
     c.add_argument("--gen", required=True)

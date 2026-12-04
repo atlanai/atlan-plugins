@@ -3,7 +3,8 @@
 A demo's first score must leave a miss the fix loop can fix, and a fix edits an existing metric. So a hard question is a
 past query that computes a built metric's measure (the same columns aggregated, over the same tables) while its filter,
 threshold or grain differs from the metric's definition: "contested". A metric split by a column it does not group by
-is the fallback, "breakdown". Nothing here knows a sample: every rule is read from the run's own metrics and history.
+is the fallback, "breakdown". `difficulty` tells a question a reader of the column names alone answers ("easy") from
+one that needs a metric's rule ("rule"). Nothing here knows a sample: every rule is read from the run's own metrics and history.
 Standard library only.
 """
 from __future__ import annotations
@@ -272,3 +273,38 @@ def split_by(sql: str, column: str, schema: dict):
     col = f"{where}.{column}"
     cut = min([p for p, k in clauses if k in ("order by", "limit")] or [len(s)])
     return f"{s[:head.end()]}{col}, {s[head.end():cut].rstrip()} GROUP BY {col}" + (f" {s[cut:]}" if cut < len(s) else "")
+
+
+# A rule the column names do not say: a computed date gap, a bucket, a formula across columns or aggregates.
+_DATE_MATH = {"julianday", "datediff", "date_diff", "dateadd", "date_add", "date_sub", "timestampdiff", "timestamp_diff",
+              "datetime_diff", "months_between", "age", "interval", "date_part"}
+_ARITH = {"+", "-", "*", "/", "%", "||"}
+
+
+def difficulty(sql: str, slices=()) -> str:
+    """`easy` when a reader of the column names alone likely writes the same SQL: one SELECT over at most two tables,
+    plain aggregates of one column each, no condition beyond a fixed period or one value of a column queried for many
+    (`slices`), no CASE, no date arithmetic, no formula. `rule` otherwise: the SQL holds a filter, threshold or formula
+    that only a metric's definition says. Read from the SQL's structure alone."""
+    toks = tokens(sql)
+    words = [t for t, _ in toks]
+    if not words or words[0] != "select" or "case" in words or set(words) & {"union", "with", "having", "over", "qualify"}:
+        return "rule"
+    if any(t == "select" and d > 0 for t, d in toks):   # a subquery
+        return "rule"
+    if sum(1 for t in words if t in ("from", "join")) > 2 or set(words) & _DATE_MATH:
+        return "rule"
+    for i, t in enumerate(words):   # arithmetic, past a `*` that means every column or row
+        if t in _ARITH and not (t == "*" and i and words[i - 1] in ("(", "select", ",")):
+            return "rule"
+    if not any(t in _AGG and i + 1 < len(words) and words[i + 1] == "(" for i, t in enumerate(words)):
+        return "rule"
+    if set(words) & {"<>", "!="} or any(t == "not" and words[i + 1:i + 2] in (["in"], ["like"]) for i, t in enumerate(words)):
+        return "rule"   # leaving a value out is a rule, even of a column queried for many values
+    return "rule" if predicates(sql, slices) else "easy"
+
+
+def bare_count(sql: str) -> bool:
+    """A count of every row of one table, with no condition or split: a look at a table's size more than a question."""
+    words = [t for t, _ in tokens(sql)]
+    return not set(words) & {"where", "group", "join"} and "count" in words
