@@ -1445,6 +1445,16 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                 self.assertFalse(row['pass'])
                 self.assertIn('turn 8: rule "tool lines": 1 line(s) not from the tool: Accuracy: 75%.', str(row['evidence']))
 
+    def test_a_line_restating_the_score_above_its_card_fails(self):
+        # Codex final round 15, PR 270 at 75cbb2cb (2026-12-04), turn 8: "With metrics: **6 of 8 right**. With column
+        # names only: **0 of 8**." above the score card, which the comparison card had already shown (made-up values here)
+        for printed in (True, False):
+            with self.subTest(printed=printed):
+                row = self.codex_card_from_file('With metrics: **5 of 8 right**. With column names only: **1 of 8**.\n\n{score}',
+                                                printed)
+                self.assertFalse(row['pass'])
+                self.assertIn('turn 8: rule "tool lines": 1 line(s) not from the tool: With metrics:', str(row['evidence']))
+
     def test_a_progress_line_before_the_test_questions_passes(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): a progress line is allowed (00a7f324); only announcing the
         # set's question or a go-ahead is not

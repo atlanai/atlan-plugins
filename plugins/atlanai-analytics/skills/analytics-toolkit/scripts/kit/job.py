@@ -646,7 +646,10 @@ def reply(folder, job, result, move=None):
     if result.get('print') and 'ask_native' in result:
         relay.append(RELAY_CARD)
     elif result.get('print'):
-        relay.append('End your message with print exactly as it is: the same words and line breaks, nothing added.')
+        # A line above the card is added too: Codex wrote "With metrics: **6 of 8 right**. With column names only: **0 of
+        # 8**." above the score card (final round 15, PR 270 at 75cbb2cb, turn 8).
+        relay.append('End your message with print exactly as it is: the same words and line breaks, nothing added, and '
+                     'no line of yours just before it that says its content again (no score, count or summary, no bold).')
     if relay:
         result['relay'] = ' '.join(relay)
     return result
