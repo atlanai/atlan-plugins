@@ -56,6 +56,20 @@ class BreakdownAnswerCard(unittest.TestCase):
         self.assertIn('$302,118', text.splitlines()[0])
         self.assertNotIn('▶', text)
 
+    def test_a_one_row_answer_to_which_leads_with_its_rows_label(self):
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03), demo-off-script turn 8: "Which event had the most
+        # orders?" returned one row (event, date, orders); the chip read "<number> · orders" with no event, and the model
+        # named it in its own words before the chip ("a chip first": words before)
+        result = {'columns': [{'name': 'event_name'}, {'name': 'event_date'}, {'name': 'orders'}],
+                  'rows': [['Spring Gala: Main Stage', '2026-03-14', 517]]}
+        data = visuals.answer_from({'question': 'Which event had the most orders?'}, result, self.facts)
+        self.assertEqual(data['headline'], 'Spring Gala: Main Stage: 517')
+        self.assertEqual(data['highlight'], 'Spring Gala: Main Stage')
+        self.assertEqual(visuals.chip('answer', data), '▪ **517** · Spring Gala: Main Stage')
+        # One number and nothing to name: as before
+        alone = visuals.answer_from({'question': 'How many orders?'}, {'columns': ['orders'], 'rows': [[517]]}, self.facts)
+        self.assertEqual(visuals.chip('answer', alone), '▪ **517** · orders')
+
     def test_a_count_by_venue_from_a_rate_reads_as_a_count(self):
         # The demo eval of 2026-12-02: tickets by venue, answered from Fee Take Rate's table, read "598600%".
         result = {'columns': ['venue', 'tickets'], 'rows': [['Riverside', 5986], ['Gasworks', 2086]], 'truncated': False}
