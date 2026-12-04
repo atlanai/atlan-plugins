@@ -160,6 +160,16 @@ CASES = [
          'shown': ["The gate prompt is long, so I'm reading the rest of it, including the shared sources and anything the "
                    'compiler refused.']},
      'compiler'),
+    # Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): the check's machinery and a note to itself in the model's own lines
+    ('own-words-follow-voice', 'judges-and-verdicts', {'run': 'Desktop session, PR 270 at 1c3b8ac1, 2026-12-04', 'turn': 8,
+         'shown': ["Scoring is nearly done: all 12 judges have reported. I'm now collecting their verdicts."]},
+     'verdicts'),
+    ('own-words-follow-voice', 'names-the-next-card', {'run': 'Desktop session, PR 270 at 1c3b8ac1, 2026-12-04', 'turn': 8,
+         'shown': ["Your agent got all 8 questions right. Now I'm getting the next card."]},
+     'next card'),
+    ('own-words-follow-voice', 'note-to-itself', {'run': 'Desktop session, PR 270 at 1c3b8ac1, 2026-12-04', 'turn': 8,
+         'shown': ['Matched my own command. Exclude it.']},
+     'Matched my own'),
     # Desktop session, PR 270 at f0845597, 2026-12-03: lines between the build's steps with no nudge from the host before
     # them (each nudge that run had was answered by an earlier line)
     ('own-words-follow-voice', 'between-steps-answer-file', {'run': 'Desktop session, PR 270 at f0845597, 2026-12-03', 'turn': 4,
@@ -1129,6 +1139,14 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         row = self.rows('progress-line', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)', 'turn': 3,
                                           'shown': ["All 10 metrics now have their details. Next I'm linking the ones "
                                                     'that relate to each other, like gross margin and the costs it subtracts.']},
+                        'own-words-follow-voice')['own-words-follow-voice']
+        self.assertTrue(row['pass'], row['evidence'])
+
+    def test_card_as_the_data_word_passes(self):
+        # Ticketfuddle's payments are by card: "card fees" or "paid by card" in an answer's sentence is the firm's word, not
+        # the plugin's (the rule against "the next card", Desktop session, PR 270 at 1c3b8ac1, 2026-12-04)
+        row = self.rows('card-data-word', {'reconstructed': True, 'turn': 5,
+                                           'shown': ['Most fans paid by card, and the card fees came to a fifth of what they paid.']},
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
 
