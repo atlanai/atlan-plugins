@@ -155,7 +155,7 @@ def main(argv=None):
         if cmd == ('metrics', 'edit'):   # prints its own result: the edit card, or blocked with the reason
             if args.fix is None and not (args.run_dir and args.request):
                 raise FlowError('metrics edit takes --run-dir and a request file, or --evals <eval folder> --fix <n>.')
-            return edit(args.run_dir, args.request, f, args.evals, args.misses, args.fix)
+            return edit(args.run_dir, args.request, f, args.evals, args.misses, args.fix, TOOLKIT)
         if cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
         elif cmd in (('job', 'state'), ('job', 'status')):
             job = load_job(f)
@@ -180,7 +180,7 @@ def main(argv=None):
                           'toolkit': TOOLKIT}))
         return 0
     except (DemoError, ProjectError, OSError, ValueError) as error:
-        print(json.dumps({'status': 'error', 'message': str(error)}))
+        print(json.dumps({'status': 'error', 'message': str(error), 'toolkit': TOOLKIT}))
         return 1
     return 0
 
