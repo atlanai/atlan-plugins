@@ -4,7 +4,7 @@ through the toolkit or the card is asked again."""
 import re
 
 from ..catalog import Result, check
-from ..runs import norm, result_text, run_folders
+from ..runs import asked, norm, result_text, run_folders
 from .failures import PLUGIN
 
 # Commands that build a demo again (demo-specific until a second skill has scenarios).
@@ -15,6 +15,9 @@ REBUILD = re.compile(r'source add|demo_data\.py"? open|\bopen (yard|box-office)\
 # answer's JSON) started. Written by hand because accuracy-check and eval-generation ship no flow.json yet; this list
 # goes away when those skills get flows (PR #275) and their moves name these commands.
 RUNS_SET = re.compile(r'analytics_eval\.py"?\s+(todo|collect)\b')
+# eval-generation drafting a set. The demo's check runs the sample's own set, shipped whole (the owner, 2026-12-04): a
+# draft there is allowed only after the person picked "Write N new questions".
+DRAFTS = re.compile(r'scope\.py"?\s+(inputs|pick|wait|emit)\b')
 
 
 def set_run(call):
@@ -84,7 +87,7 @@ def ended_on(t, card):
        "ends on the step's card and asks nothing after it (a composed card comes from its helper; a printed card from the "
        "toolkit, with no question); no later step's work "
        "runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test "
-       "it); nothing moves on while a card is open",
+       "it); the demo's check drafts no questions (it runs the sample's own set); nothing moves on while a card is open",
        "always (every step's `expect`)")
 def expected_sequence_followed(r):
     flow, steps, misses = r.x['flow'], {}, []
@@ -143,6 +146,12 @@ def expected_sequence_followed(r):
                 if what:
                     problems.append((f'turn {n}: {card}: {what} ran before the pick', f'{what} ran before the pick'))
                     break
+        if t is not None and is_set_card(flow, card):
+            drafted = next((m.group(1) for c in t['calls'] if c['name'] == 'Bash'
+                            for m in [DRAFTS.search(c['input'].get('command', ''))] if m), None)
+            if drafted and not any(c['name'] == 'AskUserQuestion' and 'new questions' in asked(c) for c in t['calls']):
+                problems.append((f"turn {n}: {card}: SCOPE {drafted} drafted questions; the demo's check runs the "
+                                 "sample's own set", f'SCOPE {drafted} drafted questions for the demo'))
         if t is not None and n in open_at:
             # Nothing moves on while a card is open: the first question command after typed words is on that card.
             for c in t['calls']:

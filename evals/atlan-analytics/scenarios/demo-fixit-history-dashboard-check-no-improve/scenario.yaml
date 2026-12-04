@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-fixit-history-dashboard-check-no-improve
-summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a suggested question, a typed question, a dashboard, then the accuracy check on a set written for it, skipped at its card, then done.
+summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a suggested question, a typed question, a dashboard, then the accuracy check on its sample's own set, skipped at its card, then done.
 
 setup:
   sample: yard                # Fixit & Co.: Power BI, with 110 past queries
@@ -33,11 +33,11 @@ steps:
     expect: demo.ask.after_answer
   # A change from main's journey, agreed by the owner (2026-12-03): the written set is shown, and one question,
   # "Test your agent on these 8 questions?", asks before anything of it runs.
-  - select: demo.ask.after_answer.check   # no set yet: one is written for this agent, shown, and asked before it runs
+  - select: demo.ask.after_answer.check   # the sample's own set, shown, and asked before it runs (no draft, 2026-12-04)
     expect: demo.check.run_set
   # A change from main's journey, agreed by the owner (2026-12-03): this is the path that checks without improving, so
-  # it ends at the set's card with Skip, and covers the Skip path. Fixit's written set has one hard question, so its
-  # first score is often 100% (owner accepted); the improve loop scenario covers testing, misses and fixes.
+  # it ends at the set's card with Skip, and covers the Skip path; the improve loop scenario covers testing, misses
+  # and fixes.
   - select: demo.check.run_set.skip       # "Skip for now", as the card words it: the questions stay on this machine
     expect: demo.ask.after_answer
   - select: demo.ask.after_answer.done

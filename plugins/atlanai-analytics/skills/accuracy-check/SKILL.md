@@ -46,6 +46,8 @@ show them: do exactly that, where the host keeps a task list. In a toolkit job's
    `--run <run-dir>` here and to `load`. With several built runs and none named, the reply lists
    them: ask which one once. With `next` `load`, the only set is the one written for this agent:
    load the file `load` names, with no question.
+   In a demo's folder `CHECK start` first puts the sample's own set in the project's sets (once), so a
+   demo's check loads it and drafts no questions.
    With no set in the project, or the person asking for new questions, generate one: run
    `eval-generation` `generate` with its default of 20 questions, then load the set it wrote. A
    caller that wants another size passes `--questions <n>` here and `--limit <n>` to its

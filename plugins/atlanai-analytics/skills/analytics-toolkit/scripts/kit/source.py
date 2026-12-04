@@ -29,6 +29,9 @@ TEMPLATE_PARTS = '.pbit.parts'
 # Power BI writes a template's entries in this order, each but [Content_Types].xml as UTF-16-LE.
 TEMPLATE_ORDER = ('[Content_Types].xml', 'Version', 'DataModelSchema', 'Report/Layout', 'Settings', 'Metadata')
 UTF8_ENTRIES = ('[Content_Types].xml',)
+# The sample's accuracy check set (its questions and trusted SQL), installed by the check, never placed in the working
+# folder: the build surveys that folder, and the set's SQL would read as past queries.
+EVALS = 'evals'
 
 
 class DemoError(ValueError):
@@ -64,6 +67,8 @@ def files(samples, demo):
         if not path.is_file() or path == source / MANIFEST:
             continue
         relative = path.relative_to(source)
+        if relative.parts[0] == EVALS:
+            continue
         template = next((p for p in relative.parents if p.name.endswith(TEMPLATE_PARTS)), None)
         part = PART.fullmatch(relative.name)
         if template is not None:
