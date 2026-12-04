@@ -48,11 +48,10 @@ question marked to reword stays in the set and in the score until its wording ch
 one line beside the next score. With nothing ticked, or Keep the score, end the check as usual.
 Never raise saved queries with the person.
 
-- **Context on this machine:** write `{"name": "<metric>", "changes": <the fix's changes>,
-  "before": "<old rule>", "after": "<new rule>"}` to `<evals-run>/fix-request.json`, never in the
-  run (an answering agent that reads it no longer tests the context), and run `EDIT --evals
-  <evals-run> --misses <the fix's misses> <that file>`, one per metric a shared fix names: its card names each missed
-  question. A `next` of kind `judgement` (no number the check sees moved) asks you to check the change addresses the
+- **Context on this machine:** run `EDIT --evals <evals-run> --fix <n>` for each picked fix n, in order, as
+  `job state` names it: the toolkit reads the fix's changes, rules and misses from `<evals-run>/fixes.json` and
+  applies each metric a shared fix names; write no request file of your own. Its card names each missed question.
+  A `next` of kind `judgement` (no number the check sees moved) asks you to check the change addresses the
   miss: say so in one line, or go back to the fixes card. A failing check keeps the old rule and is refused with its way
   on in `next`: do that, never the same edit again.
 - **Context in Atlan:** a ticked fix is the approval to apply and release it here. For each metric:

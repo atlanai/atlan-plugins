@@ -163,6 +163,11 @@ def gate_retries(r):
 
 # A run folder in the working folder, and the rest of a path inside it.
 IN_RUN = re.compile(r'\.atlan-analytics/run_[^/\s"\'`;&|)]+(/[^\s"\'`;&|)]*)?')
+# A check's tool-owned file in its eval folder: a fix's request (the toolkit reads fix n from fixes.json with `metrics
+# edit --fix n`), the fixes, their card and the result. The model wrote fix-request.json by hand from fixes.json for
+# each fix (validation of PR 270 at 89466741, 2026-12-04); the list it passes to ACC fixes is its own and stays allowed.
+IN_EVALS = re.compile(r'\.atlan-analytics/evals/run_[^/\s"\'`;&|)]+/(?:[^/\s"\'`;&|)]*request[^/\s"\'`;&|)]*\.json'
+                      r'|fixes\.json|fixes-ask\.json|result\.json)(?=$|[\s"\'`;&|)])')
 # Where a shell segment writes: a redirect's target, the last argument of a copy or move, tee's, an in-place edit's.
 REDIRECT = re.compile(r'(?<![<>&\d])>{1,2}(?!&)\s*("?)([^\s"\'`;&|]+)')
 COPIES = re.compile(r'^\s*(?:cp|mv|install|rsync|ln)\b.*\s([^\s"\'`;&|]+)\s*$')
@@ -201,11 +206,13 @@ def written_in_run(cmd):
         m = OTHERS.match(seg)
         targets += [x for x in m.group(1).split() if not x.startswith('-')] if m else []
         if SCRIPT_WRITES.search(seg):
-            targets += re.findall(r'[^\s"\'`;&|(){}]*\.atlan-analytics/run_[^\s"\'`;&|(){}]*', expand(seg))
+            targets += re.findall(r'[^\s"\'`;&|(){}]*\.atlan-analytics/(?:evals/)?run_[^\s"\'`;&|(){}]*', expand(seg))
         for target in targets:
             found = IN_RUN.search(resolve(target))
             if found and not (found.group(1) or '/').lstrip('/').startswith('engine'):
                 hits.append(found.group(0))
+            elif IN_EVALS.search(resolve(target)):
+                hits.append(IN_EVALS.search(resolve(target)).group(0))
     return hits
 
 
@@ -218,7 +225,8 @@ PLUGIN_SCRIPTS = re.compile(r'\b(?:toolkit|project|analytics_eval|check|accuracy
 
 @check('no-model-fixes-for-failures', 'failures', "No file under the run folder is written by the model's own commands "
        "(a copy, move, redirect, in-place edit, script or the Write and Edit tools), on any step: the plugin's commands "
-       "write the run; only an engine gate's answer files are the model's. Nor is a file of the plugin edited, nor the "
+       "write the run; only an engine gate's answer files are the model's. In a check's eval folder, nor is a fix's "
+       "request, fixes.json, fixes-ask.json or result.json (`metrics edit --fix n` reads the fix itself). Nor is a file of the plugin edited, nor the "
        "host's own session files read by a command of the model's (Codex's sessions/, Claude's projects/). Catches a plugin command that fails silently "
        "(reports ok, does nothing) and the model doing its job by hand, which `plugin-commands-no-failures` cannot see")
 def no_model_fixes_for_failures(r):
@@ -231,6 +239,8 @@ def no_model_fixes_for_failures(r):
                 m = IN_RUN.search(path)
                 if m and not (m.group(1) or '/').lstrip('/').startswith('engine'):
                     found.append(f"{c['name']} {m.group(0)}")
+                elif IN_EVALS.search(path):
+                    found.append(f"{c['name']} {IN_EVALS.search(path).group(0)}")
                 elif IN_PLUGIN.search(path):
                     found.append(f"{c['name']} the plugin's {IN_PLUGIN.search(path).group(0).rsplit('/', 1)[-1]}")
             elif c['name'] == 'Bash':

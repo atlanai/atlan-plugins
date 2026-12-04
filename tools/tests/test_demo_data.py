@@ -745,7 +745,7 @@ class DemoFlow(unittest.TestCase):
         (ev / 'fixes.json').write_text(json.dumps([{'kind': 'metric', 'metric': 'Margin', 'misses': ['b'], 'changes': []}]))
         for moved in (start()['next'], kit.job.state(self.folder)['check']):
             self.assertIn('metrics edit', moved['say'])
-            self.assertIn(str(ev / 'fixes.json'), moved['say'])
+            self.assertIn(f'--evals {ev} --fix 1', moved['say'])
             self.assertNotIn('EVAL todo', moved['say'])
             self.assertNotIn('set is running', moved['say'])
         (ev / 'hillclimb' / 'v1').mkdir()
@@ -770,13 +770,13 @@ class DemoFlow(unittest.TestCase):
         (ev / 'fixes.json').write_text(fixes)
         run = self.folder / '.atlan-analytics' / 'run_x'
         say = kit.job.state(self.folder)['check']['say']
-        self.assertIn(f'metrics edit --run-dir {run} --evals {ev} --misses q-01,q-11 {ev / "fix-request.json"}', say)
+        self.assertIn(f'toolkit.py" metrics edit --run-dir {run} --evals {ev} --fix 1', say)
         self.assertIn('Gross Sales', say)
         kept = self.folder / '.atlan-analytics' / 'metric-versions' / 'run_x'
         kept.mkdir(parents=True)
         (kept / 'gross-sales-v2.json').write_text('{}')
         say = kit.job.state(self.folder)['check']['say']
-        self.assertIn('--misses q-12', say, 'fix 1 applied: the next picked fix, a shared one, by its metric')
+        self.assertIn('--fix 2', say, 'fix 1 applied: the next picked fix, a shared one, by its metric')
         self.assertIn('Sell-Through', say)
         self.assertNotIn('Not Picked', say)
         (kept / 'sell-through-v3.json').write_text('{}')
@@ -785,7 +785,7 @@ class DemoFlow(unittest.TestCase):
         self.assertIn('test the same questions again', say)
         old = time.time() - 3600
         os.utime(kept / 'gross-sales-v2.json', (old, old))
-        self.assertIn('--misses q-01,q-11', kit.job.state(self.folder)['check']['say'],
+        self.assertIn('--fix 1', kit.job.state(self.folder)['check']['say'],
                       'a version kept before the pick is an earlier change, not this fix')
 
     def test_a_scored_test_again_leads_to_the_score_never_to_the_old_fixes_card(self):

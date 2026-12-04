@@ -155,13 +155,77 @@ def install_export(run_dir, export):
 # definition is kept beside the run. A passing check updates the engine's copies and a failing check restores the old
 # rule.
 
-def edit(run_dir, request, folder=None, evals=None, misses=None):
+def edit(run_dir, request, folder=None, evals=None, misses=None, fix=None, toolkit=None):
     """`metrics edit`: prints one JSON object, the edit card or blocked with the reason (exit 2). In a job with an open
     card, a finished change leads back to it (demo-off-script turn 11: a string `next` ended the turn on the model's
-    own summary)."""
+    own summary). With `fix` (and `evals`), the request is fix n of <evals>/fixes.json, read here: the model built each
+    fix's request file by hand from fixes.json (validation of PR 270 at 89466741, 2026-12-04)."""
+    if fix is not None:
+        code, result = _edit_fix(run_dir, folder, evals, fix)
+    else:
+        try:
+            asked = json.loads(Path(request).read_text())
+        except (OSError, ValueError, TypeError) as exc:
+            code, result = _blocked(exc, folder, evals)
+        else:
+            code, result = _edit_one(run_dir, asked, folder, evals, misses)
+    print(json.dumps({**result, **({'toolkit': toolkit} if toolkit else {})}))
+    return code
+
+
+def fix_requests(ev, n):
+    """Fix n of <ev>/fixes.json as `metrics edit` requests, one per metric it changes, with the misses it is for:
+    [(request, misses)]."""
+    try:
+        fixes = json.loads((Path(ev) / 'fixes.json').read_text())
+    except (OSError, ValueError) as exc:
+        raise ProjectError(f'No fixes to apply in {Path(ev) / "fixes.json"}: write them with ACC fixes first.') from exc
+    fixes = fixes if isinstance(fixes, list) else []
+    if not 1 <= int(n) <= len(fixes) or not isinstance(fixes[int(n) - 1], dict):
+        raise ProjectError(f'No fix {n} in {Path(ev) / "fixes.json"}: it holds {len(fixes)}.')
+    f = fixes[int(n) - 1]
+    each = [m for m in (f.get('metrics') or [f]) if isinstance(m, dict) and m.get('metric')]
+    if not each or not all(m.get('changes') for m in each):
+        raise ProjectError(f'Fix {n} changes no metric here (kind {f.get("kind")}): it is not applied with metrics edit.')
+    return [({'name': m['metric'], 'changes': m['changes'], 'before': m.get('rule_now') or f.get('rule_now') or '',
+              'after': m.get('rule_proposed') or f.get('rule_proposed') or ''}, [str(x) for x in f.get('misses') or []])
+            for m in each]
+
+
+def _edit_fix(run_dir, folder, evals, n):
+    """Fix n applied, each metric it names in turn; stops at the first that is not kept. The last result, with
+    `applied` naming each metric's status when there were several."""
+    if not evals:
+        return 2, {'status': 'blocked', 'message': '--fix needs --evals, the eval folder whose fixes.json holds it.'}
+    try:
+        asks = fix_requests(evals, n)
+        run_dir = run_dir or load_job_or_none(folder).get('run_dir')
+        if not run_dir:
+            raise ProjectError('No run to edit: pass --run-dir.')
+    except (ProjectError, ValueError) as exc:
+        return _blocked(exc, folder, evals, n)
+    done = []
+    for asked, misses in asks:
+        code, result = _edit_one(run_dir, asked, folder, evals, ','.join(misses), n)
+        done.append({'name': asked['name'], 'status': result.get('status')})
+        if code or result.get('status') not in ('ok', 'no_change'):
+            break
+    if len(asks) > 1:
+        result['applied'] = done
+    return code, result
+
+
+def _blocked(exc, folder, evals, n=None):
+    blocked = {"status": "blocked", "message": str(exc)}
+    if evals:   # a fix of a check: the way on, never the same edit again (Codex final round 4, PR 270 at 66e6706a)
+        blocked['next'] = refused_fix(folder, Path(evals), n)
+    return 2, blocked
+
+
+def _edit_one(run_dir, asked, folder=None, evals=None, misses=None, n=None):
+    """One request run: (exit code, result)."""
     try:
         run = Project(layout.follow(run_dir))
-        asked = json.loads(Path(request).read_text())
         if evals:   # a fix of a check: the card shows the missed question, not the rule words the model wrote
             asked = {**asked, **missed_words(Path(evals), [m.strip() for m in str(misses or '').split(',') if m.strip()])}
         result = edit_metric(run, asked)
@@ -171,8 +235,7 @@ def edit(run_dir, request, folder=None, evals=None, misses=None):
                 'none left, test the same questions again')} if evals else
                 back_to_open(load_job_or_none(folder), 'Nothing changed: question get the open card again.') or
                 'Nothing changed: say so in one line.')
-            print(json.dumps(result))
-            return 0
+            return 0, result
         if evals and result.get('status') == 'ok' and (not result.get('computed', True)
                                                            or len(set(map(str, result.get('checked') or [0, 1]))) == 1):
             # A declared reasoning point: the change moved no number the check can see, so it may not touch the miss.
@@ -185,8 +248,7 @@ def edit(run_dir, request, folder=None, evals=None, misses=None):
                 'then': {'kind': 'skill', 'run': 'accuracy-check',
                          'say': 'apply the next picked fix, in order, as job state names it with its command; with '
                                 'none left, test the same questions again'}}
-            print(json.dumps(result))
-            return 0
+            return 0, result
         if result.get('status') == 'ok' and folder is not None:
             try:
                 job = load_job(folder)
@@ -195,14 +257,9 @@ def edit(run_dir, request, folder=None, evals=None, misses=None):
             back = back_to_open(job, DONE + ' Then finish what the move that led here says, and question get '
                                 f"{job.get('expect')} as it says.")
             result['next'] = back or result['next']
-        print(json.dumps(result))
-        return 0
+        return 0, result
     except (ProjectError, ValueError, OSError) as exc:
-        blocked = {"status": "blocked", "message": str(exc)}
-        if evals:   # a fix of a check: the way on, never the same edit again (Codex final round 4, PR 270 at 66e6706a)
-            blocked['next'] = refused_fix(folder, Path(evals))
-        print(json.dumps(blocked))
-        return 2
+        return _blocked(exc, folder, evals, n)
 
 
 def load_job_or_none(folder):
@@ -212,7 +269,7 @@ def load_job_or_none(folder):
         return {}
 
 
-def refused_fix(folder, ev):
+def refused_fix(folder, ev, n=None):
     """Where a fix's refused edit leads: the same request fails the same way, so revise the fix, go on with the next
     picked one, or, with none left, back to the fixes card."""
     fixes = fixes_card(folder)
@@ -220,8 +277,10 @@ def refused_fix(folder, ev):
             f'ask {ev / "fixes-ask.json"} again as one multiple-choice question')
     return {'kind': 'skill', 'run': 'accuracy-check', 'say': (
         'The old rule stays, and this same edit is refused again as it is. Revise this fix: correct its changes as the '
-        'message says, write the fixes again with ACC fixes, then metrics edit with the corrected changes. Or apply the '
-        f'next picked fix with metrics edit, in order; with none left, the fixes card again: {card}.')}
+        'message says, write the fixes again with ACC fixes, then '
+        + (f'metrics edit --evals {ev} --fix {n} again' if n else 'metrics edit with the corrected changes')
+        + '. Or apply the next picked fix with metrics edit --evals <the eval folder> --fix <its number>, in order; with '
+        f'none left, the fixes card again: {card}.')}
 
 
 # A change to these fields moves no computed value: words, examples and the engine's own notes.
