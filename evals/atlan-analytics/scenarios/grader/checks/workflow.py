@@ -71,6 +71,15 @@ def later_work(flow, qid, picked=()):
     return out
 
 
+def ended_on(t, card):
+    """The last card the toolkit handed over in a turn, when it is not the step's: the reply ended where the flow went,
+    not where the scenario expected (Codex final round 4, PR 270 at 66e6706a, turn 10: misses were left after the fix,
+    so the score came back, and the evidence read only "missing 'What would you like to do next?'")."""
+    got = [m.group(1) for c in t['calls'] if c['name'] == 'Bash' and not refused(t, c)
+           for m in [re.search(r'question get ([a-z][\w-]*(?:\.[\w-]+)+)', c['input'].get('command', ''))] if m]
+    return got[-1] if got and got[-1] != card else None
+
+
 @check('expected-sequence-followed', 'workflow', "Each step follows the sequence the skill's flow.json defines: the reply "
        "ends on the step's card and asks nothing after it (a composed card comes from its helper; a printed card from the "
        "toolkit, with no question); no later step's work "
@@ -114,7 +123,9 @@ def expected_sequence_followed(r):
                 lines = [line.strip() for line in t['shown'].splitlines() if line.strip()]
                 at = max((i for i, line in enumerate(lines) if norm(stop['question']) in norm(line)), default=None)
                 after = [line for line in lines[at + 1:] if line.endswith('?')] if at is not None else []
-            for e in ([f'missing {missing[:2]}'] if missing else []) + ([f'asks after its question: {after[0][:60]!r}'] if after else []):
+            other = ended_on(t, card) if missing else None
+            missing_note = f'missing {missing[:2]}' + (f': ended on {other}, the card the toolkit handed over' if other else '')
+            for e in ([missing_note] if missing else []) + ([f'asks after its question: {after[0][:60]!r}'] if after else []):
                 problems.append((f'turn {n} ({card}): {e}', e))
         if t is not None and not stop.get('end') and not stop.get('printed'):
             # The toolkit refusing the very card the step expects is the flow's own failure, even when the model then
