@@ -60,7 +60,10 @@ def texts_given(args, stdin=None):
             continue
         if value == '-':
             if getattr(args, 'options', None) == '-':
-                raise FlowError('stdin holds --options: pass the sentence in single quotes instead.')
+                # Both cannot read stdin: the options come as the file their command keeps (ACC result's result.json),
+                # the sentence on stdin (walk at 75db274a, 2026-12-04: single quotes went against every other relay).
+                raise FlowError('stdin holds --options: pass --options the file its command keeps (ACC result writes '
+                                '<eval folder>/result.json), and the sentence on stdin.')
             value = (stdin or sys.stdin).read().strip()
             if not value:
                 raise FlowError(f'--{flag.replace("_", "-")} - read nothing from stdin.')

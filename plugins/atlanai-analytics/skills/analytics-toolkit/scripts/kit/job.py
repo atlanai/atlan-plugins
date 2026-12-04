@@ -379,6 +379,11 @@ def resolve(job, m):
     if m['kind'] == 'reference':
         path, _, anchor = m['run'].partition('#')
         m['run'] = str((Path(job['_flow']['_dir']) / path).resolve()) + ('#' + anchor if anchor else '')
+    if '{evals}' in str(m.get('say') or ''):
+        # The check's eval folder, where its commands keep their results (ACC result's result.json): a relay that names
+        # the file whole is followed as it is (walk at 75db274a, 2026-12-04).
+        ev = check_folder(job)
+        m['say'] = m['say'].replace('{evals}', str(ev) if ev else "<the check's eval folder>")
     if isinstance(m.get('then'), dict):
         m['then'] = resolve(job, m['then'])
     return m

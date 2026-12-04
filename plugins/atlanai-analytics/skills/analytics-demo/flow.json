@@ -474,7 +474,7 @@
      "leads_to": {
       "kind": "question",
       "run": "demo.check.after_score",
-      "say": "question get demo.check.after_score with ACC result's output on stdin (--options -)"
+      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json (ACC result writes it) --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure)"
      }
     }
    ],
@@ -505,7 +505,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "question get demo.check.after_score with ACC result's output on stdin (--options -)"
+      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json (ACC result writes it) --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure)"
      }
     }
    ]
@@ -532,7 +532,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "question get demo.check.after_score with ACC result's output on stdin (--options -)"
+      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json (ACC result writes it) --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure)"
      }
     }
    ]

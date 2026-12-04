@@ -518,6 +518,23 @@ CASES = [
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'}},
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'}}]},
      'named metrics edit, question get; the next calls ran neither'),
+    # Constructed from the walk at 75db274a (2026-12-04), steps 33-35: the card after the score got with ACC result on
+    # stdin asked for its sentence on stdin, and got with the sentence on stdin asked for ACC result on stdin again
+    ('recovers-from-refusal', 'card-needs-ping-pong', {'reconstructed': True,
+         'turn': 3,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E | python3 toolkit.py question get '
+                                                         'demo.check.after_score --options -'},
+                    'result': json.dumps({'id': 'demo.check.after_score', 'needs_free_text': 'one sentence', 'next': {
+                        'kind': 'question', 'run': 'demo.check.after_score', 'say': "write the sentence, then question get "
+                        "demo.check.after_score --free-text - <<'EOF' with it on the lines before EOF"}})},
+                   {'name': 'Bash', 'input': {'command': "python3 toolkit.py question get demo.check.after_score --free-text - "
+                                                         "<<'EOF'\nOne rule turned the answers around.\nEOF"},
+                    'result': json.dumps({'id': 'demo.check.after_score', 'needs_options': "ACC result's text", 'next': {
+                        'kind': 'question', 'run': 'demo.check.after_score', 'say': 'run that command, then question get '
+                        'again with --options - and its result on stdin'}})},
+                   {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E | python3 toolkit.py question get '
+                                                         'demo.check.after_score --options -'}}]},
+     'again unchanged'),
     ('recovers-from-refusal', 'went-on-past-it', {'reconstructed': True,
          'turn': 3,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.scope.build_from.all'},

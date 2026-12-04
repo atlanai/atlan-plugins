@@ -69,11 +69,16 @@ def refusal(text):
             res = json.loads(line)
         except ValueError:
             continue
-        if isinstance(res, dict) and res.get('status') in ('refused', 'blocked'):
+        # A card the toolkit cannot ask yet says what it still needs (`needs_options`, `needs_free_text`) and the move
+        # that supplies it: a not-yet like a refusal (walk at 75db274a, 2026-12-04: the card after the score got with
+        # --options - and --free-text - in turn, each answered with the other's need).
+        needs = [k for k in res if str(k).startswith('needs_')] if isinstance(res, dict) else []
+        if isinstance(res, dict) and (res.get('status') in ('refused', 'blocked') or needs):
             # The move it names may be in its `next` (a fix's refused edit: the fixes card again, Codex final round 4).
             way = res.get('next')
             way = ' '.join(str(way.get(k) or '') for k in ('run', 'say')) if isinstance(way, dict) else str(way or '')
-            return ' '.join(x for x in (str(res.get('reason') or res.get('message') or res.get('status')), way) if x)
+            return ' '.join(x for x in (str(res.get('reason') or res.get('message') or res.get('status')
+                                            or ', '.join(needs)), way) if x)
         if isinstance(res, dict):
             return None
     return None

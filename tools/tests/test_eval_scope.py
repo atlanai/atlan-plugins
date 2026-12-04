@@ -931,6 +931,30 @@ class ScopeTest(unittest.TestCase):
         (self.tmp / ".atlan-analytics" / "demo-job.json").unlink()
         self.assertEqual(self.acc("result", "--evals", str(ev))["next"]["kind"], "command", "with no job, CHECK next")
 
+    def test_a_score_already_answered_is_not_named_again(self) -> None:
+        # Walk at 75db274a (2026-12-04): after "keep" on the score, ACC result, run again for the next card's lines, named
+        # the score card once more. The job's pick since the latest run decides: the card after the score, then the job.
+        sys.path.insert(0, str(check.BUILD))
+        import analytics_eval as harness
+        ev = self.scored_check()
+        raw = harness.Proj(str(ev)).vdir("raw")
+        (raw / "results.jsonl").write_text("".join(json.dumps({
+            "prompt_id": i, "rep": 0, "prompt": f"Question {i}?", "tags": [], "grade": {"pass": 0, "exec_ok": 1},
+            "class": "wrong_result", "ts": "2026-11-16T10:00:00+00:00", "isolation": "verified"}) + "\n" for i in "abc"))
+        flow = str(ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json")
+        self.job(flow=flow)
+        first = self.acc("result", "--evals", str(ev))
+        self.assertEqual(first["next"]["run"], "demo.check.score")
+        self.assertEqual(json.loads((ev / "result.json").read_text())["text"], first["text"], "the result is kept as a file")
+        later = __import__("time").time() + 5
+        self.job(flow=flow, picks={"demo.check.score": "keep"}, picked_at={"demo.check.score": later})
+        kept = self.acc("result", "--evals", str(ev))["next"]
+        self.assertEqual(kept["run"], "demo.check.after_score")
+        self.assertIn(f"--options {ev / 'result.json'}", kept["say"])
+        self.job(flow=flow, picks={"demo.check.score": "keep", "demo.check.after_score": "done"},
+                 picked_at={"demo.check.score": later, "demo.check.after_score": later + 1})
+        self.assertEqual(self.acc("result", "--evals", str(ev))["next"]["run"], "job state")
+
     def harness(self, *args) -> dict:
         out = subprocess.run([sys.executable, str(check.HARNESS), *args], capture_output=True, text=True)
         return json.loads(out.stdout)
