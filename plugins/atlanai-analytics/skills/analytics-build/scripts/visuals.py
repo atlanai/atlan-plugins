@@ -98,7 +98,15 @@ def answer_from(given, result, facts=None, sql=None):
             raise
         lead = None
     if len(rows) == 1:
-        if lead is not None and 'headline' not in data:
+        # A row that names what it counts answers "which": its label leads, as a breakdown's first row does (Codex final
+        # round 4, PR 270 at 66e6706a, demo-off-script turn 8: "Which event had the most orders?" drew "<number> ·
+        # orders", and the model named the event in words of its own before the chip).
+        label = next((' '.join(v.split()) for i, v in enumerate(rows[0]) if i != lead and isinstance(v, str)
+                      and v.strip() and not DAY.match(v)), None) if lead is not None else None
+        if lead is not None and 'headline' not in data and label:
+            data['headline'] = '%s: %s' % (label, number(rows[0][lead], unit))
+            data.setdefault('highlight', label)
+        elif lead is not None and 'headline' not in data:
             data['headline'] = '%s: %s' % (names[0] if names else sentence(columns[lead].replace('_', ' ')), number(rows[0][lead], unit))
         elif 'headline' not in data and len(rows[0]) == 1 and isinstance(rows[0][0], str) and rows[0][0].strip():
             data.update(headline=' '.join(rows[0][0].split()), text_answer=True)
