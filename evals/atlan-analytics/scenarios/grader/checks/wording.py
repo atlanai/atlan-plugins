@@ -23,9 +23,15 @@ ANNOUNCE = (r"|\b(?:next|now),? I['’]?m (?:going to )?ask(?:ing)?\b|\bnext,? I
 # The work's machinery (analytics-toolkit SKILL.md; Desktop session, PR 270 at 102baf7b, 2026-12-03: "I'm judging them in
 # batches", "the engine rejected", "anything the compiler refused"). A progress line ("Next I'm checking every metric against
 # Fixit's data") is not machinery: Desktop asks for one when the person hasn't heard from the model in a while.
-MACHINERY = r"|\b(?:engines?|batch(?:es)?|compilers?|prompts?)\b"
+MACHINERY = r"|\b(?:engines?|batch(?:es)?|compilers?|prompts?|verdicts?)\b"
+# The plugin's own word for what the person sees (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: "Now I'm getting the
+# next card."). Card as a data word stays: a payment by card, card fees (Ticketfuddle's payments).
+CARD = (r"|\b(?:next|this|that|another|each|every|the|a) cards?\b"
+        r"(?!\s+(?:payments?|fees?|brands?|holders?|numbers?|transactions?|sales?|types?|issuers?)\b)")
+# A note to itself from reading its own tool output (the same session: "Matched my own command. Exclude it.").
+NOTE = r"|\bmatched my own\b|\bmy own (?:command|grep|search|call)\b|(?:^|[.!?]\s+)exclude it\b"
 PROCESS = re.compile(r'\b(retry(ing)?|retried|request file|path restriction|stdin|traceback|exit code|the [\w-]+ reference)\b'
-                     r'|\b[\w-]+\.(md|py|json|yaml)\b' + ANNOUNCE + MACHINERY, re.I)
+                     r'|\b[\w-]+\.(md|py|json|yaml)\b' + ANNOUNCE + MACHINERY + CARD + NOTE, re.I | re.M)
 INTERNAL = ['PROJECT', 'toolkit', 'helper', 'subagent', 'flow.json', 'job state', 'gate', 'refused', 'demo_data',
             'checklist.py', 'TaskCreate']
 # Names a sample once had (Slack, pre-launch issues, 2026-11-10: Ticketfuddle still called TicketMonster).
