@@ -1,0 +1,189 @@
+[
+ {
+  "name": "Gross Margin",
+  "definition": {
+   "formula": "SUM(ledger.amount_gbp)",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "SITE.PROJECTS",
+    "sql": "(SELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM SITE.PROJECTS AS p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM SITE.WORK_LOGS AS w JOIN SITE.CREW AS c ON c.crew_id = w.crew_id JOIN SITE.PROJECTS AS p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM SITE.MATERIAL_ORDERS AS o JOIN SITE.PROJECTS AS p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name) AS ledger"
+   },
+   "mandatory_filters": [],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Job",
+     "sql": "ledger.project_name"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Rework Cost",
+  "definition": {
+   "formula": "SUM(SITE.WORK_LOGS.hours * SITE.CREW.hourly_rate_gbp)",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "SITE.WORK_LOGS",
+    "sql": "SITE.WORK_LOGS INNER JOIN SITE.CREW ON SITE.WORK_LOGS.crew_id = SITE.CREW.crew_id LEFT JOIN SITE.PROJECTS ON SITE.WORK_LOGS.project_id = SITE.PROJECTS.project_id"
+   },
+   "mandatory_filters": [
+    "SITE.WORK_LOGS.task_type = 'rework'"
+   ],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Crew Member",
+     "sql": "SITE.CREW.crew_name"
+    },
+    {
+     "name": "Job",
+     "sql": "SITE.PROJECTS.project_name"
+    },
+    {
+     "name": "Work Date",
+     "sql": "SITE.WORK_LOGS.work_date"
+    }
+   ]
+  }
+ },
+ {
+  "name": "On-Time Delivery Rate",
+  "definition": {
+   "formula": "COUNT(CASE WHEN CAST(JULIANDAY(SITE.PROJECTS.actual_end_date) - JULIANDAY(SITE.PROJECTS.planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "SITE.PROJECTS",
+    "sql": null
+   },
+   "mandatory_filters": [
+    "SITE.PROJECTS.status = 'complete'"
+   ],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Project Type",
+     "sql": "SITE.PROJECTS.project_type"
+    },
+    {
+     "name": "Completion Date",
+     "sql": "SITE.PROJECTS.actual_end_date"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Billable Utilisation",
+  "definition": {
+   "formula": "SUM(CASE WHEN SITE.WORK_LOGS.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN SITE.WORK_LOGS.hours ELSE 0 END) / SUM(SITE.WORK_LOGS.hours)",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "SITE.WORK_LOGS",
+    "sql": "SITE.WORK_LOGS INNER JOIN SITE.CREW ON SITE.WORK_LOGS.crew_id = SITE.CREW.crew_id"
+   },
+   "mandatory_filters": [],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Crew Member",
+     "sql": "SITE.CREW.crew_name"
+    },
+    {
+     "name": "Work Date",
+     "sql": "SITE.WORK_LOGS.work_date"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Material Waste Rate",
+  "definition": {
+   "formula": "SUM(SITE.MATERIAL_ORDERS.wasted_quantity * SITE.MATERIAL_ORDERS.unit_cost_gbp) / SUM(SITE.MATERIAL_ORDERS.quantity * SITE.MATERIAL_ORDERS.unit_cost_gbp)",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "SITE.MATERIAL_ORDERS",
+    "sql": null
+   },
+   "mandatory_filters": [
+    "SITE.MATERIAL_ORDERS.order_status = 'delivered'"
+   ],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Material",
+     "sql": "SITE.MATERIAL_ORDERS.material"
+    },
+    {
+     "name": "Job",
+     "sql": "SITE.MATERIAL_ORDERS.project_id"
+    },
+    {
+     "name": "Supplier",
+     "sql": "SITE.MATERIAL_ORDERS.supplier"
+    },
+    {
+     "name": "Order Date",
+     "sql": "SITE.MATERIAL_ORDERS.order_date"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Late Jobs",
+  "definition": {
+   "formula": "COUNT(CASE WHEN jobs.delivery = 'late' THEN 1 END)",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "SITE.PROJECTS",
+    "sql": "(SELECT p.project_id, p.project_name, p.project_type, p.actual_end_date, CASE WHEN CAST(JULIANDAY(p.actual_end_date) - JULIANDAY(p.planned_end_date) AS INTEGER) > 7 THEN 'late' ELSE 'on_time' END AS delivery FROM SITE.PROJECTS AS p WHERE p.status = 'complete') AS jobs"
+   },
+   "mandatory_filters": [],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Project Type",
+     "sql": "jobs.project_type"
+    },
+    {
+     "name": "Job",
+     "sql": "jobs.project_name"
+    },
+    {
+     "name": "Completion Date",
+     "sql": "jobs.actual_end_date"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Material Waste",
+  "definition": {
+   "formula": "SUM(delivered_materials.wasted_value_gbp)",
+   "dialect": "sqlite",
+   "source": {
+    "entity": "SITE.MATERIAL_ORDERS",
+    "sql": "(SELECT o.order_id, o.project_id, o.material, o.supplier, o.order_date, o.quantity * o.unit_cost_gbp AS delivered_value_gbp, o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp FROM SITE.MATERIAL_ORDERS AS o WHERE o.order_status = 'delivered') AS delivered_materials"
+   },
+   "mandatory_filters": [],
+   "filters": [],
+   "dimensions": [
+    {
+     "name": "Material",
+     "sql": "delivered_materials.material"
+    },
+    {
+     "name": "Supplier",
+     "sql": "delivered_materials.supplier"
+    },
+    {
+     "name": "Job",
+     "sql": "delivered_materials.project_id"
+    },
+    {
+     "name": "Order Date",
+     "sql": "delivered_materials.order_date"
+    }
+   ]
+  }
+ }
+]

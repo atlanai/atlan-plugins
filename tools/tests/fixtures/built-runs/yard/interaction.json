@@ -1,0 +1,7 @@
+{
+ "focus": null,
+ "intent": {
+  "domain": "Job margin",
+  "purpose": "Build a job profit agent that answers which jobs lost margin and why"
+ }
+}

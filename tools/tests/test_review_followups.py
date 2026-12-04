@@ -209,15 +209,19 @@ class ChipsCarried(unittest.TestCase):
                                                 capture_output=True, text=True, env=env).stdout)
         first = ask()
         self.assertIn('show_first', first)
-        self.assertIn('side view:', first['show_first'])
+        self.assertNotIn('side view:', first['show_first'])
+        views = first['side_view'] if isinstance(first['side_view'], list) else [first['side_view']]
+        self.assertTrue(views and all('next' in v for v in views), 'each moment\'s instruction, beside the block')
         self.assertIn('show_first', first['visual'])
         self.assertNotIn(due[0], side_view.due(run), 'handed over is shown')
-        later = [ask().get('show_first', '') for _ in range(4)]
-        # Each chip comes once. In a terminal the checks' chip waits for the save question, so only its pointer stays.
+        got = [ask() for _ in range(4)]
+        later = [g.get('show_first', '') for g in got]
+        # Each chip comes once. In a terminal the checks' chip waits for the save question, so only its pointer stays,
+        # beside the (empty) block.
         self.assertNotIn(first['show_first'].split('\n')[0], ''.join(later))
         self.assertEqual(side_view.due(run), ['context'])
         self.assertNotIn('**', later[-1])
-        self.assertIn('question save', later[-1])
+        self.assertIn('question save', json.dumps(got[-1].get('side_view')))
 
     def test_the_build_wait_hands_over_the_chip_with_the_step_that_ended(self):
         import io
@@ -309,7 +313,15 @@ class QuietWork(unittest.TestCase):
 
     def test_scoring_the_answers_adds_no_words(self):
         run = self.text('accuracy-check/references/run.md')
-        self.assertIn('Write nothing between batches or while their answers are scored', run)
+        self.assertIn('Write nothing while their answers are scored', run)
+
+    def test_the_score_guide_shows_no_before_and_after_line_to_copy(self):
+        # Codex final round 13, PR 270 at 1c3b8ac1, turn 8: with the card drawn and `lines.before_after` empty, the
+        # model wrote "With column names only: 0%. With metrics: 75%." above the score, as the guide's examples read.
+        import re
+        run = self.text('accuracy-check/references/run.md')
+        self.assertIsNone(re.search(r'With column names only: \d+%', run))
+        self.assertIn('<lines.before_after, where no card is drawn>', run)
 
 
 class ColumnNamesOnly(unittest.TestCase):
@@ -493,8 +505,9 @@ class CardsCarried(unittest.TestCase):
         card = authoring.CardExecution.card(self)
         self.run.write(self.run.context / 'metrics.json', [card])
         self.run.write(self.run.context / 'queries.json', [])
-        edit = SCRIPTS.parent.parent / 'analytics-demo' / 'scripts' / 'edit_metric.py'
-        result = self.call([str(edit), '--run-dir', str(self.run.root)], {
+        # Through the toolkit, as every skill reaches it (PR 270 design review #11), with the job folder first.
+        toolkit = SCRIPTS.parent.parent / 'analytics-toolkit' / 'scripts' / 'toolkit.py'
+        result = self.call([str(toolkit), '--folder', str(self.run.root), 'metrics', 'edit', '--run-dir', str(self.run.root)], {
             'name': 'cost', 'before': 'Rework only', 'after': 'Everything but rework',
             'changes': [{'path': 'source.sql', 'value': "(SELECT cost FROM site.work WHERE kind <> 'rework')"},
                         {'path': 'examples', 'value': [{'source': 'declared:example',
@@ -508,11 +521,11 @@ class CardsCarried(unittest.TestCase):
         # Dry run F, 2026-11-25: the session named "definition.formula"; the edit nested a second definition inside the
         # first, its check refused it, and the session spent a minute on "schema errors" out loud.
         import test_metric_authoring as authoring
-        sys.path.insert(0, str(SCRIPTS.parent.parent / 'analytics-demo' / 'scripts'))
-        import edit_metric
+        sys.path.insert(0, str(SCRIPTS.parent.parent / 'analytics-toolkit' / 'scripts'))
+        from kit import metrics
         self.run.write(self.run.context / 'metrics.json', [authoring.CardExecution.card(self)])
         self.run.write(self.run.context / 'queries.json', [])
-        edit_metric.edit_metric(self.run, {'name': 'cost', 'changes': [
+        metrics.edit_metric(self.run, {'name': 'cost', 'changes': [
             {'path': 'definition.source.sql', 'value': "(SELECT cost FROM site.work WHERE kind <> 'rework')"},
             {'path': 'definition.examples', 'value': [{'source': 'declared:example',
                                                        'sql': "SELECT SUM(cost) FROM site.work WHERE kind <> 'rework'"}]}]})
@@ -568,9 +581,9 @@ class CardGuides(unittest.TestCase):
     def test_the_save_and_the_edit_name_the_result_that_carries_their_card(self):
         self.assertNotIn('PROJECT visual saved --widget', self.text('analytics-build/references/setup/ready.md'))
         self.assertIn('with `workspace`, the workspace\'s display name', self.text('analytics-build/references/project.md'))
-        edit = self.text('analytics-demo/references/edit-metric.md')
+        edit = self.text('metrics-generation/SKILL.md')
         self.assertIn('run `EDIT <that file>`', edit)
-        self.assertIn('"before": "<old rule, plain words>"', edit)
+        self.assertIn('"before", "after"', edit)
 
 
 class BuildChips(unittest.TestCase):
@@ -653,7 +666,8 @@ class WholeResults(unittest.TestCase):
         skills = SCRIPTS.parent.parent
         for name in ('analytics-ask/SKILL.md', 'metrics-generation/SKILL.md', 'accuracy-check/SKILL.md', 'eval-generation/SKILL.md'):
             text = ' '.join((skills / name).read_text().split())
-            self.assertIn('Between calls, write nothing of your own', text, name)
+            # The rule itself is the toolkit's, said once (principles review of PR 270, 2026-12-03): each opening points to it.
+            self.assertIn("Your own words follow `analytics-toolkit`'s rule: speak at cards, not between steps.", text, name)
 
     def test_the_engine_says_data_where_it_means_a_local_file_too(self):
         # A rule change on a local SQLite run said the new rule "ran on the warehouse": the grade's reason says so for
@@ -674,7 +688,7 @@ class WholeResults(unittest.TestCase):
         skills = SCRIPTS.parent.parent
         # Metrics generation run directly answered its own engine gates and drew 1 of 4 handed-over chips: its skill
         # was the only one without the rule (2026-11-26).
-        for name in ('analytics-build/SKILL.md', 'analytics-demo/SKILL.md', 'metrics-generation/SKILL.md'):
+        for name in ('analytics-build/SKILL.md', 'analytics-toolkit/SKILL.md', 'metrics-generation/SKILL.md'):
             text = ' '.join((skills / name).read_text().split())
             self.assertIn('Run each helper command on its own and read all it returns: a script or filter of yours drops its chip.',
                           text, name)

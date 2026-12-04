@@ -91,11 +91,22 @@ def answer_from(given, result, facts=None, sql=None):
     key = lambda s: re.sub(r'[^a-z0-9]', '', str(s).lower())  # noqa: E731
     columns = [c.get('name') if isinstance(c, dict) else str(c) for c in result.get('columns') or []]
     rows = [r for r in result.get('rows') or [] if isinstance(r, list) and r]
+    try:
+        lead = _lead_column(given, names, columns, rows, num, key, facts) if rows else None
+    except AnswerColumnUnclear:
+        if 'headline' not in data:   # a headline of the caller's own says what answers
+            raise
+        lead = None
     if len(rows) == 1:
-        at = [i for i, v in enumerate(rows[0]) if num(v)]
-        named = [i for i in at if names and i < len(columns) and key(columns[i]) == key(names[0])]
-        lead = named[0] if named else at[0] if len(at) == 1 else None
-        if lead is not None and 'headline' not in data:
+        # A row that names what it counts answers "which": its label leads, as a breakdown's first row does (Codex final
+        # round 4, PR 270 at 66e6706a, demo-off-script turn 8: "Which event had the most orders?" drew "<number> ·
+        # orders", and the model named the event in words of its own before the chip).
+        label = next((' '.join(v.split()) for i, v in enumerate(rows[0]) if i != lead and isinstance(v, str)
+                      and v.strip() and not DAY.match(v)), None) if lead is not None else None
+        if lead is not None and 'headline' not in data and label:
+            data['headline'] = '%s: %s' % (label, number(rows[0][lead], unit))
+            data.setdefault('highlight', label)
+        elif lead is not None and 'headline' not in data:
             data['headline'] = '%s: %s' % (names[0] if names else sentence(columns[lead].replace('_', ' ')), number(rows[0][lead], unit))
         elif 'headline' not in data and len(rows[0]) == 1 and isinstance(rows[0][0], str) and rows[0][0].strip():
             data.update(headline=' '.join(rows[0][0].split()), text_answer=True)
@@ -104,11 +115,18 @@ def answer_from(given, result, facts=None, sql=None):
             data['parts'] = parts
     elif len(rows) > 1:
         # Columns read from every row: a NULL in the first row (a job with no rework logged) dropped the card.
-        value = min((i for r in rows for i, v in enumerate(r) if num(v)), default=None)
+        value = lead if lead is not None else min((i for r in rows for i, v in enumerate(r) if num(v)), default=None)
         label = min((i for r in rows for i, v in enumerate(r) if v is not None and not num(v)), default=None)
         if value is not None and label is not None:
             kept = [r for r in rows if len(r) > max(value, label) and num(r[value])]
             data['rows'] = [[str(r[label]), r[value]] for r in kept[:12]]
+            # The rows read in their own column's unit, not the metric's, unless the column is the metric: tickets by
+            # venue from Sell-through are a count, and read as "598600%" in the rate's unit (demo eval, 2026-12-02).
+            column = columns[value] if value < len(columns) else ''
+            if 'unit' not in data and not (names and key(column) == key(names[0])):
+                own = (facts.unit_for(column.replace('_', ' ')) or (facts.currency if MONEY.search(column.lower()) else None)) if facts else None
+                unit = own or ('count' if all(float(r[value]).is_integer() for r in kept) else unit)
+                data['unit'] = unit
             if data['rows'] and 'headline' not in data:
                 # The demo run of 2026-11-26 led net fee revenue by fee type with "$1,677 · delivery", its first row.
                 whole = not result.get('truncated') and not LIMITED.search(sql or '')
@@ -118,6 +136,40 @@ def answer_from(given, result, facts=None, sql=None):
                     data['headline'] = '%s: %s' % (data['rows'][0][0], number(data['rows'][0][1], unit))
                     data.setdefault('highlight', data['rows'][0][0])
     return data if data.get('headline') else None
+
+
+class AnswerColumnUnclear(ValueError):
+    """A result with several number columns and none the card can tell is the answer: the caller names it."""
+
+
+def _lead_column(given, names, columns, rows, num, key, facts=None):
+    """The column that answers: a saved query's own answer column, else the one the caller names (`column`), else the
+    one named for the asked metric, else the only number column. With several and none of these, the card refuses rather than lead with the first: a gross
+    margin by job led with contract value, the first number column (Desktop session, PR 270 at f0845597, 2026-12-03)."""
+    numeric = sorted({i for r in rows for i, v in enumerate(r) if num(v) and i < len(columns)})
+    # A saved query's answer leads with the column the saved query answers with, from its own record: the tool
+    # decides, not the caller.
+    measure = facts.query_measure(names[0]) if facts and names and hasattr(facts, 'query_measure') else None
+    own = [i for i in numeric if measure and key(columns[i]) == key(measure)]
+    if own:
+        return own[0]
+    asked = given.get('column')
+    if isinstance(asked, str) and asked.strip():
+        found = [i for i, c in enumerate(columns) if key(c) == key(asked)]
+        if not found:
+            raise AnswerColumnUnclear('No column %r in the result; its columns are %s. Name one of them in the answer\'s '
+                                      '"column".' % (asked, ', '.join(columns)))
+        return found[0]
+    named = [i for i in numeric if names and key(columns[i]) == key(names[0])]
+    if named:
+        return named[0]
+    if len(numeric) == 1:
+        return numeric[0]
+    if len(numeric) > 1:
+        raise AnswerColumnUnclear('The result has several number columns (%s) and none is named for %s: run it again with '
+                                  'the answer\'s "column" naming the one that answers the question, or select only that '
+                                  'number.' % (', '.join(columns[i] for i in numeric), names[0] if names else 'a metric'))
+    return None
 
 
 # A query that keeps only some of its rows: its rows never add up to the metric's total.
@@ -832,14 +884,15 @@ def _outcome(kind, s):
         whose = their(s.get('firm'))
         tail = ('found in %d of %s %s' % (kept, whose, count(total, 'past query', 'past queries')) if kept and total and kept < total
                 else 'from %s %s' % (whose, count(kept or total, 'past query', 'past queries')) if kept or total else '')
-        what = ('Many past queries ask the same thing in different SQL. These are the distinct questions, most asked first.'
+        what = ('Many past queries ask the same thing in different SQL. These are the distinct things asked, most asked first.'
                 + (' Each gets plain words once its query is described.' if s.get('short') else '')
                 + ((' The other 1 was set aside before grouping.' if total - kept == 1 else
                     ' The other %d were set aside before grouping.' % (total - kept)) if kept and total and kept < total else ''))
         # The count is the rows listed, so it agrees with "N more" below them: two shapes that read the same are one
         # row (the review's run said 39 questions over a list that ended "25 more" after 8).
         asks = len(s['rows']) if s.get('rows') else s['questions']
-        o = {'mark': 'group', 'bold': count(asks, 'question') + ' %s team asks' % whose, 'tail': tail, 'what': what,
+        # Past queries are SQL a team ran, never questions it asked (PR #254): the chip counts the things they ask about.
+        o = {'mark': 'group', 'bold': count(asks, 'thing') + ' %s team asks about' % whose, 'tail': tail, 'what': what,
              'rows': s.get('rows')}
     elif kind == 'tiles' and s.get('tiles'):
         named = s.get('report') or s.get('bi_page')
@@ -1113,7 +1166,9 @@ def _parts(kind, s):
                 'more': None if s.get('standalone') else ['How this was worked out', s.get('page')]}
     if kind == 'edit' and s.get('values'):
         name, before, after = (s['values'][0] + ['', '', ''])[:3]
-        return {'icon': 'edit', 'title': 'Definition changed', 'pre': name, 'value': '%s → %s' % (before, after),
+        # No arrow where no computed value moved (a description or an example changed): only the words before and after.
+        return {'icon': 'edit', 'title': 'Definition changed', 'pre': name,
+                'value': '%s → %s' % (before, after) if before or after else '',
                 'ba': [['Before', before, s.get('before') or ''], ['After', after, s.get('after') or '']],
                 'chips': ([('+ Now counted: ' + ', '.join(s['added']))] if s.get('added') else [])
                 + ([('- No longer counted: ' + ', '.join(s['removed']))] if s.get('removed') else []),

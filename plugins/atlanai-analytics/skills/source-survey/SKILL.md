@@ -12,7 +12,7 @@ Read [shared conventions](../analytics-build/references/conventions.md) first: p
 read-only SQL and status reporting apply. `PROJECT` means
 `python3 "<build-dir>/scripts/project.py" --run-dir "<run-dir>"`, where `<build-dir>` is the
 `analytics-build` skill's directory beside this one (`${CLAUDE_PLUGIN_ROOT}/skills/analytics-build`
-in Claude Code). Pass separate argv entries; zsh does not split a scalar holding a command.
+in Claude Code). Run each command as written, the whole command in the call itself, never kept in a shell variable.
 
 ## Who is calling
 

@@ -194,7 +194,23 @@ def _built(run, f, demo, widget, data, engine_dir, source):
             'It answers from %s and %s, built from %s.' % (count(len(c['metrics']), 'metric'),
                                                          count(c['queries'], 'saved query', 'saved queries'), source)]
     page = spec.get('page')
-    return head, (["Every metric and how it's calculated: %s" % page] if page else [])
+    return head, ([ALL_METRICS + ': %s' % page] if page else [])
+
+
+ALL_METRICS = "Every metric and how it's calculated"
+# A side page's address at the end of a line.
+LOCAL_LINK = re.compile(r':\s*https?://(?:127\.0\.0\.1|localhost)[:/]\S*$')
+
+
+def _asked(lines):
+    """A question's text and its plain-chat form: (`question`, `plain`). A question tool shows its text as it is, so a
+    side page's address there is a raw 127.0.0.1 string (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: the save
+    card read "From 2 tiles: http://127.0.0.1:63743/..." and "Every metric and how it's calculated: http://..."). The
+    side page opens on its own; the question names it, and plain chat, where a link opens, keeps the address."""
+    plain = '\n'.join(lines)
+    asked = [(ALL_METRICS + ': on the side page.' if x.startswith(ALL_METRICS) else LOCAL_LINK.sub('.', x))
+             if LOCAL_LINK.search(x) else x for x in lines]
+    return '\n'.join(asked), plain
 
 
 def save(run, widget=False, data=None, engine_dir=None):
@@ -221,8 +237,9 @@ def save(run, widget=False, data=None, engine_dir=None):
     if visuals.mismatch(c['metrics']):
         checked[0] += ' ' + visuals.mismatch(c['metrics']) + '.'
     lines = head + checked + _one_metric(run, f, demo, widget) + ([''] + link if link else []) + ['', STORE]
+    question, plain = _asked(lines)
     # The task list numbers the steps, so the header names this one: a second numbering disagreed with the list.
-    return {'header': 'Save', 'question': '\n'.join(lines), 'options': _save_options(f),
+    return {'header': 'Save', 'question': question, 'plain': plain, 'options': _save_options(f),
             # Without widgets the text says what the build and checks cards would: they are not drawn again.
             'shown': [] if widget else ['build', 'context'], 'results': by_tool}
 
@@ -259,7 +276,8 @@ def _dashboard_save(run, f, widget, data, engine_dir):
     # Below the checks' list, a line of its own: run on under the last bullet, it read as one more check.
     lines = head + checked + ([''] if after and len(checked) > 1 else []) + after
     lines += ([''] + link if link else []) + ['', STORE]
-    return {'header': 'Save', 'question': '\n'.join(lines), 'options': _save_options(f),
+    question, plain = _asked(lines)
+    return {'header': 'Save', 'question': question, 'plain': plain, 'options': _save_options(f),
             'shown': [] if widget else ['build'], 'results': by_tool}
 
 
@@ -323,10 +341,19 @@ def _one_metric(run, f, demo, widget=False):
 LONGEST = 120
 
 
-def _supported(made, limit=3, answered=None):
+def _supported(made, limit=3, answered=None, longest=LONGEST):
     """Questions the checked context answers, in the words the build wrote for each: the dashboard's tiles first,
     then the past queries asked most, each only when its metric passed its check. Not the metrics or the question the
-    answer just used: after gross sales, the next offer was gross sales again (2026-11-27)."""
+    answer just used: after gross sales, the next offer was gross sales again (2026-11-27). When every question runs
+    past `longest`, the shortest are offered all the same: a card that drops them all offers nothing to pick (Codex
+    final round 13, PR 270 at 1c3b8ac1, turn 5: each question the build wrote ran 125 to 175 characters, the ready card
+    went out with no suggestion, and the pick of the first one had nothing to pick)."""
+    picked = _offered(made, limit, answered, longest)
+    return picked or (_offered(made, limit, answered, None) if longest else picked)
+
+
+def _offered(made, limit, answered, longest):
+    fits = (lambda text: True) if longest is None else (lambda text: len(text) <= longest)
     used, asked = answered or (set(), '')
     passed = [m for m in made['metrics'] if m.get('status') == 'checked' and str(m.get('name') or '').lower() not in used]
     picked, seen = [], {asked} if asked else set()
@@ -335,7 +362,7 @@ def _supported(made, limit=3, answered=None):
         # A question in words only: an engine label such as "sum:amount:ok" is not one.
         # Up to 120 characters: a tile's own question ran 95 (a live run, 2026-11-22) and a 90 cap offered nothing.
         ranked = sorted((s for s in m.get('sources') or [] if str(s.get('question') or '').strip().endswith('?')
-                         and len(str(s.get('question')).strip()) <= LONGEST),
+                         and fits(str(s.get('question')).strip())),
                         key=lambda s: (s['kind'] != 'tile', len(str(s.get('question')))))
         for s in ranked[:1]:
             q = str(s.get('question') or '').strip()
@@ -349,7 +376,7 @@ def _supported(made, limit=3, answered=None):
     # Then the saved queries that passed their check, in their own words.
     for q in made['queries']:
         text = str(q.get('question') or '').strip()
-        if len(picked) < limit and q.get('status') == 'checked' and text.endswith('?') and len(text) <= LONGEST and text.lower() not in seen:
+        if len(picked) < limit and q.get('status') == 'checked' and text.endswith('?') and fits(text) and text.lower() not in seen:
             seen.add(text.lower())
             picked.append({'label': text, 'description': '%s · a saved query' % q['name']})
     return picked
@@ -437,8 +464,11 @@ def after_answer(run, widget=False, data=None, engine_dir=None, accuracy=False):
         parts += ['check how accurate it is'] if check else []
         parts += ["build a dashboard from your agent's answers"] if board else []
         return {'text': 'Next: ' + (', '.join(parts[:-1]) + ', or ' + parts[-1] if len(parts) > 1 else parts[0]) + '.'}
-    options = suggested[:1] + check + suggested[1:] + board + [done]
-    return {'header': 'Next', 'question': 'What next? Pick one, or type another question in Other.', 'options': options}
+    # Questions together, then what comes after asking: a check between two questions split them (Desktop, 2026-12-03).
+    options = suggested + check + board + [done]
+    # `plain` is the question for plain chat, which has no Other entry to type in.
+    return {'header': 'Next', 'question': 'What next? Pick one, or type another question in Other.',
+            'plain': 'What next? Pick one, or type another question.', 'options': options}
 
 
 def ready(run, widget=False, data=None, engine_dir=None, accuracy=False, recap=False):
@@ -490,17 +520,26 @@ def ready(run, widget=False, data=None, engine_dir=None, accuracy=False, recap=F
     # At most four options: questions first, then what comes after asking. The person's own question goes in the
     # host's free-text entry ("Other"), which the text names: an "Ask your own question" option led nowhere.
     check, board, done = _after_asking(f, accuracy)
+    # A demo's ready card offers up to three suggested questions only, as main's demo does: the check, the dashboard and
+    # done come on the card after an answer (the owner's Desktop run, PR 270 at b2624d3c: this card offered the check
+    # and I'm done).
+    questions_only = f.interaction.get('flow') == 'demo'
+    if questions_only:
+        check = []
     # A build started from the person's own question offers that question first, until it is answered.
     own = [{'label': 'Answer my question', 'description': f.interaction['question']}] \
         if f.interaction.get('question') and not f.interaction.get('asked') else []
     suggested = own + _supported(made, limit=4 - 1 - len(check) - len(board) - len(own))
-    options = suggested[:1] + check + suggested[1:] + board
-    if options:
+    options = suggested + check + board   # questions together, then what comes after asking
+    if options and not questions_only:
         options.append(done)
     # With nothing to pick, no native question: the text ends on the question and the person types.
-    lines += ['', 'What would you like to ask?' + (' Pick one, or type your own in Other.' if suggested else
-                                                   ' Type it in Other, or pick what\'s next.' if options else '')]
-    return {'header': 'Ask', 'question': '\n'.join(lines),
+    # `plain` is the question for plain chat, which has no Other entry to type in.
+    native, plain = (('Pick one, or type your own in Other.', 'Pick one, or type your own.') if suggested else
+                     ('Type it in Other, or pick what\'s next.', 'Type it, or pick what\'s next.') if options else ('', ''))
+    asked = '\n'.join(lines + ['', 'What would you like to ask?'])
+    return {'header': 'Ask', 'question': ' '.join(x for x in (asked, native) if x),
+            'plain': ' '.join(x for x in (asked, plain) if x),
             'options': options, 'shown': ['saved'] if shown else []}
 
 
