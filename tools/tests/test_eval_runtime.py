@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 SKILL = ROOT / "plugins/atlanai-analytics/skills/eval-generation"
 sys.path.insert(0, str(SKILL / "scripts"))
+import evalgen  # noqa: E402
 import setup_runtime  # noqa: E402
 
 
@@ -29,7 +31,48 @@ class EvalRuntimeTest(unittest.TestCase):
     def test_the_skill_runs_the_engine_on_its_own_environment_never_a_launcher(self) -> None:
         skill = (SKILL / "SKILL.md").read_text()
         self.assertNotIn("uv run", skill)
-        self.assertIn('scripts/setup_runtime.py" --runtime "<runtime>"', skill)
+        self.assertIn('scripts/evalgen.py" --work "<gen>/work"', skill)
+        self.assertNotIn("env PYTHONPATH", skill)
+
+    def test_the_engine_is_one_command_that_sets_up_its_interpreter_and_runs_on_it(self) -> None:
+        # Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): EVALGEN as `env PYTHONPATH=... python -m ...` in a variable,
+        # run as "$E": "no such file or directory: env PYTHONPATH=...". The wrapper takes plain argv.
+        evals = Path(tempfile.mkdtemp()).resolve() / ".atlan-analytics" / "evals"
+        work = evals / "gen" / "run_1" / "work"
+        work.mkdir(parents=True)
+        self.assertEqual(evalgen.runtime_of(str(work)), evals / "runtime")
+        seen = {}
+
+        def run(cmd, env=None):
+            seen.update(cmd=cmd, env=env)
+            return subprocess.CompletedProcess(cmd, 0)
+        ready = {"status": "ready", "python": "/venv/bin/python", "reused": True}
+        with mock.patch.object(evalgen.setup_runtime, "setup", return_value=ready) as setup, \
+                mock.patch.object(evalgen.subprocess, "run", side_effect=run):
+            code = evalgen.main(["--work", str(work), "review", "--name", "fixit"])
+        self.assertEqual(code, 0)
+        setup.assert_called_once_with(evals / "runtime")
+        self.assertEqual(seen["cmd"], ["/venv/bin/python", "-m", "eval_builder.cli", "--work", str(work), "review", "--name", "fixit"])
+        self.assertEqual(seen["env"]["PYTHONPATH"].split(os.pathsep)[0], str(evalgen.ENGINE))
+        self.assertTrue((evalgen.ENGINE / "eval_builder" / "cli.py").is_file())
+
+    def test_the_engine_blocked_on_its_install_says_so_and_runs_nothing(self) -> None:
+        work = Path(tempfile.mkdtemp()).resolve() / "evals" / "gen" / "run_1" / "work"
+        blocked = {"status": "blocked", "message": "The eval tools couldn't be installed"}
+        with mock.patch.object(evalgen.setup_runtime, "setup", return_value=blocked), \
+                mock.patch.object(evalgen.subprocess, "run") as run, \
+                mock.patch("sys.stdout") as out:
+            code = evalgen.main(["--work", str(work), "review"])
+        self.assertEqual(code, 2)
+        run.assert_not_called()
+        self.assertIn("blocked", "".join(c.args[0] for c in out.write.call_args_list))
+
+    def test_every_result_that_names_the_engine_names_its_one_command(self) -> None:
+        scope = (SKILL / "scripts/scope.py").read_text()
+        self.assertNotIn('"next": "Every question is drafted: EVALGEN', scope)
+        import scope as scope_module
+        self.assertTrue(scope_module.evalgen("g").startswith('python3 "'))
+        self.assertIn('evalgen.py" --work "g/work"', scope_module.evalgen("g"))
 
     def test_install_is_exact_hash_checked_and_reused(self) -> None:
         root = Path(tempfile.mkdtemp()) / "runtime"
