@@ -4,6 +4,7 @@ skill's flow.json has it and follows the tools' tracker turn by turn, through a 
 import json
 import re
 import shlex
+from pathlib import Path
 
 from ..catalog import Result, check
 from ..codex_runs import host
@@ -476,24 +477,54 @@ def text_cards(r):
             if (q := r.x['flow']['questions'].get(step['stop']) or {}).get('text_from')]
 
 
+def options_file(command):
+    """The file a `question get <id> --options <file>` composed its card from, or None (`-`: read from stdin)."""
+    if not re.search(r'\bquestion\s+get\b', command):
+        return None
+    m = re.search(r"""--options\s+(?:'([^']*)'|"([^"]*)"|\\?"?([^\s'"\\]+))""", command)
+    path = m and next(g for g in m.groups() if g is not None)
+    return path if path and path != '-' else None
+
+
 def tool_lines(r, upto, key='text'):
-    """The lines of the card a skill's own script computed (accuracy.py result: its `text`, or the field the card's
-    `text_key` names, the score with its misses), from the last such result up to a turn: the card shows that one."""
+    """The lines of the card a skill's own script computed, from the last such result up to a turn: the card shows that
+    one. Either accuracy.py's result on stdout (its `text`, or the field the card's `text_key` names, the score with its
+    misses), or a card composed from a file (`question get <id> --options <ev>/result.json`, since ACC result writes its
+    output there): that card's own text as `question get` returned it, or, with none in the result, the file's field,
+    read from the run's project folder (Codex improve loop at 4abe142f, turns 8 and 10: "no lines from the command the
+    card names", the score card composed from result.json)."""
     lines = set()
     for t in r.ts[:upto]:
-        ids = {c.get('id') for c in t['calls'] if c['name'] == 'Bash' and 'accuracy.py' in c['input'].get('command', '')}
+        bash = {c.get('id'): c['input'].get('command', '') for c in t['calls'] if c['name'] == 'Bash'}
         for part in t['results']:
-            if part.get('tool_use_id') not in ids:
+            command = bash.get(part.get('tool_use_id'))
+            if command is None:
+                continue
+            file = options_file(command)
+            if 'accuracy.py' not in command and not file:
                 continue
             text = result_text(part)
+            res = None
             for line in [text] + text.splitlines()[-1:]:
                 try:
                     res = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(res, dict) and isinstance(res.get(key) or res.get('text'), str):
-                    lines = {norm(x) for x in (res.get(key) or res['text']).splitlines() if x.strip()}
                 break
+            res = res if isinstance(res, dict) else {}
+            if file:
+                card = res.get('print') or (res.get('ask_native') or {}).get('question')
+                if not isinstance(card, str):
+                    path = r.path / 'project' / file if not file.startswith('/') else Path(file)
+                    try:
+                        res = json.loads(path.read_text())
+                    except (OSError, ValueError):
+                        continue
+                    card = res.get(key) or res.get('text') if isinstance(res, dict) else None
+                if isinstance(card, str):
+                    lines = {norm(x) for x in card.splitlines() if x.strip()}
+            elif isinstance(res.get(key) or res.get('text'), str):
+                lines = {norm(x) for x in (res.get(key) or res['text']).splitlines() if x.strip()}
     return lines
 
 

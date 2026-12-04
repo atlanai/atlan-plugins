@@ -1179,6 +1179,51 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         self.assertFalse(row['pass'])
         self.assertIn('turn 8: rule "tool lines": 1 line(s) not from the tool: With column names only', str(row['evidence']))
 
+    def codex_card_from_file(self, card_message, printed):
+        """Constructed from the Codex improve loop at 4abe142f (2026-12-04), turn 8, with made-up values: ACC result
+        writes its output to <ev>/result.json and the score card is composed with `question get demo.check.score
+        --options <ev>/result.json`; `printed`: that result carries the card's text (`print`), else only the file has it."""
+        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        run = Path(self.tmp.name) / f'codex-file-{printed}-{len(card_message)}' / 'run'
+        ev = '.atlan-analytics/evals/run_0001'
+        (run / 'project' / ev).mkdir(parents=True)
+        (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
+        score = 'Accuracy: 50%.\n\nWrong answers (2), by cause\n  1. Question one?\n\n2 still wrong. Reply "fix".'
+        (run / 'project' / ev / 'result.json').write_text(json.dumps({'status': 'ok', 'text': 'Accuracy: 50%.',
+                                                                      'score_text': score}))
+        card = {'id': 'demo.check.score', 'options': []} | ({'print': score} if printed else {})
+        say = lambda i, text: {'type': 'item.completed', 'item': {'id': f'm{i}', 'type': 'agent_message', 'text': text}}  # noqa: E731
+        run_cmd = lambda i, command, out: {'type': 'item.completed', 'item': {  # noqa: E731
+            'id': f'c{i}', 'type': 'command_execution', 'exit_code': 0, 'command': command, 'aggregated_output': out}}
+        for n in range(1, 9):
+            events = [say(0, 'Which demo should I build?')] if n < 8 else [
+                say(0, "I'll test all eight questions with metrics and with column names only."),
+                run_cmd(1, f"/bin/zsh -lc \"python3 accuracy.py result --evals '{ev}' --out '{ev}/result.json'\"",
+                        json.dumps({'status': 'ok', 'file': f'{ev}/result.json'})),
+                run_cmd(2, f"/bin/zsh -lc \"python3 '/x/toolkit.py' question get demo.check.score --options "
+                           f"'{ev}/result.json'\"", json.dumps(card)),
+                say(2, card_message.format(score=score))]
+            (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
+            (run / f'turn{n}.json').write_text('{}')
+        return {r['id']: r for r in grade.grade(spec, run, ROOT / 'plugins').rows}['blocks-shown-unchanged']
+
+    def test_a_card_composed_from_a_file_takes_its_tool_lines_from_that_file(self):
+        # Codex improve loop at 4abe142f (2026-12-04), turns 8 and 10: "no lines from the command the card names", the
+        # score card composed from result.json and shown as `question get` printed it (constructed, made-up values)
+        for printed in (True, False):
+            with self.subTest(printed=printed):
+                row = self.codex_card_from_file('{score}', printed)
+                self.assertNotIn('turn 8', str(row['evidence']))
+
+    def test_a_card_that_differs_from_the_files_lines_fails(self):
+        # The same shape (constructed): the card shown changes the score the file holds
+        for printed in (True, False):
+            with self.subTest(printed=printed):
+                row = self.codex_card_from_file('Accuracy: 75%.\n\nWrong answers (2), by cause\n  1. Question one?\n\n'
+                                                '2 still wrong. Reply "fix".', printed)
+                self.assertFalse(row['pass'])
+                self.assertIn('turn 8: rule "tool lines": 1 line(s) not from the tool: Accuracy: 75%.', str(row['evidence']))
+
     def test_a_progress_line_before_the_test_questions_passes(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): a progress line is allowed (00a7f324); only announcing the
         # set's question or a go-ahead is not
