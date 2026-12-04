@@ -427,9 +427,12 @@ def choose(folder, option_id, evidence=None, typed=None):
         if move.get('free_text'):
             job['free_text_for'] = {move['run']: move['free_text']}
     save_job(folder, job)
-    if 'ACC fixes' in str(q.get('composed_from') or '') and opt != 'keep':
+    if 'ACC fixes' in str(q.get('composed_from') or ''):
         # Fixes picked: the move is the first unapplied fix's exact command, as job state names it. The pick returned
         # only "apply only the fixes picked, in order" (validation of PR 270 at 89466741, 2026-12-04).
-        from kit.job import check_move
-        move = check_move(job) or move
+        # Keep the score after a fix changed a metric since that score: the score is stale, so the move is the test again.
+        from kit.job import check_move, check_position
+        pos = check_position(job) or {}
+        if opt != 'keep' or pos.get('stale_keep'):
+            move = check_move(job) or move
     return reply(folder, job, {'recorded': option_id}, move)
