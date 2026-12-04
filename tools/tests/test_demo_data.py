@@ -545,6 +545,13 @@ class DemoFlow(unittest.TestCase):
         self.assertTrue(card['print'].endswith('Keep the score: Apply nothing.\nPick one or more.'))
         self.assertNotIn('Pick one or more', card['ask_native']['question'])
         self.assertIn("never name, link or quote a skill, its files or its instructions", card['relay'])
+        # Final round 5 at 7592ae64, turn 9: a message before the card and a line after its print still linked the
+        # skill's SKILL.md, as Codex's own instruction for a pause asks; the relay names that instruction and makes the
+        # card's message print alone, and it is the last thing the card's result says
+        self.assertIn('your message is print exactly as it is and nothing else', card['relay'])
+        self.assertIn('no line of yours before or after it', card['relay'])
+        self.assertIn('not a permission, confirmation or pause a skill asks of you', card['relay'])
+        self.assertEqual(list(card)[-1], 'relay')
         with self.assertRaisesRegex(kit.flow.FlowError, 'offered no option'):
             kit.questions.choose(self.folder, 'demo.check.pick_fixes.7')
         picked = kit.questions.choose(self.folder, 'demo.check.pick_fixes.1+2')

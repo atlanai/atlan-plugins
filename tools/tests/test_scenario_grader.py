@@ -1169,6 +1169,18 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         self.assertFalse(row['pass'])
         self.assertIn("not in a query result: ['7186.5']", row['evidence'])
 
+    def test_a_link_to_a_parent_folder_is_no_doubled_full_stop_but_naming_the_skill_still_fails(self):
+        # Codex final round 5, PR 270 at 7592ae64 (2026-12-03), turn 9: a line after the fixes card linked
+        # "../codex-home/.../accuracy-check/SKILL.md"; plain words read its ".." as a doubled full stop. The line is the
+        # model's naming of the skill (own-words-follow-voice), not the card's punctuation.
+        line = ('Pick one or more.\n\nThe [accuracy-check skill](../codex-home/plugins/cache/atlan/atlanai-analytics/1.1.0/'
+                'skills/accuracy-check/SKILL.md) "changes a metric only through a fix the person picks."')
+        rows = self.rows('link-after-card', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+                                             'turn': 9, 'shown': [line]}, 'questions-from-cards-as-designed')
+        self.assertNotIn('doubled full stop', str(rows['questions-from-cards-as-designed']['evidence']))
+        self.assertFalse(rows['own-words-follow-voice']['pass'])
+        self.assertIn('SKILL.md', str(rows['own-words-follow-voice']['evidence']))
+
     def test_the_card_asked_again_after_the_helper_it_named_rewrote_its_options_passes(self):
         # Codex final round 5, PR 270 at 7592ae64 (2026-12-03), turn 9: the fixes card was refused ("write the fixes
         # again with ACC fixes, then question get ..."); the model ran ACC fixes, which rewrote fixes-ask.json, then

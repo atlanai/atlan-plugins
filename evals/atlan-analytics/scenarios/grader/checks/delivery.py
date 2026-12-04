@@ -44,8 +44,9 @@ def questions_as_designed(r):
     return rules(from_a_card(r), host_shows(r), questions_as_given(r), in_plain_words(r))
 
 
-# A doubled full stop, never an ellipsis.
-DOUBLE_STOP = re.compile(r'(?<!\.)\.\.(?!\.)')
+# A doubled full stop, never an ellipsis, nor a path's parent folder: a link to "../skills/..." read as one (Codex final
+# round 5, PR 270 at 7592ae64, turn 9: '.\n\nThe [accuracy-check skill](..'; own-words-follow-voice names that line).
+DOUBLE_STOP = re.compile(r'(?<![./(])\.\.(?![./])')
 
 
 def case_ids(r):
