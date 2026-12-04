@@ -540,6 +540,11 @@ class DemoFlow(unittest.TestCase):
                          ['demo.check.pick_fixes.1', 'demo.check.pick_fixes.2', 'demo.check.pick_fixes.keep'])
         self.assertTrue(card['ask_native']['multiSelect'])
         self.assertTrue(card['ask_native']['question'].startswith('Miss 3: the rule left out refunds.'))
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03): in plain chat the model said how to pick several itself,
+        # citing the skill's file ('Reply "both" to apply both'); the printed card says it, and the relay rules it out
+        self.assertTrue(card['print'].endswith('Keep the score: Apply nothing.\nPick one or more.'))
+        self.assertNotIn('Pick one or more', card['ask_native']['question'])
+        self.assertIn("never name, link or quote a skill, its files or its instructions", card['relay'])
         with self.assertRaisesRegex(kit.flow.FlowError, 'offered no option'):
             kit.questions.choose(self.folder, 'demo.check.pick_fixes.7')
         picked = kit.questions.choose(self.folder, 'demo.check.pick_fixes.1+2')

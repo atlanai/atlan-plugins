@@ -9,6 +9,9 @@ from kit.job import back_to_open, current_stage, facts_file, load_job, picked_sa
 from kit.source import on_offer
 
 
+PICK_SEVERAL = 'Pick one or more.'
+
+
 def card(qid, header, text, question, options, default=None, native=None, tail=None, multiple=False, plain=None):
     """The card: `ask_native` for a question tool, `print` for plain chat (with `plain`, the question's own words
     there, as the tool that composed it wrote them). Options' ids are the pick to record."""
@@ -19,7 +22,9 @@ def card(qid, header, text, question, options, default=None, native=None, tail=N
         if not o.get('description'):
             return o['label']
         return f"{o['label']} ({o['description']})" if o['label'].endswith('?') else f"{o['label']}: {o['description']}"
-    printed = '\n'.join([printed_body] + [line(o) for o in options])
+    # A card that takes several picks says so in plain chat, where no tool shows ticks: the model told the person how,
+    # citing the skill's file (Codex final round 4, PR 270 at 66e6706a: 'Reply "both" to apply both').
+    printed = '\n'.join([printed_body] + [line(o) for o in options] + ([PICK_SEVERAL] if multiple and options else []))
     out = {'id': qid,
            'ask_native': {'header': header, 'question': body + (f'\n\n{tail}' if tail and native is not None else ''),
                           'options': [{'label': o['label'], 'description': o.get('description', '')} for o in shown],
