@@ -363,7 +363,9 @@ def cmd_result(a) -> dict:
         # it: a line the card carries, not one the model adds (Codex final round 5, PR 270 at 7592ae64, turn 10: run.md
         # said to add it, and the model wrote its own version above the card's lines).
         out["lines"]["compared"] = str(report(ev).get("compared_text") or "")
-    out["reply_line"] = reply_line(len(res.get("misses") or []))
+    # Once the score is answered ("keep", or the card after it), its reply line asks nothing more: after keep it still
+    # offered fix or keep (validation of PR 270 at 89466741, 2026-12-04).
+    out["reply_line"] = "" if answered_since_score(ev, score_cards(ev)) else reply_line(len(res.get("misses") or []))
     # The score's lines for the card that follows the result, as they are: the card draws the before and after.
     released = [f"{name} version {version} is released in {getattr(a, 'workspace', None)}." for name, _, version in
                 (r.rpartition(":") for r in getattr(a, "released", None) or [])]
