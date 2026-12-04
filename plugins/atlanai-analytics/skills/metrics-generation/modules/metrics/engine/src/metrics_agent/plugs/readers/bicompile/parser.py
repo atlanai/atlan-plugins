@@ -1198,16 +1198,15 @@ class _Parser:
         if len(parts) != n or None in cols:
             raise CompileError(f"{head} is compiled with two columns"
                                + ("" if n == 2 else " and a direction"))
-        if n == 3 and not (len(parts[2]) == 1 and str(parts[2][0][1]).strip("'\"").upper()
-                           in ("BOTH", "NONE", "ONEWAY", "ONEWAY_LEFTFILTERSRIGHT",
-                               "ONEWAY_RIGHTFILTERSLEFT")):
+        direction = _crossfilter_direction(parts[2][0]) if n == 3 and len(parts[2]) == 1 else None
+        if n == 3 and not direction:
             raise CompileError("CROSSFILTER's direction is Both, None or OneWay")
         ctx = self.ctx
         key = frozenset(cols)
         if ctx is None or key not in ctx.relationships_used:
             raise CompileError(f"{head} names a relationship the model does not declare")
-        if n == 3:
-            self._check_one_way(str(parts[2][0][1]).strip("'\"").upper(), cols, key)
+        if direction:
+            self._check_one_way(direction.upper(), cols, key)
         self.used.append("engine.dax_userelationship" if n == 2 else "engine.dax_crossfilter")
 
     def _check_one_way(self, how: str, cols: list, key: frozenset) -> None:
@@ -3942,6 +3941,7 @@ from .joins import (  # noqa: E402
     _LIMIT,
     _bare,
     _card_ends,
+    _crossfilter_direction,
     _expanded_tokens,
     _foldable,
     _keyed_date,

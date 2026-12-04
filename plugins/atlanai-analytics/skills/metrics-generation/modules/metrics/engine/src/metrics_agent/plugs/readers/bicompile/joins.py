@@ -934,6 +934,18 @@ def _spec_keys(spec: frozenset) -> set:
     return {k[1] for k in spec}
 
 
+_CROSSFILTER_DIRECTIONS = {"0": "none", "1": "oneway", "2": "both",
+                           "3": "oneway_rightfiltersleft", "4": "oneway_leftfiltersright"}
+
+
+def _crossfilter_direction(token: tuple[str, str]) -> str | None:
+    kind, value = token
+    if kind == "num":
+        return _CROSSFILTER_DIRECTIONS.get(value)
+    name = value.strip("'\"").lower()
+    return name if name in _CROSSFILTER_DIRECTIONS.values() else None
+
+
 def _relationship_spec(m: dict, measures: dict[str, str] | None, tmap: dict, src: str,
                        extra: list) -> frozenset | None:
     """The relationship changes one DAX measure makes: {("use", ends)} for USERELATIONSHIP,
@@ -962,7 +974,9 @@ def _relationship_spec(m: dict, measures: dict[str, str] | None, tmap: dict, src
             if up == "USERELATIONSHIP":
                 out.add(("use", frozenset(ends)))
             elif i + 6 < len(toks) and toks[i + 5][0] == "comma":
-                out.add(("cross", frozenset(ends), str(toks[i + 6][1]).strip("'\"").lower()))
+                direction = _crossfilter_direction(toks[i + 6])
+                if direction:
+                    out.add(("cross", frozenset(ends), direction))
     return frozenset(out)
 
 

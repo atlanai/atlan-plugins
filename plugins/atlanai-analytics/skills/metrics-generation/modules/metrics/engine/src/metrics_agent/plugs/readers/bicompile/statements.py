@@ -517,6 +517,13 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                     types=types, row_formulas=row_formulas, text_key=text_key_in,
                     renames=renames)))
             return _joined_statements(unit, parts, rules, dialect)
+        if userel and len(unit.get("measures") or []) == 1 and not (
+                unit.get("filters") or unit.get("group_by")):
+            counted = _crossfilter_count(unit["measures"][0], table_of or {}, types or {},
+                                         renames or {}, columns)
+            if counted:
+                measure, predicate = counted
+                return again(dict(unit, measures=[measure], filters=[predicate]))
         # A level of detail over a related table's field: its own statement joins that table
         # through the same relationships, so the plan places the field as it places one the
         # view filters by (a member of a related table, never a measure's repeated rows).
@@ -2515,6 +2522,45 @@ def _constant_item(item: str, alias: str) -> bool:
                          r"ARRAY_AGG|ANY_VALUE|BOOL_\w+)\s*\(", expr, re.I)
 
 
+def _crossfilter_count(measure: dict, table_of: dict, types: dict, renames: dict,
+                       columns: dict) -> tuple[dict, dict] | None:
+    """Plan the literal filter of a scalar CALCULATE(COUNTROWS(T), CROSSFILTER(...), T2[c] = "v")
+    as a statement filter. The join planner applies it at the related table without multiplying
+    T's rows, or leaves T unfiltered when the modified relationship cannot carry it."""
+    if measure.get("formula_language") != "dax":
+        return None
+    head, inner = _call_head(_expanded_tokens(measure.get("formula") or "", None))
+    args = _split_top(inner)
+    if head != "CALCULATE" or len(args) != 3:
+        return None
+    count, table = _call_head(args[0])
+    if count != "COUNTROWS" or len(table) != 1 or table[0][0] not in ("func", "str"):
+        return None
+    cross, predicate = args[1:]
+    if _call_head(predicate)[0] == "CROSSFILTER":
+        cross, predicate = predicate, cross
+    if _call_head(cross)[0] != "CROSSFILTER" or len(predicate) != 3:
+        return None
+    (kind, ref), op, (lit, val) = predicate
+    if kind not in ("qualified", "quoted_qualified") or op != ("op", "=") or (
+            lit != "str" or not val.startswith('"')):
+        return None
+    model = str(_table_ref(ref)).lower()
+    col = _column_ref(ref).lower()
+    if not (physical := table_of.get(model)) or not re.match(
+            r"(?i)^(string|text|varchar|char|nvarchar|nchar)\b", types.get((model, col), "")):
+        return None
+    literal = val[1:-1].replace('""', '"')
+    # Statement filters infer numbers and dates from text. Empty text in DAX matches BLANK.
+    if not literal or literal != literal.rstrip() or _NUM_LIT.fullmatch(literal) or _DATE_LIT.fullmatch(literal):
+        return None
+    column = renames.get((_bare(physical), col), _column_ref(ref))
+    if column.lower() not in columns.get(physical, set()):
+        return None
+    return ({**measure, "formula": f"CALCULATE({_text_of(args[0])}, {_text_of(cross)})"},
+            {"column": column, "table": physical, "op": "eq", "value": literal})
+
+
 def _joined_statements(unit: dict, parts: list[tuple[dict, Result]], rules,
                        dialect: str) -> Result:
     """Measures that join the tables differently (USERELATIONSHIP, CROSSFILTER) are one
@@ -3733,6 +3779,7 @@ from .units import (  # noqa: E402
 from .joins import (  # noqa: E402
     _JoinPlan,
     _NOT_WALKED,
+    _DATE_LIT,
     _NUM_LIT,
     _bare,
     _blank_in,
