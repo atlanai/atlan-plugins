@@ -376,6 +376,15 @@ CASES = [
                               '.atlan-analytics/evals/runtime/venv/bin/python -m eval_builder.cli --work .atlan-analytics/evals/gen/run_1/work'}],
          'shown': ["I'm picking 8 test questions from what Fixit's analysts already ask."]},
      'eval_builder.cli: (eval):1: no such file or directory: env PYTHONPATH'),
+    # Desktop session, PR 270 at 2c94a2a9 (2026-12-04 19:41:48): the check's move named "--questions 8 to CHECK start"
+    # without --project, and the call failed behind a pipe. The move now gives CHECK start whole, the job's values filled.
+    ('plugin-commands-no-failures', 'check-start-without-its-project', {'run': 'Desktop session, PR 270 at 2c94a2a9, 2026-12-04',
+         'turn': 6,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 "/p/accuracy-check/scripts/check.py" start --questions 8 2>&1 | head -c 4000'},
+                    'result': 'usage: check.py start [-h] --project PROJECT [--run RUN]\n                      [--questions QUESTIONS]\n'
+                              'check.py start: error: the following arguments are required: --project'}],
+         'shown': ['Six of Fixit\'s nine jobs made money.']},
+     'check.py start: error: the following arguments are required: --project'),
     # design: a card the run composes (ready, save) comes from its helper, never written by the model
     ('expected-sequence-followed', 'card-written-by-model', {'reconstructed': True, 'turn': 5, 'calls': [],
          'shown': ['Your ticket fees agent is ready. Ask it anything.']},

@@ -317,7 +317,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Check this demo's run on 8 questions: --questions 8 to CHECK start, --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards (question get <id> --options - with the command's result on stdin): CHECK show's ask as demo.check.run_set, which asks before anything runs, ACC fixes's ask as demo.check.pick_fixes, the Metric Studio question as demo.check.studio_approval, and after the result the card ACC result's next names (demo.check.score with misses, else demo.check.after_score), with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions or the question to come: the card says it."
+      "say": "Check this demo's run on 8 questions: CHECK start --project \"{folder}\" --run \"{run}\" --questions 8, and --limit 8 to eval-generation's SCOPE pick. Ask its questions through this job's cards (question get <id> --options - with the command's result on stdin): CHECK show's ask as demo.check.run_set, which asks before anything runs, ACC fixes's ask as demo.check.pick_fixes, the Metric Studio question as demo.check.studio_approval, and after the result the card ACC result's next names (demo.check.score with misses, else demo.check.after_score), with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions or the question to come: the card says it."
      }
     },
     {
