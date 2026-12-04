@@ -82,6 +82,9 @@ class DemoCheckLoadsTheSamplesSet(unittest.TestCase):
         installed = self.tmp / '.atlan-analytics' / 'evals' / 'sets' / SET
         self.assertEqual((res['next'], res['load']), ('load', str(installed)))
         self.assertNotIn('ask', res)
+        # The load command whole, with this check's values: a bare "load" left --project to memory (validation, 7dca52d0).
+        for part in (' load --project ', f'--file "{installed}"', ' --run '):
+            self.assertIn(part, res['load_command'])
         self.assertEqual(installed.read_text(), (SAMPLES / 'yard' / 'evals' / SET).read_text())
         # Started again, it is not copied over the one the folder holds.
         kept = ''.join(installed.read_text().splitlines(keepends=True)[:7])
