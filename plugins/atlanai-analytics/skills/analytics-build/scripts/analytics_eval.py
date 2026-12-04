@@ -1428,15 +1428,17 @@ def cmd_collect(a) -> dict:
         time.sleep(COLLECT_POLL_S)
     out["pending"] = [f"{v}:{c}" for v, c, _ in open_]
     if out["pending"]:
+        # The wait is said with the move: told only to run "this same command", a Codex run kept its own --wait 20 or 30
+        # and ran collect 10 times in one turn (improve loop at aa79bcd8, turn 8).
         out["status"], out["next"] = "waiting", (
-            "Run this same command again now, in this turn, and write nothing: it waits for the helpers named in "
-            "`pending` itself (--wait), and scores each the moment it finishes. Never sleep instead. A helper's finish "
-            "notice is no reason to write anything: run collect again.")
+            f"Run EVAL collect --wait {COLLECT_WAIT_S} again now, in this turn, with the same --agent and --judge flags, "
+            "and write nothing: it waits for the helpers named in `pending` itself, and scores each the moment it "
+            "finishes. Never sleep instead. A helper's finish notice is no reason to write anything: run collect again.")
     elif out["judge"]:
         out["status"], out["next"] = "judge", (
             "Start one subagent per entry in `judge`, all in one message, each on its `model` with its `prompt` as the "
             "whole prompt. Then run this command again at once with --judge variant:case=<that judge's output_file> "
-            "added for each, and write nothing: it waits for the judges itself (--wait), so never sleep.")
+            f"added for each and --wait {COLLECT_WAIT_S}, and write nothing: it waits for the judges itself, so never sleep.")
     else:
         out["status"], out["next"] = "done", "Every helper is scored. Go on to the summary."
     return {k: v for k, v in out.items() if v or k in ("status", "recorded", "pending")}
@@ -3344,9 +3346,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="one answering helper, by its variant, its case and the Agent tool's output_file")
     c.add_argument("--judge", action="append", default=[], metavar="VARIANT:CASE=OUTPUT_FILE",
                    help="one judge, by the answer it rules on and its output_file")
-    c.add_argument("--wait", type=int, default=90,
-                   help=f"seconds to wait in the foreground before returning what is still answering (at most "
-                        f"{COLLECT_MAX_WAIT_S}); never sleep instead")
+    c.add_argument("--wait", type=int, default=COLLECT_WAIT_S,
+                   help=f"seconds to wait in the foreground before returning what is still answering (default "
+                        f"{COLLECT_WAIT_S}, at most {COLLECT_MAX_WAIT_S}); never sleep instead")
     c.set_defaults(func=cmd_collect)
 
     c = s.add_parser("todo", help="(case, rep) pairs still to run, with the question only")
