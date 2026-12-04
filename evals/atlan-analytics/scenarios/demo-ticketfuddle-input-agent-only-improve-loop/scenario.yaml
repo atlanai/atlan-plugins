@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-ticketfuddle-input-agent-only-improve-loop
-summary: Ticketfuddle from its dashboard only, kept on this machine, a suggested question, then the accuracy check, its fix and a test again to a higher score.
+summary: Ticketfuddle from its dashboard only, kept on this machine, a suggested question, then the accuracy check, every fix it offers and a test again to every question right.
 
 setup:
   sample: box-office          # Ticketfuddle: Tableau
@@ -36,7 +36,11 @@ steps:
     expect: demo.check.score              # the score with a miss, printed, ends the turn on its reply line
   - say: "fix"                            # typed at the score's card
     expect: demo.check.pick_fixes
-  - select: demo.check.pick_fixes.fix     # the first fix, the recommended one
+  # A change from main's journey, agreed by the owner (2026-12-03): every fix the card offers, not only the first.
+  # The owner's journey is "improve it to 100%": with the first fix alone a first score with several misses cannot
+  # reach every question right (Codex final round 4, PR 270 at 66e6706a: 3 misses, 2 fixes offered).
+  - select: demo.check.pick_fixes.fix     # every fix the card offers, ticked together
+    every: true
     expect: demo.check.after_score
   # A change from main's journey (validation of PR 270, 2026-12-03): "I'm done" after the score finishes the demo; it
   # led to the card after an answer, which asked for a sentence about an answer nobody had just given.

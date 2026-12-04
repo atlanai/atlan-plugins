@@ -63,7 +63,7 @@ class Sheet:
     def __init__(self, plan, labels=None):
         self.rows = []
         self.labels = labels or {}
-        self.steps = [{'step': n, **{k: s[k] for k in ('say', 'select', 'session') if k in s}, 'expect': s['stop'],
+        self.steps = [{'step': n, **{k: s[k] for k in ('say', 'select', 'every', 'session') if k in s}, 'expect': s['stop'],
                        'checks': {}} for n, s in enumerate(plan, 1)]
 
     def as_json(self):

@@ -1170,7 +1170,25 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
         self.assertEqual(live_labels(ship, ['demo.check.pick_fixes.fix', 'demo.check.pick_fixes.fix'], fixes),
                          'Fix 1: Fee Take Rate (Recommended), Fix 2: Gross Sales')
         self.assertEqual(live_labels(ship, 'demo.check.pick_fixes.keep', fixes), 'Keep the score')
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03): the first fix alone left misses no test again could
+        # clear; `every: true` ticks every fix the card offers, however many it shows
+        self.assertEqual(live_labels(ship, 'demo.check.pick_fixes.fix', fixes, every=True),
+                         'Fix 1: Fee Take Rate (Recommended), Fix 2: Gross Sales')
+        self.assertEqual(live_labels(ship, 'demo.check.pick_fixes.fix', fixes[1:], every=True), 'Fix 2: Gross Sales')
         self.assertEqual(live_labels(ship, 'demo.setup.ready_to_build.start', []), 'Start building')
+
+    def test_with_no_question_tool_every_fix_is_typed_as_the_card_printed_it(self):
+        from grader.expect import printed_picks
+        printed = ('Which fixes should I apply?\nFix 1: Fee take rate (Recommended): I change 2 metrics, A, B, so x.\n'
+                   'Fix 2: Sell-Through: I change Sell-Through so y.\nKeep the score: Apply nothing.')
+        self.assertEqual(printed_picks(printed, 'Fix'), ['Fix 1', 'Fix 2'])
+
+    def test_the_improve_loop_ticks_every_fix_and_ends_with_every_question_right(self):
+        # The owner's journey (2026-12-03): score with misses, fix, test again, 100%, done
+        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        pick = next(s for s in spec['steps'] if str(s.get('select', '')).startswith('demo.check.pick_fixes.'))
+        self.assertEqual((pick['select'], pick.get('every')), ('demo.check.pick_fixes.fix', True))
+        self.assertEqual(spec['checks']['outcome']['score-rises-after-fix'], {'last_at_least': 1.0})
 
     def test_every_scenario_plans_its_checks_and_reads_its_steps_from_the_flow(self):
         from grader.catalog import plan

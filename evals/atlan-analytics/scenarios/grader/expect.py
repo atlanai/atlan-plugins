@@ -3,7 +3,8 @@ wording and options from the skill's flow.json, the firm, welcome, counts and ti
 end state from the selections.
 
 A step is `say` (the person's own words) or `select` (an option, by its id in flow.json: the runner sends the
-option's label, as a question tool would; a list picks several on a multiple-choice card), with `expect`, the
+option's label, as a question tool would; a list picks several on a multiple-choice card; `every: true` picks every option of
+its kind the card offers, each fix), with `expect`, the
 question its reply must end on, or `end`: the reply ends the turn with no question (a score that waits for a typed
 reply). On a card a command composes (`options_from: given`), the label is read from the card the agent asked: the
 option whose label starts with the flow option's `match`, or for the option with none (one per fix), the first
@@ -195,11 +196,19 @@ def expand(spec: dict, plugins: Path) -> dict:
     }
 
 
-def live_labels(ship: dict, select, asked: list[dict]) -> str:
+def live_labels(ship: dict, select, asked: list[dict], every: bool = False) -> str:
     """What a select answers on the card the agent asked: each picked option's label as shown, joined as a question
-    tool joins several picks. An option of a composed card is read from the card itself (see the module's note)."""
+    tool joins several picks. An option of a composed card is read from the card itself (see the module's note). With
+    `every` (a step's `every: true`), an option with no `match` picks every such option the card offers: each fix."""
     picked = []
     for each in select if isinstance(select, list) else [select]:
+        o = option(ship, each)
+        q = ship['flow']['questions'][o['question']]
+        if every and not o.get('match') and (q.get('options_from') == 'given' or 'composed_by' in q):
+            others = [x['match'] for x in q.get('options') or [] if isinstance(x, dict) and x.get('match')]
+            picked += [x.get('label', '') for x in asked if x.get('label') and not any(x['label'].startswith(m) for m in others)
+                       and x['label'] not in picked]
+            continue
         o = option(ship, each)
         q = ship['flow']['questions'][o['question']]
         label = o['label']
@@ -215,6 +224,12 @@ def live_labels(ship: dict, select, asked: list[dict]) -> str:
                 label = next((x for x in shown if x not in picked and not any(x.startswith(m) for m in others)), label)
         picked.append(label)
     return ', '.join(picked)
+
+
+def printed_picks(printed: str, label: str) -> list[str]:
+    """Each option of a card printed for plain chat that a flow label starts ("Fix" for "Fix 1: Net revenue: I change
+    ..."), as the person types it: the label up to its number ("Fix 1")."""
+    return re.findall(rf'^\s*({re.escape(label)} \d+)\b', printed or '', re.M)
 
 
 def suggested_in(printed: str, place: int) -> str | None:
