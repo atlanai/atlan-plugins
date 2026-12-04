@@ -3,6 +3,7 @@ reply every flow command ends with, and the guard on commands a flow says need a
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -156,7 +157,7 @@ def check_position(job):
             # fixes-ask.json is that round's (a new round's is written after this score).
             'rescored': bool(pick_at) and last_score > pick_at and not (
                 (ev / 'fixes-ask.json').is_file() and (ev / 'fixes-ask.json').stat().st_mtime > last_score),
-            'last_score': last_score}
+            'last_score': last_score, 'pick_at': pick_at}
 
 
 def records_of(ev):
@@ -199,9 +200,7 @@ def check_move(job, resumed=False):
     if pos['applying'] and pos['scored'] < 2 and not pos['retest']:
         # Fixes picked, none tested yet: they are applied first. Read as "the set was running", a resumed session ran the
         # same set again on the old rules (walk at 75db274a, 2026-12-04).
-        return {'kind': 'skill', 'run': 'accuracy-check',
-                'say': f"apply the picked fixes ({pos['picked']}) in {ev / 'fixes.json'} with metrics edit --run-dir "
-                       f"{job.get('run_dir')} --evals {ev}, one at a time in order, then test the same questions again"}
+        return apply_move(job, ev, pos)
     if (pos['confirmed'] or job.get('check_picked')) and (not pos['runs'] or pos['partial'] or (pos['applying'] and pos['scored'] < 2)):
         if resumed:
             return {'kind': 'skill', 'run': 'accuracy-check',
@@ -220,6 +219,54 @@ def check_move(job, resumed=False):
         return {'kind': 'question', 'run': fixes, 'say': f'question get {fixes} --options {asked}'}
     return {'kind': 'skill', 'run': 'accuracy-check',
             'say': 'the check is under way: go on with the step its last result named, and ask no card until one names it'}
+
+
+def apply_move(job, ev, pos):
+    """The move while picked fixes wait to be applied: the next fix's own `metrics edit`, with its missed questions
+    (`--misses`, so its card names them), or, once every picked fix has a metric version newer than the pick, test
+    again. Named once for all ("apply 1+2"), a walk applied the same fixes twice and its edit cards named no missed
+    question (validation of PR 270 at 4abe142f, 2026-12-04, steps 31-44)."""
+    try:
+        fixes = json.loads((ev / 'fixes.json').read_text())
+    except (OSError, ValueError):
+        fixes = []
+    fixes = fixes if isinstance(fixes, list) else []
+    picked = str(pos['picked'] or '').split('+')
+    chosen = [(n, f) for n, f in enumerate(fixes, 1) if isinstance(f, dict) and (str(n) in picked or not all(
+        p.isdigit() for p in picked))]
+    run = job.get('run_dir')
+    request = ev / 'fix-request.json'
+    edits = []
+    for n, fix in chosen:
+        for m in fix.get('metrics') or [fix]:   # a shared fix: one edit per metric it names
+            if isinstance(m, dict) and m.get('metric') and not edited_since(run, m['metric'], pos['pick_at']):
+                edits.append((n, m['metric'], fix.get('misses') or []))
+    if not edits:
+        return {'kind': 'skill', 'run': 'accuracy-check',
+                'say': 'every picked fix is applied: test the same questions again (Test again), and ask nothing until '
+                       'its score'}
+    n, metric, misses = edits[0]
+    return {'kind': 'skill', 'run': 'accuracy-check', 'say': (
+        f'apply fix {n} of the picked fixes ({pos["picked"]}), {metric}: write {{"name": {json.dumps(metric)}, "changes": '
+        f'<fix {n}\'s changes in {ev / "fixes.json"}>, "before": <its rule_now>, "after": <its rule_proposed>}} to '
+        f'{request}, then metrics edit --run-dir {run} --evals {ev} --misses {",".join(misses)} {request}'
+        + (f'; then {len(edits) - 1} more, as job state names each' if len(edits) > 1 else '; then test the same '
+           'questions again'))}
+
+
+def edited_since(run_dir, metric, since):
+    """Whether a metric (or saved query) was changed since a time: `metrics edit` keeps the old version beside the run
+    as <name>-v<n>.json when it saves a new one."""
+    run = Path(run_dir or '')
+    try:   # a fix may name the metric by its display name; its kept versions go by its name
+        bodies = json.loads((run / 'context' / 'metrics.json').read_text())
+        metric = next((b['name'] for b in bodies if metric in (b.get('name'), b.get('display_name'))), metric)
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    slug = re.sub(r'[^a-z0-9]+', '-', str(metric).lower()).strip('-')
+    kept = [p for folder in ('metric-versions', 'query-versions') for p in (run.parent / folder / run.name).glob('*-v*.json')
+            if re.fullmatch(rf'(?:{re.escape(slug)}|{re.escape(str(metric))})-v\d+', p.stem)] if run.name else []
+    return any(p.stat().st_mtime > since for p in kept)
 
 
 def rescored_move(job, ev, scored_at):
