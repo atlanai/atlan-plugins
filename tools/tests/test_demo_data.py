@@ -5,6 +5,7 @@ import importlib.util
 import io
 import copy
 import json
+import os
 import sys
 import re
 from pathlib import Path
@@ -1338,9 +1339,20 @@ class DemoFlow(unittest.TestCase):
             job.setdefault('picked_at', {})['demo.check.pick_fixes'] = __import__('time').time() + 1
             kit.job.save_job(self.folder, job)
             self.assertEqual(status()[4][1], 'in_progress')
+            # Codex final round 5, PR 270 at 7592ae64 (2026-12-03), turn 10: a fix refused at its edit was revised through
+            # ACC fixes after the pick; fixes.json, newer than the pick, took the pick back ("Apply the fix" pending)
+            picked_at = job['picked_at']['demo.check.pick_fixes']
+            os.utime(ev / 'fixes.json', (picked_at + 5, picked_at + 5))
+            self.assertEqual(status()[4][1], 'in_progress', 'the pick holds for its round until the next score')
             (ev / 'hillclimb' / 'v1').mkdir()
             (ev / 'hillclimb' / 'v1' / 'results.jsonl').write_text('{"prompt_id": "a"}\n{"prompt_id": "b"}\n')
             self.assertEqual({s for _, s in status()}, {'completed'})
+            # Turn 11: "I'm done" at the card after the score closed the check, and the fix's items fell back to pending
+            job = kit.job.load_job(self.folder)
+            job['picks']['demo.check.after_score'] = 'done'
+            job['picked_at']['demo.check.after_score'] = picked_at + 10
+            kit.job.save_job(self.folder, job)
+            self.assertEqual({s for _, s in status()}, {'completed'}, 'a closed check keeps what it completed')
 
     def test_a_resumed_job_lands_where_the_check_stopped(self):
         # Audit #14, the walk on Fixit (2026-12-03): a session resumed mid-check landed on the card after an answer; the

@@ -135,11 +135,35 @@ def check_position(job):
                                                                   or 0) > since + 1
     if ev is None or closed or (ev / 'work' / 'skipped.json').is_file():
         return None
+    runs = scored_runs(ev)
+    full = [whole for _, whole in runs]
+    fixes = ev / 'fixes.json'
+    fixes_at = fixes.stat().st_mtime if fixes.is_file() else None
+    # A pick of the fixes holds for this round's fixes until the next score, however often they are written again: a
+    # fix refused at its edit is revised through ACC fixes after the pick, and that rewrite took the pick back and the
+    # task list with it (Codex final round 5, PR 270 at 7592ae64, turn 10: Apply the fix in progress, then pending).
+    last_score = max((at for at, whole in runs if whole), default=0)
+    pick_at = picked.get(fixes_card(job)) or 0
+    chosen = bool(fixes_at) and pick_at > max(last_score, since)
+    return {'ev': ev, 'records': records_of(ev), 'runs': len(full), 'scored': sum(full),
+            'partial': bool(full) and not full[-1], 'confirmed': (ev / 'work' / 'confirmed.json').is_file(),
+            'fixes_at': fixes_at, 'fixes_picked': chosen,
+            # Fixes picked to apply (not Keep the score): a test again follows.
+            'applying': chosen and job['picks'].get(fixes_card(job)) != 'keep'}
+
+
+def records_of(ev):
+    """How many questions the check's set holds."""
     try:
-        records = len((json.loads((ev / 'work' / 'spec.json').read_text()) or {}).get('records') or [])
+        return len((json.loads((ev / 'work' / 'spec.json').read_text()) or {}).get('records') or [])
     except (OSError, ValueError):
-        records = 0
-    full = []
+        return 0
+
+
+def scored_runs(ev):
+    """The check's runs on its set (the raw-source pass aside), oldest first: when each was last written and whether
+    every question has its row."""
+    records, runs = records_of(ev), []
     for d in sorted((d for d in (ev / 'hillclimb').glob('*') if d.name != 'raw' and (d / 'results.jsonl').is_file()),
                     key=lambda d: (d / 'results.jsonl').stat().st_mtime):
         ids = set()
@@ -148,15 +172,8 @@ def check_position(job):
                 ids.add(json.loads(line).get('prompt_id'))
             except (ValueError, AttributeError):
                 continue
-        full.append(len(ids - {None}) >= records > 0)
-    fixes = ev / 'fixes.json'
-    fixes_at = fixes.stat().st_mtime if fixes.is_file() else None
-    return {'ev': ev, 'records': records, 'runs': len(full), 'scored': sum(full), 'partial': bool(full) and not full[-1],
-            'confirmed': (ev / 'work' / 'confirmed.json').is_file(), 'fixes_at': fixes_at,
-            'fixes_picked': bool(fixes_at) and (picked.get(fixes_card(job)) or 0) >= fixes_at,
-            # Fixes picked to apply (not Keep the score): a test again follows.
-            'applying': bool(fixes_at) and (picked.get(fixes_card(job)) or 0) >= fixes_at
-            and job['picks'].get(fixes_card(job)) != 'keep'}
+        runs.append(((d / 'results.jsonl').stat().st_mtime, len(ids - {None}) >= records > 0))
+    return runs
 
 
 def check_move(job, resumed=False):
@@ -317,8 +334,11 @@ def flow_items(job, phase, done):
         elif command == 'ACC fixes':
             ok, ready = True, True
         elif command == 'ACC result':
-            ok = pos.get('scored', 0) >= 1 + fixes_seen or (not pos and ev is not None and fixes_seen == 0
-                                                             and any((ev / 'hillclimb').glob('*/results.jsonl')))
+            # A closed check (the card after its score picked) has no position: its scores are still in its folder.
+            # Read from the position alone, the fix's items fell back to pending once the check closed (Codex final
+            # round 5, PR 270 at 7592ae64, turn 11: "Apply the fix" and "Test again" back to pending at "I'm done").
+            scored = pos['scored'] if pos else sum(whole for _, whole in scored_runs(ev)) if ev is not None else 0
+            ok = scored >= 1 + fixes_seen
             ready = (pos.get('confirmed') or job.get('check_picked')) and (not fixes_seen or pos.get('applying'))
         else:
             ok, ready = False, True
