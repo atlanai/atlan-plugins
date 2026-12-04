@@ -37,7 +37,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from grader.expect import SUGGESTED, labelled_from, live_labels, sent, shipped, suggested_in  # noqa: E402  what each step sends: its words, or the option's label
+from grader.expect import SUGGESTED, labelled_from, live_labels, printed_picks, sent, shipped, suggested_in  # noqa: E402  what each step sends: its words, or the option's label
 TOOLS = 'Bash Read Write Edit Glob Grep Skill Agent TodoWrite TaskCreate TaskUpdate AskUserQuestion'
 # Every run: a headless run has no one to close a browser window.
 NO_BROWSER = 'Never open a browser or an app (no open, osascript or webbrowser); print links instead.'
@@ -205,7 +205,7 @@ def run_claude(scenario: str, plugins: Path, out: Path, model: str | None = None
                                        '--permission-prompt-tool', 'stdio'], project, env)
             if live.pending and 'select' in turn:   # the label as the card the agent asked shows it
                 asked = [o for q in live.pending['request']['input'].get('questions', []) for o in q.get('options', [])]
-                words = live_labels(ship, turn['select'], asked)
+                words = live_labels(ship, turn['select'], asked, turn.get('every', False))
             ended = live.step(words)
             seconds = round(time.time() - start)
             meta = {'session_id': live.session_id, 'duration_ms': seconds * 1000, 'total_cost_usd': live.cost,
@@ -226,6 +226,12 @@ def run_claude(scenario: str, plugins: Path, out: Path, model: str | None = None
                 except (OSError, ValueError):
                     printed = ''
                 words = suggested_in(printed, int(words[len(SUGGESTED):])) or words
+            if turn.get('every') and n > 1:   # every fix, as the last turn's card printed them ("Fix 1, Fix 2")
+                try:
+                    printed = json.loads((out / f'turn{n - 1}.json').read_text()).get('result', '')
+                except (OSError, ValueError):
+                    printed = ''
+                words = ', '.join(printed_picks(printed, words)) or words
             args = base + ['-p', words, '--permission-mode', 'acceptEdits', '--output-format', 'json',
                            '--disallowedTools', host['disallow']]
             if session:
@@ -294,6 +300,11 @@ def run_codex(scenario: str, plugins: Path, out: Path, model: str | None = None)
                     if line.strip()]
             printed = next((i.get('text', '') for i in reversed(said) if i.get('type') == 'agent_message'), '')
             words = suggested_in(printed, int(words[len(SUGGESTED):])) or words
+        if step.get('every') and n > 1:   # every fix, as the last turn's card printed them ("Fix 1, Fix 2")
+            said = [json.loads(line).get('item', {}) for line in (out / f'turn{n - 1}.events.jsonl').read_text().splitlines()
+                    if line.strip()]
+            printed = next((i.get('text', '') for i in reversed(said) if i.get('type') == 'agent_message'), '')
+            words = ', '.join(printed_picks(printed, words)) or words
         prompt = words if thread else f'{CODEX_NOTE}\n\n{words}'
         args = (['codex', 'exec', 'resume', thread] if thread else ['codex', 'exec', '-C', str(project)]) + \
             ['--json', '--skip-git-repo-check', '-c', 'sandbox_mode="danger-full-access"', '-c', 'approval_policy="never"', prompt]
