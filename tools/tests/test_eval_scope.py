@@ -714,8 +714,10 @@ class ScopeTest(unittest.TestCase):
             out = subprocess.run([sys.executable, str(CHECK), command, "--help"], capture_output=True, text=True).stdout
             return set(re.findall(r"--[a-z][a-z-]*", out))
         def side_views(value):
-            if isinstance(value, dict):
-                return [x for v in value.values() for x in side_views(v)]
+            if isinstance(value, dict):   # a result's side_view field: each instruction, as its own line read
+                return [x for k, v in value.items() for x in
+                        (["side view: " + json.dumps(i) for i in (v if isinstance(v, list) else [v])] if k == "side_view"
+                         else side_views(v))]
             if isinstance(value, list):
                 return [x for v in value for x in side_views(v)]
             return [l for l in str(value).splitlines() if l.startswith("side view: ")]

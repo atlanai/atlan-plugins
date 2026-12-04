@@ -3476,7 +3476,8 @@ def main(argv=None) -> int:
     except Exception as e:  # noqa: BLE001
         print(json.dumps({"status": "ERROR", "error": f"{type(e).__name__}: {e}"}, indent=1))
         return 1
-    print(json.dumps(out, indent=1, default=str))
+    import side_view
+    print(json.dumps(side_view.lifted(out), indent=1, default=str))
     return 1 if out.get("status") == "ERROR" else (2 if out.get("status") == "BLOCKED" else 0)
 
 

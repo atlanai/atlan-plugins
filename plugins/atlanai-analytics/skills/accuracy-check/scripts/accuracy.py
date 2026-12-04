@@ -357,7 +357,7 @@ def cmd_result(a) -> dict:
     out["misses_text"] = misses_text(ev) if out["misses"] else ""
     out["score_text"] = "\n\n".join(x for x in (out["text"], out["misses_text"], out["reply_line"]) if x)
     out["next"] = after_result(ev, bool(out["misses"]))
-    out.update({k: compared[k] for k in ("show_first", "visual") if k in compared})
+    out.update({k: compared[k] for k in ("show_first", "visual", "side_view") if k in compared})
     if a.widget:
         out["widget"] = compared.get("widget") or ""
     return with_tasks(out, [(c, "completed") for c in CHECK_TASKS + (FIX_TASKS if len(runs) > 1 else ())], job_here(ev))

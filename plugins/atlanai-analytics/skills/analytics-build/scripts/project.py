@@ -1568,9 +1568,11 @@ def main():
         if isinstance(result, str):
             print(result)
         else:
+            import side_view
+            result = side_view.lifted(result)
             output = json.dumps(result, allow_nan=False)
             # A moment handed over rides along whatever its size: only the result's own fields move it to a file.
-            own = json.dumps({k: v for k, v in result.items() if k not in ('show_first', 'visual')}, allow_nan=False)
+            own = json.dumps({k: v for k, v in result.items() if k not in ('show_first', 'visual', 'side_view')}, allow_nan=False)
             if len(own.encode()) > 4096 and not args.full:
                 # A file per call: the accuracy check runs its answers at once, and one file per command let a large
                 # result overwrite another, so an answer read another question's rows. A day's results are kept.

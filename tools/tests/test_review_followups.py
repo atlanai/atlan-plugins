@@ -209,15 +209,19 @@ class ChipsCarried(unittest.TestCase):
                                                 capture_output=True, text=True, env=env).stdout)
         first = ask()
         self.assertIn('show_first', first)
-        self.assertIn('side view:', first['show_first'])
+        self.assertNotIn('side view:', first['show_first'])
+        views = first['side_view'] if isinstance(first['side_view'], list) else [first['side_view']]
+        self.assertTrue(views and all('next' in v for v in views), 'each moment\'s instruction, beside the block')
         self.assertIn('show_first', first['visual'])
         self.assertNotIn(due[0], side_view.due(run), 'handed over is shown')
-        later = [ask().get('show_first', '') for _ in range(4)]
-        # Each chip comes once. In a terminal the checks' chip waits for the save question, so only its pointer stays.
+        got = [ask() for _ in range(4)]
+        later = [g.get('show_first', '') for g in got]
+        # Each chip comes once. In a terminal the checks' chip waits for the save question, so only its pointer stays,
+        # beside the (empty) block.
         self.assertNotIn(first['show_first'].split('\n')[0], ''.join(later))
         self.assertEqual(side_view.due(run), ['context'])
         self.assertNotIn('**', later[-1])
-        self.assertIn('question save', later[-1])
+        self.assertIn('question save', json.dumps(got[-1].get('side_view')))
 
     def test_the_build_wait_hands_over_the_chip_with_the_step_that_ended(self):
         import io

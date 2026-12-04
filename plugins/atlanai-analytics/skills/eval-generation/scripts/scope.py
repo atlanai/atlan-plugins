@@ -575,7 +575,7 @@ def _questions_chip(gen: pathlib.Path, run) -> dict:
     if not run:  # Drafts made before inputs recorded the selected run, in <project>/.atlan-analytics/evals/gen.
         matches = [r for r in built_runs(gen.parents[3]) if r.name == gen.name]
         run = matches[0] if len(matches) == 1 else None
-    return side_view.handed(side_view.show_card(run, 'questions', questions_dir=gen)) if run else {}
+    return side_view.lifted(side_view.handed(side_view.show_card(run, 'questions', questions_dir=gen))) if run else {}
 
 
 def cmd_ready(a) -> dict:
