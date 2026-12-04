@@ -229,10 +229,10 @@ def _with_every_member(leaf: str, select: list[str], n_groups: int, gexprs: list
                 mine.append(p)
         # A text column the model compares case- and trailing-space-insensitively is one
         # member per folded value (seen live: 'north' and 'North' are one region), shown by
-        # the spelling the rows show.
+        # a spelling of the imported value, which has had its trailing spaces removed.
         mine_idx = [i for i, o in enumerate(owner) if o == a]
         fold = [i for i in mine_idx if i in folded]
-        cols = [f"MIN({gexprs[i]}) AS g{i}" if i in folded else f"{gexprs[i]} AS g{i}"
+        cols = [f"MIN(RTRIM({gexprs[i]})) AS g{i}" if i in folded else f"{gexprs[i]} AS g{i}"
                 for i in mine_idx]
         frm = (f"{src} {alias}" if a == alias else f"{tree[a][0]} {a}")
         body = (("SELECT " if fold else "SELECT DISTINCT ")

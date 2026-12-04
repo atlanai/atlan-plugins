@@ -636,7 +636,7 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
     # without trailing spaces (`text_key`) keeps ONE value for 'Retail', 'retail' and 'Retail '
     # (seen live): such a column is grouped by its folded key and shows one spelling of it.
     # Which spelling the model keeps is the first it loaded, which no statement can know; the
-    # statement shows the least (MIN), and a reader compares the members by their key.
+    # statement shows the least (MIN) of the spellings after import removes trailing spaces.
     inv_table = {_bare(v): str(k).lower() for k, v in (table_of or {}).items()}
     folded: set[int] = set()
     # The source groups the text (DirectQuery) and keeps 'Retail' and 'retail' apart, but the
@@ -667,7 +667,7 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
             res.reason = f"grouping calc {g!r}: {exc}"
             return res
         if i in folded:
-            select.append(f"MIN({expr}) AS "
+            select.append(f"MIN(RTRIM({expr})) AS "
                           f"{_measure_alias(g) if g.lower() in calc_names else _legal(g)}")
             res.rules_used.append("engine.text_key_group")
             continue

@@ -156,6 +156,42 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
             db.execute(statement)
         return sorted(db.execute(sql).fetchall(), key=lambda r: tuple(str(v) for v in r))
 
+    @unittest.skipUnless(DUCKDB, 'needs DuckDB')
+    def test_imported_text_group_labels_drop_only_trailing_spaces(self):
+        import duckdb
+        import sqlglot
+        from metrics_agent.lib.sqlshape import key_displays
+
+        unit = {'warehouse_tables': ['labels'], 'group_by': ['label'],
+                'group_by_tables': ['labels'], 'filters': [], 'join_graph': [],
+                'measures': [{'name': 'Amount', 'formula_language': 'dax',
+                              'formula': 'SUM(Labels[amount])'}]}
+        with duckdb.connect() as db:
+            db.execute('CREATE TABLE labels(label VARCHAR, amount INT)')
+            db.execute("INSERT INTO labels VALUES (' North  ', 2), (' North ', 3), "
+                       "('North ', 7), ('Idle ', NULL), (NULL, 1)")
+            for blanks in ('hidden', 'shown'):
+                with self.subTest(blank_rows=blanks):
+                    got = bicompile.compile_unit(
+                        dict(unit, blank_rows=blanks), self.rules, 'duckdb',
+                        columns={'labels': {'label', 'amount'}}, text_key=True,
+                        types={('labels', 'label'): 'string'})
+                    self.assertEqual(got.coverage, 'translated', got.reason)
+                    expected = [(' North', 5), ('North', 7), (None, 1)]
+                    if blanks == 'shown':
+                        expected.append(('Idle', None))
+                    self.assertCountEqual(db.execute(got.sql).fetchall(), expected)
+                    if blanks == 'hidden':
+                        select = sqlglot.parse_one(got.sql, read='duckdb')
+                        self.assertEqual(key_displays(select), {id(select.expressions[0])})
+
+            got = bicompile.compile_unit(
+                dict(unit, blank_rows='hidden'), self.rules, 'duckdb',
+                columns={'labels': {'label', 'amount'}}, text_key='source',
+                types={('labels', 'label'): 'string'})
+            self.assertCountEqual(db.execute(got.sql).fetchall(),
+                                  [(' North  ', 2), (' North ', 3), ('North ', 7), (None, 1)])
+
     # -- CROSSFILTER's one-way directions
     def test_one_way_on_a_one_to_one_relationship_is_refused(self):
         for name in ('Profiles One Way', 'Profiles Left', 'Profiles Right'):
