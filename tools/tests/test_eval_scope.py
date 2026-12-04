@@ -432,6 +432,16 @@ class ScopeTest(unittest.TestCase):
             self.assertNotIn("widget", out)
             self.assertEqual(acc.cmd_result(ns(widget=True))["widget"], "<div>card</div>")
             self.assertEqual(acc.cmd_result(ns(generated=True))["source"], acc.SOURCE)
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03): with its card drawn, the before and after was said again
+        # in a line above the score; the result leaves it out where the card shows it
+        with mock.patch.object(acc, "_score", lambda e, v: scores[v]), \
+                mock.patch.object(acc, "_compare", lambda e, after: {"report": "card", "show_first": "Your agent got 7 of 7",
+                                                                     "result": result}):
+            self.assertEqual(acc.cmd_result(ns())["lines"]["before_after"], "")
+        with mock.patch.object(acc, "_score", lambda e, v: scores[v]), \
+                mock.patch.object(acc, "_compare", lambda e, after: compared.append(after) or
+                                  {"report": "card", "widget": "<div>card</div>",
+                                   "result": before_fix if after == "baseline" else result}):
             with mock.patch.object(acc, "_compare", lambda e, after: {"report": "card", "result": {
                     **result, "all_right": False, "accuracy": 86, "misses": [{"number": 3, "question": "Q?"}]}}):
                 self.assertEqual(acc.cmd_result(ns())["banner"], "")  # no banner with a miss left

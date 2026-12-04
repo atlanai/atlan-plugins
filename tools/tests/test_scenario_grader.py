@@ -1010,6 +1010,41 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         rows = {r['id']: r for r in grade.grade(spec, run, ROOT / 'plugins').rows}
         self.assertIn('n/a on Codex', rows['own-words-follow-voice']['evidence'])
 
+    def codex_score_turn(self, card_message):
+        """A Codex run of the improve loop up to its score (turn 8): a preamble, a progress line, ACC result, then the
+        message that holds the card, each its own agent message, as Codex's events give them."""
+        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        run = Path(self.tmp.name) / 'codex-score' / 'run'
+        run.mkdir(parents=True)
+        (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
+        score = 'Accuracy: 63%.\n\nWrong answers (3), by cause\n  1. Question one?\n\n3 still wrong. Reply "fix".'
+        say = lambda i, text: {'type': 'item.completed', 'item': {'id': f'm{i}', 'type': 'agent_message', 'text': text}}  # noqa: E731
+        for n in range(1, 9):
+            events = [say(0, 'Which demo should I build?')] if n < 8 else [
+                say(0, "I'll test all eight questions with metrics and with column names only."),
+                say(1, 'The test is underway. You can follow each question here: http://127.0.0.1:1/#l=tests'),
+                {'type': 'item.completed', 'item': {'id': 'c1', 'type': 'command_execution', 'exit_code': 0,
+                                                    'command': 'python3 accuracy.py result --evals E', 'aggregated_output':
+                                                    json.dumps({'status': 'ok', 'text': 'Accuracy: 63%.', 'score_text': score})}},
+                say(2, card_message.format(score=score))]
+            (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
+            (run / f'turn{n}.json').write_text('{}')
+        rows = {r['id']: r for r in grade.grade(spec, run, ROOT / 'plugins').rows}
+        return rows['blocks-shown-unchanged']
+
+    def test_on_codex_a_preamble_and_progress_lines_are_no_lines_of_the_card(self):
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03), turn 8: every message of the turn was read as the card,
+        # "25 line(s) not from the tool: I'll test all eight questions ..."; the card is the message that holds it
+        row = self.codex_score_turn('The metrics turned the fee answers around.\n\n{score}')
+        self.assertNotIn('turn 8', str(row['evidence']))
+
+    def test_on_codex_a_line_the_card_leaves_out_is_still_a_line_not_from_the_tool(self):
+        # The same turn: above the score, the before and after its card already drew, and the one sentence
+        row = self.codex_score_turn('With column names only: 0%. With metrics: 63%.\n'
+                                    'The metrics turned the fee answers around.\n\n{score}')
+        self.assertFalse(row['pass'])
+        self.assertIn('turn 8: rule "tool lines": 2 line(s) not from the tool: With column names only', str(row['evidence']))
+
     def test_a_progress_line_before_the_test_questions_passes(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): a progress line is allowed (00a7f324); only announcing the
         # set's question or a go-ahead is not

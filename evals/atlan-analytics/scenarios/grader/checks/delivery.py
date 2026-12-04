@@ -420,8 +420,9 @@ def text_cards(r):
             if (q := r.x['flow']['questions'].get(step['stop']) or {}).get('text_from')]
 
 
-def tool_lines(r, upto):
-    """Every line of a `text` a skill's own script returned (accuracy.py result, the score's lines), up to a turn."""
+def tool_lines(r, upto, key='text'):
+    """The lines of the card a skill's own script computed (accuracy.py result: its `text`, or the field the card's
+    `text_key` names, the score with its misses), from the last such result up to a turn: the card shows that one."""
     lines = set()
     for t in r.ts[:upto]:
         ids = {c.get('id') for c in t['calls'] if c['name'] == 'Bash' and 'accuracy.py' in c['input'].get('command', '')}
@@ -434,24 +435,32 @@ def tool_lines(r, upto):
                     res = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(res, dict) and isinstance(res.get('text'), str):
-                    lines |= {norm(x) for x in res['text'].splitlines() if x.strip()}
+                if isinstance(res, dict) and isinstance(res.get(key) or res.get('text'), str):
+                    lines = {norm(x) for x in (res.get(key) or res['text']).splitlines() if x.strip()}
                 break
     return lines
+
+
+def card_message(t, given):
+    """With no question tool, the message that holds the card: the turn's last message with a line of the tool's. Every
+    message of the turn read as one held Codex's preamble and its progress lines, each one counted on the card (Codex
+    final round 4, PR 270 at 66e6706a, turn 8: "25 line(s) not from the tool: I'll test all eight questions ...")."""
+    held = [x for x in t['text'] if any(norm(line) in given for line in x.splitlines())]
+    return held[-1] if held else t['shown']
 
 
 def tool_lines_shown(r, cards):
     steps = {}
     for n, q in cards:
         t = r.turn_at(n - 1)
-        given = tool_lines(r, n)
+        given = tool_lines(r, n, q.get('text_key') or 'text')
         if t is None or not given:
             steps[n] = (False, 'no reply' if t is None else 'no lines from the command the card names')
             continue
         shown = [c['input']['questions'][-1].get('question', '') for c in t['calls']
-                 if c['name'] == 'AskUserQuestion' and c['input'].get('questions')] or [t['shown']]
+                 if c['name'] == 'AskUserQuestion' and c['input'].get('questions')] or [card_message(t, given)]
         body = [norm(x) for x in shown[-1].splitlines() if x.strip()]
-        at = max((i for i, x in enumerate(body) if norm(q['question']) in x), default=len(body))
+        at = max((i for i, x in enumerate(body) if q['question'] and norm(q['question']) in x), default=len(body))
         own = [x for x in body[:at] if x not in given]
         missing = [x for x in given if x not in body]
         ok = len(own) <= 1 and not missing
