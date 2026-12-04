@@ -252,5 +252,26 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         self.assertNotIn('LEFT JOIN shop.sales.orders', sql)
 
 
+    @unittest.skipUnless(DUCKDB, 'needs DuckDB')
+    def test_relationship_override_uses_source_keys_for_both_endpoints(self):
+        graph = [_edge('orders', 'item_id', 'items', 'item_id'),
+                 dict(_edge('orders', 'qty', 'items', 'item_id'), is_active=False)]
+        alternate = 'CALCULATE(COUNTROWS(Orders), USERELATIONSHIP(Orders[Alternate Key], Items[Key]))'
+        unit = {'unit_id': 'u', 'warehouse_tables': [TABLE_OF['orders'], TABLE_OF['items']],
+                'join_graph': graph, 'filters': [], 'group_by': ['colour'],
+                'group_by_tables': [TABLE_OF['items']], 'blank_rows': 'hidden',
+                'measures': [{'name': name, 'formula_language': 'dax', 'formula': formula}
+                             for name, formula in [('Ordinary', 'COUNTROWS(Orders)'), ('Alternate', alternate)]]}
+        mapping = {('orders', 'alternate key'): 'Qty', ('items', 'key'): 'ITEM_ID'}
+        def compile_report():
+            return bicompile.compile_unit(unit, self.rules, 'duckdb', columns=COLUMNS,
+                                          table_of=TABLE_OF, renames=mapping)
+        result = compile_report()
+        self.assertEqual(result.coverage, 'translated', result.reason)
+        self.assertEqual(self.rows(result.sql), [('Blue', 2, 1), ('Red', 2, 3)])
+        unit['measures'] = [dict(unit['measures'][1], formula=alternate.replace('Alternate Key', 'order_id'))]
+        self.assertIn('does not declare', str(compile_report().reason))
+
+
 if __name__ == '__main__':
     unittest.main()

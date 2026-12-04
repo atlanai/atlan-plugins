@@ -1224,7 +1224,7 @@ class _Parser:
         and gave a number."""
         if not how.startswith("ONEWAY"):
             return
-        hit = _spec_edge(self.ctx.graph, key)
+        hit = _spec_edge(self.ctx.graph, key, self.ctx.renames)
         if hit is None:
             return
         edge = self.ctx.graph[hit]
