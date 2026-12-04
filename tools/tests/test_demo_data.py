@@ -1048,6 +1048,29 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual((answered['next']['kind'], answered['next']['run']), ('question', 'demo.save.where_to_keep'))
         self.assertEqual(calls, [], 'an answer on a detour ticks no step')
 
+    def test_a_card_asked_again_after_a_detour_is_its_question_and_options(self):
+        # demo-off-script, Codex at aa79bcd8 (2026-12-04), turn 5: the save card asked again after a data question carried
+        # the whole build summary again; the model cut it and reworded the options. Asked again, it is the question and
+        # its options, as given.
+        self.at(['sources', 'test'], **{'demo.setup.pick_demo': 'yard', 'demo.setup.ready_to_build': 'start',
+                                        'demo.scope.build_from': 'dashboard'})
+        job = kit.job.load_job(self.folder)
+        job['run_dir'] = str(self.folder / 'run')
+        kit.job.save_job(self.folder, job)
+        made = {'header': 'Save', 'question': 'Your agent is built.\nI checked it.\n\nWhere do you want to store your context?',
+                'options': [{'label': 'Save to Atlan Trident', 'description': 'Everyone with access.'},
+                            {'label': 'Keep it on this machine', 'description': 'Only here.'}]}
+        with mock.patch.object(kit.questions, 'project', return_value=made):
+            first = kit.questions.get_question(self.folder, 'demo.save.where_to_keep')
+            kit.questions.aside(self.folder, 'demo.save.where_to_keep', 'How many jobs ran in total?')
+            again = kit.questions.get_question(self.folder, 'demo.save.where_to_keep')
+            after = kit.questions.get_question(self.folder, 'demo.save.where_to_keep')
+        self.assertTrue(first['print'].startswith('Your agent is built.'))
+        self.assertEqual(again['print'], 'Where do you want to store your context?\n'
+                                         'Save to Atlan Trident: Everyone with access.\nKeep it on this machine: Only here.')
+        self.assertEqual(again['ask_native']['question'], 'Where do you want to store your context?')
+        self.assertEqual(after['print'], first['print'], 'only the get right after the detour is short')
+
     def test_an_off_script_reply_after_an_answer_returns_to_that_card(self):
         # demo-off-script (2026-12-03), turn 12: a follow-up after an answer, answered with no card after it.
         self.at(['sources', 'test', 'save', 'ask'], **{'demo.setup.pick_demo': 'yard'})
