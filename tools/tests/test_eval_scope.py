@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCOPE = ROOT / "plugins/atlanai-analytics/skills/eval-generation/scripts/scope.py"
 CHECK = ROOT / "plugins/atlanai-analytics/skills/accuracy-check/scripts/check.py"
+FLOW = ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json"
 ACC = ROOT / "plugins/atlanai-analytics/skills/accuracy-check/scripts/accuracy.py"
 sys.path.insert(0, str(ACC.parent))
 sys.path.insert(0, str(CHECK.parent))
@@ -1064,6 +1065,11 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(self.check("edit", "--evals", str(ev), "--question", "2", "--text", "no question mark")["status"], "BLOCKED")
         res = self.check("edit", "--evals", str(ev), "--question", "2", "--text", "  What was net revenue in June 2026?  ")
         self.assertEqual((res["question"], res["id"], res["to"]), (2, "b", "What was net revenue in June 2026?"))
+        # Validation of PR 270 at 4abe142f (2026-12-04): a reword keeps the trusted SQL, so its meaning must stay; the
+        # Edit relay and the edit's result both say so, and name the drop for a change of meaning.
+        for said in (res["next"], check.ASK_NOW, json.dumps(json.loads(FLOW.read_text())["questions"]["demo.check.run_set"])):
+            self.assertIn("keeps the question's meaning", said)
+            self.assertIn("CHECK drop", said)
         cases = [json.loads(l) for l in (ev / "eval" / "cases.jsonl").read_text().splitlines()]
         self.assertEqual(cases[1]["question"], "What was net revenue in June 2026?")
         self.assertEqual(json.loads((sets / "finance.jsonl").read_text().splitlines()[1])["question"],

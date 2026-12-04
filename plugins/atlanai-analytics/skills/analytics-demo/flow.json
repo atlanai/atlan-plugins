@@ -417,7 +417,7 @@
      "leads_to": {
       "kind": "wait",
       "print": "Which questions should I change, and how?",
-      "say": "end the turn on print; on their reply, change them with CHECK edit (the new wording as --text - <<'EOF', on the lines before EOF) and CHECK drop, as accuracy-check says",
+      "say": "end the turn on print; on their reply, change them with CHECK edit (the new wording as --text - <<'EOF', on the lines before EOF) and CHECK drop, as accuracy-check says. A reword keeps the question's meaning: its trusted SQL and known answer stay as they are, so a change that asks for something else (another period, measure, filter or grouping) drops that question with CHECK drop instead",
       "then": {
        "kind": "question",
        "run": "demo.check.run_set",
