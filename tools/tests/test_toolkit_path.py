@@ -61,5 +61,31 @@ class CheckResultsNameTheToolkit(unittest.TestCase):
             self.assertNotIn('toolkit', check.with_toolkit({'status': 'ok'}, mock.Mock(evals=None)))
 
 
+class AnsweredScore(unittest.TestCase):
+    def test_after_keep_acc_result_offers_fix_or_keep_no_more(self):
+        # Validation of PR 270 at 89466741 (2026-12-04): after keep, ACC result's reply_line still offered fix or keep.
+        import argparse
+        from unittest import mock
+        sys.path.insert(0, str(TOOLKIT.parents[2] / 'accuracy-check' / 'scripts'))
+        import accuracy
+        res = {'accuracy': 50, 'baseline': 0, 'lift': 50, 'outcome': 'ahead', 'questions': 2, 'small_set': True,
+               'misses': ['b'], 'turned_around': [], 'lost': [], 'left_out': [], 'lines': {'accuracy': 'Accuracy: 50%.'}}
+        lines = {}
+        for answered in (set(), {'demo.check.score'}):
+            with tempfile.TemporaryDirectory() as ev, \
+                    mock.patch.object(accuracy, '_runs', return_value=['baseline']), \
+                    mock.patch.object(accuracy, '_compare', return_value={'result': res}), \
+                    mock.patch.object(accuracy, 'misses_text', return_value='  2. b?'), \
+                    mock.patch.object(accuracy, 'score_cards', return_value={'score': 'demo.check.score'}), \
+                    mock.patch.object(accuracy, 'answered_since_score', return_value=answered), \
+                    mock.patch.object(accuracy, 'after_result', return_value={}), \
+                    mock.patch.object(accuracy, 'job_here', return_value=None):
+                got = accuracy.cmd_result(argparse.Namespace(evals=ev, generated=False, widget=False))
+            lines[bool(answered)] = (got['reply_line'], got['score_text'])
+        self.assertIn('Reply "keep"', lines[False][0])
+        self.assertEqual(lines[True][0], '')
+        self.assertNotIn('Reply', lines[True][1])
+
+
 if __name__ == '__main__':
     unittest.main()
