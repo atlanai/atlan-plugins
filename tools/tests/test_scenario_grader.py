@@ -649,6 +649,19 @@ CASES = [
                     'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
          'shown': ['What would you like to do next?']},
      'turn 9 (demo.check.pick_fixes): no card composed'),
+    # Constructed from the validation walk of PR 270 at 4abe142f (2026-12-04), steps 50-55: the test again scored 100%,
+    # and `job state` named that round's fixes card; the card after the score never came
+    ('expected-sequence-followed', 'state-sent-back-to-the-old-fixes-card', {'reconstructed': True,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
+                    'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.', 'next': {
+                        'kind': 'question', 'run': 'demo.check.after_score'}})},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'},
+                    'result': json.dumps({'next': {'kind': 'question', 'run': 'demo.check.pick_fixes'}})},
+                   {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options E/fixes-ask.json'},
+                    'result': json.dumps({'id': 'demo.check.pick_fixes'})}],
+         'shown': ['Which fixes should I apply?']},
+     "turn 10 (demo.check.after_score): missing ['What would you like to do next?']: ended on demo.check.pick_fixes"),
     # Validation of PR 270 at bfa8f098 (2026-12-03): after a partial collect the tracker said the run was done; the list
     # must not run ahead of the tracker either
     ('task-list-follows-work', 'run-ticked-before-every-question-scored', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
