@@ -2,6 +2,7 @@
 woke the session for a message, the session scripted the scoring and edited a score by hand, a large result reached the
 scorer as a pointer, the check was not offered after an answer, and recording an answer returned the whole run."""
 import argparse
+import os
 import json
 from pathlib import Path
 import sys
@@ -152,6 +153,25 @@ class CollectedInTheForeground(unittest.TestCase):
         self.assertIn('write nothing', out['next'])
         parsed = analytics_eval.build_parser().parse_args(['collect', '--dir', 'E', '--run', 'R', '--via', 'local'])
         self.assertEqual(parsed.wait, analytics_eval.COLLECT_WAIT_S)
+
+    def test_a_codex_helper_named_by_its_spawn_name_is_found_by_collect(self):
+        # Codex improve loop at aa79bcd8 (2026-12-04), turn 8: Codex's agent tool returns no transcript path, so the
+        # model searched Codex's own session folder for its helpers' files. collect takes the name a helper was spawned
+        # with and finds its transcript itself; the relay says so, and never to search the host's folders.
+        store = self.root / 'codex-home' / 'sessions' / '2026' / '12' / '03'
+        store.mkdir(parents=True)
+        meta = lambda path: json.dumps({'type': 'session_meta', 'payload': {'source': {'subagent': {'thread_spawn': {  # noqa: E731
+            'agent_path': path}}}}})
+        (store / 'rollout-2026-12-03T20-23-27-a.jsonl').write_text(meta('/root/b01') + '\n')
+        (store / 'rollout-2026-12-03T20-24-00-b.jsonl').write_text(meta('/root/r01') + '\n')
+        with mock.patch.dict(os.environ, {'CODEX_HOME': str(self.root / 'codex-home')}):
+            self.assertEqual(analytics_eval.host_transcript('b01'), str(store / 'rollout-2026-12-03T20-23-27-a.jsonl'))
+            self.assertEqual(analytics_eval.host_transcript('nobody'), 'nobody', 'not spawned yet: still waiting')
+        self.assertEqual(analytics_eval.host_transcript('/tmp/x.output'), '/tmp/x.output', 'an output_file as given')
+        out = analytics_eval.cmd_todo(argparse.Namespace(dir=str(self.ev), variant='baseline', ids='all',
+                                                         questions=None, reps=1))
+        self.assertIn("the name you spawned it with", out['next'])
+        self.assertIn("Never search the host's own session or config folders", out['next'])
 
     def test_todo_says_to_start_every_helper_at_once_and_wait_in_the_same_turn(self):
         # Desktop session, PR 270 at b2624d3c (2026-12-03): every Agent call returned "Async agent launched", and each
