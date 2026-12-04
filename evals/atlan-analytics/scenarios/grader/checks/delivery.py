@@ -548,7 +548,10 @@ def tool_lines_shown(r, cards):
                  if c['name'] == 'AskUserQuestion' and c['input'].get('questions')] or [card_message(t, given)]
         body = [norm(x) for x in shown[-1].splitlines() if x.strip()]
         at = max((i for i, x in enumerate(body) if q['question'] and norm(q['question']) in x), default=len(body))
-        own = [x for x in body[:at] if x not in given]
+        # A block a tool handed over that turn (before-after's show_first) shown above the card is that tool's, graded
+        # "as given", not a line of the model's on the card (Codex improve loop, final round 11, turn 8).
+        blocks = {norm(x) for kind, b in handed_over(t) if kind == 'show_first' for x in b.splitlines() if x.strip()}
+        own = [x for x in body[:at] if x not in given and x not in blocks]
         missing = [x for x in given if x not in body]
         # The one sentence a card declares (its free_text); a card that declares none takes no line of the model's own
         # (Codex improve loop at aa79bcd8, turn 8: "With column names only: 0%. With metrics: 75%." above the score

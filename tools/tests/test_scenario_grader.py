@@ -1186,9 +1186,10 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                 row = {r['id']: r for r in grade.grade(copy.deepcopy(self.spec), run, ROOT / 'plugins').rows}['own-words-follow-voice']
                 self.assertEqual(row['pass'], passes, row['evidence'])
 
-    def codex_score_turn(self, card_message):
+    def codex_score_turn(self, card_message, before_after=None):
         """A Codex run of the improve loop up to its score (turn 8): a preamble, a progress line, ACC result, then the
-        message that holds the card, each its own agent message, as Codex's events give them."""
+        message that holds the card, each its own agent message, as Codex's events give them; `before_after`: the block
+        `analytics_eval.py before-after` hands over (`show_first`) before the score."""
         spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         run = Path(self.tmp.name) / 'codex-score' / 'run'
         run.mkdir(parents=True)
@@ -1202,6 +1203,9 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                 {'type': 'item.completed', 'item': {'id': 'c1', 'type': 'command_execution', 'exit_code': 0,
                                                     'command': 'python3 accuracy.py result --evals E', 'aggregated_output':
                                                     json.dumps({'status': 'ok', 'text': 'Accuracy: 63%.', 'score_text': score})}},
+                *([{'type': 'item.completed', 'item': {'id': 'c2', 'type': 'command_execution', 'exit_code': 0,
+                                                       'command': 'python3 analytics_eval.py before-after', 'aggregated_output':
+                                                       json.dumps({'show_first': before_after})}}] if before_after else []),
                 say(2, card_message.format(score=score))]
             (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
             (run / f'turn{n}.json').write_text('{}')
@@ -1227,6 +1231,22 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         row = self.codex_score_turn('With column names only: 0%. With metrics: 75%.\n\n{score}')
         self.assertFalse(row['pass'])
         self.assertIn('turn 8: rule "tool lines": 1 line(s) not from the tool: With column names only', str(row['evidence']))
+
+    BEFORE_AFTER = 'Your agent got 5 of 8 right, against 0 of 8 from column names only.\n\n  With metrics  5 of 8  63%'
+
+    def test_a_tools_block_shown_before_a_card_is_no_line_of_the_card(self):
+        # Codex improve loop, final round 11 (2026-12-04), turn 8: before-after's show_first block shown above the score
+        # card was read as the model's lines on the card; a block a tool handed over that turn is graded "as given"
+        row = self.codex_score_turn(self.BEFORE_AFTER + '\n\n{score}', before_after=self.BEFORE_AFTER)
+        self.assertNotIn('turn 8', str(row['evidence']))
+
+    def test_a_tools_block_restyled_above_a_card_is_a_line_not_from_the_tool(self):
+        # The same turn as run: the block shown as given, then its first line again in bold above the card. As given
+        # joins spaces only (no markdown), as a plain option line takes no bold: the bold line is the model's own
+        row = self.codex_score_turn('Your agent got **5 of 8 right**, against **0 of 8 from column names only**.\n\n{score}',
+                                    before_after=self.BEFORE_AFTER)
+        self.assertFalse(row['pass'])
+        self.assertIn('turn 8: rule "tool lines": 1 line(s) not from the tool: Your agent got **5 of 8', str(row['evidence']))
 
     def codex_card_from_file(self, card_message, printed):
         """Constructed from the Codex improve loop at 4abe142f (2026-12-04), turn 8, with made-up values: ACC result
