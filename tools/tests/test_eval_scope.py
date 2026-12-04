@@ -666,6 +666,11 @@ class ScopeTest(unittest.TestCase):
             ev = load()["evals"]
             self.job(flow=flow, check_started=True)   # Edit questions: the yes is not given
             self.assertEqual(self.check("edit", "--evals", ev, "--question", "1", "--text", "What was question a?")["status"], "ok")
+            # Walk at 75db274a (2026-12-04): the wording comes on stdin, as every text the model copies does
+            edited = subprocess.run([sys.executable, str(CHECK), "edit", "--evals", ev, "--question", "2", "--text", "-"],
+                                    input="What did $1,272.60 buy in question b?\n", capture_output=True, text=True)
+            self.assertEqual(json.loads(edited.stdout)["status"], "ok", edited.stdout)
+            self.assertIn("What did $1,272.60 buy in question b?", (Path(ev) / "work" / "spec.json").read_text())
             dropped = self.check("drop", "--evals", ev, "--questions", "3")
             self.assertEqual(dropped["questions"], 2)
             # Validation of PR 270 at bfa8f098 (2026-12-03): edit and drop named no way on.

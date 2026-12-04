@@ -623,7 +623,9 @@ def cmd_edit(a) -> dict:
     rec = next((r for n, r in enumerate(records, 1) if a.question in (str(n), r["id"])), None)
     if rec is None:
         raise Blocked(f"No question {a.question} in this set. Name it by its number, 1 to {len(records)}.")
-    text = " ".join((a.text or "").split())
+    # The person's wording, copied: `-` reads it from stdin, in a quoted heredoc, where the shell leaves a $ figure as it
+    # is (walk at 75db274a, 2026-12-04: --text took only an argument).
+    text = " ".join((sys.stdin.read() if a.text == "-" else a.text or "").split())
     if len(text) < 8 or not text.endswith("?"):
         raise Blocked("Give the new wording as one full question, ending with a question mark.")
     before = rec["question"]
@@ -857,7 +859,8 @@ def main(argv=None) -> int:
     c = s.add_parser("edit", help="reword one question of a loaded set before it is scored")
     c.add_argument("--evals", required=True)
     c.add_argument("--question", required=True, help="its number in the shown table, or its id")
-    c.add_argument("--text", required=True, help="the new wording, one full question")
+    c.add_argument("--text", required=True, help="the new wording, one full question; - reads it from stdin: pass it in a "
+                   "quoted heredoc (<<'EOF'), never in double quotes, where the shell drops a $ figure")
     c.set_defaults(func=cmd_edit)
     c = s.add_parser("drop", help="take questions out of a loaded set before it is scored")
     c.add_argument("--evals", required=True)

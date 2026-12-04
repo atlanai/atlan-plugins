@@ -417,7 +417,7 @@
      "leads_to": {
       "kind": "wait",
       "print": "Which questions should I change, and how?",
-      "say": "end the turn on print; on their reply, change them with CHECK edit and CHECK drop, as accuracy-check says",
+      "say": "end the turn on print; on their reply, change them with CHECK edit (the new wording as --text - <<'EOF', on the lines before EOF) and CHECK drop, as accuracy-check says",
       "then": {
        "kind": "question",
        "run": "demo.check.run_set",

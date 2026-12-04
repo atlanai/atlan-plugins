@@ -61,7 +61,7 @@ show them: do exactly that, where the host keeps a task list. In a toolkit job's
    shown before it runs: `CHECK show`'s `show_first` (the questions as a table, as it is, as a
    chat message), then one native question, worded as `CHECK show`'s `ask` gives it ("Test your agent on these <N> questions?",
    or "Test your agent on this question?" for one), its `text` (the set's chip lines) first in the question's text and its options unchanged. The questions never go in the question's text. `CHECK edit` rewords a question
-   and `CHECK drop` takes questions out. This holds when a person calls this skill directly too.
+   (`--text -`, the wording in a quoted heredoc) and `CHECK drop` takes questions out. This holds when a person calls this skill directly too.
    `CHECK show`'s `relay` says how to ask it; on Test, `CHECK confirm --evals <evals-run>` records
    the yes, and nothing runs before it (`EVAL todo` and `EVAL collect` refuse). When `CHECK load`
    returns `confirmed` true (a set the person brought and picked), it runs as it is. In a folder
