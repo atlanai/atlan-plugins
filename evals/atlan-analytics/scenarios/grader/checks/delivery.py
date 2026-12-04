@@ -212,7 +212,7 @@ def natives(t):
 @check('blocks-shown-unchanged', 'delivery',
        "Every chip and card a tool handed over is shown as given, a chip first; the welcome line for line; a card whose "
        "lines a tool computes (the score's, `text_from`) shows those lines as the tool returned them, with at most the "
-       "one sentence of the model's own the card declares",
+       "one sentence of the model's own the card declares (`free_text`), and none on a card that declares none",
        'always; "tool lines" where a step expects a card whose lines come from a command (`text_from`)')
 def blocks_unchanged(r):
     steps, first, total = {}, {}, 0
@@ -519,7 +519,10 @@ def tool_lines_shown(r, cards):
         at = max((i for i, x in enumerate(body) if q['question'] and norm(q['question']) in x), default=len(body))
         own = [x for x in body[:at] if x not in given]
         missing = [x for x in given if x not in body]
-        ok = len(own) <= 1 and not missing
+        # The one sentence a card declares (its free_text); a card that declares none takes no line of the model's own
+        # (Codex improve loop at aa79bcd8, turn 8: "With column names only: 0%. With metrics: 75%." above the score
+        # card, which declares no sentence, passed as that one line).
+        ok = len(own) <= (1 if q.get('free_text') else 0) and not missing
         steps[n] = (ok, 'the lines as the tool gave them' if ok else
                     f'{len(own)} line(s) not from the tool: ' + ' | '.join(own[:2]) +
                     (f'; missing: {missing[0]}' if missing else ''))

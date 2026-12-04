@@ -1138,7 +1138,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
     def test_on_codex_a_preamble_and_progress_lines_are_no_lines_of_the_card(self):
         # Codex final round 4, PR 270 at 66e6706a (2026-12-03), turn 8: every message of the turn was read as the card,
         # "25 line(s) not from the tool: I'll test all eight questions ..."; the card is the message that holds it
-        row = self.codex_score_turn('The metrics turned the fee answers around.\n\n{score}')
+        row = self.codex_score_turn('{score}')
         self.assertNotIn('turn 8', str(row['evidence']))
 
     def test_on_codex_a_line_the_card_leaves_out_is_still_a_line_not_from_the_tool(self):
@@ -1147,6 +1147,13 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                     'The metrics turned the fee answers around.\n\n{score}')
         self.assertFalse(row['pass'])
         self.assertIn('turn 8: rule "tool lines": 2 line(s) not from the tool: With column names only', str(row['evidence']))
+
+    def test_on_codex_a_line_above_a_card_that_declares_no_sentence_is_not_from_the_tool(self):
+        # Codex improve loop at aa79bcd8 (2026-12-04), turn 8: the score card declares no sentence of the model's, and
+        # "With column names only: 0%. With metrics: 75%." above it passed as its one sentence
+        row = self.codex_score_turn('With column names only: 0%. With metrics: 75%.\n\n{score}')
+        self.assertFalse(row['pass'])
+        self.assertIn('turn 8: rule "tool lines": 1 line(s) not from the tool: With column names only', str(row['evidence']))
 
     def test_a_progress_line_before_the_test_questions_passes(self):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): a progress line is allowed (00a7f324); only announcing the
