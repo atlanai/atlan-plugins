@@ -366,6 +366,8 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
         (ev / "work" / CHIP).write_text(lines)
         out.pop("show_first", None)
         out.pop("visual", None)
+        # Its side view said to show `show_first`, which this result no longer has (walk at 75db274a, 2026-12-04).
+        out.pop("side_view", None)
     out["next"] = f"CHECK show --evals {ev}, then its card{card_hint(ev)}, before anything runs. " + NO_ANNOUNCE
     return with_tasks(out, list(zip(CHECK_TASKS, ("completed", "pending", "pending"))), job_of(ev))
 
