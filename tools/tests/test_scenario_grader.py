@@ -1169,6 +1169,27 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         self.assertFalse(row['pass'])
         self.assertIn("not in a query result: ['7186.5']", row['evidence'])
 
+    def test_the_card_asked_again_after_the_helper_it_named_rewrote_its_options_passes(self):
+        # Codex final round 5, PR 270 at 7592ae64 (2026-12-03), turn 9: the fixes card was refused ("write the fixes
+        # again with ACC fixes, then question get ..."); the model ran ACC fixes, which rewrote fixes-ask.json, then
+        # asked the card with the same command. The request changed, so it is no unchanged retry.
+        card = {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options E/fixes-ask.json'}}
+        refused = {'status': 'refused', 'reason': 'Fix 3 would fail its test on Sell-Through: definition.examples[2].source is required.',
+                   'next': {'kind': 'skill', 'run': 'accuracy-check', 'say': "correct fix 3's changes as the reason says, write the "
+                            'fixes again with ACC fixes, then question get demo.check.pick_fixes with its output on stdin'}}
+        row = self.rows('card-after-acc-fixes', {'reconstructed': True, 'turn': 3, 'calls': [
+            {**card, 'result': json.dumps(refused)},
+            {'name': 'Bash', 'input': {'command': "python3 - <<'PY'\nPath('E/proposed-fixes.json').write_text(fixed)\nPY"}},
+            {'name': 'Bash', 'input': {'command': 'python3 "accuracy.py" fixes --evals E --file E/proposed-fixes.json'},
+             'result': '{"status": "ok"}'},
+            {**card, 'result': '{"id": "demo.check.pick_fixes"}'}]}, 'recovers-from-refusal')['recovers-from-refusal']
+        self.assertTrue(row['pass'], row['evidence'])
+        # Without the helper between, the same card again is still an unchanged retry
+        row = self.rows('card-again-unchanged', {'reconstructed': True, 'turn': 3, 'calls': [
+            {**card, 'result': json.dumps(refused)}, {**card, 'result': json.dumps(refused)}]},
+            'recovers-from-refusal')['recovers-from-refusal']
+        self.assertFalse(row['pass'], row['evidence'])
+
     def test_a_rule_changes_before_figure_queried_steps_earlier_passes(self):
         # Codex final round, PR 270 at 1d64d777, 2026-12-03 (demo-off-script step 12): the answer after a rule change
         # gave the old total, queried for the dashboard at step 9, and the change card's before figure; only this

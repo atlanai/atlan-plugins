@@ -246,36 +246,24 @@ def check_fixes(run_dir, fixes, card):
     """Each metric the check's fixes change, checked as `metrics edit` checks it, before the fixes card offers them: a
     fix whose new rule fails its test is refused here, naming why. Offered and picked, it was refused at the edit, and the
     model sent the same edit again (Codex final round 4, PR 270 at 66e6706a, 2026-12-03: an example's group_by named a
-    dimension the metric does not declare)."""
+    dimension the metric does not declare). `ACC fixes` makes the same check when it writes them, so this one is the
+    backstop for fixes written by hand."""
     try:
         listed = json.loads(Path(fixes).read_text())
     except (OSError, ValueError, TypeError):
         return   # no fixes file beside the card: `metrics edit` still checks each change before it keeps it
-    run = Project(layout.follow(run_dir))
-    for n, f in enumerate(listed if isinstance(listed, list) else [], 1):
-        parts = [(f.get('metric'), f.get('changes'))] if f.get('kind', 'metric') == 'metric' else \
-            [(m.get('metric'), m.get('changes')) for m in f.get('metrics') or [] if isinstance(m, dict)] \
-            if f.get('kind') == 'shared' else []
-        for name, changes in parts:
-            try:
-                kind, _, _, body = _select(run, name)
-            except ProjectError:
-                continue   # no such metric here: `metrics edit` names the ones it has
-            if kind != 'metric':
-                continue
-            changed = copy.deepcopy(body)
-            try:
-                _apply_changes(changed, [{**c, 'path': _field(c.get('path'))} for c in changes or [] if isinstance(c, dict)],
-                               kind, int(body['definition'].get('version') or 1))
-                was = set(mine.check_metric(body)[0])
-                errors = [e for e in mine.check_metric(changed)[0] if e not in was]   # the ones the fix brings
-            except ProjectError as error:
-                errors = [str(error)]
-            if errors:
-                raise FlowError(
-                    f"Fix {n} would fail its test on {name}, so it cannot be offered: {'; '.join(errors[:3])}.",
-                    {'kind': 'skill', 'run': 'accuracy-check', 'say': f'correct fix {n}\'s changes as the reason says, '
-                     f'write the fixes again with ACC fixes, then question get {card} with its output on stdin'})
+    problem = mine.fix_problem(listed if isinstance(listed, list) else [], *_context(Project(layout.follow(run_dir))))
+    if problem:
+        n, reason = problem
+        raise FlowError(reason, {'kind': 'skill', 'run': 'accuracy-check', 'say': f'correct fix {n}\'s changes as the '
+                                 f'reason says, write the fixes again with ACC fixes, then question get {card} with its '
+                                 'output on stdin'})
+
+
+def _context(run):
+    """The run's metrics and saved queries, as `metrics edit` selects from them."""
+    return tuple(run.read(run.context / file) if (run.context / file).is_file() else []
+                 for file in ('metrics.json', 'queries.json'))
 
 
 def fixes_card(folder):

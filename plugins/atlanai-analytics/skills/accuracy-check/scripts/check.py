@@ -44,7 +44,7 @@ import python_version  # noqa: E402
 
 python_version.require()
 
-from eval_runs import Blocked, execution, find_run, load, questions, questions_chip, questions_folder, run_of, set_key, use_case  # noqa: E402
+from eval_runs import Blocked, execution, find_run, fix_problem, load, questions, questions_chip, questions_folder, run_of, set_key, use_case  # noqa: E402,F401  (fix_problem: ACC fixes)
 from run_facts import report_name  # noqa: E402
 import layout  # noqa: E402
 from accuracy import CHECK_TASKS, with_tasks  # noqa: E402  (this skill's own task-list items)
