@@ -341,11 +341,16 @@ def cmd_result(a) -> dict:
     if len(runs) > 1:
         out["lines"] = {**out["lines"], "fixed": f"Up from {frm}% before the fix." if to > frm else
                         f"Down from {frm}% before the fix." if to < frm else "The same as before the fix."}
+        # Which run this one is compared with, where it lives and the questions that changed, as `EVAL report` words
+        # it: a line the card carries, not one the model adds (Codex final round 5, PR 270 at 7592ae64, turn 10: run.md
+        # said to add it, and the model wrote its own version above the card's lines).
+        out["lines"]["compared"] = str(report(ev).get("compared_text") or "")
     out["reply_line"] = reply_line(len(res.get("misses") or []))
     # The score's lines for the card that follows the result, as they are: the card draws the before and after.
     released = [f"{name} version {version} is released in {getattr(a, 'workspace', None)}." for name, _, version in
                 (r.rpartition(":") for r in getattr(a, "released", None) or [])]
-    out["text"] = "\n".join(x for x in [out["lines"].get("accuracy"), out["lines"].get("fixed"), *released,
+    out["text"] = "\n".join(x for x in [out["lines"].get("accuracy"), out["lines"].get("fixed"),
+                                         out["lines"].get("compared"), *released,
                                          out["lines"].get("small_set"), out["source"]] if x)
     # The score with its misses, as a card shows it: the lines, each miss under its number, and the reply line that ends
     # the turn (audit #5 and #8, 2026-12-03: the misses and the reply line were the model's to assemble).
@@ -364,13 +369,19 @@ def job_here(ev: pathlib.Path):
     return job_of(ev)
 
 
-def misses_text(ev: pathlib.Path) -> str:
-    """The misses under their numbers, as `EVAL report` prints them."""
+def report(ev: pathlib.Path) -> dict:
+    """`EVAL report`'s result for the check's last run, or {}."""
     out = subprocess.run([sys.executable, str(HARNESS), "report", "--dir", str(ev)], capture_output=True, text=True)
     try:
-        return str(json.loads(out.stdout).get("misses_text") or "")
-    except (json.JSONDecodeError, AttributeError):
-        return ""
+        got = json.loads(out.stdout)
+    except json.JSONDecodeError:
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def misses_text(ev: pathlib.Path) -> str:
+    """The misses under their numbers, as `EVAL report` prints them."""
+    return str(report(ev).get("misses_text") or "")
 
 
 def score_cards_fixes(ev: pathlib.Path):

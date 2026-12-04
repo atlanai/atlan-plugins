@@ -281,8 +281,9 @@ line, as a caller's card shows them); "fix" is [improve](improve.md). At the end
 [ask for more](#ask-for-more) question, with the card drawn just before it: plain lines, no
 Markdown, and the banner only where no card is drawn.
 
-On a test again, add `EVAL report`'s `compared_text` after the before and after: it names the run
-this one is compared with, where it lives and the questions that changed.
+On a test again, `ACC result`'s `text` carries `EVAL report`'s `compared_text` after the line
+beside the score: it names the run this one is compared with, where it lives and the questions
+that changed. Add nothing of it yourself.
 
 **Every miss has a number, and keeps it.** A question's number is its place in the set, the
 same in the list the person confirmed, in every run's report and in a fix. Each miss is four
@@ -317,10 +318,10 @@ question first. When the caller names a metric version, add one line to
 each answering agent's prompt: "If you use <metric>, read it at version <N>; read every other
 metric at its released version." Never list only the changed metrics: an agent told to read
 those reads nothing else. Show the new result as [show the score](#show-the-score) describes,
-with `EVAL before-after --before raw --after <vN>` and `EVAL report`'s `compared_text`: it names
-the run this one is compared with, when that run was scored and where it lives (on this
-machine, or saved to Atlan Trident once the check is saved), then the questions that changed, by
-number. A comparison whose other run the person cannot find is no comparison. `EVAL compare
+with `EVAL before-after --before raw --after <vN>`, then `ACC result`, whose `text` carries
+`EVAL report`'s `compared_text`: the run this one is compared with, when that run was scored and
+where it lives (on this machine, or saved to Atlan Trident once the check is saved), then the
+questions that changed, by number. A comparison whose other run the person cannot find is no comparison. `EVAL compare
 --a baseline --b v1` gives the same change as numbers when asked. The raw-source pass is not
 run again: the source did not change.
 

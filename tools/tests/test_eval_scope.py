@@ -432,6 +432,12 @@ class ScopeTest(unittest.TestCase):
             self.assertNotIn("widget", out)
             self.assertEqual(acc.cmd_result(ns(widget=True))["widget"], "<div>card</div>")
             self.assertEqual(acc.cmd_result(ns(generated=True))["source"], acc.SOURCE)
+            # Codex final round 5, PR 270 at 7592ae64 (2026-12-03), turn 10: run.md said to add `EVAL report`'s
+            # compared_text on a test again, and the model wrote its own version above the card's lines ("Compared with
+            # the first test, kept on this machine, questions 1, 2 and 6 now pass."). The result's text carries it.
+            said = "Compared with the first test (4 Dec 02:22 UTC), kept on this machine.\nSince the first test, questions now right: 1, 2, 6. Now wrong: none."
+            with mock.patch.object(acc, "report", return_value={"compared_text": said}):
+                self.assertEqual(acc.cmd_result(ns())["text"], "Accuracy: 100%.\nUp from 71% before the fix.\n" + said)
         # Codex final round 4, PR 270 at 66e6706a (2026-12-03): with its card drawn, the before and after was said again
         # in a line above the score; the result leaves it out where the card shows it
         with mock.patch.object(acc, "_score", lambda e, v: scores[v]), \
@@ -1059,8 +1065,10 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual({s for _, s in status(scored)}, {"completed"})
         # The score's lines for the card after it, as the code words them (the card draws the before and after).
         self.assertEqual(self.acc("result", "--evals", str(ev), "--released", "Net Revenue:3", "--workspace", "Finance")["text"],
-                         "Accuracy: 67%.\nThe same as before the fix.\nNet Revenue version 3 is released in Finance.\n"
-                         "Based on 3 questions. Add more for a sharper score.")
+                         "Accuracy: 67%.\nThe same as before the fix.\n"
+                         "Compared with the first test (16 Nov 10:00 UTC), kept on this machine.\n"
+                         "Since the first test, questions now right: 2. Now wrong: 3.\n"
+                         "Net Revenue version 3 is released in Finance.\nBased on 3 questions. Add more for a sharper score.")
         self.assertEqual([c for c, _ in status(scored)][-1], "Test again")
 
     def test_each_command_a_task_names_as_its_completer_reports_that_item(self) -> None:
