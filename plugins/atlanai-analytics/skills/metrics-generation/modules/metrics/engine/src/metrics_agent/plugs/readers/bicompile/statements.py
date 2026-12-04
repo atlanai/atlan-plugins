@@ -411,7 +411,7 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                     g = _member_grain(m["formula"], measures, table_of,
                                       list(model_graph or []) + list(unit.get("join_graph")
                                                                      or []),
-                                      set(row_formulas or ()), columns=columns)
+                                      set(row_formulas or ()), columns=columns, renames=renames)
                     if g:
                         grains[m["name"]] = g
                         continue
@@ -2721,7 +2721,8 @@ def _untransitioned_aggregate(toks: list) -> str | None:
 
 def _member_grain(formula: str, measures: dict[str, str], table_of: dict[str, str],
                   graph: list[dict], row_formulas: set[str], depth: int = 0,
-                  columns: dict[str, set[str]] | None = None) -> dict | None:
+                  columns: dict[str, set[str]] | None = None,
+                  renames: dict[tuple[str, str], str] | None = None) -> dict | None:
     """A DAX measure that iterates the MEMBERS of a table or a column and evaluates, per
     member, an expression over other rows (`AVERAGEX(Customer, COUNTROWS(RELATEDTABLE(
     Sales)))`, `SUMX(VALUES(Date[Month]), [Sales])`, `COUNTROWS(FILTER(VALUES(Customer[Key]),
@@ -2740,7 +2741,7 @@ def _member_grain(formula: str, measures: dict[str, str], table_of: dict[str, st
         key = _column_ref(toks[0][1]).lower()
         if key in measures and key not in row_formulas:
             return _member_grain(measures[key], measures, table_of, graph, row_formulas,
-                                 depth + 1, columns)
+                                 depth + 1, columns, renames)
         return None
     head, inner = _call_head(toks)
     # A form rewritten from CALCULATE: its expression is under that CALCULATE's transition.
@@ -2822,8 +2823,10 @@ def _member_grain(formula: str, measures: dict[str, str], table_of: dict[str, st
         phys = tmap.get(str(_table_ref(tin[0][1]) or "").lower())
         if not phys:
             return None
-        keys = [(_column_ref(tin[0][1]), phys)]
-        own, whole = {keys[0][0].lower()}, False
+        # DAX row references use the model name; the finer SQL grain uses its source column.
+        model_col = _column_ref(tin[0][1])
+        keys = [((renames or {}).get((_bare(phys), model_col.lower()), model_col), phys)]
+        own, whole = {model_col.lower()}, False
         table, blank_member = phys, True
         # The values of a column of a table no relationship ends on (a fact's column): its
         # members are the ones its rows hold in the row's context.
