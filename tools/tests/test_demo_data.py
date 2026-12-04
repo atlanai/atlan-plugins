@@ -1202,6 +1202,26 @@ class DemoFlow(unittest.TestCase):
         self.assertFalse((ev / 'fixes.json').exists())   # nothing written, so no card offers it
         self.assertEqual(write({'sql': 'SELECT 1', 'source': 'accuracy-check'})['status'], 'ok')
 
+    def test_acc_fixes_refuses_a_new_metric_and_a_metric_the_run_does_not_have(self):
+        # Codex final round 5, PR 270 at 7592ae64 (2026-12-03), turn 10: the fixes card offered "I change Fee Take Rate",
+        # a `new_metric` fix; nothing applies one, and `metrics edit` refused it: "Select a metric or saved query in this
+        # run by name". Both are refused where the fixes are written, naming the run's metrics as the way on.
+        from context_contracts import fix_problem
+        metrics = [{'name': 'Gross Sales', 'display_name': 'Gross Sales'}]
+        queries = [{'name': 'sales-by-month'}]
+        fix = {'misses': ['q1'], 'why': 'w', 'rule_now': 'a', 'rule_proposed': 'b', 'changes': []}
+        n, why = fix_problem([{**fix, 'kind': 'new_metric', 'metric': 'Fee Take Rate'}], metrics, queries)
+        self.assertEqual(n, 1)
+        self.assertIn('nothing applies a new metric', why)
+        self.assertIn('in its examples with the SQL that answers it', why)
+        self.assertIn('Gross Sales, sales-by-month', why)
+        self.assertIn('nothing applies a new metric', fix_problem([{**fix, 'kind': 'new_metric'}], None)[1])   # no run: still
+        n, why = fix_problem([{**fix, 'kind': 'metric', 'metric': 'Gross Sales'},
+                              {**fix, 'kind': 'metric', 'metric': 'Fee Take Rate'}], metrics, queries)
+        self.assertEqual((n, why), (2, 'Fix 2 changes Fee Take Rate, which the run does not have: name one of Gross Sales, '
+                                       'sales-by-month.'))
+        self.assertIsNone(fix_problem([{**fix, 'kind': 'metric', 'metric': 'sales-by-month'}], metrics, queries))
+
     def test_the_fixes_card_is_composed_in_code(self):
         sys.path.insert(0, str(SKILL.parent / 'accuracy-check' / 'scripts'))
         import accuracy

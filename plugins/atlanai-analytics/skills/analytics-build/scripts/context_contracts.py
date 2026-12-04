@@ -619,19 +619,31 @@ def changed_errors(body: dict, changes: list) -> list:
     return [e for e in check_metric(changed)[0] if e not in was]
 
 
-def fix_problem(fixes: list, metrics: list, queries: list = ()):
-    """Why a check's fix cannot be applied as written, as its number and the reason, or None: each metric's changes pass
-    its contract as `metrics edit` will check them. Checked where the fixes are written (`ACC fixes`) and again before
-    the fixes card offers them. Codex final round 5 (PR 270 at 7592ae64, 2026-12-03): a fix's example had no `source`,
-    and only the fixes card refused it, after `ACC fixes` had written it."""
+def fix_problem(fixes: list, metrics=None, queries=()):
+    """Why a check's fix cannot be applied as written, as its number and the reason, or None. A fix changes a metric or
+    saved query the run has, and each metric's changes pass its contract as `metrics edit` will check them; with no run
+    to read (`metrics` None), only what no run can apply. Checked where the fixes are written (`ACC fixes`) and again
+    before the fixes card offers them. Codex final round 5 (PR 270 at 7592ae64, 2026-12-03): a fix's example had no
+    `source`, refused only at the card; and the card offered "I change Fee Take Rate", a new metric (`new_metric`) that
+    no step applies, so `metrics edit` could not select it."""
+    names = [str(b.get("name") or "") for b in [*(metrics or []), *queries] if isinstance(b, dict)]
     for n, f in enumerate(fixes or [], 1):
         if not isinstance(f, dict):
+            continue
+        if f.get("kind") == "new_metric":
+            return n, (f"Fix {n} adds a metric, and a fix changes one the run has: nothing applies a new metric. Put the "
+                       "rule on the metric that answers this kind of question, the missed question in its examples with "
+                       "the SQL that answers it, as kind \"metric\"" + (f". The run has: {', '.join(names)}." if names else "."))
+        if metrics is None:
             continue
         parts = [(f.get("metric"), f.get("changes"))] if f.get("kind", "metric") == "metric" else \
             [(m.get("metric"), m.get("changes")) for m in f.get("metrics") or [] if isinstance(m, dict)] \
             if f.get("kind") == "shared" else []
         for name, changes in parts:
             body = next((b for b in metrics if isinstance(b, dict) and name in (b.get("name"), b.get("display_name"))), None)
+            if body is None and not any(isinstance(q, dict) and name in (q.get("name"), q.get("display_name"),
+                                                                         "sql_query:" + str(q.get("name"))) for q in queries):
+                return n, f"Fix {n} changes {name}, which the run does not have: name one of {', '.join(names)}."
             errors = changed_errors(body, changes) if body is not None else []
             if errors:
                 return n, f"Fix {n} would fail its test on {name}: {'; '.join(errors[:3])}."

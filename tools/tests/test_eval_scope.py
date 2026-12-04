@@ -1046,7 +1046,7 @@ class ScopeTest(unittest.TestCase):
         ev = self.scored_check()
         self.assertEqual(status(self.check("confirm", "--evals", str(ev)))[:2],
                          [("Check your test questions", "completed"), ("Run your agent on each question", "in_progress")])
-        (self.tmp / "f.json").write_text(json.dumps([{"misses": ["b"], "why": "Different filter", "metric": "M",
+        (self.tmp / "f.json").write_text(json.dumps([{"misses": ["b"], "why": "Different filter", "metric": "Net Revenue",
                                                       "rule_now": "all", "rule_proposed": "closed",
                                                       "changes": [{"path": "source.sql", "value": "x"}]}]))
         fixes = status(self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json")))
@@ -1081,7 +1081,7 @@ class ScopeTest(unittest.TestCase):
         results["CHECK load"] = self.load_written()   # a direct check: no job, its own list
         ev = self.scored_check()
         results["CHECK confirm"] = self.check("confirm", "--evals", str(ev))
-        (self.tmp / "f.json").write_text(json.dumps([{"misses": ["b"], "why": "Different filter", "metric": "M",
+        (self.tmp / "f.json").write_text(json.dumps([{"misses": ["b"], "why": "Different filter", "metric": "Net Revenue",
                                                       "rule_now": "all", "rule_proposed": "closed",
                                                       "changes": [{"path": "source.sql", "value": "x"}]}]))
         results["ACC fixes"] = self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json"))

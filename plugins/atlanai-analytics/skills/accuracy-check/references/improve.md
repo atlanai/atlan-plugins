@@ -23,7 +23,9 @@ failed and, when the set gave a note, the question's `question_spec` in
   notes when they state it (`extensions.metrics_agent.card.gotchas` and `.description`). Another
   metric whose description or card states the old rule gets its own fix entry. A miss on wording
   is fixed by adding that question to `examples`, with the SQL that answers it. A question that
-  asks the opposite is a redraft; a miss with no definition is a new metric.
+  asks the opposite is a redraft. A miss no metric defines is fixed on the metric that answers
+  that kind of question, the missed question in its `examples` with the SQL that answers it: a
+  fix changes a metric the run has, and nothing applies a new one.
 - **A miss that repeats is one fix.** Read `<evals-run>/fixes-history.jsonl`. When a miss fails
   the way an earlier fix on another metric already fixed, the cause is how answers are shaped:
   propose one shared fix that states the rule once and changes every metric that answers that
