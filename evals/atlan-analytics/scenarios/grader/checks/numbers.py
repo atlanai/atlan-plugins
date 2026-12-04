@@ -123,6 +123,11 @@ def from_its_source(r, n, t):
     f0845597, 2026-12-03)."""
     lead, carded = headline(t)
     asked = t['say'] if not t['say'].startswith(SUGGESTED) else carded
+    if not asked:
+        # The pick of a suggestion with no answer card naming it: the card had none to pick, or nothing answered it
+        # (Codex final round 13, PR 270 at 1c3b8ac1, turn 6: the ready card offered no question; the evidence read
+        # 'no tile or past query asks ""').
+        return False, 'a suggested question picked, and no answer card says which: none offered, or none answered'
     witness = sources(r).get(norm(asked).lower())
     if witness is None:
         return False, f'no tile or past query asks "{asked[:60]}"'
