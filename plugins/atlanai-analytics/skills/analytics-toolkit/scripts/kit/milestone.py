@@ -40,8 +40,11 @@ def due_chip(run_dir, edir):
     if chip and chip[0] in chip_marks():
         return chip
     # A step the side page shows in full comes with one line for the chat, to be shown word for word.
+    views = drawn.get('side_view')   # a command's printed result carries it beside show_first, not inside it
+    views = views if isinstance(views, list) else [views] if views else []
     try:
-        view = json.loads(raw.split('side view: ', 1)[1]) if 'side view: ' in raw else drawn
+        view = json.loads(raw.split('side view: ', 1)[1]) if 'side view: ' in raw else \
+            next((v for v in views if isinstance(v, dict)), drawn)
     except ValueError:
         return ''
     return str(view.get('say') or '').strip()

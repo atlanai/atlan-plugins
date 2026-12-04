@@ -432,7 +432,7 @@ def _edit_card(run, kind, body, request, old_text, was, computed=True):
     # The value arrow only where a computed field changed: a description's change showed "X → X" (audit #6).
     data = {'metric': label, 'values': [[label, was, now] if computed else [label, '', '']],
             **{k: v for k, v in words.items() if v}, **extra}
-    return side_view.handed(side_view.show_card(run.root, 'edit', data))
+    return side_view.lifted(side_view.handed(side_view.show_card(run.root, 'edit', data)))
 
 # Where the engine keeps its own copy of a definition field (its card names a few differently).
 CARD_FIELD = {'source.sql': 'sql', 'source.entity': 'entity', 'source.alias': 'alias'}

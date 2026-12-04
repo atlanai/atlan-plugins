@@ -284,14 +284,14 @@ def show_questions(run: pathlib.Path, since: float = None, ev: pathlib.Path = No
     spec = questions_chip(ev) if ev else {}
     if not spec or since is not None and side_view.shown_since(run, ("questions",), since, key=spec["set_key"]):
         return {}
-    return side_view.handed(chip(side_view.show_card(run, "questions", questions_dir=ev)))
+    return side_view.lifted(side_view.handed(chip(side_view.show_card(run, "questions", questions_dir=ev))))
 
 
 def show_agent(run: pathlib.Path) -> dict:
     """What a check works on, as it starts: the agent this folder holds. Not when this sitting already showed it or the
     build's own card."""
     import side_view
-    return side_view.handed(chip(side_view.welcome(run)))
+    return side_view.lifted(side_view.handed(chip(side_view.welcome(run))))
 
 
 # A chip's side-view line says to run "this" again with `--widget`; no command of this skill takes it (audit #2,

@@ -215,7 +215,9 @@ class RouteMoments(unittest.TestCase):
                     self.assertIn('show_first', out)
                     self.assertIn('Your agent:', out['show_first'])
                     self.assertIn('show_first', out['visual'])
-                    self.assertEqual(out['show_first'].count('side view: '), 1)
+                    # Codex improve loop at aa79bcd8 (2026-12-04): the instruction rides beside the block, never in it
+                    self.assertNotIn('side view: ', out['show_first'])
+                    self.assertIsInstance(out['side_view'], dict)
                     self.assertNotIn('show_first', json.loads(cli(*self.args, *args)))
         with patch.object(side_page, 'reminder', side_effect=lambda run, tab: 'Open the page at #l=' + tab):
             self.assertIn('#l=tests', cli(*self.args, 'visual', 'agent'))
@@ -237,12 +239,23 @@ class RouteMoments(unittest.TestCase):
         shown = project._answer_card(self.run, ANSWER, ANSWER['result'])['show_first']
         self.assertIn('class="a mc"', shown)
 
+    def test_a_printed_result_carries_its_side_view_beside_the_block(self):
+        # Codex improve loop at aa79bcd8 (2026-12-04), turn 8: the before-and-after card's show_first ended on
+        # 'side view: {"next": ...}', inside the block its relay says to show exactly as it is.
+        out = side_view.lifted({'show_first': 'CARD\n  line\n\nside view: {"next": "Show the text above, unchanged."}',
+                                'visual': side_view.SHOW_FIRST})
+        self.assertEqual(out['show_first'], 'CARD\n  line')
+        self.assertEqual(out['side_view'], {'next': 'Show `show_first`, unchanged.'})
+        self.assertIn('`side_view`', out['visual'])
+        self.assertEqual(side_view.lifted({'status': 'ok'}), {'status': 'ok'})
+
     def test_a_resumed_checklist_still_welcomes_when_a_build_chip_is_due(self):
         write(self.state, {'moments': [{'kind': 'build', 'at': OLD}]})
         self.assertIn('context', side_view.due(self.run))
         result = json.loads(cli(*self.args, 'checklist'))
         self.assertIn('Your agent:', result['show_first'])
-        self.assertEqual(result['show_first'].count('side view: '), 1)
+        self.assertNotIn('side view: ', result['show_first'])
+        self.assertIsInstance(result['side_view'], dict)
         self.assertIn('show_first', result['visual'])
         self.assertIn('context', side_view.due(self.run))
 
