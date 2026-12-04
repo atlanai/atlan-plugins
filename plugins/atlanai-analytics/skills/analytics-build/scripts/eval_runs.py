@@ -285,17 +285,16 @@ def others(run: pathlib.Path) -> list:
 
 
 def fix_problem(ev: pathlib.Path, fixes: list, run=None):
-    """Why a check's fix cannot be applied to its run as written (`context_contracts.fix_problem`), or None when the
-    check has no built run to check against. `ACC fixes` checks here, where the fixes are written, so the fixes card
-    offers only fixes that pass (Codex final round 5, PR 270 at 7592ae64, 2026-12-03: an example with no `source` was
-    written, then refused at the card)."""
+    """Why a check's fix cannot be applied to its run as written (`context_contracts.fix_problem`), or None. With no
+    built run to read, only what no run can apply. `ACC fixes` checks here, where the fixes are written, so the fixes
+    card offers only fixes that pass (Codex final round 5, PR 270 at 7592ae64, 2026-12-03: an example with no `source`
+    was written, then refused at the card)."""
     import context_contracts   # late: it imports the harness, which imports this module
     run = run_of(ev) or run
     context = pathlib.Path(run) / "context" if run else None
-    if not context or not (context / "metrics.json").is_file():
-        return None
+    built = bool(context) and (context / "metrics.json").is_file()
     read = lambda name: load(context / name, []) or []  # noqa: E731
-    found = context_contracts.fix_problem(fixes, read("metrics.json"), read("queries.json"))
+    found = context_contracts.fix_problem(fixes, read("metrics.json") if built else None, read("queries.json") if built else ())
     return found[1] if found else None
 
 
