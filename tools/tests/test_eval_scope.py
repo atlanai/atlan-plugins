@@ -1245,7 +1245,15 @@ class ScopeTest(unittest.TestCase):
         res = self.harness("before-after", "--dir", str(ev), "--before", "raw", "--after", "v1")["result"]
         # Behind: the honest outcome, never a lift that isn't there.
         self.assertEqual((res["accuracy"], res["baseline"], res["lift"], res["outcome"]), (67, 100, -33, "behind"))
-        self.assertEqual(res["lines"]["before_after"], "With column names only: 100%. With metrics: 67%.")
+        self.assertEqual(res["lines"]["before_after"], "With your metrics: 67%. For comparison, column names only, no metrics: 100%.")
+        # The owner's Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): "against 0 of 8 from column names only" read as the
+        # agent failing. The score leads; the other pass is named as the comparison, in the report and the widget's words.
+        sys.path.insert(0, str(ROOT / "plugins/atlanai-analytics/skills/analytics-build/scripts"))
+        import analytics_eval
+        said = analytics_eval.compared_lines(8, 0, 8)
+        self.assertEqual(said[0], "Your agent got 8 of 8 right with your metrics.")
+        self.assertTrue(said[1].startswith("For comparison, ") and "no metrics, got 0 of 8." in said[1], said)
+        self.assertTrue(all(len(x) < 76 for x in analytics_eval.compared_lines(20, 20, 20)))
         self.assertEqual(res["lines"]["small_set"], "Based on 3 questions. Add more for a sharper score.")
         self.assertEqual((res["misses"], res["lost"]), ([{"number": 3, "question": "Question c?"}], [3]))
         # Walk at 75db274a (2026-12-04): the labels were padded to 18, and "With column names only" is 22, so its bar

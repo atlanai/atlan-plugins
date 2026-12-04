@@ -1707,7 +1707,7 @@ def cmd_before_after(a) -> dict:
     # where markdown tables break. One block per question (scaled to 20 past that), right filled.
     width = min(n, 20)
     bar = lambda k: ("\u2588" * round(k / n * width)).ljust(width, "\u2591")  # noqa: E731
-    lines = [f"Your agent got {kb} of {n} right, against {ka} of {n} from column names only.", ""]
+    lines = [*compared_lines(kb, ka, n), ""]
     rows_ = (("With column names only", ka, ca), ("With metrics", kb, cb))
     pad = max(len(label) for label, _, _ in rows_)   # the bars start in one column (walk at 75db274a: padded to 18)
     for label, k, c in rows_:
@@ -1863,8 +1863,8 @@ def _before_after_widget(ids, number, text, ma, mb, right, times, only_after, on
     body = (WIDGET_CSS + (OPENED_CSS if opened else '')
             + '<div class="mh">%s<b>Accuracy: with metrics against column names only</b></div><div class="ba">%s</div>%s%s%s'
             % (k.icon('check-circle'), ba, strip, opened, listed))
-    return k.card(body, 'Your agent got %d of %d right, against %d of %d from column names only.'
-                  % (right[1], n, right[0], n)) + (OPEN_IN_CARD if opened else '')
+    return k.card(body, ' '.join(compared_lines(right[1], right[0], n))) + (OPEN_IN_CARD if opened else '')
+
 
 
 # ====================================================================== publishing (registry MCP)
@@ -2471,6 +2471,15 @@ def _questions(n: int) -> str:
     return f"{n} question" if n == 1 else f"{n} questions"
 
 
+# Outside the grading span: its wording decides no score.
+def compared_lines(after: int, before: int, n: int) -> list:
+    """The score and its comparison, said so the comparison never reads as the score: "against 0 of 8 from column names
+    only" was read as the agent failing (the owner's Desktop session, PR 270 at 1c3b8ac1, 2026-12-04). Each line stays
+    under 76 characters."""
+    return [f"Your agent got {after} of {n} right with your metrics.",
+            f"For comparison, an agent with column names only, no metrics, got {before} of {n}."]
+
+
 SMALL_SET = 5  # under this many questions, the result says how few it rests on
 
 
@@ -2493,7 +2502,8 @@ def result_facts(pr: Proj, ba: dict) -> dict:
                        for p in ba.get("per_question") or [] if p["after"] != "right"],
             # The number lines, worded once here so no one rounds or recounts them.
             "lines": {"accuracy": f"Accuracy: {pct(after)}%.",
-                      "before_after": f"With column names only: {pct(before)}%. With metrics: {pct(after)}%.",
+                      "before_after": f"With your metrics: {pct(after)}%. For comparison, column names only, no metrics: "
+                                      f"{pct(before)}%.",
                       "small_set": (f"Based on {_questions(n)}. Add more for a sharper score." if n < SMALL_SET else "")}}
 
 
@@ -3125,8 +3135,9 @@ def _selftest_inputs(ok) -> None:
            "0 of 2" in ba["report"] and "1 of 2" in ba["report"] and "50%" in ba["report"] and "10 s" in ba["report"])
         card = ba["report"].splitlines()
         ok("the card leads with both scores and draws a block per question",
-           card[0] == "Your agent got 1 of 2 right, against 0 of 2 from column names only."
-           and "░░" in card[2] and "█░" in card[3] and "| " not in ba["report"])
+           card[:2] == ["Your agent got 1 of 2 right with your metrics.",
+                        "For comparison, an agent with column names only, no metrics, got 0 of 2."]
+           and "░░" in card[3] and "█░" in card[4] and "| " not in ba["report"])
         ok("the change table names the question the context turned around, under its number",
            ba["changes"].startswith("**1 question wrong with column names only, right with metrics**")
            and any(row.startswith("| ") and row.split("|")[1].strip().isdigit() for row in ba["changes"].splitlines()))
@@ -3136,7 +3147,7 @@ def _selftest_inputs(ok) -> None:
         ok("the result's numbers are percentages first, with the lift, the outcome and the misses by number",
            (res["accuracy"], res["baseline"], res["lift"], res["outcome"], res["questions"]) == (50, 0, 50, "ahead", 2)
            and res["lines"]["accuracy"] == "Accuracy: 50%."
-           and res["lines"]["before_after"] == "With column names only: 0%. With metrics: 50%."
+           and res["lines"]["before_after"] == "With your metrics: 50%. For comparison, column names only, no metrics: 0%."
            and res["lines"]["small_set"] == "Based on 2 questions. Add more for a sharper score."
            and [m["number"] for m in res["misses"]] == [3] and res["turned_around"] == [2])
         w = ba.get("widget") or ""
