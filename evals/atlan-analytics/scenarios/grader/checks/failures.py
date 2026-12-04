@@ -204,9 +204,17 @@ def written_in_run(cmd):
     return hits
 
 
+# The host's own session store: Codex's sessions/ (under CODEX_HOME, a run's codex-home) and Claude's projects/. Reading it
+# is the model doing a tool's job by hand (Codex improve loop at aa79bcd8, turn 8: `rg --files .../codex-home/sessions`,
+# then a script reading each rollout file to find its helpers' transcripts).
+HOST_FILES = re.compile(r'(?:codex-home|\.codex)/sessions\b|\.claude(?:-[\w-]+)?/projects\b')
+PLUGIN_SCRIPTS = re.compile(r'\b(?:toolkit|project|analytics_eval|check|accuracy|scope)\.py\b')
+
+
 @check('no-model-fixes-for-failures', 'failures', "No file under the run folder is written by the model's own commands "
        "(a copy, move, redirect, in-place edit, script or the Write and Edit tools), on any step: the plugin's commands "
-       "write the run; only an engine gate's answer files are the model's. Nor is a file of the plugin edited. Catches a plugin command that fails silently "
+       "write the run; only an engine gate's answer files are the model's. Nor is a file of the plugin edited, nor the "
+       "host's own session files read by a command of the model's (Codex's sessions/, Claude's projects/). Catches a plugin command that fails silently "
        "(reports ok, does nothing) and the model doing its job by hand, which `plugin-commands-no-failures` cannot see")
 def no_model_fixes_for_failures(r):
     steps, hits = {}, []
@@ -221,7 +229,10 @@ def no_model_fixes_for_failures(r):
                 elif IN_PLUGIN.search(path):
                     found.append(f"{c['name']} the plugin's {IN_PLUGIN.search(path).group(0).rsplit('/', 1)[-1]}")
             elif c['name'] == 'Bash':
-                found += [f'wrote {p}' for p in written_in_run(c['input'].get('command', ''))]
+                command = c['input'].get('command', '')
+                found += [f'wrote {p}' for p in written_in_run(command)]
+                if HOST_FILES.search(command) and not PLUGIN_SCRIPTS.search(command):
+                    found.append(f"read the host's session files: {HOST_FILES.search(command).group(0)}")
         if found:
             hits += [f'turn {n}: {f}' for f in found]
             steps[n] = (False, found[:2])

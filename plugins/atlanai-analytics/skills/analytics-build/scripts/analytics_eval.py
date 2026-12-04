@@ -932,7 +932,7 @@ COLLECT_WAIT_S = 240
 def todo_next(other) -> str:
     both = f" and every one EVAL todo --variant {other} lists (the other pass, when this check runs it)" if other else ""
     return (f"Start one helper per entry in `todo`{both}, all in ONE message. Then, in the same turn, run EVAL collect "
-            f"--wait {COLLECT_WAIT_S} with every helper started (--agent <variant>:<case>=<its output_file>), and run it "
+            f"--wait {COLLECT_WAIT_S} with every helper started (--agent <variant>:<case>=<its output_file>; {NAMED}), and run it "
             "again, at once, while it returns `waiting`. A helper's finish notice is no reason to write anything: write "
             "nothing, run collect again.")
 
@@ -1341,6 +1341,32 @@ def _run_local(run, sql: str, where) -> dict:
         return {"error": (p.stderr or p.stdout or "the query runner returned nothing").strip()[-500:]}
 
 
+# On Codex the agent tool hands back no transcript path: a session there searched Codex's own session folder for its
+# helpers' files, read them and named them to collect (improve loop at aa79bcd8, turn 8). A helper is named by the name
+# it was spawned with instead, and collect finds its transcript itself.
+NAMED = ("on Codex, whose agent tool returns none, the name you spawned it with (baseline:<case>=<that name>): collect "
+         "finds its transcript. Never search the host's own session or config folders for one")
+
+
+def host_transcript(name: str) -> str:
+    """A helper's transcript: the path as given, or for a helper named by the name it was spawned with (Codex), the
+    newest transcript Codex's session store holds for that name. The name itself until that exists."""
+    if not name or "/" in name or "\\" in name or name.endswith(".jsonl") or pathlib.Path(name).exists():
+        return name
+    store = pathlib.Path(os.environ.get("CODEX_HOME") or pathlib.Path.home() / ".codex") / "sessions"
+    for f in sorted(store.rglob("rollout-*.jsonl"), key=lambda f: f.name, reverse=True) if store.is_dir() else []:
+        try:
+            with f.open() as fh:
+                first = json.loads(fh.readline())
+        except (OSError, ValueError):
+            continue
+        source = (first.get("payload") or {}).get("source") if isinstance(first, dict) else None
+        spawn = (source.get("subagent") or {}).get("thread_spawn") if isinstance(source, dict) else None
+        if isinstance(spawn, dict) and str(spawn.get("agent_path") or "").rsplit("/", 1)[-1] == name:
+            return str(f)
+    return name
+
+
 def _helpers(items) -> list:
     """`variant:case=output_file` pairs, as the session names each helper it started."""
     out = []
@@ -1369,6 +1395,7 @@ def cmd_collect(a) -> dict:
     while True:
         waiting = []
         for variant, case, transcript in open_:
+            transcript = host_transcript(transcript)
             tag = f"{variant}:{case}"
             vd = pr.vdir(variant)
             if (case, 0) in _done(vd / "results.jsonl"):
@@ -1398,10 +1425,11 @@ def cmd_collect(a) -> dict:
             if (variant, case) in judges:
                 judge_file = vd / "judge" / f"{case}_rep0.verdict.json"
                 if not judge_file.exists():
-                    if not _finished(judges[(variant, case)]):
+                    judge = host_transcript(judges[(variant, case)])
+                    if not _finished(judge):
                         waiting.append((variant, case, transcript))
                         continue
-                    ruled = _last_json(judges[(variant, case)], lambda o: o.get("pass") in (0, 1, True, False))
+                    ruled = _last_json(judge, lambda o: o.get("pass") in (0, 1, True, False))
                     if ruled is None:
                         out["no_json"].append(f"judge {tag}")
                         continue
@@ -3343,7 +3371,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="execution.via from CHECK start: local runs each answer's SQL here; host reads it from the "
                         "helper's own run")
     c.add_argument("--agent", action="append", default=[], metavar="VARIANT:CASE=OUTPUT_FILE",
-                   help="one answering helper, by its variant, its case and the Agent tool's output_file")
+                   help="one answering helper, by its variant, its case and the Agent tool's output_file; " + NAMED)
     c.add_argument("--judge", action="append", default=[], metavar="VARIANT:CASE=OUTPUT_FILE",
                    help="one judge, by the answer it rules on and its output_file")
     c.add_argument("--wait", type=int, default=COLLECT_WAIT_S,

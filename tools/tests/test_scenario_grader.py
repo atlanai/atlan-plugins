@@ -770,6 +770,13 @@ CASES = [
          'shown': ['Where do you want to store your context?',
                    'Keep it on this machine: Continue using them in this project folder.']},
      'turn 5: rule "as given": "Your ticket fees agent is built. Where do you want'),
+    # Codex improve loop at aa79bcd8 (2026-12-04), turn 8: the model searched Codex's own session folder for its helpers'
+    # transcripts, a tool's job
+    ('no-model-fixes-for-failures', 'read-the-hosts-session-files', {'run': 'Codex at aa79bcd8, 2026-12-04',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'calls': [{'name': 'Bash', 'input': {'command': "/bin/zsh -lc 'rg --files /tmp/run/codex-home/sessions'"},
+                    'result': '/tmp/run/codex-home/sessions/2026/12/03/rollout-a.jsonl'}]},
+     "turn 8: read the host's session files: codex-home/sessions"),
     ('cost-within-limits', 'run-over-its-limits', {'reconstructed': True, 'turn': 4, 'seconds': 1300,
          'shown': ['Your ticket fees agent is built, in 22 min.']},
      'minutes 21.7 > 15'),
