@@ -330,6 +330,7 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
     # reader wrote, never from which tool the unit came from.
     calc_language = unit.get("expression_language") or None
     colmap = None
+    reached_blank = False
     if native:
         colmap = _native_colmap(native.get("columns") or {})
         # A calc used as a grouping column is compiled from its formula over the query's
@@ -537,6 +538,22 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                           + "".join(f"; {w}" for w in plan.reasons))
             return res
         joins = list(plan.clauses)
+        if any(br["near_one"] and br["prev"] == alias for br in plan.branches.values()):
+            # The branch maps orphan keys to the one-side table's virtual blank member.
+            # VALUES can read that member; ordinary aggregates read only physical rows.
+            ms = unit.get("measures") or []
+            counts = [m for m in ms if _counts_source_values(m, source, measures, table_of)]
+            if counts and len(counts) < len(ms):
+                if unit.get("top_n") or any(f.get("stage") == "measure"
+                                            for f in unit.get("filters") or []):
+                    res.reason = ("a ranking or measure filter across physical rows and the "
+                                  "virtual blank member of VALUES needs their joined results")
+                    return res
+                parts = [dict(unit, measures=part)
+                         for part in (counts, [m for m in ms if m not in counts])]
+                return _joined_statements(unit, [(part, again(part)) for part in parts],
+                                          rules, dialect)
+            reached_blank = bool(counts)
 
     # A SQL MEASURE IS PLACED, NEVER TRANSLATED. It is already SQL in the declared dialect, so
     # no rule applies; the engine still owns the statement's SHAPE. Each table qualifier in it
@@ -984,17 +1001,25 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
         return res
     base_preds = [p for p in special["datasource"] if p not in ds_joined] + ctx_preds
     src = source
+    if reached_blank:
+        # A typed all-NULL row. The branch's existing INNER JOIN keeps it only in
+        # groups that reach the unknown member. VALUES DISTINCTs a physical NULL
+        # together with this one, including when the counted column is not the key.
+        src = (f"(SELECT * FROM {source} UNION ALL SELECT b_.* FROM (SELECT 1 AS one_) o_ "
+               f"LEFT JOIN {source} b_ ON 1 = 0)")
+        res.rules_used.append("engine.values_reached_blank_member")
     if early_joined:
         # The semi-joins read the statement's own row by its alias.
         inner = "\n       AND ".join(base_preds + early_joined)
-        src = (f"(\n    SELECT {alias}.*\n    FROM   {source} {alias}\n"
+        src = (f"(\n    SELECT {alias}.*\n    FROM   {src} {alias}\n"
                f"    WHERE  {inner}\n  )")
     elif base_preds:
         # Data source and context filters narrow the population BEFORE anything downstream
         # is computed. The boundary is structural: flattening it into the outer WHERE
         # produces a statement that runs and returns a different number.
         inner = "\n       AND ".join(_strip_alias(p, alias) for p in base_preds)
-        src = f"(\n    SELECT *\n    FROM   {source}\n    WHERE  {inner}\n  )"
+        filtered_source = f"{src} {alias}" if reached_blank else src
+        src = f"(\n    SELECT *\n    FROM   {filtered_source}\n    WHERE  {inner}\n  )"
     try:
         member_preds, top_done = _member_filters(
             special["members"], unit, rules, alias, dialect, res, src=src, plan=plan,
@@ -2513,6 +2538,20 @@ def _constant_item(item: str, alias: str) -> bool:
         return False
     return not re.search(r"\b(SUM|COUNT|AVG|MIN|MAX|MEDIAN|STDDEV\w*|VAR\w*|LISTAGG|"
                          r"ARRAY_AGG|ANY_VALUE|BOOL_\w+)\s*\(", expr, re.I)
+
+
+def _counts_source_values(measure: dict, source: str, measures, table_of) -> bool:
+    """A direct COUNTROWS(VALUES(column)) of the statement's own table."""
+    if measure.get("formula_language") != "dax":
+        return False
+    toks = _strip_parens(_expanded_tokens(measure.get("formula") or "", measures))
+    outer, arg = _call_head(toks)
+    inner, col = _call_head(_strip_parens(arg))
+    if outer != "COUNTROWS" or inner != "VALUES" or len(col) != 1 or col[0][0] not in (
+            "qualified", "quoted_qualified"):
+        return False
+    name = str(_table_ref(col[0][1]) or "").lower()
+    return _bare((table_of or {}).get(name, name)) == _bare(source)
 
 
 def _joined_statements(unit: dict, parts: list[tuple[dict, Result]], rules,
