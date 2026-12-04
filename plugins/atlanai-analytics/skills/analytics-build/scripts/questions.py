@@ -194,7 +194,23 @@ def _built(run, f, demo, widget, data, engine_dir, source):
             'It answers from %s and %s, built from %s.' % (count(len(c['metrics']), 'metric'),
                                                          count(c['queries'], 'saved query', 'saved queries'), source)]
     page = spec.get('page')
-    return head, (["Every metric and how it's calculated: %s" % page] if page else [])
+    return head, ([ALL_METRICS + ': %s' % page] if page else [])
+
+
+ALL_METRICS = "Every metric and how it's calculated"
+# A side page's address at the end of a line.
+LOCAL_LINK = re.compile(r':\s*https?://(?:127\.0\.0\.1|localhost)[:/]\S*$')
+
+
+def _asked(lines):
+    """A question's text and its plain-chat form: (`question`, `plain`). A question tool shows its text as it is, so a
+    side page's address there is a raw 127.0.0.1 string (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: the save
+    card read "From 2 tiles: http://127.0.0.1:63743/..." and "Every metric and how it's calculated: http://..."). The
+    side page opens on its own; the question names it, and plain chat, where a link opens, keeps the address."""
+    plain = '\n'.join(lines)
+    asked = [(ALL_METRICS + ': on the side page.' if x.startswith(ALL_METRICS) else LOCAL_LINK.sub('.', x))
+             if LOCAL_LINK.search(x) else x for x in lines]
+    return '\n'.join(asked), plain
 
 
 def save(run, widget=False, data=None, engine_dir=None):
@@ -221,8 +237,9 @@ def save(run, widget=False, data=None, engine_dir=None):
     if visuals.mismatch(c['metrics']):
         checked[0] += ' ' + visuals.mismatch(c['metrics']) + '.'
     lines = head + checked + _one_metric(run, f, demo, widget) + ([''] + link if link else []) + ['', STORE]
+    question, plain = _asked(lines)
     # The task list numbers the steps, so the header names this one: a second numbering disagreed with the list.
-    return {'header': 'Save', 'question': '\n'.join(lines), 'options': _save_options(f),
+    return {'header': 'Save', 'question': question, 'plain': plain, 'options': _save_options(f),
             # Without widgets the text says what the build and checks cards would: they are not drawn again.
             'shown': [] if widget else ['build', 'context'], 'results': by_tool}
 
@@ -259,7 +276,8 @@ def _dashboard_save(run, f, widget, data, engine_dir):
     # Below the checks' list, a line of its own: run on under the last bullet, it read as one more check.
     lines = head + checked + ([''] if after and len(checked) > 1 else []) + after
     lines += ([''] + link if link else []) + ['', STORE]
-    return {'header': 'Save', 'question': '\n'.join(lines), 'options': _save_options(f),
+    question, plain = _asked(lines)
+    return {'header': 'Save', 'question': question, 'plain': plain, 'options': _save_options(f),
             'shown': [] if widget else ['build'], 'results': by_tool}
 
 
