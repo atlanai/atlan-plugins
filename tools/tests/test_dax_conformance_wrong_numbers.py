@@ -237,6 +237,40 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         self.refused(['Priced When Town'], 'tests the context of customers',
                      group=('customers', 'town'), first='items')
 
+    @unittest.skipUnless(DUCKDB, 'needs DuckDB')
+    def test_topn_row_counts_within_the_selected_members(self):
+        import duckdb
+
+        measures = {'entries': 'COUNTROWS(Entries)',
+                    'leaders': 'SUMX(TOPN(2, ALLSELECTED(Entries[tag]), [Entries], DESC), [Entries])'}
+        kw = {'columns': {'entries': {'tag', 'batch'}}, 'table_of': {'entries': 'entries'},
+              'measures': measures}
+        unit = {'warehouse_tables': ['entries'], 'group_by': ['batch'],
+                'group_by_tables': ['entries'], 'join_graph': [],
+                'filters': [{'column': 'tag', 'table': 'entries', 'op': 'in',
+                             'value': ['a', 'b', 'c', 'd']}],
+                'measures': [{'name': 'leaders', 'formula_language': 'dax',
+                              'formula': measures['leaders']}]}
+        with duckdb.connect() as db:
+            db.execute('CREATE TABLE entries(tag VARCHAR, batch INT)')
+            for batch, counts in [(1, [4, 2, 2, 1, 8]), (2, [1, 4, 1, 3, 0])]:
+                db.executemany('INSERT INTO entries VALUES (?, ?)', [
+                    (tag, batch) for tag, count in zip('abcde', counts) for _ in range(count)])
+            grouped = bicompile.compile_unit(unit, self.rules, 'duckdb', **kw)
+            self.assertEqual(grouped.coverage, 'translated', grouped.reason)
+            self.assertCountEqual(db.execute(grouped.sql).fetchall(), [(1, 8), (2, 7)])
+            card = bicompile.compile_unit(dict(unit, group_by=[], group_by_tables=[]),
+                                          self.rules, 'duckdb', **kw)
+            self.assertEqual(db.execute(card.sql).fetchall(), [(11,)])
+            for_member = bicompile.compile_unit(dict(unit, group_by=['tag']),
+                                                self.rules, 'duckdb', **kw)
+            self.assertNotEqual(for_member.coverage, 'translated')
+            untransitioned = measures['leaders'].replace('[Entries], DESC', 'COUNTROWS(Entries), DESC')
+            raw_score = bicompile.compile_unit(
+                dict(unit, measures=[{'name': 'raw', 'formula_language': 'dax',
+                                      'formula': untransitioned}]), self.rules, 'duckdb', **kw)
+            self.assertNotEqual(raw_score.coverage, 'translated')
+
     # -- a both-ways path
     @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
     def test_a_shop_with_no_orders_gives_its_country_to_no_customer(self):

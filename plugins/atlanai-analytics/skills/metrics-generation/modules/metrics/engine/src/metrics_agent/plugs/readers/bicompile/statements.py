@@ -2816,7 +2816,8 @@ def _member_grain(formula: str, measures: dict[str, str], table_of: dict[str, st
         th, tin = _call_head(table_toks)
     tmap = {k.lower(): v for k, v in table_of.items()}
     keys: list[tuple[str, str]] = []           # (column, warehouse table)
-    if th in ("VALUES", "DISTINCT"):
+    selected = th == "ALLSELECTED" and top is not None and pred is None and head == "SUMX"
+    if th in ("VALUES", "DISTINCT") or selected:
         if len(tin) != 1 or tin[0][0] not in ("qualified", "quoted_qualified"):
             return None
         phys = tmap.get(str(_table_ref(tin[0][1]) or "").lower())
@@ -2825,6 +2826,24 @@ def _member_grain(formula: str, measures: dict[str, str], table_of: dict[str, st
         keys = [(_column_ref(tin[0][1]), phys)]
         own, whole = {keys[0][0].lower()}, False
         table, blank_member = phys, True
+        if selected:
+            # Every selected member has a positive score when ranked by its own row count.
+            # No missing score or BLANK member needs filling before the cutoff is applied.
+            # Both references transition each member into filter context. A bare COUNTROWS
+            # inside TOPN would instead give every member the same score.
+            for value in (top["by"], expr):
+                if (len(value) != 1 or value[0][0] != "col"
+                        or _column_ref(value[0][1]).lower() not in measures
+                        or _column_ref(value[0][1]).lower() in row_formulas):
+                    return None
+            score, arg = _call_head(_expanded_tokens(_text_of(top["by"]), measures))
+            if columns is not None and keys[0][0].lower() not in _columns_of(phys, columns):
+                return None
+            if (score != "COUNTROWS" or len(arg) != 1 or arg[0][0] not in ("func", "str")
+                    or (arg[0][0] == "str" and not arg[0][1].startswith("'"))
+                    or tmap.get(arg[0][1].strip("'").replace("''", "'").lower()) != phys
+                    or any(_bare(e.get("to_table")) == _bare(phys) for e in graph)):
+                return None
         # The values of a column of a table no relationship ends on (a fact's column): its
         # members are the ones its rows hold in the row's context.
         held = not any(_bare(e.get("to_table")) == _bare(phys) and e.get("is_active", True)
@@ -2909,7 +2928,7 @@ def _member_grain(formula: str, measures: dict[str, str], table_of: dict[str, st
                 "expr": per_member(expr) if expr else None,
                 "pred": per_member(pred) if pred else None,
                 "top": ({**top, "by": per_member(top["by"])} if top else None),
-                "blank_member": blank_member, "held": held,
+                "blank_member": blank_member, "held": held, "selected": selected,
                 "rows": bool(th is None and blank_member and len(keys) > 1)}
     except CompileError:
         return None
@@ -2953,6 +2972,13 @@ def _member_grain_statement(unit: dict, m: dict, grain: dict, rules, dialect: st
         hit = next((i for i, (g, t) in enumerate(zip(groups, gtabs))
                     if str(g).lower() == str(col).lower()
                     and _bare(t or tables[0]) == _bare(phys)), None)
+        if grain.get("selected") and (hit is not None or unit.get("member_iterator") or any(
+                str(f.get("stage") or "").lower() in ("measure", "table-calc")
+                for f in unit.get("filters") or [])):
+            res.coverage = REFUSED
+            res.reason = (f"measure {m['name']!r}: TOPN over ALLSELECTED({col}) needs the "
+                          "outer member set before the current grouping or iterator")
+            return res
         if hit is None:
             sub_g.append(col)
             sub_t.append(phys)
@@ -2986,6 +3012,7 @@ def _member_grain_statement(unit: dict, m: dict, grain: dict, rules, dialect: st
                          tables[0] if tables else grain["table"])
     sub = {k: v for k, v in unit.items() if k not in ("totals", "top_n", "sort")}
     sub.update(group_by=sub_g, group_by_tables=sub_t, measures=hidden, blank_rows="hidden",
+               member_iterator=True,
                warehouse_tables=[home] + [t for t in dict.fromkeys(tables + [grain["table"]])
                                           if _bare(t) != _bare(home)])
     r = again(sub)
