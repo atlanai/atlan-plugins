@@ -116,7 +116,9 @@ This plugin has no hooks and ships no executable binaries.
   time a skill needs them.
 - **Reads:** the sources you pick, your warehouse through read-only statements (SELECT, WITH, SHOW
   or DESCRIBE, with a LIMIT on anything that returns rows), and a Power BI workspace or Tableau
-  site through its API when you point the plugin at one.
+  site through its API when you point the plugin at one. When you ask a question, the list of
+  your Brain's metrics that Atlan Trident's CLI keeps in `~/.aireg/adapters/atlan/brain/metrics/`,
+  if it is there; it is never changed.
 - **Credentials:** the ones you set for your own systems: `PBI_*` for Power BI, `TABLEAU_*` for
   Tableau, `SNOWFLAKE_*` for Snowflake, `DATABRICKS_*` for Databricks, `ATLAN_BASE_URL` and
   `ATLAN_API_KEY` for your Atlan tenant, and `METRICS_AGENT_WAREHOUSE_DSN` for a local DuckDB or
