@@ -23,8 +23,8 @@ SET = 'demo-check.jsonl'
 ROW = {'id', 'question', 'sql', 'tests', 'from', 'generated', 'class'}
 MIX = {'easy': 3, 'rule': 3, 'hard': 2}
 # Each hard question's house word: what the firm's staff call a metric the build makes.
-LINGO = {'yard': {'demo-07': 'clean hours', 'demo-08': 'offcut'},
-         'box-office': {'demo-07': 'heat', 'demo-08': 'keep'}}
+LINGO = {'yard': {'demo-07': 'on the tools', 'demo-08': 'offcut'},
+         'box-office': {'demo-07': 'turnout', 'demo-08': 'skim'}}
 
 
 def shipped(demo):
