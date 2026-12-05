@@ -364,14 +364,15 @@ def parse(path: pathlib.Path, report_index: dict | None = None) -> dict[str, Any
     measures = _measures(model)
     notes += _powerbi.finish_usage(usage, tables, measures)
 
+    relationships = _relationships(model)
     return {
         "contract_version": "1.0",
         "vendor": "powerbi",
         "source_file": str(pbix),
         "model_name": pbix.stem,
-        "tables": _mquery.attach_native_statements(tables),
+        "tables": _mquery.attach_native_statements(tables, relationships),
         "measures": measures,
-        "relationships": _relationships(model),
+        "relationships": relationships,
         "usage": usage,
         "parameters": _parameters(model),
         "_unresolved_published": [],
