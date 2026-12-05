@@ -604,6 +604,70 @@ class _Parser:
     def _dax(self) -> bool:
         return self.language == "dax"
 
+    def _latest_snapshot(self) -> str | None:
+        """SUM at a previously captured MAX date, including every row tied on that date."""
+        t = self.t[self.i:]
+        if (len(t) < 12 or t[1][0] != "func" or t[2:5] != [
+                ("op", "="), ("func", "MAX"), ("lparen", "(")]
+                or t[5][0] not in ("qualified", "quoted_qualified")
+                or t[6:10] != [("rparen", ")"), ("func", "RETURN"),
+                               ("func", "CALCULATE"), ("lparen", "(")]):
+            return None
+        end, args = _call_args(t, 9)
+        if end != len(t) - 1 or len(args) != 2:
+            return None
+        value, filt = args
+        fn, arg = _call_head(value)
+        if (fn != "SUM" or len(arg) != 1 or arg[0][0] not in ("qualified", "quoted_qualified")
+                or len(filt) != 3 or filt[1] != ("op", "=")
+                or filt[2][0] != "func" or filt[2][1].lower() != t[1][1].lower()
+                or filt[0][1].lower() != t[5][1].lower()):
+            return None
+        table = (_table_ref(t[5][1]) or "").lower()
+        column = _column_ref(t[5][1]).lower()
+        if (not self.ctx or not self.home or table != (_table_ref(arg[0][1]) or "").lower()
+                or "date" not in str(self.ctx.types.get((table, column), "")).lower()
+                or self.row_level or self.window is not None):
+            return None
+        if ((self.slots is not None or self.date_set is not None)
+                and (self.slots is None or self.row_filter
+                     or not getattr(self.ctx, "last_visible_slots", False))):
+            raise CompileError("latest visible date within a shifted date set requires "
+                               "a cutoff evaluated inside that date population")
+        # Replacing a filter directly on the date can admit dates outside the visual row
+        # (BLANK and the epoch compare equal). Only handle the context we retain in both scans.
+        if any(c == column for c, *_ in [*self.ctx.groups, *self.ctx.filters]):
+            return None
+        if self.row_filter and (column in self.row_filter.lower() or "__CTXAGG" in self.row_filter):
+            return None
+        self.i += end + 1
+        if self.empty:
+            return "NULL"
+        def expression(tokens, gate):
+            child = self._child(tokens, row_filter=gate, inlining=self.inlining, share_vars=False)
+            sql = child.parse()
+            self._absorb(child)
+            return sql
+        date = expression([t[5]], None)
+        if self.slots is not None:
+            # The date planner may request the two-stage aggregate in each date population.
+            sql = expression(arg, None)
+            self.slots.append({"sql": f"SUM({sql})", "last_visible": date,
+                               "date_set": self.date_set, "drops": list(self.slot_drops),
+                               "keep": None if self.slot_keep is None else tuple(self.slot_keep)})
+            return f"MAX(u.s{len(self.slots)})"
+        bound = expression(t[3:7], self.row_filter)
+        n = len(self.ctx.context_aggs) + 1
+        self.ctx.context_aggs.append({"n": n, "sql": bound,
+                                      "keep": [key for _, _, key in self.ctx.groups],
+                                      "row_bound": True})
+        mark = _CTX_MARK.format(n=n)
+        epoch = "CAST('1899-12-30' AS DATE)"
+        pred = f"COALESCE({date}, {epoch}) = COALESCE({mark}, {epoch})"
+        gate = _all_of([self.row_filter, pred]) if self.row_filter else pred
+        self.used.append("engine.dax_latest_visible_date")
+        return expression(value, gate)
+
     def _var_block(self) -> str:
         """`VAR a = … VAR b = … RETURN …`, by SUBSTITUTION inside the parser.
 
@@ -615,6 +679,9 @@ class _Parser:
         case-insensitive; a block's names are visible only inside it, an inner block shadows
         an outer one, and a bare name resolves to a variable before anything else. Tokens are
         substituted, never text, so a name inside a string literal is left alone."""
+        snapshot = self._latest_snapshot()
+        if snapshot is not None:
+            return snapshot
         scope: dict[str, str] = {}
         self.vars.append(scope)
         try:
