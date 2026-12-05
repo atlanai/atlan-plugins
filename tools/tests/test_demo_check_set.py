@@ -2,6 +2,7 @@
 voice, each with its trusted SQL, the metric it tests and its class (3 easy, 3 rule, 2 hard). Known answers are never
 stored: CHECK load works them out by running the trusted SQL on the sample's data. The demo drafts no questions."""
 import json
+import re
 import sqlite3
 import sys
 import tempfile
@@ -21,6 +22,9 @@ import test_eval_scope  # noqa: E402
 SET = 'demo-check.jsonl'
 ROW = {'id', 'question', 'sql', 'tests', 'from', 'generated', 'class'}
 MIX = {'easy': 3, 'rule': 3, 'hard': 2}
+# Each hard question's house word: what the firm's staff call a metric the build makes.
+LINGO = {'yard': {'demo-07': 'clean hours', 'demo-08': 'offcut'},
+         'box-office': {'demo-07': 'heat', 'demo-08': 'keep'}}
 
 
 def shipped(demo):
@@ -71,6 +75,21 @@ class ShippedSets(unittest.TestCase):
                         continue
                     self.assertEqual(len(got), 1, f"{r['id']}: one answer row")
                     self.assertEqual(len(got[0]), 1, f"{r['id']}: one answer value")
+
+    def test_each_hard_question_uses_a_house_word_the_build_cannot_read(self):
+        # The owner, 2026-12-05: a hard question misses on the recommended build (dashboard and past queries) because
+        # it uses the firm's own word for a metric, one no dashboard tile, past query or data value holds, so no built
+        # metric carries it. The check's fix adds the word to that metric's examples or description.
+        for demo in kit.source.demos(SAMPLES):
+            with self.subTest(demo=demo):
+                built_from = ' '.join(p.read_bytes().decode('utf-8', 'ignore') for p in (SAMPLES / demo).rglob('*')
+                                      if p.is_file() and 'evals' not in p.relative_to(SAMPLES / demo).parts).lower()
+                hard = [r for r in shipped(demo) if r['class'] == 'hard']
+                self.assertEqual(sorted(LINGO[demo]), sorted(r['id'] for r in hard))
+                for r in hard:
+                    word = LINGO[demo][r['id']]
+                    self.assertIn(word, r['question'].lower(), r['id'])
+                    self.assertNotRegex(built_from, r'(?<![a-z])' + re.escape(word) + r'(?![a-z])', r['id'])
 
     def test_the_set_never_reaches_the_working_folder_the_build_surveys(self):
         # Its trusted SQL would read as past queries, and the build would learn the answers.
