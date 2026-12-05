@@ -46,7 +46,9 @@ class ShippedSets(unittest.TestCase):
                     if r['class'] != 'easy':
                         self.assertTrue(r['tests'], f"{r['id']}: a rule or hard question names the metric it tests")
 
-    def test_each_trusted_sql_returns_one_answer_on_its_samples_data(self):
+    def test_each_trusted_sql_returns_its_answer_on_its_samples_data(self):
+        # Easy and rule questions answer with one value. A hard one may ask for a breakdown, such as billable
+        # utilisation per crew: the scorer compares result tables, so its answer is one row per label, each unique.
         for demo in kit.source.demos(SAMPLES):
             with self.subTest(demo=demo), tempfile.TemporaryDirectory() as tmp:
                 folder = Path(tmp).resolve()
@@ -60,9 +62,15 @@ class ShippedSets(unittest.TestCase):
                 db.execute('ATTACH DATABASE ? AS ' + asked['schema'], (asked['database'],))
                 for r in shipped(demo):
                     got = db.execute(r['sql']).fetchall()
+                    self.assertTrue(got, r['id'])
+                    self.assertFalse([v for row in got for v in row if v is None], r['id'])
+                    if r['class'] == 'hard' and len(got) > 1:
+                        self.assertLessEqual(len(got), 100, f"{r['id']}: an answer, not a list of records")
+                        self.assertTrue(all(len(row) == 2 for row in got), f"{r['id']}: a label and its value")
+                        self.assertEqual(len({row[0] for row in got}), len(got), f"{r['id']}: one row per label")
+                        continue
                     self.assertEqual(len(got), 1, f"{r['id']}: one answer row")
                     self.assertEqual(len(got[0]), 1, f"{r['id']}: one answer value")
-                    self.assertIsNotNone(got[0][0], r['id'])
 
     def test_the_set_never_reaches_the_working_folder_the_build_surveys(self):
         # Its trusted SQL would read as past queries, and the build would learn the answers.
