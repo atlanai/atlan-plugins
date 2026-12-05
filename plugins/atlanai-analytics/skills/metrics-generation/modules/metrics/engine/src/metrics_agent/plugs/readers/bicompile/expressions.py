@@ -640,7 +640,40 @@ def _tokens(formula: str, language: str) -> list:
     toks = tokenize(formula, dax=language not in _LOD_LANGUAGES)
     if language != "dax":
         return toks
-    return _each_date_lookup(toks) or _intersect_rewrite(toks) or toks
+    return _each_date_lookup(toks) or _intersect_rewrite(toks) or _direct_date_variable(toks) or toks
+
+
+def _direct_date_variable(tokens: list) -> list | None:
+    """A date-set variable passed directly to the RETURN's CALCULATE is evaluated
+    in that call's incoming context, exactly where an inline filter is evaluated."""
+    if (len(tokens) < 9 or tokens[0][1].upper() != "VAR" or tokens[1][0] != "func"
+            or tokens[2] != ("op", "=") or tokens[3][1].upper() != "SAMEPERIODLASTYEAR"
+            or tokens[4][0] != "lparen"):
+        return None
+    end, _args = _call_args(tokens, 4)
+    if end is None:
+        return None
+    body = tokens[end + 1:]
+    if len(body) < 4 or body[0][1].upper() != "RETURN":
+        return None
+    head, inner = _call_head(body[1:])
+    if head != "CALCULATE":
+        return None
+    args = _split_top(inner)
+    name = tokens[1][1].upper()
+    result = body[1:3]
+    uses = 0
+    for i, arg in enumerate(args):
+        if i:
+            result.append(("comma", ","))
+        if i and len(arg) == 1 and arg[0][0] == "func" and arg[0][1].upper() == name:
+            result.extend(tokens[3:end + 1])
+            uses += 1
+        elif any(k == "func" and v.upper() == name for k, v in arg):
+            return None
+        else:
+            result.extend(arg)
+    return result + [("rparen", ")")] if uses else None
 
 
 # `COUNTROWS(INTERSECT(CALCULATETABLE(VALUES(k), …), …))` as `_intersect_rewrite` writes it

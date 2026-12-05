@@ -222,6 +222,8 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
                       f"dialect (the DATESYTD row's date_math)")
         return res
 
+    # Both dialects support QUALIFY on an aggregate result.
+    ctx.last_visible_slots = str(dialect).lower() in ("duckdb", "snowflake")
     slots: list[dict] = []
     exprs: list[tuple[dict, str]] = []
     failed: list[str] = []
@@ -453,7 +455,9 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
         return [f"{slots[i]['sql'] if i in own else 'NULL'} AS s{i + 1}"
                 for i in range(n_slots)]
 
-    def tail(group_exprs: list[str]) -> str:
+    def tail(group_exprs: list[str], latest: str | None) -> str:
+        if latest:
+            return _last_visible_group(group_exprs, latest)
         return ("\nGROUP BY " + ", ".join(group_exprs)) if group_exprs else ""
 
     branches: list[str] = []
@@ -518,8 +522,8 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
     by_drops: dict[tuple, list[int]] = {}
     for i, sl in enumerate(slots):
         if sl["date_set"] is None:
-            by_drops.setdefault((drops_of(sl), keep_of(sl)), []).append(i)
-    for (drops, kept), plain in by_drops.items():
+            by_drops.setdefault((drops_of(sl), keep_of(sl), sl.get("last_visible")), []).append(i)
+    for (drops, kept, latest), plain in by_drops.items():
         try:
             preds = (date_preds_without(drops)[0] + preds_without(drops) if drops
                      else dim_preds)
@@ -535,7 +539,7 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
         if preds:
             sql += "\nWHERE  " + "\n  AND  ".join(preds)
         try:
-            branches.append(kept_rows(sql + tail([keys[i] for i in mine]), kept, plain))
+            branches.append(kept_rows(sql + tail([keys[i] for i in mine], latest), kept, plain))
         except CompileError as exc:
             res.coverage = REFUSED
             res.reason = str(exc)
@@ -544,8 +548,8 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
     by_set: dict[tuple, list[int]] = {}
     for i, sl in enumerate(slots):
         if sl["date_set"] is not None:
-            by_set.setdefault((sl["date_set"].key, drops_of(sl), keep_of(sl)), []).append(i)
-    for (_key, drops, kept), own in by_set.items():
+            by_set.setdefault((sl["date_set"].key, drops_of(sl), keep_of(sl), sl.get("last_visible")), []).append(i)
+    for (_key, drops, kept, latest), own in by_set.items():
         chain: _DateChain = slots[own[0]]["date_set"]
         try:
             set_preds = preds_without(drops)
@@ -615,7 +619,7 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
             if set_preds:
                 sql += "\nWHERE  " + "\n  AND  ".join(set_preds)
             try:
-                branches.append(kept_rows(sql + tail(bkeys), kept, own))
+                branches.append(kept_rows(sql + tail(bkeys, latest), kept, own))
             except CompileError as exc:
                 res.coverage = REFUSED
                 res.reason = str(exc)
@@ -742,7 +746,7 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
         if set_preds:
             sql += "\nWHERE  " + "\n  AND  ".join(set_preds)
         try:
-            branches.append(kept_rows(sql + tail(bkeys), kept, own))
+            branches.append(kept_rows(sql + tail(bkeys, latest), kept, own))
         except CompileError as exc:
             res.coverage = REFUSED
             res.reason = str(exc)
@@ -774,6 +778,16 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
         f"the visual's date filters, and a date set reads the fact's rows through "
         f"{_bare(source)}.{fcol}")
     return res
+
+
+def _last_visible_group(keys: list[str], date: str) -> str:
+    """Aggregate tied snapshot rows per date and keep the newest date per visual key.
+    DAX MAX skips BLANK, but its equality predicate also selects BLANK at the epoch."""
+    date_group = f"COALESCE({date}, CAST('1899-12-30' AS DATE))"
+    groups = ", ".join([*keys, date_group])
+    partition = f"PARTITION BY {', '.join(keys)} " if keys else ""
+    return (f"\nGROUP BY {groups}"
+            f"\nQUALIFY ROW_NUMBER() OVER ({partition}ORDER BY MAX({date}) DESC NULLS LAST) = 1")
 
 
 def _indent(sql: str, by: str = "    ") -> str:
