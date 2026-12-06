@@ -281,6 +281,12 @@ class _Parser:
 
     # -- grammar
     def parse(self) -> str:
+        if self._dax and self._kw("VAR") and any(
+                v.upper() == "ADDCOLUMNS" for _, v in self.t):
+            share = _running_share(self)
+            if share is not None:
+                self.i = len(self.t)
+                return share
         if self._tableau and self.i == 0 and any(
                 k == "func" and v.upper() == "PREVIOUS_VALUE" for k, v in self.t):
             return self._previous_value()
@@ -3950,3 +3956,66 @@ from .joins import (  # noqa: E402
     _sort_term,
     _spec_edge,
 )
+
+
+_RUNNING_SHARE = tokenize("""
+VAR CurrentValue = [Measure]
+VAR Members = ADDCOLUMNS(ALLSELECTED(T[Key]), "Extra", [Measure])
+VAR Through = SUMX(FILTER(Members, [Extra] >= CurrentValue), [Extra])
+RETURN IF(ISINSCOPE(T[Key]), DIVIDE(Through, SUMX(Members, [Extra])))
+""")
+_RUNNING_SHARE_BINDINGS = {"CurrentValue", "Members", "Through", "T[Key]", "[Measure]", '"Extra"', "[Extra]"}
+
+
+def _running_share(parser):
+    """Match bound columns/variables before replacing either iterator with a window."""
+    ctx = parser.ctx
+    if (ctx is None or parser.dialect not in ("duckdb", "snowflake") or
+            len(parser.t) != len(_RUNNING_SHARE) or len(ctx.groups) != 1 or
+            ctx.measure_filtered or ctx.top_n or ctx.graph or parser.row_filter or
+            parser.window is not None or parser.slots is not None or parser.row_level or
+            parser.empty or parser.empty_aggs is not None):
+        return None
+    names = {}
+    for (kind, name), (actual_kind, value) in zip(_RUNNING_SHARE, parser.t):
+        if name == "T[Key]":
+            if actual_kind not in ("quoted_qualified", "qualified"):
+                return None
+        elif actual_kind != kind:
+            return None
+        if name in _RUNNING_SHARE_BINDINGS:
+            if names.setdefault(name, value).casefold() != value.casefold():
+                return None
+        elif name.casefold() != value.casefold():
+            return None
+    if len({names[k].casefold() for k in ("CurrentValue", "Members", "Through")}) != 3:
+        return None
+    extra = names['"Extra"'][1:-1].replace('""', '"').casefold()
+    if not names['"Extra"'].startswith('"') or extra == _column_ref(names["T[Key]"]).casefold():
+        return None
+    if extra != _column_ref(names["[Extra]"]).casefold():
+        return None
+    key = names["T[Key]"]
+    column, table = parser._column_arg([("qualified", key)])
+    group, group_table, _ = ctx.groups[0]
+    if ctx.native_logical:
+        # The native relation is the logical table's own query. Two model tables can
+        # read the very same physical fact through different queries.
+        if _table_ref(key).casefold() != ctx.native_logical:
+            return None
+        table = ctx.source
+    if column != group or table != ctx.source or (group_table and group_table != table):
+        return None
+    metric = _column_ref(names["[Measure]"]).lower()
+    tokens = tokenize(parser.measures.get(metric, ""))
+    if (len(tokens) != 4 or tokens[0][1].upper() != "SUM" or tokens[1][0] != "lparen" or
+            tokens[3][0] != "rparen" or tokens[2][0] not in ("qualified", "quoted_qualified") or
+            _table_ref(tokens[2][1]).casefold() != _table_ref(key).casefold()):
+        return None
+    amount = parser._inline_measure(metric)
+    # BLANK compares equal to numeric zero; SUMX itself still ignores BLANK.
+    # RANGE includes all peers at a cutoff, even when several members have the same sum.
+    running = (f"SUM({amount}) OVER (ORDER BY COALESCE({amount}, 0) DESC "
+               "RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)")
+    total = f"SUM({amount}) OVER ()"
+    return f"({running} / NULLIF({total}, 0))"
