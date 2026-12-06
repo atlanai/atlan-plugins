@@ -580,6 +580,12 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
         else:
             ds = None
         anchored = ds is None and any(x.anchor_fact for step in chain.steps for x in step)
+        is_boundary = ds is not None and ds.kind in ("before_first", "through_last")
+        if not is_boundary and any(x.kind in ("before_first", "through_last")
+                                   for step in chain.steps for x in step):
+            res.reason = "a calendar boundary inside another date-set expression is not compiled"
+            res.coverage = REFUSED
+            return res
         if ds is not None and ds.anchor_fact:
             # The anchor is the last date of the measure's table in the row's whole context
             # (every grouping column and filter), so the row's context is that statement.
@@ -647,6 +653,24 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
                     + f"\n  FROM   {ctx_sql}\n  JOIN {dtab} s ON s.{dcol} BETWEEN {lo} AND {hi}"
                     + "\n) c")
             body = f"FROM   {setq}\n" + fact_on("c.dt")
+        elif is_boundary:
+            # MIN/MAX uses the visible calendar rows even when no facts exist on
+            # the first or last day. Preserve the virtual blank calendar member.
+            orphan = _blank_member_test(dtab, ctx.graph)
+            calendar = dtab
+            if orphan:
+                calendar = (f"(SELECT * FROM {dtab} UNION ALL SELECT z.* "
+                            f"FROM (SELECT 1 AS one) seed LEFT JOIN {dtab} z ON 1 = 0 WHERE {orphan})")
+            opening = ds.kind == "before_first"
+            bound = f"{'MIN' if opening else 'MAX'}(d.{dcol}) AS cutoff"
+            bounds = ("SELECT " + ", ".join(dk + [bound]) + f" FROM {calendar} d" + where_d
+                      + (" GROUP BY " + ", ".join(dg) if dg else ""))
+            epoch = fmt("date", "1899-12-30")
+            # Unmatched facts belong to the blank member, which compares as the DAX epoch.
+            op = "<" if opening else "<="
+            body = (f"FROM ({bounds}) c CROSS JOIN {source} {alias} "
+                    f"LEFT JOIN {dtab} bd ON bd.{key_col or dcol} = {alias}.{fcol}")
+            set_preds = list(set_preds) + [f"COALESCE(bd.{dcol}, {epoch}) {op} COALESCE(c.cutoff, {epoch})"]
         elif ds is not None:
             ctx_sql = ("(\n  SELECT " + ", ".join(dk + [f"MIN(d.{dcol}) AS lo",
                                                    f"MAX(d.{dcol}) AS hi"])
