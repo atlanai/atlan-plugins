@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Any
 from metrics_agent.lib import declared as _declared
 from metrics_agent.sockets import PARTIAL, REFUSED, TRANSLATED, Compiled
@@ -63,6 +64,10 @@ def compile_unit(unit: dict, rules, dialect: str, *, table_sql: dict[str, str] |
             _hoisted(res, rules, dialect)
         return res
     res = _compile_unit(unit, rules, dialect, **kw)
+    if res.coverage == REFUSED and "ADDCOLUMNS" in (res.reason or ""):
+        cumulative = _cumulative_card(unit, rules, dialect, kw)
+        if cumulative is not None:
+            res = cumulative
     if res.sql and "engine.dax_context_bound" in (res.rules_used or []):
         _bound_gotcha(res)
     if res.sql and table_sql:
@@ -1694,6 +1699,8 @@ def _over_of(tc: dict, ctx: "_UnitContext") -> dict:
 from .parser import (  # noqa: E402
     _Parser,
     _column_ref,
+    _table_ref,
+    tokenize,
 )
 from .expressions import (  # noqa: E402
     _AGGREGATE_CALL,
@@ -1733,3 +1740,123 @@ from .joins import (  # noqa: E402
     _ranked_members,
     _sort_term,
 )
+
+
+# Recognize the bound row contexts, not the variable names. In particular the value
+# compared inside the inner FILTER must be the value captured from the OUTER row.
+_CUMULATIVE_COUNT = tokenize("""
+VAR Population = ADDCOLUMNS(ALLSELECTED(T[Key]), "Extension", [Metric])
+VAR Total = SUMX(Population, [Extension])
+RETURN COALESCE(COUNTROWS(FILTER(Population,
+    VAR Cutoff = [Extension]
+    VAR Running = SUMX(FILTER(Population, [Extension] >= Cutoff), [Extension])
+    RETURN Running * 123 <= Total * 456)), 0)
+""")
+
+
+@dataclass(frozen=True)
+class _CumulativeThreshold:
+    key: str
+    metric: str
+    scale: str
+    limit: str
+    comparison: str
+
+
+def _cumulative_threshold(toks):
+    if len(toks) != len(_CUMULATIVE_COUNT):
+        return None
+    bindings = {}
+    for (kind, name), (actual_kind, value) in zip(_CUMULATIVE_COUNT, toks):
+        if name == "T[Key]":
+            if actual_kind not in ("qualified", "quoted_qualified"):
+                return None
+        elif actual_kind != kind:
+            return None
+        if name == "<=":
+            if value not in ("<", "<=", ">", ">="):
+                return None
+        elif name not in {"Population", "Total", "Cutoff", "Running", "T[Key]", '"Extension"',
+                          "[Extension]", "[Metric]", "123", "456"}:
+            if name.upper() != value.upper():
+                return None
+            continue
+        if bindings.setdefault(name, value).casefold() != value.casefold():
+            return None
+    variables = [bindings[n].casefold() for n in ("Population", "Total", "Cutoff", "Running")]
+    if len(set(variables)) != len(variables):
+        return None
+    ext = bindings['"Extension"']
+    if not ext.startswith('"') or ext[1:-1].replace('""', '"').casefold() != _column_ref(
+            bindings["[Extension]"]).casefold():
+        return None
+    return _CumulativeThreshold(bindings["T[Key]"], _column_ref(bindings["[Metric]"]).lower(),
+                     bindings["123"], bindings["456"], bindings["<="])
+
+
+def _cumulative_card(unit, rules, dialect, kw):
+    """A card can count these members once, or subtract two counts of the same population."""
+    if dialect not in ("duckdb", "snowflake") or unit.get("group_by") or unit.get("top_n"):
+        return None
+    if any(f.get("stage") not in (None, "dimension") for f in unit.get("filters") or []):
+        return None
+    if unit.get("join_graph") or kw.get("model_graph") or len(unit.get("warehouse_tables", [])) != 1:
+        return None
+    ms = unit.get("measures") or []
+    if len(ms) != 1 or ms[0].get("formula_language") != "dax":
+        return None
+    formulas = kw.get("measures") or {}
+    try:
+        toks = tokenize(ms[0].get("formula") or "")
+        if len(toks) == 3 and toks[1] == ("op", "-") and toks[0][0] == toks[2][0] == "col":
+            parts = [tokenize(formulas.get(_column_ref(t[1]).lower(), "")) for t in (toks[0], toks[2])]
+        else:
+            parts = [toks]
+        parsed = [_cumulative_threshold(p) for p in parts]
+        spec = next((s for s in parsed if s), None)
+        if not spec:
+            return None
+        cols = []
+        for p, s in zip(parts, parsed):
+            if s is None:
+                if (len(p) != 4 or p[0][1].upper() != "DISTINCTCOUNT" or p[1][0] != "lparen"
+                        or p[2][1].casefold() != spec.key.casefold() or p[3][0] != "rparen"):
+                    return None
+                cols.append("COUNT(*)")
+            else:
+                if s.key.casefold() != spec.key.casefold() or s.metric != spec.metric:
+                    return None
+                cols.append(f"COUNT(CASE WHEN running_amount * {s.scale} {s.comparison} "
+                            f"total_amount * {s.limit} THEN 1 END)")
+        metric = formulas.get(spec.metric, "")
+        aggregate = tokenize(metric)
+        if (len(aggregate) != 4 or aggregate[0][1].upper() != "SUM" or
+                aggregate[1][0] != "lparen" or aggregate[3][0] != "rparen" or
+                aggregate[2][0] not in ("qualified", "quoted_qualified") or
+                _table_ref(aggregate[2][1]).casefold() != _table_ref(spec.key).casefold()):
+            return None
+    except CompileError:
+        return None
+    source = unit["warehouse_tables"][0]
+    logical = _table_ref(spec.key).lower()
+    native = unit.get("native_source") or {}
+    if (kw.get("table_of") or {}).get(logical, logical).lower() != source.lower() and (
+            not native or native.get("logical", "").lower() != logical):
+        return None
+    key = _column_ref(spec.key)
+    # Keep the null-valued member too: in DAX's numeric comparisons BLANK orders as zero.
+    # Compare against the unrounded totals, using RANGE to include the entire tied group.
+    name = "member_amount"
+    if key.lower() == name:
+        return None
+    grouped = dict(unit, group_by=[key], group_by_tables=[source], measures=[{
+        "name": name, "formula_language": "dax", "formula": f"COALESCE({metric}, 0)"}])
+    res = _compile_unit(grouped, rules, dialect, **kw)
+    if res.coverage != "translated":
+        return None
+    res.sql = (f"SELECT {' - '.join(cols)} AS {_measure_alias(ms[0]['name'])}\n"
+               "FROM (SELECT SUM(member_amount) OVER (ORDER BY member_amount DESC "
+               "RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_amount, "
+               "SUM(member_amount) OVER () AS total_amount\n"
+               f"FROM ({res.sql}) member_values) cumulative_values")
+    return res
