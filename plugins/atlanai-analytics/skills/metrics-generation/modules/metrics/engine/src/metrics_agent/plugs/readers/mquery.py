@@ -997,12 +997,13 @@ def _native_statement_role(table: dict) -> tuple | None:
 
 
 def _separate_native_roles(tables: list[dict], relationships: list[dict]) -> None:
-    """Plan a declared relationship between two projections of the same source.
+    """Keep native result sets distinct from related roles over the same source.
     Without separate table names their relationship becomes a self-edge and the
     compiler either refuses the grouping or reads both roles from the measure's query.
     """
     by_role = {str(t.get("logical_name") or "").casefold(): t for t in tables
-               if (t.get("source_lineage") or {}).get("native_sql")
+               if ((t.get("source_lineage") or {}).get("native_sql")
+                   or (t.get("source_lineage") or {}).get("object_kind") == "table")
                and not t["source_lineage"].get("refusal")}
     names = {t["name"].lower() for t in tables}
     prepared = {}
@@ -1017,7 +1018,8 @@ def _separate_native_roles(tables: list[dict], relationships: list[dict]) -> Non
                 or connection != str(other.get("connection") or "").lower()
                 or lin.get("database") != other.get("database")):
             continue
-        roles = [(t, _native_statement_role(t)) for t in (left, right)]
+        roles = [(t, _native_statement_role(t)) for t in (left, right)
+                 if t["source_lineage"].get("native_sql")]
         if all(role and role[0] not in names for t, role in roles):
             prepared.update({t["logical_name"]: (t, role) for t, role in roles})
     aliases = [role[0] for _, role in prepared.values()]
