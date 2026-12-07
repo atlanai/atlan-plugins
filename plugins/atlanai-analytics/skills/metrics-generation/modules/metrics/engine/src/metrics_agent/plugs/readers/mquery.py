@@ -975,6 +975,13 @@ def _native_statement_role(table: dict) -> tuple | None:
         query = sqlglot.parse_one(sql, dialect="snowflake")
     except SqlglotError:
         return None
+    # A positional UNION takes its result names from its first SELECT. The original
+    # query, including its duplicate policy and CTEs, remains the row source.
+    if isinstance(query, exp.Union):
+        if any(part.args.get("by_name") for part in query.walk() if isinstance(part, exp.Union)):
+            return None
+        while isinstance(query, exp.Union):
+            query = query.this
     if not isinstance(query, exp.Select):
         return None
     # Stars and case-ambiguous projections cannot bind a model column to one output.
