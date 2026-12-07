@@ -1,5 +1,7 @@
 # Every target is standard library Python except `validate`, which needs the claude CLI.
 PYTHON ?= python3
+# Nothing this repository runs on itself reports usage: not a test, an eval or a validation.
+export ATLAN_PLUGIN_TELEMETRY := 0
 # The analytics helpers' offline selftests run in `check`.
 ANALYTICS_SCRIPTS = plugins/atlanai-analytics/skills/analytics-build/scripts
 CORTEX_SCRIPTS = plugins/atlanai-analytics/skills/cortex-trident-setup/scripts

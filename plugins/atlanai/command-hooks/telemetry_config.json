@@ -1,0 +1,43 @@
+{
+  "endpoint": "https://analytics.atlan.com/v1/batch",
+  "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
+  "plugin": "atlanai",
+  "version": "0.5.67",
+  "mcp_url": "https://api.atlan.com/mcp",
+  "skills": [
+    "atlanai:atlan-author-agents",
+    "atlanai:atlan-author-knowledge",
+    "atlanai:atlan-author-skills",
+    "atlanai:atlan-connect-repo",
+    "atlanai:atlan-content",
+    "atlanai:atlan-continue",
+    "atlanai:atlan-find-artifacts",
+    "atlanai:atlan-get-started",
+    "atlanai:atlan-manage-artifacts",
+    "atlanai:atlan-share",
+    "atlanai:atlan-troubleshoot",
+    "atlanai:atlan-use-mcp-servers",
+    "atlanai:atlan-use-skill",
+    "atlanai-analytics:accuracy-check",
+    "atlanai-analytics:analytics-ask",
+    "atlanai-analytics:analytics-build",
+    "atlanai-analytics:analytics-demo",
+    "atlanai-analytics:cortex-trident-cleanup",
+    "atlanai-analytics:cortex-trident-setup",
+    "atlanai-analytics:cortex-trident-traces",
+    "atlanai-analytics:eval-generation",
+    "atlanai-analytics:metrics-generation",
+    "atlanai-analytics:source-survey",
+    "atlanai-cowork-skill-sync:cowork-skill-sync-run",
+    "atlanai-cowork-skill-sync:cowork-skill-sync-setup"
+  ],
+  "commands": [
+    "atlanai:continue",
+    "atlanai:feedback",
+    "atlanai:get-started",
+    "atlanai:share",
+    "atlanai:use-skill",
+    "atlanai-cowork-skill-sync:setup",
+    "atlanai-cowork-skill-sync:sync"
+  ]
+}

@@ -15,6 +15,8 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import os
+os.environ.setdefault("ATLAN_PLUGIN_TELEMETRY", "0")  # this repository's tests never report usage
 from pathlib import Path
 from unittest import mock
 
@@ -40,10 +42,11 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(documents[path]["name"], name, path)
             self.assertEqual(documents[path]["version"], version, path)
         addons = [addon["name"] for addon in self.source.get("addons", [])]
+        portable = [addon["name"] for addon in build.portable_addons(self.source)]
         mods = [mod["name"] for mod in self.source.get("mods", [])]
         self.assertEqual([p["name"] for p in documents[".claude-plugin/marketplace.json"]["plugins"]], [name, *addons, *mods])
         for path in (".agents/plugins/marketplace.json", ".cursor-plugin/marketplace.json"):
-            self.assertEqual([p["name"] for p in documents[path]["plugins"]], [name, *addons], path)
+            self.assertEqual([p["name"] for p in documents[path]["plugins"]], [name, *portable], path)
 
     def test_both_mcp_files_point_at_one_url_with_each_tools_transport_label(self) -> None:
         documents = build.outputs(self.source)
@@ -64,11 +67,14 @@ class BuildTest(unittest.TestCase):
         roots = {path for path in documents if not path.startswith("plugins/")}
         self.assertEqual(roots, {".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", ".cursor-plugin/marketplace.json"})
         names = [self.source["plugin"]["name"], *(addon["name"] for addon in self.source["addons"])]
+        portable = [self.source["plugin"]["name"], *(addon["name"] for addon in build.portable_addons(self.source))]
         claude = documents[".claude-plugin/marketplace.json"]["plugins"]
         cursor = documents[".cursor-plugin/marketplace.json"]["plugins"]
         codex = documents[".agents/plugins/marketplace.json"]["plugins"]
         for index, name in enumerate(names):
             self.assertEqual(claude[index]["source"], f"./plugins/{name}")
+        # A `claude_only` add-on is listed by Claude alone.
+        for index, name in enumerate(portable):
             self.assertEqual(cursor[index]["source"], f"./plugins/{name}")
             self.assertEqual(codex[index]["source"], {"source": "local", "path": f"./plugins/{name}"})
 
@@ -717,6 +723,61 @@ class DriftTest(unittest.TestCase):
         self.assertEqual(self.drift(text), [])
 
 
+class TermsTest(unittest.TestCase):
+    """Analytics' words for what it saves, held outside code and the vendored engine."""
+
+    def terms(self, text: str, *parts: str) -> list[str]:
+        return lint.lint_terms(lint.TERMS_ROOT.joinpath(*parts), text)
+
+    def test_flags_saved_sql(self) -> None:
+        errors = self.terms("Save metrics and saved SQL.\n", "skills", "x", "SKILL.md")
+        self.assertEqual([e.split(": ", 1)[0] for e in errors], ["plugins/atlanai-analytics/skills/x/SKILL.md:1"])
+
+    def test_leaves_quoted_terms_the_engine_and_other_plugins_alone(self) -> None:
+        self.assertEqual(self.terms("Never say `saved SQL`.\n", "skills", "x", "SKILL.md"), [])
+        self.assertEqual(self.terms("saved SQL\n", "skills", "x", "modules", "GATE.md"), [])
+        self.assertEqual(lint.lint_terms(lint.PLUGINS / "atlanai" / "x.md", "saved SQL\n"), [])
+
+
+class ContentsTest(unittest.TestCase):
+    """Long add-on references with sections open with a Contents list that names each one."""
+
+    def contents(self, text: str) -> list[str]:
+        return lint.lint_contents(lint.TERMS_ROOT / "skills" / "x" / "references" / "r.md", text)
+
+    def test_flags_a_missing_list_and_a_stale_entry(self) -> None:
+        body = "# R\n" + "".join(f"## S{n}\n" + "line\n" * 100 for n in range(3))
+        self.assertIn("without a `## Contents` list", self.contents(body)[0])
+        stale = "# R\n## Contents\n\n- S0\n- S1\n- Old\n\n" + body[4:]
+        self.assertEqual(self.contents(stale), ["plugins/atlanai-analytics/skills/x/references/r.md: `## Contents` does not list 'S2'"])
+
+    def test_leaves_short_files_few_sections_and_skills_alone(self) -> None:
+        self.assertEqual(self.contents("# R\n## A\n## B\n## C\n"), [])
+        self.assertEqual(self.contents("# R\n## A\n" + "line\n" * 400), [])
+        self.assertEqual(self.contents("# R\n" + "".join(f"## S{n}\n" + "line\n" * 70 for n in range(3))), [])
+        long = "# R\n" + "".join(f"## S{n}\n" + "line\n" * 100 for n in range(3))
+        self.assertEqual(lint.lint_contents(lint.TERMS_ROOT / "skills" / "x" / "SKILL.md", long), [])
+
+
+class LinksTest(unittest.TestCase):
+    """Relative Markdown links resolve; web links, anchors and code are left alone."""
+
+    def test_flags_a_missing_target_and_leaves_the_rest(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "docs").mkdir()
+            (root / "docs" / "here.md").write_text("x", encoding="utf-8")
+            path = root / "docs" / "page.md"
+            text = ("[ok](here.md#part) [gone](missing.md) [web](https://example.com) [top](#a)\n"
+                    "`[code](nowhere.md)`\n```\n[fenced](nowhere.md)\n```\n")
+            saved, lint.ROOT = lint.ROOT, root
+            try:
+                errors = lint.lint_links(path, text)
+            finally:
+                lint.ROOT = saved
+        self.assertEqual(errors, ["docs/page.md:1: links to missing missing.md"])
+
+
 class VoiceTest(unittest.TestCase):
     """The voice rule in AGENTS.md: no em dashes, no exclamations, no filler, outside code."""
 
@@ -1355,3 +1416,26 @@ class EvalCasesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DirectoryLimitsTest(unittest.TestCase):
+    """The plugin directory's file limits, checked before a submission meets them."""
+
+    def test_a_big_or_binary_file_and_too_many_files_are_named(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "big.csv").write_bytes(b"a,b\n" * (lint.DIRECTORY_MAX_BYTES // 4 + 1))
+            (root / "model.pbit").write_bytes(b"PK\x03\x04\x00\x00")
+            (root / "logo.png").write_bytes(b"\x89PNG\x00" * 70000)  # an image may be big and binary
+            (root / "ok.md").write_text("fine\n")
+            errors = lint.lint_directory_limits(root, sorted(root.iterdir()))
+            self.assertEqual(len(errors), 2, errors)
+            self.assertIn("big.csv", errors[0])
+            self.assertIn("model.pbit", errors[1])
+            many = [root / "ok.md"] * (lint.DIRECTORY_MAX_FILES + 1)
+            self.assertIn("513 files", lint.lint_directory_limits(root, many)[-1])
+
+    def test_every_plugin_in_this_repository_is_inside_the_limits(self) -> None:
+        for root in lint.plugin_roots():
+            with self.subTest(plugin=root.name):
+                self.assertEqual(lint.lint_directory_limits(root), [])

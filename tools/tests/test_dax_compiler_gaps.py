@@ -211,7 +211,10 @@ class CrossFactAndKeysTest(unittest.TestCase):
             {'name': 'Online Flag', 'is_calculated': True, 'source_column': '[online flag]'},
             {'name': 'Label', 'is_calculated': True, 'formula': '"x"'}],
             '_dax_table': 'DATATABLE("Online Flag", STRING, {{"Y"}, {"N"}})'}]
-        daxtables.read_calculated_tables(tables, 'snowflake')
+        # The reader loads the rule table itself; its languages are registered by the
+        # installed readers, which a checkout without the engine installed does not have.
+        with mock.patch.object(daxtables._rules, 'load', lambda *_a, **_k: RULES):
+            daxtables.read_calculated_tables(tables, 'snowflake')
         cols = {c['name']: c for c in tables[0]['columns']}
         self.assertEqual(cols['Online Flag']['source_column'], 'Online_Flag')
         self.assertFalse(cols['Online Flag']['is_calculated'])

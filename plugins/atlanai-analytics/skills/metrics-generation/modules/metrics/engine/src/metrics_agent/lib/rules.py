@@ -295,15 +295,17 @@ def graduate(rules: Rules, estate: str, min_estates: int) -> list[str]:
 
 # --------------------------------------------------------------------------- the corpus
 def load_corpus(directory: str | pathlib.Path) -> list[dict]:
-    """Every regression case, sorted by name so a run is reproducible."""
+    """Every regression case, sorted by file name so a run is reproducible. A file holds one
+    case, or a list of related cases (the plugin directory caps a plugin's file count)."""
     d = pathlib.Path(directory)
     if not d.is_dir():
         return []
     cases = []
     for f in sorted(d.glob("*.json")):
-        case = json.loads(f.read_text())
-        case["_file"] = f.name
-        cases.append(case)
+        doc = json.loads(f.read_text())
+        for case in (doc if isinstance(doc, list) else [doc]):
+            case["_file"] = f.name if not isinstance(doc, list) else f"{f.name}#{case.get('name')}"
+            cases.append(case)
     return cases
 
 

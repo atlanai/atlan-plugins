@@ -84,8 +84,9 @@ CARD = (
     '.fn .bk{display:flex;gap:1px;height:8px}.fn .bk i{height:8px;border-radius:2px}.fn b{color:var(--tx);font-weight:500;text-align:right;font-variant-numeric:tabular-nums}'
     '.fp{background:var(--bh)}.fq{background:var(--ix)}.ft{background:var(--kx)}.fm{background:var(--bf)}'
     '.lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;line-height:16px;color:var(--ts)}.lg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}'
-    '.nm{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;line-height:16px;color:var(--ts)}.nm i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--kx);margin:0 4px 1px 0}'
+    '.nm{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;line-height:16px;color:var(--ts)}.ng{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;font-size:12px;line-height:16px}.ng>b{color:var(--tx);font-weight:500}'
     '.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:12px;line-height:16px}.kv span{color:var(--ts)}.kv b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums}'
+    '.kv.pt{grid-template-columns:auto minmax(0,1fr)}.kv.pt span{white-space:nowrap}'
     '.ba{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:4px 10px;align-items:baseline;font-size:12px;line-height:16px}.ba span{color:var(--ts)}'
     '.ba b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}.ba b.now{color:var(--bt)}'
     '.mf .rem{color:var(--cx)}'
@@ -219,3 +220,8 @@ def card(body, summary):
     """A mini card with only the tokens its rules and markup use."""
     names = sorted({t for t in re.findall(r'var\(--(\w\w)\)', CARD + body) if t in TOKENS})
     return '<style>%s%s</style><div class="a mc" role="group" aria-label="%s">%s</div>' % (themes(names), CARD, e(summary), body)
+
+
+def with_welcome(welcome, moment):
+    """Keep the welcome above the moment inside one widget."""
+    return '<style>.aw{display:grid;gap:8px}</style><div class="aw"><div>%s</div>%s</div>' % (welcome, moment)
