@@ -1,17 +1,19 @@
 ---
-name: cortex-trident-traces
-description: Send a Cortex agent's runs to Atlan Trident as traces under its agent entry, from Snowflake's observability events. Use when Cortex runs should show in Trident. Not for setting up the agent (cortex-trident-setup) or scoring evals (accuracy-check).
+name: analytics-cortex-traces
+description: Send a Cortex agent's runs to Atlan Trident as traces under its agent entry, from Snowflake's observability events. Use when Cortex runs should show in Trident. Not for setting up the agent (analytics-cortex-setup) or scoring evals (accuracy-check).
 ---
 
 # Send Cortex agent traces to Trident
+
+Read [shared conventions](../analytics-build/references/conventions.md) first; its **Cortex agent skills** part says what differs here.
 
 Snowflake keeps a trace of every run of the agent; Trident only has what you send it. This
 skill sends runs by hand, under the agent entry registered in setup (guide S3.5, S4.3). If the
 team set up automatic sending (guide S4.3o), don't send by hand: the same run would appear twice.
 
 `<skill>` is this skill's folder. `TRACES` is `python3 -I "<skill>/scripts/traces.py" --values <values file>`.
-The values file is the setup's `.atlan-cortex/<agent-slug>/cortex-trident-values.json` (more than one
-agent: ask which; never one under `.atlan-cortex/archived/`, a removed setup) plus three keys (ask for any that
+The values file is the setup's `.atlan-analytics/cortex/<agent-slug>/cortex-trident-values.json` (more than one
+agent: ask which; never one under `.atlan-analytics/cortex/archived/`, a removed setup) plus three keys (ask for any that
 are missing as short open questions with an example in brackets, the person types the answer;
 then write them): `trident_agent_id` (from S3.5), `agent_key_path` (the key file
 minted at S3.5; never open or print it), `builder_connection` (snow CLI connection with the
@@ -25,13 +27,13 @@ show the unsent runs, and ask one question: **with or without content.** Explain
 | | Without content (default) | With content |
 |---|---|---|
 | What the trace shows | Each step, the tools called and their status, the model, tokens, real start and end times | The same, plus the question and answer (on the run), each step's chosen arguments and the response text, and each Trident call's real tool name, arguments and result. Never the agent's instructions, tool descriptions or full message history |
-| What it needs | Nothing beyond owning the agent | The optional setup grant (guide S1.3o, `cortex-trident-setup` template `trace-content.sql`): a role with the account-level privilege `READ UNREDACTED AI OBSERVABILITY EVENTS TABLE`, granted by ACCOUNTADMIN (ACCOUNTADMIN itself already reads unredacted events). It lets that role read every conversation of every agent it can monitor, so grant it only to the role that reviews traces |
-| Who can then read it | Workspace members see how the agent worked | Workspace members also read people's questions and the data in the answers |
+| What it needs | Nothing beyond owning your Cortex agent | The optional setup grant (guide S1.3o, `analytics-cortex-setup` template `trace-content.sql`): a role with the account-level privilege `READ UNREDACTED AI OBSERVABILITY EVENTS TABLE`, granted by ACCOUNTADMIN (ACCOUNTADMIN itself already reads unredacted events). It lets that role read every conversation of every agent it can monitor, so grant it only to the role that reviews traces |
+| Who can then read it | Workspace members see how your Cortex agent worked | Workspace members also read people's questions and the data in the answers |
 
 Recommend without content unless the workspace's members may see the questions and data,
 and say that granting `READ UNREDACTED` is a Snowflake admin's change (ask before proposing
 the grant). When the person wants content and the grant is missing, render it
-(`cortex-trident-setup` `RENDER <values> <setup skill>/templates/trace-content.sql >
+(`analytics-cortex-setup` `RENDER <values> <setup skill>/templates/trace-content.sql >
 <run>/scripts/trace-content.sql`), show it, explain what it allows, and ask once which way it runs
 (a pick list): **in Snowsight** (the admin pastes and runs it, then says done) or **automatically**
 (only when the admin is the person at the keyboard and named an admin `snow` connection: after a

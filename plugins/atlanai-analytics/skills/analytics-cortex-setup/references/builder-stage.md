@@ -17,15 +17,15 @@ validate what they don't know the purpose of):
 
 | Part | What it is for | What to validate |
 | --- | --- | --- |
-| Opening (`intro_prose`, written by you from the use case) | Who the agent is and serves and which questions it takes; the fixed sentence after it declines what the workspace's definitions don't cover | The team, questions and any limit are theirs, it reads as natural prose in the team's language, and the scope is as wide or narrow as intended |
-| Workspace name and id | The only place the agent looks for metrics | It's the workspace the metrics will be published to |
-| Tools (MCP server, `RUN_READONLY_SQL`) | What the agent may call: Trident search and read only, one read-only query as the person asking | Read-only: no write tools named |
+| Opening (`intro_prose`, written by you from the use case) | Who your Cortex agent is and serves and which questions it takes; the fixed sentence after it declines what the workspace's definitions don't cover | The team, questions and any limit are theirs, it reads as natural prose in the team's language, and the scope is as wide or narrow as intended |
+| Workspace name and id | The only place your Cortex agent looks for metrics | It's the workspace the metrics will be published to |
+| Tools (MCP server, `RUN_READONLY_SQL`) | What your Cortex agent may call: Trident search and read only, one read-only query as the person asking | Read-only: no write tools named |
 | Success criterion | The bar for an answer: a governed definition, a query it ran, both shown | That this is the bar the team wants |
-| Steps 1–3 (find, read) | Answers come from published definitions, not the agent's own formulas | That answers should only come from published metrics |
+| Steps 1–3 (find, read) | Answers come from published definitions, not your Cortex agent's own formulas | That answers should only come from published metrics |
 | Decide / decline | When it picks between two metrics, asks one question, or declines (nothing fits, empty workspace) | The decline behaviour fits the team (this is where "nothing to decline" questions land) |
 | Steps 4–6 (SQL, run, answer) | One query, the definition unchanged, numbers only from its result; stops when the person's role can't read a table | Nothing to change normally; the stop is what users see before data grants exist |
 | Response | The answer format users see | Order and content (total first, definition, assumptions, SQL, artifact ids) |
-| Model | Which model runs the agent; `auto` is the account default and can be a larger, costlier one | Keep `auto` or name a model |
+| Model | Which model runs your Cortex agent; `auto` is the account default and can be a larger, costlier one | Keep `auto` or name a model |
 
 Point out any filled sentence that reads badly and propose a fix. Edits to the opening: rewrite `intro_prose` (and `domain_text` if needed) and render again; edits to the steps change the agent later with
 `ALTER AGENT … MODIFY LIVE VERSION SET SPECIFICATION` (never hand-edit the filled SQL). Only after

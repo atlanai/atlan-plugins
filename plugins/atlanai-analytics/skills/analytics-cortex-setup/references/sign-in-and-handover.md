@@ -19,7 +19,7 @@ Read with `SKILL.md`: `<run>`, `RENDER` and `STATUS` are defined there.
    empty workspace the agent searches Trident and declines without SQL, and a direct call of the
    SQL tool returns a row count. "Connected but no tools" = not signed in.
 3. Traces to Trident (S4.3, builder, needs the agent entry's key). Ask which way, once (by hand
-   runs the `cortex-trident-traces` skill, which also asks whether traces carry content), and
+   runs the `analytics-cortex-traces` skill, which also asks whether traces carry content), and
    write the answer to the values file as `"trace_sending_text": "by hand"` or `"automatic"`.
    `STATUS` shows S4.3o (automatic sending) as skipped after "by hand" and as todo after
    "automatic". The person can come back later to automate: change the value, and `STATUS mark`

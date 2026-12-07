@@ -1741,7 +1741,7 @@
  {
   "id": "analytics-cortex-setup",
   "plugin": "atlanai-analytics",
-  "skill": "cortex-trident-setup",
+  "skill": "analytics-cortex-setup",
   "title": "Set up a Cortex agent on the workspace's metrics",
   "route": "Check proposed names in Trident (workspace, what it holds, existing agent entries); Snowflake runs through the person's own connections",
   "calls": {
@@ -1790,7 +1790,7 @@
  {
   "id": "analytics-cortex-traces",
   "plugin": "atlanai-analytics",
-  "skill": "cortex-trident-traces",
+  "skill": "analytics-cortex-traces",
   "title": "Send a Cortex agent's runs to Trident as traces",
   "route": "Runs come from Snowflake's observability events and go to the traces endpoint with the agent's key; the Atlan tools only read each trace back",
   "calls": {
@@ -1825,7 +1825,7 @@
  {
   "id": "analytics-cortex-cleanup",
   "plugin": "atlanai-analytics",
-  "skill": "cortex-trident-cleanup",
+  "skill": "analytics-cortex-cleanup",
   "title": "Remove a Cortex agent setup",
   "route": "Find the agent entry and archive it after a yes; Snowflake removals run through the admin's connection",
   "calls": {

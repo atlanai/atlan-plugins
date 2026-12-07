@@ -60,9 +60,9 @@ Two fictional companies, with made-up data, ship with the plugin. Each sample bu
 | `analytics-ask` | Answer data questions from your metrics and saved queries | *"What was revenue last quarter, by region?"* |
 | `eval-generation` | Write test questions, with known answers, from what your team asks | *"Write test questions for our agent from what our team already asks."* |
 | `accuracy-check` | Test your agent on questions with known answers | *"Test our agent on the test questions in this project."* |
-| `cortex-trident-setup` | Set up a Snowflake Cortex agent on Trident metrics | *"Set up a Cortex agent that answers from our Trident metrics."* |
-| `cortex-trident-traces` | Send a Cortex agent's runs to Trident as traces | *"Send our Cortex agent's recent runs to Trident."* |
-| `cortex-trident-cleanup` | Remove a Cortex agent setup item by item | *"Take down our test Cortex agent setup."* |
+| `analytics-cortex-setup` | Set up a Snowflake Cortex agent on Trident metrics | *"Set up a Cortex agent that answers from our Trident metrics."* |
+| `analytics-cortex-traces` | Send a Cortex agent's runs to Trident as traces | *"Send our Cortex agent's recent runs to Trident."* |
+| `analytics-cortex-cleanup` | Remove a Cortex agent setup item by item | *"Take down our test Cortex agent setup."* |
 
 ## Install
 
@@ -133,12 +133,12 @@ This plugin has no hooks and ships no executable binaries.
   `~/.cache/pbi_definition_extract/`; Snowflake sign-in profiles you create in the browser, and runs
   you choose to keep in your home folder, go under `~/.atlan/analytics/`; the PBIXRay environment
   and dashboard jobs go under `~/.trident/`. The Cortex skills keep each setup's names, progress
-  and scripts in `.atlan-cortex/<agent>/` in your project, and the agent's key in
+  and scripts in `.atlan-analytics/cortex/<agent>/` in your project, and the agent's key in
   `~/.atlan/agent-credentials/<workspace id>/`, never printed. In Snowflake, only with the Cortex
   skills and after you approve each script: the agent's database, two roles, an API integration,
   an MCP server, a read-only SQL procedure and the agent.
 - **Sends:** to Atlan, only what you approve saving, through the `atlanai` plugin's connection,
-  signed in as you; and, with cortex-trident-traces, the agent runs you approve, as traces to
+  signed in as you; and, with analytics-cortex-traces, the agent runs you approve, as traces to
   Atlan's traces endpoint with the agent's key.
 - **Starts:** a progress page served on `127.0.0.1` for this machine only, opened in your browser;
   and, when you check accuracy, your own Claude Code or Codex CLI to answer each test question
@@ -146,8 +146,8 @@ This plugin has no hooks and ships no executable binaries.
 - **To stop it:** end the skill, or decline its next command. Delete `.atlan-analytics/` to remove
   the runs, both environments and the test questions. Delete the folders above outside the project
   to remove the Power BI sign-in, Snowflake profiles and the PBIXRay environment. Unset the
-  variables listed under Credentials to stop it reaching those systems. cortex-trident-cleanup
-  removes what a Cortex setup created in Snowflake and Atlan; then delete `.atlan-cortex/`.
+  variables listed under Credentials to stop it reaching those systems. analytics-cortex-cleanup
+  removes what a Cortex setup created in Snowflake and Atlan; then delete `.atlan-analytics/cortex/`.
 
 Its helpers report usage events through an Atlan host to Segment, as `atlanai` does and under the same switches: which stage a run
 reached, which choices were made, and counts. Never a metric's or source's name, a question, an answer or SQL.

@@ -4,7 +4,7 @@ PYTHON ?= python3
 export ATLAN_PLUGIN_TELEMETRY := 0
 # The analytics helpers' offline selftests run in `check`.
 ANALYTICS_SCRIPTS = plugins/atlanai-analytics/skills/analytics-build/scripts
-CORTEX_SCRIPTS = plugins/atlanai-analytics/skills/cortex-trident-setup/scripts
+CORTEX_SCRIPTS = plugins/atlanai-analytics/skills/analytics-cortex-setup/scripts
 
 .PHONY: check build lint test test-metrics-runtime site codex-directory validate eval eval-analytics
 
@@ -16,7 +16,7 @@ check:
 	$(PYTHON) $(ANALYTICS_SCRIPTS)/context_contracts.py selftest
 	$(PYTHON) -I $(CORTEX_SCRIPTS)/render.py --self-test
 	$(PYTHON) -I $(CORTEX_SCRIPTS)/admin_run.py selftest
-	$(PYTHON) -I plugins/atlanai-analytics/skills/cortex-trident-traces/scripts/traces.py selftest
+	$(PYTHON) -I plugins/atlanai-analytics/skills/analytics-cortex-traces/scripts/traces.py selftest
 
 build:
 	$(PYTHON) tools/build.py

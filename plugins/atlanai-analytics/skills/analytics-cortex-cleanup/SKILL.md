@@ -1,9 +1,11 @@
 ---
-name: cortex-trident-cleanup
-description: Remove a Cortex agent setup made with cortex-trident-setup, item by item after a yes, keeping what existed before. Use when a test or POC Cortex setup should be taken down. Not for setting one up (cortex-trident-setup).
+name: analytics-cortex-cleanup
+description: Remove a Cortex agent setup made with analytics-cortex-setup, item by item after a yes, keeping what existed before. Use when a test or POC Cortex setup should be taken down. Not for setting one up (analytics-cortex-setup).
 ---
 
 # Remove a Cortex agent setup
+
+Read [shared conventions](../analytics-build/references/conventions.md) first; its **Cortex agent skills** part says what differs here.
 
 Removal is destructive and other teams may rely on the same objects, so **the person decides
 every item**. You prepare and explain, then run each removal yourself only after the person's
@@ -11,11 +13,11 @@ explicit yes for that item (a yes for one item never covers the next), and verif
 tool can do it (the OAuth client, CoWork), hand over the exact step. If the person prefers to run
 something themselves, give them the exact step instead.
 
-`<setup>` is the `cortex-trident-setup` skill's folder. `STATUS` is
+`<setup>` is the `analytics-cortex-setup` skill's folder. `STATUS` is
 `python3 -I "<setup>/scripts/status.py"`, `RENDER` is `python3 -I "<setup>/scripts/render.py"`.
-Use the setup's run folder `.atlan-cortex/<agent-slug>/` (more than one: ask which): its
+Use the setup's run folder `.atlan-analytics/cortex/<agent-slug>/` (more than one: ask which): its
 `cortex-trident-values.json` and `cortex-trident-progress.json`; rendered scripts go to its `scripts/`
-and each removal adds a line to its `log.md`. Folders under `.atlan-cortex/archived/` are setups
+and each removal adds a line to its `log.md`. Folders under `.atlan-analytics/cortex/archived/` are setups
 already cleaned up: never pick one. The folder itself stays as the record; once the cleanup is
 done it moves to the archive (step 4), unless the person asks to delete it.
 
@@ -102,7 +104,7 @@ with `done --note "KEPT …"`. Keep the progress file as the record.
 
 **Archive the run folder** once nothing in scope is present (every item gone, kept ones marked
 KEPT, the person's manual steps confirmed): add a closing line to `log.md`, then move the folder
-to `.atlan-cortex/archived/<agent-slug>-<YYYY-MM-DD>/` (today's date) and say where it went. The
+to `.atlan-analytics/cortex/archived/<agent-slug>-<YYYY-MM-DD>/` (today's date) and say where it went. The
 setup and traces skills skip that folder, so a new setup with the same agent name starts fresh.
 Remove the agent's credentials folder `~/.atlan/agent-credentials/<workspace id>/` only if it is
 now empty. A cleanup that stops with anything in scope still present leaves the folder in place,

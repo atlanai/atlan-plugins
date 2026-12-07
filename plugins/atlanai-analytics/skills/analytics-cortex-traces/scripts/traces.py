@@ -50,7 +50,7 @@ def _payload(spans, service, content):
     if not content:
         res["atlan.consent.store_content"] = "false"
     return {"resourceSpans": [{"resource": {"attributes": _attrs(res)},
-                               "scopeSpans": [{"scope": {"name": "cortex-trident-traces"}, "spans": spans}]}]}
+                               "scopeSpans": [{"scope": {"name": "analytics-cortex-traces"}, "spans": spans}]}]}
 
 
 # ---- from Snowflake's observability events (any run) ----
@@ -196,7 +196,7 @@ def send(v, items, yes):
         key = json.loads(pathlib.Path(v["agent_key_path"]).expanduser().read_text())["api_key"]
         req = urllib.request.Request("https://api.atlan.com/otel/v1/traces", data=json.dumps(payload).encode(), method="POST",
                                      headers={"Authorization": f"Bearer {key}", "X-Atlan-Workspace-Id": v["trident_workspace_id"],
-                                              "Content-Type": "application/json", "User-Agent": "cortex-trident-traces/0.2"})
+                                              "Content-Type": "application/json", "User-Agent": "analytics-cortex-traces/0.2"})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 st, body = r.status, r.read()[:300]

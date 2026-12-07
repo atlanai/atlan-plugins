@@ -1,9 +1,11 @@
 ---
-name: cortex-trident-setup
-description: Set up a Snowflake Cortex agent that answers from Atlan Trident metrics over MCP and runs read-only SQL. Use when asked to plan, run, resume or rewire that setup. Not for metrics or evals (analytics-build) or removing it (cortex-trident-cleanup).
+name: analytics-cortex-setup
+description: Set up a Snowflake Cortex agent that answers from Atlan Trident metrics over MCP and runs read-only SQL. Use when asked to plan, run, resume or rewire that setup. Not for metrics or evals (analytics-build) or removing it (analytics-cortex-cleanup).
 ---
 
 # Set up a Cortex agent on Atlan Trident
+
+Read [shared conventions](../analytics-build/references/conventions.md) first; its **Cortex agent skills** part says what differs here.
 
 You guide the full setup, four stages in order. Each step names who does it (Snowflake admin,
 Trident admin, agent builder, agent user); one person may do all of them, or a team splits them.
@@ -39,7 +41,7 @@ checks run only on an MCP connector, `mark` the steps from what the read-only qu
 (with the query as the note).
 
 **Run folder.** Everything this setup writes for one agent lives in `<run>` =
-`.atlan-cortex/<agent-slug>/` at the project root (slug: the `agent` value in lower case, `_` →
+`.atlan-analytics/cortex/<agent-slug>/` at the project root (slug: the `agent` value in lower case, `_` →
 `-`; agent `SALES_ANALYST` gives `sales-analyst`). Names and results only, never a secret (the
 agent key, and a fallback OAuth client file, stay in
 `~/.atlan/agent-credentials/<workspace id>/`):
@@ -56,14 +58,14 @@ agent key, and a fallback OAuth client file, stay in
 
 ## 0. Start or resume
 
-If `.atlan-cortex/*/cortex-trident-values.json` exists, this is a return (more than one: list
-the agents and ask which). Folders under `.atlan-cortex/archived/` are setups the cleanup skill
+If `.atlan-analytics/cortex/*/cortex-trident-values.json` exists, this is a return (more than one: list
+the agents and ask which). Folders under `.atlan-analytics/cortex/archived/` are setups the cleanup skill
 removed: never resume or list them, and an agent name used there is free for a new setup. For
 a return: run `STATUS check` (through the builder connection; if it doesn't
 exist yet, the admin's `snow` connection the person named, else say so and continue from the
 progress file), show the full table (done, waiting on someone else with the handoff and who, the
 next step) and continue from there. What Snowflake shows wins over the file: say what changed
-("the agent was dropped since …"). Steps marked unknown: ask the person, then `STATUS mark`.
+("your Cortex agent was dropped since …"). Steps marked unknown: ask the person, then `STATUS mark`.
 Update the progress file after every step you guide.
 
 ## 0.1 Intro, use case, proposal, review
@@ -97,7 +99,7 @@ Trident, and Snowflake and Trident names are aligned. Before stage 3, read
 ## 4. Sign in, check, traces, first question
 
 Builder sign-in in Snowsight only (`templates/sign-in.sql`), the connection and SQL check
-(`templates/check.sql`), traces by hand through the `cortex-trident-traces` skill or automatic
+(`templates/check.sql`), traces by hand through the `analytics-cortex-traces` skill or automatic
 (the choice decides S4.3o), then the handover to `analytics-build` for metrics, naming both roles
 and the data grants the agent user role needs. Inviting people and their first questions come
 after the setup. Before stage 4, read `references/sign-in-and-handover.md`.

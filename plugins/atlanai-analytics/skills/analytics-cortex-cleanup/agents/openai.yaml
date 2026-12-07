@@ -1,7 +1,7 @@
 interface:
-  display_name: "Cortex Agent Traces"
-  short_description: "Send a Cortex agent's runs to Trident as traces"
-  default_prompt: "Use $cortex-trident-traces to send our Cortex agent's recent runs to Trident."
+  display_name: "Cortex Agent Cleanup"
+  short_description: "Remove a Cortex agent setup item by item"
+  default_prompt: "Use $analytics-cortex-cleanup to take down our test Cortex agent setup."
 dependencies:
   tools:
     - type: "mcp"

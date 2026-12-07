@@ -61,7 +61,7 @@ splits them; a step someone else does is handed over, not skipped silently.
    own instructions (its `CLAUDE.md` or a conventions file it points to, for example
    "Snowflake objects use the suffix `_TEAM`"); otherwise the generic names below. Say where each
    came from ("suffix `_TEAM` from your project `CLAUDE.md`", "generic"). Never infer names from
-   history: earlier or archived run folders (`.atlan-cortex/archived/`, other agents' run
+   history: earlier or archived run folders (`.atlan-analytics/cortex/archived/`, other agents' run
    folders), progress logs, README changelogs, old scripts and objects already in Snowflake or
    Trident are not rules. Don't read them to pick names; they would carry another run's choices
    into this one. Existing objects found by the checks below are shown as conflicts, never as a
