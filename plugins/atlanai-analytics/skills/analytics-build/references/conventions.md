@@ -196,20 +196,3 @@ handed arrives word for word. So every visible moment takes one of two shapes:
 
 Where the host has no question tool at all, print the question's text as the last thing in
 the message, then the choices as plain lines, and call no tool after it.
-
-## Cortex agent skills
-
-`analytics-cortex-setup`, `analytics-cortex-traces` and `analytics-cortex-cleanup` build, trace and
-remove a Snowflake Cortex agent. Three rules above work differently there:
-
-- **Warehouse writes.** They create, grant and drop the Cortex agent's Snowflake objects, only
-  from a rendered script the person saw, after a yes for that step, as the role the step names.
-  Their checks stay read-only.
-- **The agent key.** Only `traces.py` reads the Cortex agent's key file, inside the script, to
-  send traces. Nothing prints, copies or logs it.
-- **Shown commands.** Each run shows its rendered SQL or exact command first, so the person can
-  run it by hand instead.
-
-In what the person reads, their agent is **your Cortex agent**, never "your agent" alone: that
-is the agent the other skills build. Their files stay in `.atlan-analytics/cortex/<agent>/`, which
-has no `context/metrics.json`, so no step reads it as a run.

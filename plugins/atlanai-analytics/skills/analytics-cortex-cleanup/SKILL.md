@@ -5,8 +5,6 @@ description: Remove a Cortex agent setup made with analytics-cortex-setup, item 
 
 # Remove a Cortex agent setup
 
-Read [shared conventions](../analytics-build/references/conventions.md) first; its **Cortex agent skills** part says what differs here.
-
 Removal is destructive and other teams may rely on the same objects, so **the person decides
 every item**. You prepare and explain, then run each removal yourself only after the person's
 explicit yes for that item (a yes for one item never covers the next), and verify it. Where no

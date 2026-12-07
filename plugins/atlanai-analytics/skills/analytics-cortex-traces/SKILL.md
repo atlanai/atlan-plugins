@@ -5,8 +5,6 @@ description: Send a Cortex agent's runs to Atlan Trident as traces under its age
 
 # Send Cortex agent traces to Trident
 
-Read [shared conventions](../analytics-build/references/conventions.md) first; its **Cortex agent skills** part says what differs here.
-
 Snowflake keeps a trace of every run of the agent; Trident only has what you send it. This
 skill sends runs by hand, under the agent entry registered in setup (guide S3.5, S4.3). If the
 team set up automatic sending (guide S4.3o), don't send by hand: the same run would appear twice.

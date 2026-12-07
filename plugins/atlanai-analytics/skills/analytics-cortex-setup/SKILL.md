@@ -5,8 +5,6 @@ description: Set up a Snowflake Cortex agent that answers from Atlan Trident met
 
 # Set up a Cortex agent on Atlan Trident
 
-Read [shared conventions](../analytics-build/references/conventions.md) first; its **Cortex agent skills** part says what differs here.
-
 You guide the full setup, four stages in order. Each step names who does it (Snowflake admin,
 Trident admin, agent builder, agent user); one person may do all of them, or a team splits them.
 When a step belongs to someone else, say what it waits for and what is handed over. Ask before
