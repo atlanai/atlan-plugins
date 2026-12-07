@@ -1447,8 +1447,24 @@ class _Parser:
                     return f"{self._text_key(col)} IN ({', '.join(s for s, _v in items)})"
                 return f"{col} IN ({', '.join(s for s, _v in items)})"
             op = take()
-            if op[0] != "op" or op[1] not in _COMPARISONS:
+            if op[0] != "op" or (op[1] not in _COMPARISONS and op[1] != "=="):
                 raise _NotSimple
+            if op[1] in ("=", "==") and kw("BLANK"):
+                take()
+                want("lparen")
+                want("rparen")
+                if op[1] == "==":
+                    return f"{col} IS NULL"
+                if self._blank_kind(col) != "num":
+                    raise _NotSimple
+                return f"({col} = 0 OR {col} IS NULL)"
+            if op[1] == "==":
+                # A numeric strict comparison never coerces a missing value to zero.
+                if self._blank_kind(col) != "num" or not (
+                        peek()[0] == "num" or (peek() == ("op", "-") and peek(1)[0] == "num")):
+                    raise _NotSimple
+                number, _ = literal()
+                return f"{col} = {number}"
             if (kw("MIN") or kw("MAX")) and peek(1)[0] == "lparen":
                 agg = take()[1].upper()
                 want("lparen")
