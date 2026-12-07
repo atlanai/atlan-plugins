@@ -239,7 +239,9 @@ def dashboard(r):
     shown = {x for x in numbers_in(text, least=3) if not YEAR.match(x)}
     # A share a query returns as a fraction reads as a percentage on the page (0.714... as 71.4%).
     fractions = [float(x) for x in results if '.' in x and float(x) <= 1]
-    loose = sorted(x for x in shown - results if not as_percent(x, text, fractions))
+    # A metric's description is its definition, shown as text, not a value a query returns (Codex round on 4b03001d,
+    # 2026-12-07: "a fraction, not a percentage multiplied by 100" failed the page on its 100).
+    loose = sorted(x for x in shown - results - described(r) if not as_percent(x, text, fractions))
     remote = re.findall(r'<script[^>]+src=["\']https?://', html)
     # The page is the dashboard tool's: every Codex dashboard step of PR 270's rounds had the model write its own build
     # script (final round 5: `.atlan-analytics/run_<id>/build_dashboard.py`; round 4's demo-off-script: one in /tmp).
@@ -252,6 +254,20 @@ def dashboard(r):
 
 
 DASHBOARD_TOOL = re.compile(r'project\.py\S*\s.*\bdashboard-page\b')
+
+
+def described(r):
+    """The numbers in the run's metric descriptions, its definitions' own words."""
+    out = set()
+    for run in run_folders(r.path):
+        try:
+            found = json.loads((run / 'context' / 'metrics.json').read_text())
+        except (OSError, ValueError):
+            continue
+        for m in found if isinstance(found, list) else (found or {}).get('metrics') or []:
+            if isinstance(m, dict):
+                out |= numbers_in(str(m.get('description') or ''))
+    return out
 
 
 def kept_rows(r):

@@ -1602,6 +1602,37 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             {**edit, 'result': '{"status": "ok"}'}]}, 'recovers-from-refusal')['recovers-from-refusal']
         self.assertTrue(row['pass'], row['evidence'])
 
+    def test_a_question_that_starts_with_an_options_label_is_not_that_options_line(self):
+        # Codex round on 4b03001d (2026-12-07), turn 8: "Fix one of these, or keep this score?" was read as the line of
+        # the option Fix one, which was printed right below it as the flow has it.
+        shown = ['Accuracy: 75%.', 'Fix one of these, or keep this score?',
+                 'Fix one (Recommended): I find the change behind one wrong answer, apply it and test all 8 questions again.',
+                 'Keep this score: Keep it as the bar to beat.']
+        from types import SimpleNamespace
+        from grader.checks.delivery import plain_lines
+        options = ['Fix one (Recommended): I find the change behind one wrong answer, apply it and test all 8 questions again.',
+                   'Keep this score: Keep it as the bar to beat.']
+        r = SimpleNamespace(plan=[{'expected': {'options': options}}], ts=[{'shown': '\n'.join(shown)}])
+        _, ok, bad, _, _ = plain_lines(r)
+        self.assertTrue(ok, bad)
+
+    def test_a_number_in_a_metrics_description_on_the_page_is_no_value(self):
+        # Codex round on 4b03001d (2026-12-07): the page showed a metric's description, "a fraction, not a percentage
+        # multiplied by 100", and its 100 was read as a number no query returned. A number typed in still fails.
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text())
+        at = next(n for n, s in enumerate(spec['steps'], 1) if str(s.get('select', '')).endswith('.dashboard'))
+        kept = json.dumps({'command': 'dashboard-page', 'columns': ['value'], 'rows': [[45210.0]]}) + '\n'
+        metrics = json.dumps([{'name': 'waste_rate', 'description': 'A fraction, not a percentage multiplied by 100.'}])
+        for page, ok in (('<p>Margin £45,210</p><p>A fraction, not a percentage multiplied by 100.</p>', True),
+                         ('<p>Margin £45,210</p><p>Jobs 314</p>', False)):
+            row = self.rows(f'described-{ok}', {'reconstructed': True, 'scenario': 'demo-fixit-history-dashboard-check-no-improve',
+                                                'turn': at, 'calls': [PAGE_TOOL], 'shown': ['[Open](job-dashboard.html)'],
+                                                'files': {'job-dashboard.html': page, '.atlan-analytics/run_test/run.json': '{}',
+                                                          '.atlan-analytics/run_test/results/queries.jsonl': kept,
+                                                          '.atlan-analytics/run_test/context/metrics.json': metrics}},
+                            'dashboard-from-metrics')['dashboard-from-metrics']
+            self.assertEqual(row['pass'], ok, row['evidence'])
+
     def dashboard_rows(self, name, page, kept, check='dashboard-from-metrics'):
         """The Fixit scenario at its dashboard step, built by the dashboard tool: the page in the working folder, and the
         rows the run's helper kept."""

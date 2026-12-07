@@ -202,7 +202,12 @@ def plain_lines(r):
         bad = []
         for option in step['expected'].get('options', []):
             label = option.split(':')[0].replace(' (Recommended)', '')
-            line = next((x.strip() for x in t['shown'].splitlines() if label in x), None)
+            # The option's own line, "<label>:" or "<label> (Recommended):", before any other line that holds its words:
+            # the score's question "Fix one of these, or keep this score?" starts with its option Fix one (Codex round on
+            # 4b03001d, 2026-12-07).
+            lines = [x.strip() for x in t['shown'].splitlines() if label in x]
+            line = next((x for x in lines if re.match(re.escape(label) + r'(?: \(Recommended\))?:', x)), None) or \
+                next(iter(lines), None)
             if line is None or not line.startswith(label) or '**' in line or (
                     option.endswith(('.', ')')) and norm(option) not in norm(line)):
                 bad.append((line or 'no line for ' + label)[:70])
