@@ -308,6 +308,7 @@ class _UnitContext:
 
     def __init__(self, source: str) -> None:
         self.source = _bare(source)
+        self.native_logical: str | None = None
         self.groups: list[tuple[str, str | None, str]] = []     # (column, table, its SQL)
         self.filters: list[tuple[str, str | None]] = []
         # Each filter of the visual as (column, table, op, value), for a test of the context.

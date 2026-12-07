@@ -687,6 +687,8 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
         select.append(f"{expr} AS {_measure_alias(g)}" if g.lower() in calc_names else expr)
 
     ctx = _UnitContext(tables[0])
+    if native:
+        ctx.native_logical = str(native.get("logical") or "").casefold()
     ctx.lods = lod_reg
     ctx.plan = plan if not native else None
     ctx.unplaced = plan.unplaced
