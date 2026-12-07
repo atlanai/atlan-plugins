@@ -1,15 +1,16 @@
-"""Run the rendered admin script through the admin's snow connection, OAuth client from a local file.
+"""Run a rendered admin script through the admin's snow connection; the fallback OAuth client from a local file.
 
   python3 -I admin_run.py path  <values>                       print the OAuth client file's path
   python3 -I admin_run.py init  <values>                       create the file (mode 600) if missing
   python3 -I admin_run.py check <values>                       say whether each value is filled in
-  python3 -I admin_run.py run   <values> <admin connection> <rendered admin.sql>
+  python3 -I admin_run.py run   <values> <admin connection> <rendered script>
 
 The file sits next to the agent's key: ~/.atlan/agent-credentials/<trident_workspace_id>/
 <integration in lower case>.oauth.env (or `oauth_client_path` in the values file), with the lines
 ATLAN_CLIENT_ID=... and ATLAN_CLIENT_SECRET=... filled in by the person. Nothing here prints a value:
 the SQL goes to `snow sql --stdin` (never the command line or a file) and both values are masked in
-whatever snow prints. A reused integration (no placeholders in the script) needs no file.
+whatever snow prints. A script without the placeholders (admin.sql with its self-registering
+integration, a reused integration) needs no file.
 """
 import json, os, pathlib, subprocess, sys
 

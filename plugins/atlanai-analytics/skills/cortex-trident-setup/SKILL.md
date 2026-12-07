@@ -8,12 +8,20 @@ description: Set up a Snowflake Cortex agent that answers from Atlan Trident met
 You guide the full setup, four stages in order. Each step names who does it (Snowflake admin,
 Trident admin, agent builder, agent user); one person may do all of them, or a team splits them.
 When a step belongs to someone else, say what it waits for and what is handed over. Ask before
-every create, grant or sign-in. Never handle a secret: the client secret goes from Trident into a
-Snowsight worksheet, or, when the admin script runs automatically, into a private file the person
-fills in (stage 2); you never see it.
+every create, grant or sign-in. Never handle a secret. The integration registers itself with
+Atlan (no client secret); only in the fallback (stage 2) does a client secret go from Trident into a
+Snowsight worksheet or a private file the person fills in; you never see it.
 
-The setup needs the Atlan tools (the `atlanai` plugin, signed in with `/mcp`) and, for the
-builder, the Snowflake CLI (`snow`). If either is missing, say which to install and stop.
+The setup needs the **Atlan Trident** plugin (`atlanai`, from the public marketplace
+`atlanai/atlan-plugins`), signed in, and, for the builder, the Snowflake CLI (`snow`). Never
+call it "the Atlan plugin": `/plugin install atlan` from Anthropic's directory installs a
+different product (Atlan's data catalog, `atlanhq/agent-toolkit`). If the Trident tools are
+missing, give the install for the person's agent and offer to run it after their yes; the
+sign-in is always theirs. Claude Code: `claude plugin install atlanai --marketplace
+atlanai/atlan-plugins` (in a session: `/plugin install …`, then `/reload-plugins`), then `/mcp` →
+`plugin:atlanai:atlan` → **Authenticate**. Other agents: the install table in the marketplace's
+README (https://github.com/atlanai/atlan-plugins). Sign-in needs an Atlan Trident account. If
+`snow` is missing, say so and stop before the builder steps.
 
 Paths: `<skill>` is this skill's folder. `RENDER` is
 `python3 -I "<skill>/scripts/render.py" <values file> <template>`; it fills a template and
@@ -23,7 +31,7 @@ refuses bad values (never edit filled SQL by hand to get around it).
 connection>]` is read-only (one Snowflake call through the builder connection, or the `snow`
 connection named, plus local files) and prints every step as done, todo, needs grant, missing
 now, skipped or unknown, marking each object created or reused; `mark --values <values> <step>
-<status> --by <who> --note <text>` records steps nobody can observe (sign-ins, the OAuth client,
+<status> --by <who> --note <text>` records steps nobody can observe (sign-ins, a fallback OAuth client,
 workspace access, checks). Both keep `cortex-trident-progress.json` next to the values file
 (names only, never secrets), steps in stage order. `check` needs a `snow` connection: until the
 builder connection exists, pass the admin's `snow` connection if the person named one; if the
@@ -33,7 +41,7 @@ checks run only on an MCP connector, `mark` the steps from what the read-only qu
 **Run folder.** Everything this setup writes for one agent lives in `<run>` =
 `.atlan-cortex/<agent-slug>/` at the project root (slug: the `agent` value in lower case, `_` →
 `-`; agent `SALES_ANALYST` gives `sales-analyst`). Names and results only, never a secret (the
-agent key, and the OAuth client file when the admin script runs automatically, stay in
+agent key, and a fallback OAuth client file, stay in
 `~/.atlan/agent-credentials/<workspace id>/`):
 
 | File | What | Written |
@@ -49,7 +57,9 @@ agent key, and the OAuth client file when the admin script runs automatically, s
 ## 0. Start or resume
 
 If `.atlan-cortex/*/cortex-trident-values.json` exists, this is a return (more than one: list
-the agents and ask which): run `STATUS check` (through the builder connection; if it doesn't
+the agents and ask which). Folders under `.atlan-cortex/archived/` are setups the cleanup skill
+removed: never resume or list them, and an agent name used there is free for a new setup. For
+a return: run `STATUS check` (through the builder connection; if it doesn't
 exist yet, the admin's `snow` connection the person named, else say so and continue from the
 progress file), show the full table (done, waiting on someone else with the handoff and who, the
 next step) and continue from there. What Snowflake shows wins over the file: say what changed
@@ -68,12 +78,12 @@ integration only after the person confirms reuse in so many words. Before the in
 
 ## 1 and 2. Prepare, Snowflake admin script
 
-Stage 1 runs in parallel: the admin's read-only account checks, the OAuth client in Trident
-(read-only, acting on behalf of users, no workspace), and the workspace. Stage 2 renders
+Stage 1 runs in parallel: the admin's read-only account checks and the workspace (no OAuth client
+to make: the integration registers itself with Atlan, read-only scopes). Stage 2 renders
 `templates/admin.sql` (database, both roles, API integration, checks), run by hand in Snowsight
-or automatically through the admin `snow` connection with the client in a private file. Before
-stage 1, read `references/admin-stage.md`: the OAuth client settings, the `admin_run.py` flow and
-the optional trace-content grant are there.
+or automatically through the admin `snow` connection. Before stage 1, read
+`references/admin-stage.md`: the fallback with a Trident API key (`integration-client-secret.sql`,
+`admin_run.py`) and the optional trace-content grant are there.
 
 ## 3. Agent builder script, agent entry and key
 
@@ -102,6 +112,13 @@ after the setup. Before stage 4, read `references/sign-in-and-handover.md`.
   result back) or **automatically** (you run it through the connection for that role, after their
   yes). Ask once per step, as a pick list; a yes for one step never covers the next. Read-only
   checks need no ask.
+- **Name the connection in the automatic option, and never switch channels silently.** The
+  automatic option says which `snow` connection runs it and as which role ("automatically through
+  `snow` connection `X`, as `ROLE`"). An MCP connector can't run a create (one statement, fixed
+  role, no `USE ROLE`): if the person picked an MCP connector earlier, say so at this step ("your
+  MCP connector can only run the checks; automatic needs a `snow` connection") and offer the
+  `snow` connection by name, or by hand if there is none. Never fall back to a different
+  connection than the one the person chose without saying so first.
 - Before each run, show the filled SQL (from `RENDER`) and ask.
 - Each create runs as the role this file names; admin steps never run through the builder's
   connection and builder steps never as an admin.

@@ -1,6 +1,6 @@
 -- Snowflake admin: everything the admin creates (guide S1.2-S1.4, S2.1). One run, admin role.
--- Run in a Snowsight worksheet. Paste the Trident client id and secret into the S2.1 section
--- yourself (never into chat or a file you keep), run all, then close the worksheet unsaved.
+-- No client id or secret: the S2.1 integration registers itself with Atlan (dynamic client
+-- registration). If that CREATE fails, run integration-client-secret.sql for S2.1 and the rest.
 USE ROLE ACCOUNTADMIN;
 USE SECONDARY ROLES NONE;
 SELECT CURRENT_ROLE(), 1/IFF(CURRENT_ROLE()='ACCOUNTADMIN',1,0) AS session_ok;
@@ -35,21 +35,16 @@ GRANT ROLE <% user_role %> TO USER <% agent_user %>;
 -- Per agent user, after telling them (changes all their sessions):
 -- ALTER USER <user> SET DEFAULT_ROLE = <% user_role %> DEFAULT_WAREHOUSE = <% warehouse %> DEFAULT_SECONDARY_ROLES = ();
 
--- S2.1 API integration (once per account). Paste the client id and secret from Trident.
+-- S2.1 API integration (once per account). Snowflake registers itself with Atlan as an OAuth
+-- client; the scopes limit every user's sign-in to read-only (consent shows no write option).
 -- <%new integration%>
 CREATE API INTEGRATION <% integration %>
   API_PROVIDER = external_mcp
   API_ALLOWED_PREFIXES = ('https://api.atlan.com/mcp')
   API_USER_AUTHENTICATION = (
-    TYPE = OAUTH2
-    OAUTH_CLIENT_ID = '<client id>'
-    OAUTH_CLIENT_SECRET = '<client secret>'
-    OAUTH_AUTHORIZATION_ENDPOINT = 'https://auth.atlan.com/oauth/authorize'
-    OAUTH_TOKEN_ENDPOINT = 'https://auth.atlan.com/oauth/token'
-    OAUTH_CLIENT_AUTH_METHOD = CLIENT_SECRET_BASIC
+    TYPE = OAUTH_DYNAMIC_CLIENT
+    OAUTH_RESOURCE_URL = 'https://api.atlan.com/mcp/v1'
     OAUTH_ALLOWED_SCOPES = ('openid', 'profile', 'email', 'contextplane:read')
-    OAUTH_RESOURCE = 'https://api.atlan.com/mcp/v1'
-    OAUTH_REFRESH_TOKEN_VALIDITY = <% refresh_seconds %>
   )
   ENABLED = TRUE;
 -- <%end%>
@@ -62,24 +57,23 @@ SHOW ROLES LIKE '<% builder_role %>';
 SHOW ROLES LIKE '<% user_role %>';
 SHOW GRANTS TO ROLE <% builder_role %>;
 SHOW GRANTS TO ROLE <% user_role %>;
--- Integration settings: only these non-secret fields are read (never the client id or secret); every ok must be true
+-- Integration settings: only these non-secret fields are read (never the client id); every ok must be true
 DESCRIBE API INTEGRATION <% integration %>
   ->> WITH d AS (SELECT "property" AS p, "property_value" AS v FROM $1),
      e AS (
        SELECT p AS property, v AS value FROM d WHERE p IN ('API_PROVIDER', 'API_ALLOWED_PREFIXES', 'ENABLED')
        UNION ALL
        SELECT k.key, REGEXP_SUBSTR(d.v, '(^|[{ ,])' || k.key || '=(\\[[^]]*\\]|[^,}]*)', 1, 1, 'e', 2)
-       FROM d, (SELECT column1 AS key FROM VALUES ('TYPE'), ('OAUTH_GRANT'), ('OAUTH_ALLOWED_SCOPES'), ('OAUTH_RESOURCE'), ('OAUTH_REFRESH_TOKEN_VALIDITY')) k
+       FROM d, (SELECT column1 AS key FROM VALUES ('TYPE'), ('OAUTH_GRANT'), ('OAUTH_ALLOWED_SCOPES'), ('OAUTH_RESOURCE_URL')) k
        WHERE d.p = 'API_USER_AUTHENTICATION')
      SELECT property, value,
        CASE property
          WHEN 'ENABLED' THEN value = 'true'
          WHEN 'API_PROVIDER' THEN value = 'EXTERNAL_MCP'
          WHEN 'API_ALLOWED_PREFIXES' THEN CONTAINS(value, 'https://api.atlan.com/mcp')
-         WHEN 'TYPE' THEN value = 'OAUTH2'
+         WHEN 'TYPE' THEN value = 'OAUTH_DYNAMIC_CLIENT'
          WHEN 'OAUTH_GRANT' THEN value = 'AUTHORIZATION_CODE'
-         WHEN 'OAUTH_ALLOWED_SCOPES' THEN CONTAINS(value, 'contextplane:read')
-         WHEN 'OAUTH_RESOURCE' THEN value = 'https://api.atlan.com/mcp/v1'
-         WHEN 'OAUTH_REFRESH_TOKEN_VALIDITY' THEN value = '<% refresh_seconds %>'
+         WHEN 'OAUTH_ALLOWED_SCOPES' THEN CONTAINS(value, 'contextplane:read') AND NOT CONTAINS(value, 'write')
+         WHEN 'OAUTH_RESOURCE_URL' THEN value = 'https://api.atlan.com/mcp/v1'
        END AS ok
      FROM e;

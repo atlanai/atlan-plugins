@@ -11,7 +11,7 @@ team set up automatic sending (guide S4.3o), don't send by hand: the same run wo
 
 `<skill>` is this skill's folder. `TRACES` is `python3 -I "<skill>/scripts/traces.py" --values <values file>`.
 The values file is the setup's `.atlan-cortex/<agent-slug>/cortex-trident-values.json` (more than one
-agent: ask which) plus three keys (ask for any that
+agent: ask which; never one under `.atlan-cortex/archived/`, a removed setup) plus three keys (ask for any that
 are missing as short open questions with an example in brackets, the person types the answer;
 then write them): `trident_agent_id` (from S3.5), `agent_key_path` (the key file
 minted at S3.5; never open or print it), `builder_connection` (snow CLI connection with the
@@ -52,7 +52,7 @@ to get content without the person's explicit yes).
 
 ## 3. Read back
 
-Read each sent trace with the Atlan plugin (`extension__agent__list_traces` through
+Read each sent trace with the Atlan Trident plugin (`extension__agent__list_traces` through
 `mcp__call_read_tool`, arguments `subject_id` = the agent id and `window_days` covering the run's
 start, since traces keep Snowflake's times): complete, status ok, span count and timings as in the
 outline. An empty list or "trace not found" right after a 200 can be ingestion lag (seen: about 10 to 15

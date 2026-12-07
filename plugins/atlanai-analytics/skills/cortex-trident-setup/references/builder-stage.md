@@ -45,7 +45,7 @@ Then register the agent in Trident (after a yes): an agent entry in the workspac
 agent's display name and a description naming the Snowflake agent
 (`<agent_database>.<agent_schema>.<agent>`), its MCP server and the owning team (only these
 facts and the use case; never wording copied from other entries in the workspace), through the
-Atlan plugin's agent-authoring skill (`atlanai:atlan-author-agents`) or Trident → Agents. Mint
+Atlan Trident plugin's agent-authoring skill (`atlanai:atlan-author-agents`) or Trident → Agents. Mint
 its key into a private file outside any repository, one of two ways:
 - **Trident (default):** the agent → Settings → Identity → Rotate API key. It is shown once; the
   person saves it into the file themselves.

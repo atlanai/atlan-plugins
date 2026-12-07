@@ -22,9 +22,9 @@ STEPS = [
     ("S1.3", "Snowflake admin", "Agent builder role", ("sf", "builder_role")),
     ("S1.3o", "Snowflake admin", "Optional: builder reads trace content", ("sf", "trace_content")),
     ("S1.4", "Snowflake admin", "Agent user role", ("sf", "user_role")),
-    ("S1.6", "Trident admin or builder", "OAuth client", ("ask", "Trident settings; the client id is never stored")),
+    ("S1.6", "Trident admin or builder", "Fallback: OAuth client", ("ask", "only if the integration can't register itself")),
     ("S2.1", "Snowflake admin", "API integration", ("sf", "integration")),
-    ("S2.2", "Agent builder or Trident admin", "Workspace", ("ask", "checked in Trident with the Atlan plugin")),
+    ("S2.2", "Agent builder or Trident admin", "Workspace", ("ask", "checked in Trident with the Atlan Trident plugin")),
     ("S3.1", "Agent builder", "Schema and MCP server", ("sf", "mcp")),
     ("S3.2", "Agent builder", "Read-only SQL tool", ("sf", "proc")),
     ("S3.3", "Agent builder", "Instructions and agent", ("sf", "agent")),
@@ -126,7 +126,8 @@ def merge(progress, obs, facts, builder_role, today, reuse=()):
     for sid, who, title, (kind, key) in STEPS:
         rec = steps.get(sid, {}); was = rec.get("status")
         if kind == "ask":
-            state = was or "unknown"; detail = rec.get("note") or f"mark it ({key})"
+            state = was or ("skipped" if sid == "S1.6" else "unknown")   # S1.6: the integration registers itself
+            detail = rec.get("note") or ("not needed: dynamic client registration" if state == "skipped" and not was else f"mark it ({key})")
         elif kind == "decision":   # S4.3o follows the S4.3 choice; by hand can still be automated later
             choice = facts.get(key)
             if was == "done":
@@ -140,7 +141,7 @@ def merge(progress, obs, facts, builder_role, today, reuse=()):
         elif kind == "file":
             n = facts.get(key, 0)
             state = "done" if n > 0 else ("missing now" if was in ("done", "missing") else "todo")
-            detail = {"agent_key": "key file present (Trident entry: check with the Atlan plugin)" if n else "no key file",
+            detail = {"agent_key": "key file present (Trident entry: check with the Atlan Trident plugin)" if n else "no key file",
                       "traces_sent": f"{n} run(s) sent"}[key]
         else:
             n = obs.get(key, -1)
@@ -185,7 +186,7 @@ def objects(v, obs):
     if raw.get("trident_agent_id"):
         out["trident_agent"] = {"name": raw["trident_agent_id"], "step": "S3.5",
                                 "origin": "existing" if "trident_agent" in reuse else "created", "present": None}
-    out["oauth_client"] = {"name": "OAuth client (Trident API key, see progress S1.6)", "step": "S1.6",
+    out["oauth_client"] = {"name": "OAuth client (only if a fallback Trident API key was made, progress S1.6)", "step": "S1.6",
                            "origin": "existing" if "oauth_client" in reuse else "created", "present": None}
     if raw.get("trident_workspace_id"):
         out["workspace"] = {"name": raw["trident_workspace_id"], "step": "S2.2",

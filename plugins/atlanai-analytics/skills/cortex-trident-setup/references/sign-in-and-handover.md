@@ -7,8 +7,13 @@ Read with `SKILL.md`: `<run>`, `RENDER` and `STATUS` are defined there.
    their Trident login. Snowsight only: don't start it through the `snow` CLI or an MCP connector
    (a CLI-started link gives "Error 400 Bad Request" on either account host, even with Snowsight
    logged in; `SYSTEM$FINISH_OAUTH_FLOW` also needs the starting session). The token belongs to the Snowflake user, so it covers all their roles.
-   If Trident shows "This request was sent from an untrusted origin" after Allow, check the
-   client's three settings above; if they're right, it's on Trident's side: contact Atlan
+   Atlan's consent screen names the client `SNOWFLAKE_MCP_CLIENT_<account>_<number>` under a red
+   "Not made or reviewed by Atlan" banner: expected for a self-registered client, say so before
+   they open the link. It should list only "Read your workspaces, assets and their content"
+   (`contextplane:read`); any write option means the integration's scopes are wrong: Don't allow.
+   Access ends after 90 days, or 30 days without use: then sign in again the same way.
+   If Trident shows "This request was sent from an untrusted origin" after Allow (fallback client),
+   check the client's three settings in `references/admin-stage.md`; if they're right, it's on Trident's side: contact Atlan
    support (retrying or changing the integration won't help).
 2. Connection and SQL check (builder, as the agent user role): `RENDER … check.sql`. With an
    empty workspace the agent searches Trident and declines without SQL, and a direct call of the

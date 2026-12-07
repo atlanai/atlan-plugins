@@ -7,15 +7,17 @@ splits them; a step someone else does is handed over, not skipped silently.
 
 1. **Intro** (one short message, no query run yet): this sets up a Snowflake Cortex agent that
    answers business questions from governed metrics in an Atlan Trident workspace over MCP and
-   runs read-only SQL in Snowflake; four stages (Snowflake admin script, OAuth client in Trident,
+   runs read-only SQL in Snowflake; four stages (Snowflake admin script, workspace in Trident,
    builder script, sign-in and first check), each naming who does it. What is needed:
    - **A Snowflake admin connection** for the read-only checks: ACCOUNTADMIN (or an admin role
      that sees every object). A narrower role misses objects: `SHOW` lists only what the role has
      a privilege on, and `SHOW API INTEGRATIONS` needs ACCOUNTADMIN or USAGE.
-   - **The Atlan plugin, signed in** (`/mcp`), for the workspace and agent entry checks.
+   - **The Atlan Trident plugin (`atlanai`, from `atlanai/atlan-plugins`), signed in** (`/mcp` →
+     `plugin:atlanai:atlan`), for the workspace and agent entry checks. Not the `atlan` plugin in
+     Anthropic's directory (a different product). Not installed: install as in `SKILL.md`.
    - **Snowsight or an admin `snow` connection** for the admin: the admin script runs in Snowsight
-     (client id and secret pasted there) or automatically through the admin's `snow` connection
-     (client id and secret in a private file the person fills in); never in chat.
+     or automatically through the admin's `snow` connection. No client id or secret: the
+     integration registers itself with Atlan (fallback with a Trident API key: `admin-stage.md`).
    - **Later, for the builder:** the Snowflake CLI with a connection whose default role is the
      builder role (added after the admin script). Never use an admin connection for builder steps.
 
@@ -26,12 +28,24 @@ splits them; a step someone else does is handed over, not skipped silently.
    - **`snow` connections:** `snow connection list --format json`, keeping only name, account,
      user, role (or "none set": the user's default role) and authenticator; never other fields.
      No CLI: say so.
-   Say what each channel is for: an MCP connector runs single read-only queries (fine for the
-   checks; no session, no DDL); the admin script runs in Snowsight or automatically through an admin `snow` connection (stage 2); the builder script needs a
-   `snow` connection with the builder role. Never pick one yourself and never run a query, not
-   even read-only, on a connection the person hasn't named.
+   Under the table, say in plain words what each channel can do, before asking anything:
+   - **An MCP connector: read-only checks only.** It runs one statement per call with a fixed
+     role, keeps no session and refuses `USE ROLE` and `USE SECONDARY ROLES` (seen: error
+     399517), so it can't create anything as the right role: an object it created would be owned
+     by the connector's role (often ACCOUNTADMIN), not the builder role.
+   - **A `snow` connection: checks and automatic runs.** The admin script runs automatically only
+     through an admin `snow` connection (else by hand in Snowsight); the builder script, role
+     tests and the check need a `snow` connection whose default role is the builder role (added
+     after the admin script).
+   Then say what that means for this person, from the table: for example "you have only MCP
+   connectors: I can do the checks, and every create runs by hand in Snowsight unless you add a
+   `snow` connection", or "you have the admin `snow` connection X: the admin script can also run
+   automatically through it". Never pick one yourself and never run a query, not even
+   read-only, on a connection the person hasn't named.
 2. **Two questions**, asked in plain text in one reply (no form): "Which Snowflake option should
-   I use for the read-only checks?" (skip it if the person already named one) and "What is the
+   I use for the read-only checks? (This picks only the checks; how each create runs, by hand or
+   automatically and through which `snow` connection, is asked at that step.)" (skip it if the
+   person already named one) and "What is the
    agent's use case: which team uses it, what questions it answers, and from which data?" (e.g.
    "Sales ops: pipeline and win rate by region, from SALES_DB"). Nothing else is asked before
    the review. If the answer gives no use case, or too little to write the agent's instructions
@@ -42,11 +56,17 @@ splits them; a step someone else does is handed over, not skipped silently.
    CURRENT_SECONDARY_ROLES(), CURRENT_WAREHOUSE()` on the chosen option and show the channel,
    the connection name, the query and what it returned; the name checks in step 3 use the same
    connection.
-3. **Proposal and checks** (no questions). Names come first from the session: names the person
-   gave, or a naming rule from their instructions or project files (for example a prefix or
-   suffix). Apply them and say where each came from ("suffix `_TEAM` from your project
-   instructions"). Use the generic names below only for what nothing in the session specifies.
-   The person changes any of them in the review:
+3. **Proposal and checks** (no questions). Names come from three sources only, in this order:
+   names the person gave in this conversation; a naming rule written as a rule in the project's
+   own instructions (its `CLAUDE.md` or a conventions file it points to, for example
+   "Snowflake objects use the suffix `_TEAM`"); otherwise the generic names below. Say where each
+   came from ("suffix `_TEAM` from your project `CLAUDE.md`", "generic"). Never infer names from
+   history: earlier or archived run folders (`.atlan-cortex/archived/`, other agents' run
+   folders), progress logs, README changelogs, old scripts and objects already in Snowflake or
+   Trident are not rules. Don't read them to pick names; they would carry another run's choices
+   into this one. Existing objects found by the checks below are shown as conflicts, never as a
+   pattern to copy. In the review, add one line: a prefix or suffix (team, initials) can be added
+   to every name in one edit. The person changes any of them in the review:
 
    | Key | Generic name |
    | --- | --- |
@@ -82,13 +102,10 @@ splits them; a step someone else does is handed over, not skipped silently.
    does it, and one status: **create**, **exists** (say what is there and whether to reuse it,
    validated as in the table below), or **you must collect or do**. Anything you can't check
    yourself is an instruction in the table, not a question: where to go, what to check or
-   create, and what to keep for later (the OAuth client: Trident → Settings → Organization →
-   API keys, its settings from stage 1; an existing key: use its client id and secret if you
-   still have them, otherwise rotate the secret; no key: create one. Either way the client id
-   and secret go only into the admin's Snowsight worksheet at stage 2). An existing API
-   integration is never "reuse" by default and never makes the OAuth client row "nothing to do":
-   the person names the key it uses, checks that key's Workspaces list, and confirms reuse
-   explicitly, or a new integration is created (see the table). A general "yes" to the review
+   create, and what to keep for later. No OAuth client row by default (the new integration
+   registers itself); add it only for the fallback (`admin-stage.md`). An existing API
+   integration is never "reuse" by default: the person checks it as in the table below and
+   confirms reuse explicitly, or a new integration is created (see the table). A general "yes" to the review
    doesn't confirm it. After the person confirms, write
    `<run>/cortex-trident-values.json` (names only, never a secret) and `<run>/use-case.md`, with the
    reused objects in its `"reuse"` list (templates then skip their CREATE, keep every GRANT, and
@@ -99,8 +116,8 @@ typing; never ask the person to check something you can't check, tell them where
 pick list fits only a real choice (yes/no, by hand or automatic, with or without content).
 
 Before each run, show the filled SQL (from `RENDER`) and ask. Builder SQL you run through the
-builder connection; admin SQL runs the way the person picks (stage 2): in Snowsight, where they
-alone paste the client id and secret, or automatically through the admin `snow` connection.
+builder connection; admin SQL runs the way the person picks (stage 2): in Snowsight or automatically
+through the admin `snow` connection (fallback: only the person pastes the client id and secret).
 
 Validate each existing object found in step 3 before relying on it:
 
@@ -109,9 +126,9 @@ Validate each existing object found in step 3 before relying on it:
 | Agent database (S1.2) | The team keeps agent objects in one | `STATUS check`: exists; builder role has CREATE SCHEMA on it | Missing grant: give the admin the GRANT line |
 | Builder role (S1.3) | A team role already builds agents | It isn't ACCOUNTADMIN, SECURITYADMIN or SYSADMIN (refuse those: the setup needs a least-privilege owner); `SHOW GRANTS TO ROLE` shows CORTEX_USER and the warehouse | Its other grants widen what the agent's objects can do: show them and ask |
 | Agent user role (S1.4) | An analyst role should use the agent | `SHOW GRANTS TO ROLE`: what it reads already | Every holder of that role can use the agent: say so and ask |
-| OAuth client (S1.6) | A Trident API key for Snowflake exists | Can't be read from here: tell the Trident admin (in the review, not as a question) to open the key and check Kind = Client secret, Act on behalf of users with the redirect URI exactly `https://identity.snowflake.com/oauth2/callback`, Access = Read only, status active, and which workspaces are linked (a linked workspace only adds the key as a member; Viewer at most, or none) | Say both options, not "rotate": use the existing client id and secret if the person still has them; the secret shows once, so if nobody has it, rotate it in Trident (a rotate breaks every integration using the old secret: their admins update them with `ALTER API INTEGRATION … SET API_USER_AUTHENTICATION`, scopes and secret only). A key with write access or a different redirect URI: create a new one |
-| API integration (S2.1) | The person explicitly confirms reuse after the checks; never proposed as the default | `STATUS check`: exists, and both roles have USAGE (else "needs grant"); the admin runs the filtered `DESCRIBE API INTEGRATION` from `admin.sql` (or you, read-only, with an admin connection): 8 rows (enabled, provider, allowed prefix, OAUTH2, authorization-code grant, scopes include `contextplane:read`, resource `https://api.atlan.com/mcp/v1`, refresh validity), each with `ok` true. Never read the unfiltered `API_USER_AUTHENTICATION` (it holds the client id). `SHOW GRANTS ON INTEGRATION`: which roles (which other setups) use it already | You can't see which Trident key it uses: in the review, tell the person to find it (in Snowsight, `DESCRIBE API INTEGRATION <name>` shows `OAUTH_CLIENT_ID` inside `API_USER_AUTHENTICATION`; match it to the Client ID on Trident → Settings → Organization → API keys) and to check that key as in the OAuth client row, including its Workspaces list (none, or only this workspace as Viewer; the org root workspace or a writing role: don't reuse). Say what reuse means: the integration is shared with the setups that already hold USAGE, a change or rotate affects them all, and cleanup only revokes this setup's grants. Status in the review: "exists: confirm reuse (key and workspaces checked) or create a new one", and nothing goes into `"reuse"` until the person says reuse in so many words. Settings differ: ask whether to change the shared integration (affects everyone using it) or create a new one |
-| Workspace (S2.2) | The person names one | With the Atlan plugin: `registry__list_workspaces` (query = its name) → it exists, its id, and that the person can write there (Builder or Admin); `registry__get_artifact_counts` (workspace_id) → what it holds already | It holds other metrics: the agent searches all of them; ask whether that's intended. Not found or read-only: create a new one (Trident → New workspace, private; nested under a parent if wanted) and record its id |
+| OAuth client (S1.6, fallback only) | A Trident API key for Snowflake exists and the fallback is used | Can't be read from here: tell the Trident admin (in the review, not as a question) to open the key and check Kind = Client secret, Act on behalf of users with the redirect URI exactly `https://identity.snowflake.com/oauth2/callback`, Access = Read only, status active, and which workspaces are linked (a linked workspace only adds the key as a member; Viewer at most, or none) | Say both options, not "rotate": use the existing client id and secret if the person still has them; the secret shows once, so if nobody has it, rotate it in Trident (a rotate breaks every integration using the old secret: their admins update them with `ALTER API INTEGRATION … SET API_USER_AUTHENTICATION`, scopes and secret only). A key with write access or a different redirect URI: create a new one |
+| API integration (S2.1) | The person explicitly confirms reuse after the checks; never proposed as the default | `STATUS check`: exists, and both roles have USAGE (else "needs grant"); the admin runs the filtered `DESCRIBE API INTEGRATION` from `admin.sql` (or you, read-only, with an admin connection): 7 rows (enabled, provider, allowed prefix, `OAUTH_DYNAMIC_CLIENT`, authorization-code grant, scopes include `contextplane:read` and no write scope, resource URL `https://api.atlan.com/mcp/v1`), each with `ok` true. An `OAUTH2` integration (Trident API key) fails the TYPE check: check it with `integration-client-secret.sql`'s query instead (8 rows) and its key as in the OAuth client row. Never read the unfiltered `API_USER_AUTHENTICATION` (it holds the client id). `SHOW GRANTS ON INTEGRATION`: which roles (which other setups) use it already | `OAUTH2` only: you can't see which Trident key it uses: in the review, tell the person to find it (in Snowsight, `DESCRIBE API INTEGRATION <name>` shows `OAUTH_CLIENT_ID` inside `API_USER_AUTHENTICATION`; match it to the Client ID on Trident → Settings → Organization → API keys) and to check that key as in the OAuth client row, including its Workspaces list (none, or only this workspace as Viewer; the org root workspace or a writing role: don't reuse). Say what reuse means: the integration is shared with the setups that already hold USAGE, a change or rotate affects them all, and cleanup only revokes this setup's grants. Status in the review: "exists: confirm reuse (key and workspaces checked) or create a new one", and nothing goes into `"reuse"` until the person says reuse in so many words. Settings differ: ask whether to change the shared integration (affects everyone using it) or create a new one |
+| Workspace (S2.2) | The person names one | With the Atlan Trident plugin: `registry__list_workspaces` (query = its name) → it exists, its id, and that the person can write there (Builder or Admin); `registry__get_artifact_counts` (workspace_id) → what it holds already | It holds other metrics: the agent searches all of them; ask whether that's intended. Not found or read-only: create a new one (Trident → New workspace, private; nested under a parent if wanted) and record its id |
 | Schema, MCP server (S3.1) | An MCP server for that integration exists | Exists, owned by the builder role; `DESCRIBE EXTERNAL MCP SERVER`: URL ends `?tools=search`, uses the chosen integration | `?tools=full` gives the agent write tools: ask, recommend search |
 | SQL tool (S3.2) | The procedure exists | Owned by the builder, EXECUTE AS CALLER, the S3.2 checks pass (one SELECT allowed, a DELETE refused) | A different procedure: show its code and ask |
 | Agent (S3.3) | An agent exists | `DESCRIBE AGENT`: its tools point at this MCP server and procedure, its instructions name this workspace | Change it with `ALTER AGENT … MODIFY LIVE VERSION SET SPECIFICATION` (keeps grants), never `CREATE OR REPLACE` |
