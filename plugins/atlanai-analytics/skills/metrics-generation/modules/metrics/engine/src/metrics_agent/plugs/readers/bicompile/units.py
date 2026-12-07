@@ -277,8 +277,11 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
         dcol = ctx.renames.get((dbare, dcol.lower()), dcol)
         fcol = ctx.renames.get((_bare(source), fcol.lower()), fcol)
 
+    # Date-set SQL joins physical columns after any model-to-source renames.
+    dcol, fcol = _legal(dcol), _legal(fcol)
+
     def _date_col(c: str) -> str:
-        return ctx.renames.get((dbare, c.lower()), c)
+        return _legal(ctx.renames.get((dbare, c.lower()), c))
 
     key_col = info.get("key_column")
 
@@ -287,7 +290,7 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
         reaches the date table on a key, not the date (`_keyed_date`)."""
         if key_col:
             return (f"JOIN {dtab} kd ON kd.{dcol} = {dt}\n"
-                    f"JOIN {source} {alias} ON {alias}.{fcol} = kd.{key_col}")
+                    f"JOIN {source} {alias} ON {alias}.{fcol} = kd.{_legal(key_col)}")
         return f"JOIN {source} {alias} ON {alias}.{fcol} = {dt}"
     if key_col:
         res.rules_used.append("engine.dax_date_set_through_key")
@@ -1714,6 +1717,7 @@ from .statements import (  # noqa: E402
     _compile_unit,
     _hoist_recursions,
     _ident,
+    _legal,
     _measure_alias,
     _ALIASES,
     _DIALECT,
