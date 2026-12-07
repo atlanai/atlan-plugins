@@ -582,25 +582,26 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
 
     def _calc(name: str, table: str | None = None) -> str | None:
         key = str(name).lower()
-        if not calc_language:
-            return None
         formula_key = key
         if table and f"{_bare(table)}[{key}]" in (measures or {}):
             formula_key = f"{_bare(table)}[{key}]"
         elif table:
             formula_key = next((k for k in (measures or {})
                                 if k == f"{str(table).lower()}[{key}]"), key)
-        if formula_key not in (measures or {}):
+        # A DAX row formula may become a grouping key only in a nested iterator
+        # statement. The original visual need not use a calculated grouping.
+        language = calc_language or ("dax" if formula_key in (row_formulas or ()) else None)
+        if not language or formula_key not in (measures or {}):
             return None
         if colmap is not None and key in colmap:
             return None
         # Read on the table the column is on: the statement's own, or a joined one.
         on = plan.at(name, table) if colmap is None else alias
         if (formula_key, on) not in calc_sql:
-            p = _Parser(_tokens(measures[formula_key], calc_language), rules, calc_language,
+            p = _Parser(_tokens(measures[formula_key], language), rules, language,
                         on, dialect, colmap, measures, None, (key, formula_key))
             p.lods = lod_reg
-            if calc_language == "dax" and table_of and colmap is None:
+            if language == "dax" and table_of and colmap is None:
                 # A calculated column is evaluated on each row of its table (a row context):
                 # RELATED reads the related row, through the statement's join.
                 cctx = _UnitContext(source)
@@ -1734,7 +1735,7 @@ def _leaf_names(res: Result, unit: dict) -> tuple[list[str], list[str]]:
     """The output names of a compiled unit's grouping columns and of the measures it holds."""
     sql = res.sql or ""
     groups = [(_measure_alias(g) if re.search(rf"\bAS {re.escape(_measure_alias(g))}\b", sql)
-               else str(g)) for g in unit.get("group_by") or []]
+               else _legal(str(g))) for g in unit.get("group_by") or []]
     vals = [_measure_alias(m["name"]) for m in unit.get("measures") or []
             if re.search(rf"\bAS {re.escape(_measure_alias(m['name']))}\b", sql)]
     return groups, vals
@@ -2534,6 +2535,7 @@ def _joined_statements(unit: dict, parts: list[tuple[dict, Result]], rules,
     tmpl = (emit.get("dialect_templates") or {}).get(str(dialect).lower()) or emit["template"]
     gb = list(unit.get("group_by") or [])
     names_of: dict[str, str] = {}
+    key_names: list[str] = []
     froms, keyexprs = [], [[] for _ in gb]
     for k, (sub, r) in enumerate(parts):
         if not r.sql:
@@ -2545,6 +2547,7 @@ def _joined_statements(unit: dict, parts: list[tuple[dict, Result]], rules,
         for v in vals:
             names_of[v] = f"s{k}.{v}"
         if k == 0:
+            key_names = groups
             froms.append(f"(\n{r.sql}\n) s{k}")
         else:
             on = " AND ".join(tmpl.format(f"s{k}.{groups[i]}",
@@ -2560,7 +2563,7 @@ def _joined_statements(unit: dict, parts: list[tuple[dict, Result]], rules,
         res.unknown += r.unknown
         res.untranslatable += r.untranslatable
     keys = [(f"COALESCE({', '.join(x)})" if len(x) > 1 else x[0])
-            + f" AS {_out_name(x[0])}" for x in keyexprs]
+            + f" AS {name}" for x, name in zip(keyexprs, key_names)]
     vals = [names_of[_measure_alias(m["name"])] + f" AS {_measure_alias(m['name'])}"
             for m in unit.get("measures") or [] if _measure_alias(m["name"]) in names_of]
     res.sql = "SELECT " + ",\n       ".join(keys + vals) + "\nFROM   " + "\n".join(froms)

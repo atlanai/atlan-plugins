@@ -777,7 +777,7 @@ def _plan_joins(unit: dict, source: str, alias: str, columns: dict[str, set[str]
     for a, step, prev in hops:
         plan.keys[a] = [dc for _sc, dc in step.pairs]
         plan.table_at[a] = _bare(step.table)
-        on = " AND ".join(f"{a}.{dc} = {prev}.{sc}" for sc, dc in step.pairs)
+        on = " AND ".join(f"{a}.{_legal(dc)} = {prev}.{_legal(sc)}" for sc, dc in step.pairs)
         kw = {(True, True): "FULL OUTER JOIN", (True, False): "LEFT JOIN",
               (False, True): "RIGHT JOIN", (False, False): "INNER JOIN"}[
             (step.keep, step.keep_far)]
@@ -1967,6 +1967,7 @@ from .expressions import (  # noqa: E402
 )
 from .statements import (  # noqa: E402
     _ident,
+    _legal,
     _literal,
     _literal_list,
     _out_name,

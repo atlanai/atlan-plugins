@@ -105,6 +105,73 @@ class DaxConformanceSqlErrorsTest(unittest.TestCase):
                    '(3, 2, 1, 7), (4, 3, 1, 4)')
         return db.execute(sql).fetchall()
 
+    @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
+    def test_physical_relationship_keys_and_derived_grouping_keys(self):
+        import duckdb
+
+        edge = {'from_table': 'work', 'from_column': 'Opened Key', 'to_table': 'periods',
+                'to_column': 'Period Key', 'cardinality': 'M:1',
+                'cross_filter': 'single', 'is_active': True, 'kind': 'relationship'}
+        graph = [edge, dict(edge, from_column='Closed Key', is_active=False)]
+        tables = {'work': 'work', 'periods': 'periods'}
+        cols = {'work': {'Opened Key', 'Closed Key', 'Units', 'Derived Units'},
+                'periods': {'Period Key', 'Period.Label Name'}}
+        formulas = {'units total': 'SUM ( Work[Units] )',
+                    'work[derived units]': 'Work[Units] * 2'}
+        db = duckdb.connect()
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE periods ("Period Key" INTEGER, "Period.Label Name" VARCHAR)')
+        db.execute("INSERT INTO periods VALUES (1, 'Early'), (2, 'Late')")
+        db.execute('CREATE TABLE work ("Opened Key" INTEGER, "Closed Key" INTEGER, Units INTEGER)')
+        db.execute('INSERT INTO work VALUES (1, 2, 4), (1, 2, 4), (2, 1, 3), (99, 1, 6)')
+        for other, expected in [
+                ('CALCULATE ( [Units Total], USERELATIONSHIP ( Work[Closed Key], Periods[Period Key] ) )',
+                 [('Early', 8, 9), ('Late', 3, 8), (None, 6, None)]),
+                ('SUMX ( Work, [Units Total] )',
+                 [('Early', 8, 16), ('Late', 3, 3), (None, 6, 6)])]:
+            unit = {'unit_id': 'service', 'warehouse_tables': ['work', 'periods'],
+                    'group_by': ['Period.Label Name'], 'group_by_tables': ['periods'],
+                    'filters': [], 'join_graph': graph,
+                    'measures': [{'name': n, 'formula_language': 'dax', 'formula': f}
+                                 for n, f in [('Units Total', formulas['units total']),
+                                              ('Second Amount', other)]]}
+            for dialect in ('duckdb', 'databricks'):
+                with self.subTest(other=other, dialect=dialect):
+                    result = bicompile.compile_unit(
+                        unit, self.rules, dialect, columns=cols, table_of=tables,
+                        measures=formulas, model_graph=graph,
+                        row_formulas={'work[derived units]'})
+                    self.assertTrue(result.sql, result.reason)
+                    quote = '"' if dialect == 'duckdb' else chr(96)
+                    self.assertIn(f'{quote}Opened Key{quote}', result.sql)
+                    self.assertIn(f'{quote}Period.Label Name{quote}', result.sql)
+                    if dialect == 'duckdb':
+                        self.assertCountEqual(db.execute(result.sql).fetchall(), expected)
+
+    @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
+    def test_calculation_item_explicit_current_measure_binds_to_its_formula(self):
+        import duckdb
+        from metrics_agent.plugs.readers.bicompile.reader_hooks import _apply_item
+
+        base = 'SUM ( Work[Units] )'
+        db = duckdb.connect()
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE work (Units INTEGER, Band VARCHAR)')
+        db.execute("INSERT INTO work VALUES (2, 'a'), (6, 'a'), (9, 'b')")
+        for item in ('DIVIDE ( SELECTEDMEASURE(), [Work Total] )',
+                     'IF ( ISSELECTEDMEASURE ( [Other] ), [Work Total], SELECTEDMEASURE() )'):
+            formula = _apply_item(base, item, 'Work Total')
+            unit = {'unit_id': 'service', 'warehouse_tables': ['work'], 'filters': [],
+                    'group_by': ['Band'], 'group_by_tables': ['work'],
+                    'measures': [{'name': 'Work Total', 'formula_language': 'dax', 'formula': formula}]}
+            got = bicompile.compile_unit(unit, self.rules, 'duckdb',
+                                        columns={'work': {'Units', 'Band'}},
+                                        table_of={'work': 'work'}, measures={'work total': base})
+            with self.subTest(item=item):
+                self.assertTrue(got.sql, got.reason)
+                expected = [('a', 1), ('b', 1)] if item.startswith('DIVIDE') else [('a', 8), ('b', 9)]
+                self.assertCountEqual(db.execute(got.sql).fetchall(), expected)
+
     # -- a bare column of the iterated row
     def test_row_column_is_the_members_one_value(self):
         self.assertIn('MIN(', self.sql('North'))

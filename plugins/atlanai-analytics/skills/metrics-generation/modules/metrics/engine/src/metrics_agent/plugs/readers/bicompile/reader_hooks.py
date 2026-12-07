@@ -60,6 +60,12 @@ def _apply_item(formula: str, item: str, measure: str) -> str:
                 out.append(("func", "TRUE" if measure.lower() in names else "FALSE"))
             i = end + 1
             continue
+        if k == "col" and _column_ref(v).casefold() == measure.casefold():
+            # Once this item's formula replaces the measure, its original definition
+            # is still the value of an explicit reference to that same measure.
+            out += [("lparen", "(")] + tokenize(formula) + [("rparen", ")")]
+            i += 1
+            continue
         out.append((k, v))
         i += 1
     return _text_of(out)
