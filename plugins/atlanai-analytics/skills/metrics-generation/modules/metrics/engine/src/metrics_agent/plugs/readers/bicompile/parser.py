@@ -3704,30 +3704,77 @@ class _Parser:
         head, inner = _call_head(toks)
         return head in ("MAX", "LASTDATE") and self._column_arg(inner) == col
 
+    def _calendar_bounds(self, declarations, predicate, col, anchor):
+        """Compile dependent scalar date variables in the original visible calendar context."""
+        variables = {anchor.lower(): "c.cutoff"}
+        dates = {anchor.lower()}
+        pure = {"DATE", "EDATE", "YEAR", "QUARTER", "MONTH", "DAY"}
+        while declarations:
+            if (len(declarations) < 4 or declarations[0] != ("func", "VAR")
+                    or declarations[1][0] != "func" or declarations[2] != ("op", "=")):
+                return None
+            name = declarations[1][1].lower()
+            if name in variables:
+                return None
+            end = next((i for i in range(3, len(declarations))
+                        if declarations[i] == ("func", "VAR")), len(declarations))
+            expr, declarations = declarations[3:end], declarations[end:]
+            if not expr or any(not (
+                    kind in ("num", "lparen", "rparen", "comma")
+                    or (kind == "op" and value in ("+", "-", "*"))
+                    or (kind == "func" and (value in pure or value.lower() in variables)))
+                    for kind, value in expr):
+                return None
+            sub = self._child(expr, row_filter=None, inlining=self.inlining, share_vars=False)
+            sub.vars = [variables]
+            variables[name] = sub.parse()
+            self._absorb(sub)
+            if (_call_head(expr)[0] in ("DATE", "EDATE")
+                    or (len(expr) == 1 and expr[0][1].lower() in dates)):
+                dates.add(name)
+        if (len(predicate) != 7 or predicate[3] != ("op", "&&")
+                or self._column_arg(predicate[:1]) != col or self._column_arg(predicate[4:5]) != col
+                or predicate[1] != ("op", ">=") or predicate[5] != ("op", "<")):
+            return None
+        lower, upper = predicate[2], predicate[6]
+        if any(k != "func" or v.lower() not in dates for k, v in (lower, upper)):
+            return None
+        return variables[lower[1].lower()], variables[upper[1].lower()]
+
     def _captured_calendar_boundary(self) -> str | None:
         """A scalar calendar MIN/MAX, captured before FILTER(ALL(calendar), ...)."""
         t = self.t[self.i:]
         if (len(t) < 12 or t[1][0] != "func" or t[2] != ("op", "=")
                 or t[3] not in (("func", "MIN"), ("func", "MAX"))
-                or t[4][0] != "lparen" or t[6:10] != [
-                    ("rparen", ")"), ("func", "RETURN"), ("func", "CALCULATE"), ("lparen", "(")]):
+                or t[4][0] != "lparen" or t[6][0] != "rparen"):
             return None
-        end, args = _call_args(t, 9)
+        ret = next((i for i in range(7, len(t)) if t[i] == ("func", "RETURN")), None)
+        if ret is None or t[ret + 1:ret + 3] != [("func", "CALCULATE"), ("lparen", "(")]:
+            return None
+        end, args = _call_args(t, ret + 2)
         if end != len(t) - 1 or len(args) != 2:
             return None
         value, filt = args
         col = self._column_arg(t[5:6])
         head, inner = _call_head(filt)
         parts = _split_top(inner) if head == "FILTER" else []
-        if col is None or len(parts) != 2 or len(parts[1]) != 3:
+        if not col or not col[1] or len(parts) != 2:
             return None
         table_op, table = _call_head(parts[0])
-        left, op, var = parts[1]
-        opening = t[3][1] == "MIN"
-        if (table_op != "ALL" or self._table_arg(table) != col[1] or not col[1]
-                or self._column_arg([left]) != col or op != ("op", "<" if opening else "<=")
-                or var[0] != "func" or var[1].lower() != t[1][1].lower()):
+        if table_op != "ALL" or self._table_arg(table) != col[1]:
             return None
+        opening = t[3][1] == "MIN"
+        predicate = parts[1]
+        if (ret == 7 and len(predicate) == 3 and self._column_arg(predicate[:1]) == col
+                and predicate[1] == ("op", "<" if opening else "<=")
+                and predicate[2][0] == "func" and predicate[2][1].lower() == t[1][1].lower()):
+            ds = _DateSet("before_first" if opening else "through_last", col)
+        else:
+            bounds = self._calendar_bounds(t[7:ret], predicate, col, t[1][1])
+            if bounds is None:
+                return None
+            ds = _DateSet("captured_range", col, anchor="min" if opening else "max",
+                          lo=bounds[0], hi=bounds[1])
         aggregate = value
         if len(value) == 1 and value[0][0] == "col":
             name = _column_ref(value[0][1]).lower()
@@ -3750,7 +3797,7 @@ class _Parser:
         if self.slots is None:
             raise _TimeIntelligence()
         sub = self._child(value, row_filter=None, inlining=self.inlining, share_vars=True)
-        sub.date_set = _DateChain.then(None, [_DateSet("before_first" if opening else "through_last", col)])
+        sub.date_set = _DateChain.then(None, [ds])
         try:
             sql = sub.parse()
         finally:
