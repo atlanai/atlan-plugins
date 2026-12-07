@@ -3,6 +3,7 @@
 """The join plan and the filters: which tables a unit reaches and along which relationships, relative dates, member tests and Top N, and where each filter goes. Part of bicompile; see __init__.py."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 import pathlib
 import re
 from typing import Any
@@ -1719,6 +1720,12 @@ def _ranked_members(f: dict, key_t: str, v: dict, alias: str, dialect: str, res:
             f"    ) q WHERE q.member_key IS NULL AND q.member_rank <= {n}\n  )))")
 
 
+@dataclass(frozen=True)
+class _SelectedBridgeText:
+    """A compiler-owned scalar subquery for DAX equality after context replacement."""
+    sql: str
+
+
 def _plan_filters(unit: dict, rules, alias: str, res: Result,
                   colmap: dict[str, str] | None = None, resolve=None,
                   dialect: str | None = None, place=None, text_key: bool = False,
@@ -1839,6 +1846,10 @@ def _plan_filters(unit: dict, rules, alias: str, res: Result,
         # table (`_plan_joins`), else the statement's own.
         on = place(column, f.get("table")) if place and colmap is None else alias
         target = (resolve(column, f.get("table")) if resolve else None) or f"{on}.{column}"
+        if isinstance(f["value"], _SelectedBridgeText):
+            # DAX's ordinary equality compares a blank text value as an empty string.
+            into.append(f"COALESCE({_Parser._text_key(target)}, '') = COALESCE(({f['value'].sql}), '')")
+            continue
         if op == "relative_range" and isinstance(f["value"], dict):
             pred, why = _relative_range(target, f["value"], rules, dialect, res)
             if why:

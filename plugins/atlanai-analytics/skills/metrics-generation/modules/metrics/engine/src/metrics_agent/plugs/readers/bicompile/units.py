@@ -64,7 +64,7 @@ def compile_unit(unit: dict, rules, dialect: str, *, table_sql: dict[str, str] |
         return res
     res = _compile_unit(unit, rules, dialect, **kw)
     if res.coverage == REFUSED and not res.sql:
-        rewritten = _bridge_filter_card(unit, kw)
+        rewritten = _bridge_filter_card(unit, kw, rules, dialect)
         if rewritten is not None:
             attempt = _compile_unit(rewritten, rules, dialect, **kw)
             if attempt.sql and attempt.coverage == TRANSLATED:
@@ -81,7 +81,7 @@ def compile_unit(unit: dict, rules, dialect: str, *, table_sql: dict[str, str] |
     return res
 
 
-def _bridge_filter_card(unit, kw):
+def _bridge_filter_card(unit, kw, rules, dialect):
     """Evaluate a scalar SUM under a replacement filter on a many-to-many lookup.
 
     The ordinary visual filter planner joins a DISTINCT set of matching bridge keys.
@@ -103,7 +103,21 @@ def _bridge_filter_card(unit, kw):
             or [edge.get("from_table"), edge.get("to_table")] != tables):
         return None
     try:
-        head, args = _call_head(tokenize(shown[0].get("formula") or ""))
+        tokens = tokenize(shown[0].get("formula") or "")
+        selection = None
+        if tokens and tokens[0][1].upper() == "VAR":
+            # Capture exactly one outer scalar. A variable read inside CALCULATE still
+            # holds the value from the original context, before the filter is replaced.
+            if (len(tokens) < 11 or tokens[1][0] != "func" or tokens[2] != ("op", "=")
+                    or tokens[9][1].upper() != "RETURN"):
+                return None
+            func, arg = _call_head(tokens[3:9])
+            if (func != "SELECTEDVALUE" or len(arg) != 3 or arg[1][0] != "comma"
+                    or arg[0][0] not in ("qualified", "quoted_qualified") or arg[2][0] != "str"):
+                return None
+            selection = (tokens[1][1], arg[0], arg[2])
+            tokens = tokens[10:]
+        head, args = _call_head(tokens)
     except CompileError:
         return None
     parts = _split_top(args)
@@ -123,6 +137,14 @@ def _bridge_filter_card(unit, kw):
             or table_of.get(_table_ref(column[0][1]).lower()) != tables[0]):
         return None
     field, op, literal = predicate
+    if selection is not None:
+        variable, selected_col, alternate = selection
+        if (field[0] not in ("qualified", "quoted_qualified") or literal[0] != "func"
+                or literal[1].lower() != variable.lower()
+                or _table_ref(field[1]).lower() != _table_ref(selected_col[1]).lower()
+                or _column_ref(field[1]).lower() != _column_ref(selected_col[1]).lower()):
+            return None
+        literal = alternate
     if (field[0] not in ("qualified", "quoted_qualified") or op != ("op", "=")
             or literal[0] != "str" or not literal[1].startswith('"')
             or table_of.get(_table_ref(field[1]).lower()) != tables[1]):
@@ -145,6 +167,33 @@ def _bridge_filter_card(unit, kw):
                 return None
         else:
             filters.append(filt)
+    if selection is not None:
+        bridge_filters = [f for f in unit.get("filters") or [] if f.get("table") == tables[1]]
+        # A single-direction edge lets fact filters reach the aggregate without
+        # changing the visible members on the bridge. Support only member-list
+        # filters here; a measure or relative-date test needs its own context.
+        if any(f.get("stage", "dimension") != "dimension" or f.get("op") != "in"
+               or str(f.get("column")).lower() != col.lower() for f in bridge_filters):
+            return None
+        if not kw.get("text_key"):
+            return None
+        member = _Parser._text_key(f"opt.{_ident(col)}")
+        predicates = []
+        for f in bridge_filters:
+            values = f["value"] if isinstance(f.get("value"), list) else [f.get("value")]
+            if not values or any(v is not None and (not _foldable(v) or v == "%null%") for v in values):
+                return None
+            pred, why = _test_pred(f"opt.{_ident(col)}", "in", values, f, rules, dialect,
+                                   Result(), text_key=True, force=True)
+            if not pred or why:
+                return None
+            predicates.append(pred)
+        where = " WHERE " + " AND ".join(predicates) if predicates else ""
+        # DISTINCT preserves one BLANK row. COUNT(*) distinguishes that singleton
+        # from an empty set, and includes it when mixed with a nonblank member.
+        query = (f"SELECT CASE WHEN COUNT(*) = 1 THEN MIN(choice) ELSE {_quote(value.upper(), dialect)} END "
+                 f"FROM (SELECT DISTINCT {member} AS choice FROM {tables[1]} opt{where}) choices")
+        value = _SelectedBridgeText(query)
     filters.append({"stage": "dimension", "column": col, "table": tables[1],
                     "op": "in", "value": value})
     return dict(unit, measures=[dict(shown[0], formula=formula)], filters=filters)
@@ -1770,6 +1819,7 @@ def _over_of(tc: dict, ctx: "_UnitContext") -> dict:
 from .parser import (  # noqa: E402
     _Parser,
     _column_ref,
+    _quote,
     _table_ref,
     tokenize,
 )
@@ -1812,6 +1862,8 @@ from .joins import (  # noqa: E402
     _hide_blank_rows_after,
     _limit,
     _plan_filters,
+    _SelectedBridgeText,
+    _test_pred,
     _ranked_members,
     _sort_term,
 )
