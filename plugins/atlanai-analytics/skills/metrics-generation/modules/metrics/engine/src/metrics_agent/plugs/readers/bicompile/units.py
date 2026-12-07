@@ -436,8 +436,8 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
     for i, g in enumerate(groups):
         expr = gcol(g, i)
         keys.append(expr)
-        if d_alias and expr == f"{d_alias}.{g}":
-            date_cols[i] = g
+        if d_alias and expr == f"{d_alias}.{_legal(g)}":
+            date_cols[i] = _legal(g)
         elif d_ref and d_ref.search(expr):
             res.coverage = REFUSED
             res.reason = (f"grouping {g!r} is an expression over the date table; time "
@@ -1738,6 +1738,7 @@ from .statements import (  # noqa: E402
     _compile_unit,
     _hoist_recursions,
     _ident,
+    _legal,
     _measure_alias,
     _ALIASES,
     _DIALECT,
