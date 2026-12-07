@@ -1,5 +1,5 @@
 """The demo's accuracy check runs a fixed set per sample, stored whole like any eval set: 8 questions in the analysts'
-voice, each with its trusted SQL, the metric it tests and its class (3 easy, 3 rule, 2 hard). Known answers are never
+voice, each with its trusted SQL, the metric it tests and its class (3 easy, 2 rule, 3 hard). Known answers are never
 stored: CHECK load works them out by running the trusted SQL on the sample's data. The demo drafts no questions."""
 import json
 import re
@@ -21,10 +21,12 @@ import test_eval_scope  # noqa: E402
 
 SET = 'demo-check.jsonl'
 ROW = {'id', 'question', 'sql', 'tests', 'from', 'generated', 'class'}
-MIX = {'easy': 3, 'rule': 3, 'hard': 2}
+MIX = {'easy': 3, 'rule': 2, 'hard': 3}
 # Each hard question's house word: what the firm's staff call a metric the build makes.
-LINGO = {'yard': {'demo-07': 'on the tools', 'demo-08': 'offcut'},
-         'box-office': {'demo-07': 'turnout', 'demo-08': 'skim'}}
+# The owner, 2026-12-07: three, each for a different metric, so one fix lifts the score by one. "On the tools" and "skim"
+# read as what they meant and were answered right with metrics (Codex measure on 6f8b1df9, and the owner's Desktop run).
+LINGO = {'yard': {'demo-06': 'brew rate', 'demo-07': 'yard tax', 'demo-08': 'offcut'},
+         'box-office': {'demo-06': 'float', 'demo-07': 'turnout', 'demo-08': 'pour'}}
 
 
 def shipped(demo):
@@ -32,8 +34,8 @@ def shipped(demo):
 
 
 class ShippedSets(unittest.TestCase):
-    def test_each_sample_ships_eight_questions_three_easy_three_rule_two_hard(self):
-        # The owner, 2026-12-04: column names only ~40%, with metrics ~70%, after one fix ~80%. Easy questions a
+    def test_each_sample_ships_eight_questions_three_easy_two_rule_three_hard(self):
+        # The owner, 2026-12-07: with metrics ~60% first, column names only lower, after one fix higher (~75-80%). Easy questions a
         # column-name agent answers; rule ones need a metric's definition; hard ones miss even with metrics, and one
         # fix to an existing metric repairs each.
         for demo in kit.source.demos(SAMPLES):
@@ -103,12 +105,16 @@ class ShippedSets(unittest.TestCase):
 class DemoCheckLoadsTheSamplesSet(unittest.TestCase):
     setUp, job, check = test_eval_scope.ScopeTest.setUp, test_eval_scope.ScopeTest.job, test_eval_scope.ScopeTest.check
 
-    def test_the_demos_check_installs_its_samples_set_and_loads_it_with_no_draft(self):
+    def test_the_demos_check_asks_existing_or_new_before_it_loads_and_drafts_nothing(self):
+        # Owner, 2026-12-07: "do you want to use the existing questions or generate from scratch? load should happen
+        # after that". The sample's set is installed, nothing is loaded, and the ask offers it or new questions.
         self.job(samples=str(SAMPLES), dataset='yard', check_started=True)
         res = self.check('start', '--project', str(self.tmp), '--questions', '8')
         installed = self.tmp / '.atlan-analytics' / 'evals' / 'sets' / SET
-        self.assertEqual((res['next'], res['load']), ('load', str(installed)))
-        self.assertNotIn('ask', res)
+        self.assertEqual((res['next'], res['load']), ('ask', str(installed)))
+        self.assertEqual([o['label'] for o in res['ask']['options']], ['Use the 8 existing questions', 'Write 8 new questions'])
+        self.assertTrue(res['ask']['question'].startswith('Use the 8 questions'))
+        self.assertFalse(list((self.tmp / '.atlan-analytics' / 'evals').glob('run*')), 'nothing loaded before the pick')
         # The load command whole, with this check's values: a bare "load" left --project to memory (validation, 7dca52d0).
         for part in (' load --project ', f'--file "{installed}"', ' --run '):
             self.assertIn(part, res['load_command'])
@@ -119,14 +125,13 @@ class DemoCheckLoadsTheSamplesSet(unittest.TestCase):
         self.assertEqual(self.check('start', '--project', str(self.tmp))['load'], str(installed))
         self.assertEqual(installed.read_text(), kept)
 
-    def test_beside_other_sets_the_person_chooses_and_write_new_still_drafts(self):
+    def test_beside_other_sets_the_demo_still_asks_its_own_or_new(self):
         sets = self.tmp / '.atlan-analytics' / 'evals' / 'sets'
         sets.mkdir(parents=True)
         (sets / 'fixit-more.jsonl').write_text('{"question": "Q?", "sql": "SELECT 1", "generated": true}\n')
         self.job(samples=str(SAMPLES), dataset='yard', check_started=True)
         res = self.check('start', '--project', str(self.tmp), '--questions', '8')
-        self.assertEqual([o['label'] for o in res['ask']['options']],
-                         ['demo-check (8 questions)', 'fixit-more (1 question)', 'Write 8 new questions'])
+        self.assertEqual([o['label'] for o in res['ask']['options']], ['Use the 8 existing questions', 'Write 8 new questions'])
 
     def test_a_check_outside_a_demo_installs_nothing(self):
         self.job()
@@ -138,7 +143,11 @@ class DemoCheckLoadsTheSamplesSet(unittest.TestCase):
         flow = json.loads((SKILL / 'flow.json').read_text())
         move = next(o for o in flow['questions']['demo.ask.after_answer']['options'] if o['id'] == 'check')['leads_to']
         self.assertNotIn('SCOPE pick', move['say'].split('Write')[0], 'the sample ships its set: nothing to pick')
-        self.assertIn('CHECK load', move['say'])
+        self.assertIn('demo.check.pick_set', move['say'])
+        existing = next(o for o in flow['questions']['demo.check.pick_set']['options'] if o['id'] == 'existing')
+        self.assertEqual(existing['effect'], 'check.yes', 'picking the existing questions is the yes to test them')
+        self.assertIn('load_command', existing['leads_to']['say'])
+        self.assertIn('drafting no questions', existing['leads_to']['say'])
 
 
 if __name__ == '__main__':

@@ -176,13 +176,14 @@ def expand(spec: dict, plugins: Path) -> dict:
         stops[qid] = plan[-1]['expected'] = {'question': q.get('question') or None, 'options': options, 'text': text,
                                              'overflow': left_out}
     picked = [option(ship, step['select']) for step in spec['steps'] if 'select' in step]
-    # A pick of a fix: an option with no `match` on a multiple-choice card a command composes (one option per fix).
+    # A pick of a fix: an option with no `match` on the card ACC fixes composes (one option per fix; one pick in the
+    # demo since 2026-12-07, several before).
     fixes = [n for n, step in enumerate(spec['steps']) if 'select' in step and not option(ship, step['select']).get('match')
-             and questions[option(ship, step['select'])['question']].get('multiple')]
+             and 'ACC fixes' in str(questions[option(ship, step['select'])['question']].get('composed_from') or '')]
     keeps = [o for o in picked if o.get('effect') == 'storage.keep_local'] or [o for o in picked if o['id'] == 'atlan']
-    # A pick of Test on the card that asks to test a set (a card composed from CHECK show): the check runs.
-    tested = any('CHECK show' in str(questions[o['question']].get('composed_from', '')) and
-                 str(o.get('match') or o.get('label', '')).startswith('Test') for o in picked)
+    # A pick that says yes to testing a set (`check.yes`: Test on the set's card, or the demo's existing questions): the
+    # check runs.
+    tested = any(o.get('effect') == 'check.yes' for o in picked)
     count = re.search(r'(\d[\d,]*) past queries', ' '.join(welcome))
     return {
         'turns': plan, 'stops': stops, 'welcome': welcome, 'flow': flow,

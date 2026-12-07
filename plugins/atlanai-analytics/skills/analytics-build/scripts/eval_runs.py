@@ -339,7 +339,8 @@ def _pass(vd: pathlib.Path, case: str, marks: dict, reasons: dict, known: dict, 
 
 
 # A miss's cause as the report shows it: the why file names it in the report's own words.
-WHY_SHOWN = {"Different rule": "Different definition", "No definition": "No metric fit", "Query failed": "Its SQL failed"}
+WHY_SHOWN = {"Different rule": "Different definition", "Unknown term": "Term it didn't know", "No definition": "No metric fit",
+             "Query failed": "Its SQL failed"}
 # The rows a question shows of each side, known and answered.
 FIRST_ROWS = 5
 

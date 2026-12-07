@@ -22,7 +22,9 @@ failed and, when the set gave a note, the question's `question_spec` in
   exclusions, each example whose SQL holds the old rule, its `description`, and the engine card's
   notes when they state it (`extensions.metrics_agent.card.gotchas` and `.description`). Another
   metric whose description or card states the old rule gets its own fix entry. A miss on wording
-  is fixed by adding that question to `examples`, with the SQL that answers it. A question that
+  is fixed by adding that question to `examples`, with the SQL that answers it. A term it didn't know
+  (the team's own word for something a metric already answers) is fixed on that metric: the term in
+  its `description`, and the missed question in `examples` with the SQL that answers it. A question that
   asks the opposite is a redraft. A miss no metric defines is fixed on the metric that answers
   that kind of question, the missed question in its `examples` with the SQL that answers it: a
   fix changes a metric the run has, and nothing applies a new one.

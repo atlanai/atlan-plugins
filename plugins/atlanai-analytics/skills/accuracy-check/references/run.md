@@ -288,8 +288,8 @@ that changed. Add nothing of it yourself.
 
 **Every miss has a number, and keeps it.** A question's number is its place in the set, the
 same in the list the person confirmed, in every run's report and in a fix. Each miss is four
-plain lines under its number: the question; `Tests <metric>`; `Expected <value>. Got <value>.`;
-`Why: <one plain sentence>`. No table: they become a question's text.
+plain lines under its number: the question; `Tests <metric>` (never on a demo's own set);
+`Expected <value>. Got <value>.` (a list as its size and first row); `Why: <one plain sentence>`. No table: they become a question's text.
 
 Before the result, write the why file, `<evals-run>/hillclimb/<variant>/why.json`: for each
 missed question id, `{"why": "<one cause from the table below>", "detail": "<one plain
@@ -303,6 +303,7 @@ Write the `Why` value exactly. The report prints the cause as `Shown`, and so do
 | --- | --- | --- |
 | Different rule | Different definition | It used a metric whose formula differs from the trusted SQL's (another denominator, another status) |
 | Different filter | Different filter | Same formula, another population or window |
+| Unknown term | Term it didn't know | The question says it in the team's own words, no metric says those words, and an existing metric answers it. The fix teaches that metric the term |
 | No definition | No metric fit | No metric covered it, so it wrote its own SQL |
 | Query failed | Its SQL failed | Its SQL did not run |
 | Question asks the opposite | Question asks the opposite | The answer is the trusted result's complement (the share rejected where the SQL counts the share approved), and both rank the same. The question's wording, not the context, is wrong |

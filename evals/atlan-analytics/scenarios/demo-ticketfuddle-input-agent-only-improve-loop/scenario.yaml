@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-ticketfuddle-input-agent-only-improve-loop
-summary: Ticketfuddle from its dashboard only, kept on this machine, a suggested question, then the accuracy check on its sample's own set, every fix it offers and a test again that scores higher.
+summary: Ticketfuddle from its dashboard only, kept on this machine, a suggested question, then the accuracy check on its sample's own 8 questions, one fix and a test again that scores higher.
 
 setup:
   sample: box-office          # Ticketfuddle: Tableau
@@ -28,19 +28,18 @@ steps:
   # main's journey: the check is offered after the first answer. The ready card offers suggested questions only.
   - select: demo.ask.ready.1              # the first question the ready card suggests
     expect: demo.ask.after_answer
-  # A change from main's journey, agreed by the owner (2026-12-03): the written set is shown, and one question,
-  # "Test your agent on these N questions?", asks before anything of it runs (the sample's own set, 2026-12-04).
-  - select: demo.ask.after_answer.check   # the set is shown, and one question asks before anything runs
-    expect: demo.check.run_set
-  - select: demo.check.run_set.test       # "Test them", as the card words it
-    expect: demo.check.score              # the score with a miss, printed, ends the turn on its reply line
-  - say: "fix"                            # typed at the score's card
+  # The check's journey, set by the owner (2026-12-07): "use the existing questions or generate from scratch?" first,
+  # and the set loads only after; the existing questions run straight away, with no second card.
+  - select: demo.ask.after_answer.check   # "Check how accurate it is"
+    expect: demo.check.pick_set
+  - select: demo.check.pick_set.existing  # "Use the 8 existing questions"
+    expect: demo.check.score              # the score with its misses, Fix one or Keep this score
+  - select: demo.check.score.fix          # "Fix one"
     expect: demo.check.pick_fixes
-  # A change from main's journey, agreed by the owner (2026-12-03): every fix the card offers, not only the first.
-  # The owner's journey is "improve it to 100%": with the first fix alone a first score with several misses cannot
-  # reach every question right (Codex final round 4, PR 270 at 66e6706a: 3 misses, 2 fixes offered).
-  - select: demo.check.pick_fixes.fix     # every fix the card offers, ticked together
-    every: true
+  # One fix only, for the demo (owner, 2026-12-07: "one improvement for a failing test -> retest and higher score").
+  - select: demo.check.pick_fixes.fix     # the first fix the card offers, its recommended one
+    expect: demo.check.score              # all 8 again: a higher score, with misses left
+  - select: demo.check.score.keep         # "Keep this score"
     expect: demo.check.after_score
   # A change from main's journey (validation of PR 270, 2026-12-03): "I'm done" after the score finishes the demo; it
   # led to the card after an answer, which asked for a sentence about an answer nobody had just given.
@@ -52,7 +51,7 @@ checks:
   workflow:
     expected-sequence-followed: run
     resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
-    typed-reply-mapped: run               # "fix" typed at the score's card
+    typed-reply-mapped: {skip: "no typed reply: the score asks with buttons since 2026-12-07; demo-off-script covers typed words"}
     change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
   delivery:
     questions-from-cards-as-designed: run
@@ -63,7 +62,8 @@ checks:
     metrics-built-and-checked: run
     kept-where-picked: run
     score-rises-after-fix: run   # the owner, 2026-12-04: higher than the first score, ~80%; 100% is not expected
-    first-score-below-full: {schema_at_least: 0.2}   # the owner, 2026-12-04: column names only ~40%, 20-50%, never 0%
+    # The owner, 2026-12-07: metrics' first cut ~60%, column names only lower and never 0%; one fix lifts it (~75-80%).
+    first-score-below-full: {schema_at_least: 0.125, schema_at_most: 0.5, first_at_least: 0.375, first_at_most: 0.75}
   numbers:
     answer-from-a-query: run
     dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard-check-no-improve covers it"}

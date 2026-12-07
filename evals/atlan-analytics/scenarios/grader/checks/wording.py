@@ -33,12 +33,16 @@ SHELL = r"|\b(?:zsh|bash|shell|command strings?|scripts?)\b"
 WAKE = r"|\bbanners?\b|\bmerges\b|\bsingle-source\b|\bnothing to act on\b|(?:^|[.!?)]\s+)continuing:"
 # The plugin's own word for what the person sees (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: "Now I'm getting the
 # next card."). Card as a data word stays: a payment by card, card fees (Ticketfuddle's payments).
-CARD = (r"|\b(?:next|this|that|another|each|every|the|a) cards?\b"
+CARD = (r"|\b(?:next|this|that|another|each|every|some|the|a|score) cards?\b"
         r"(?!\s+(?:payments?|fees?|brands?|holders?|numbers?|transactions?|sales?|types?|issuers?)\b)")
+# The toolkit's moves read back as narration (the owner's Desktop session on 6f8b1df9, 2026-12-07: "The list already
+# matches the tracker. Next command.", "A repair file appeared, so some cards were refused", "Now the score card the
+# result names.").
+MOVES = r"|\btracker\b|\bnext command\b|\brepair files?\b|\bthe result names\b"
 # A note to itself from reading its own tool output (the same session: "Matched my own command. Exclude it.").
 NOTE = r"|\bmatched my own\b|\bmy own (?:command|grep|search|call)\b|(?:^|[.!?]\s+)exclude it\b"
 PROCESS = re.compile(r'\b(retry(ing)?|retried|request file|path restriction|stdin|traceback|exit code|the [\w-]+ reference)\b'
-                     r'|\b[\w-]+\.(md|py|json|yaml)\b' + ANNOUNCE + MACHINERY + SHELL + WAKE + CARD + NOTE, re.I | re.M)
+                     r'|\b[\w-]+\.(md|py|json|yaml)\b' + ANNOUNCE + MACHINERY + SHELL + WAKE + CARD + MOVES + NOTE, re.I | re.M)
 INTERNAL = ['PROJECT', 'toolkit', 'helper', 'subagent', 'flow.json', 'job state', 'gate', 'refused', 'demo_data',
             'checklist.py', 'TaskCreate']
 # Names a sample once had (Slack, pre-launch issues, 2026-11-10: Ticketfuddle still called TicketMonster).

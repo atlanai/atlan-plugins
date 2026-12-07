@@ -46,8 +46,9 @@ show them: do exactly that, where the host keeps a task list. In a toolkit job's
    `--run <run-dir>` here and to `load`. With several built runs and none named, the reply lists
    them: ask which one once. With `next` `load`, the only set is the one written for this agent:
    load the file `load` names, with no question.
-   In a demo's folder `CHECK start` first puts the sample's own set in the project's sets (once), so a
-   demo's check loads it and drafts no questions.
+   In a demo's folder `CHECK start` first puts the sample's own set in the project's sets (once) and returns `ask`
+   ("Use the 8 questions … already ask, or write new ones?") with `load_command`: nothing loads before the pick. On
+   the existing questions, run `load_command` as given and draft no questions; that pick is the yes to test them.
    With no set in the project, or the person asking for new questions, generate one: run
    `eval-generation` `generate` with its default of 20 questions, then load the set it wrote. A
    caller that wants another size passes `--questions <n>` here and `--limit <n>` to its
@@ -74,8 +75,9 @@ show them: do exactly that, where the host keeps a task list. In a toolkit job's
    pass of [before and after](references/run.md#before-and-after) on every check, started with
    the context pass, whatever the size of the set and whoever started the check,
    then show the result as [show the score](references/run.md#show-the-score) describes. With
-   misses it ends the turn on `ACC result`'s `reply_line`; "fix" is [improve the
-   score](references/improve.md). Otherwise, and on "keep", [ask for more](references/run.md#ask-for-more).
+   misses it ends the turn on `ACC result`'s `reply_line`, or, in a toolkit job, on the job's score card with Fix one
+   and Keep this score; "fix" is [improve the score](references/improve.md). Otherwise, and on "keep", [ask for
+   more](references/run.md#ask-for-more).
 
 When the person asks what will happen before anything runs, answer in a few plain sentences,
 naming only their decisions: which questions, whether to run them, whether to find the fix behind a

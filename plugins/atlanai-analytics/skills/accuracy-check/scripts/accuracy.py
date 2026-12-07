@@ -365,7 +365,9 @@ def cmd_result(a) -> dict:
         out["lines"]["compared"] = str(report(ev).get("compared_text") or "")
     # Once the score is answered ("keep", or the card after it), its reply line asks nothing more: after keep it still
     # offered fix or keep (validation of PR 270 at 89466741, 2026-12-04).
-    out["reply_line"] = "" if answered_since_score(ev, score_cards(ev)) else reply_line(len(res.get("misses") or []))
+    # A job's score card with buttons (Fix one, Keep this score, 2026-12-07) asks in its place: no reply line either.
+    out["reply_line"] = "" if answered_since_score(ev, score_cards(ev)) or score_has_buttons(ev) else \
+        reply_line(len(res.get("misses") or []))
     # The score's lines for the card that follows the result, as they are: the card draws the before and after.
     released = [f"{name} version {version} is released in {getattr(a, 'workspace', None)}." for name, _, version in
                 (r.rpartition(":") for r in getattr(a, "released", None) or [])]
@@ -376,6 +378,9 @@ def cmd_result(a) -> dict:
     # the turn (audit #5 and #8, 2026-12-03: the misses and the reply line were the model's to assemble).
     out["misses_text"] = misses_text(ev) if out["misses"] else ""
     out["score_text"] = "\n\n".join(x for x in (out["text"], out["misses_text"], out["reply_line"]) if x)
+    # The same score for a card with buttons (fix one or keep it), which asks in their place: no reply line (owner,
+    # 2026-12-07: "Reply fix" read as an instruction where every other step has a card).
+    out["score_lines"] = "\n\n".join(x for x in (out["text"], out["misses_text"]) if x)
     out["next"] = after_result(ev, bool(out["misses"]))
     out.update({k: compared[k] for k in ("show_first", "visual", "side_view") if k in compared})
     if a.widget:
@@ -428,9 +433,19 @@ def score_cards(ev: pathlib.Path) -> dict:
     cards = {}
     for qid, q in ((flow or {}).get("questions") or {}).items():
         if isinstance(q, dict) and "ACC result" in str(q.get("text_from") or ""):
-            shown = [o for o in q.get("options") or [] if isinstance(o, dict) and not o.get("hidden")]
-            cards.setdefault("after" if shown else "score", qid)
+            # The score is the card that takes "fix" or "keep", printed or with buttons; the other is the card after it.
+            ids = {o.get("id") for o in q.get("options") or [] if isinstance(o, dict)}
+            cards.setdefault("score" if {"fix", "keep"} <= ids else "after", qid)
     return cards
+
+
+def score_has_buttons(ev: pathlib.Path) -> bool:
+    """In a toolkit job's folder, whether its score card asks with options a person sees (not a typed reply)."""
+    from check import job_of  # this skill's own module, imported late: it imports this one
+    job = job_of(ev) or {}
+    flow = load(pathlib.Path(str(job["flow"])), {}) if job.get("flow") else {}
+    q = ((flow or {}).get("questions") or {}).get(score_cards(ev).get("score") or "", {})
+    return any(isinstance(o, dict) and not o.get("hidden") for o in (q or {}).get("options") or [])
 
 
 def after_result(ev: pathlib.Path, misses: bool) -> dict:

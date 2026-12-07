@@ -603,12 +603,12 @@ class DemoFlow(unittest.TestCase):
         card = kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(composed))
         self.assertEqual([o['id'] for o in card['options']],
                          ['demo.check.pick_fixes.1', 'demo.check.pick_fixes.2', 'demo.check.pick_fixes.keep'])
-        self.assertTrue(card['ask_native']['multiSelect'])
+        # The demo fixes one question (owner, 2026-12-07): one pick, never several.
+        self.assertNotIn('multiSelect', card['ask_native'])
         self.assertTrue(card['ask_native']['question'].startswith('Miss 3: the rule left out refunds.'))
-        # Codex final round 4, PR 270 at 66e6706a (2026-12-03): in plain chat the model said how to pick several itself,
-        # citing the skill's file ('Reply "both" to apply both'); the printed card says it, and the relay rules it out
-        self.assertTrue(card['print'].endswith('Keep the score: Apply nothing.\nPick one or more.'))
-        self.assertNotIn('Pick one or more', card['ask_native']['question'])
+        self.assertTrue(card['ask_native']['question'].endswith('Which one should I fix?'))
+        self.assertTrue(card['print'].endswith('Keep the score: Apply nothing.'))
+        self.assertNotIn('Pick one or more', card['print'])
         self.assertIn("never name, link or quote a skill, its files or its instructions", card['relay'])
         # Final round 5 at 7592ae64, turn 9: a message before the card and a line after its print still linked the
         # skill's SKILL.md, as Codex's own instruction for a pause asks; the relay names that instruction and makes the
@@ -619,27 +619,29 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(list(card)[-1], 'relay')
         with self.assertRaisesRegex(kit.flow.FlowError, 'offered no option'):
             kit.questions.choose(self.folder, 'demo.check.pick_fixes.7')
-        picked = kit.questions.choose(self.folder, 'demo.check.pick_fixes.1+2')
+        with self.assertRaisesRegex(kit.flow.FlowError, 'takes one option'):
+            kit.questions.choose(self.folder, 'demo.check.pick_fixes.1+2')
+        picked = kit.questions.choose(self.folder, 'demo.check.pick_fixes.1')
         self.assertEqual(picked['next']['kind'], 'skill')
         self.assertEqual(picked['next']['run'], 'accuracy-check')
 
-    def test_a_score_with_misses_is_a_printed_card_whose_words_are_fix_or_keep(self):
+    def test_a_score_with_misses_is_a_card_with_fix_one_or_keep(self):
         # Audit #5 (2026-12-03): a score with misses ended the turn on the model's own assembly of ACC result, and a
-        # resumed session found no open card. It is a flow card: ACC result's lines, misses and reply line, printed;
-        # "fix" leads to the fixes, "keep" to the card after the score.
+        # resumed session found no open card. It is a flow card: ACC result's lines and misses. Since 2026-12-07 (owner)
+        # it asks with buttons, Fix one or Keep this score, in place of "Reply fix"; typed words still count.
         self.set_card()
         kit.questions.choose(self.folder, 'demo.check.run_set.test')
         result = self.folder / 'result.json'
-        result.write_text(json.dumps({'status': 'ok', 'text': 'Accuracy: 67%.', 'score_text':
+        result.write_text(json.dumps({'status': 'ok', 'text': 'Accuracy: 67%.', 'score_lines':
+                                      'Accuracy: 67%.\n\n  3. Question c?', 'score_text':
                                       'Accuracy: 67%.\n\n  3. Question c?\n\n1 still wrong. Reply "fix" and I\'ll find it.'}))
         card = kit.questions.get_question(self.folder, 'demo.check.score', options=str(result))
-        self.assertNotIn('ask_native', card, 'a printed card: no question tool holds it')
-        self.assertTrue(card['print'].endswith('Reply "fix" and I\'ll find it.'))
-        self.assertIn('End your message with print exactly', card['relay'])
-        # Codex final round 15, PR 270 at 75cbb2cb, turn 8: a bolded line restating the score above the card
-        self.assertIn('no line of yours just before it that says its content again', card['relay'])
+        self.assertEqual([o['label'] for o in card['ask_native']['options']], ['Fix one (Recommended)', 'Keep this score'])
+        self.assertTrue(card['ask_native']['question'].startswith('Accuracy: 67%.\n\n  3. Question c?'))
+        self.assertTrue(card['ask_native']['question'].endswith('Fix one of these, or keep this score?'))
+        self.assertNotIn('Reply', card['print'])
         self.assertEqual(kit.job.state(self.folder)['next_question'], 'demo.check.score', 'a resumed session lands on it')
-        fix = kit.questions.choose(self.folder, 'demo.check.score', typed='fix')
+        fix = kit.questions.choose(self.folder, 'demo.check.score.fix')
         self.assertEqual((fix['next']['kind'], fix['next']['run']), ('skill', 'accuracy-check'))
         self.assertIn('ACC fixes', fix['next']['say'])
         kit.questions.get_question(self.folder, 'demo.check.score', options=str(result))
@@ -655,10 +657,11 @@ class DemoFlow(unittest.TestCase):
         said = kit.questions.wait_for('demo.ask.ready', ready, {'options': [{'id': 'demo.ask.ready.1', 'label': 'Q?'}]})['say']
         self.assertIn('question choose <option id>', said)
         self.assertNotIn('end the turn on it', said)
-        printed = kit.questions.wait_for('demo.check.score', flow['questions']['demo.check.score'], {'options': []})['say']
-        self.assertIn('end the turn on it', printed)
+        score = flow['questions']['demo.check.score']
+        said = kit.questions.wait_for('demo.check.score', score, {'options': [{'id': 'demo.check.score.fix'}]})['say']
+        self.assertIn('question choose <option id>', said)
         card = self.fixes_card()
-        self.assertIn('demo.check.pick_fixes.<a>+<b>', card['next']['say'])
+        self.assertNotIn('<a>+<b>', card['next']['say'], 'the demo fixes one question')
 
     def test_done_after_the_score_finishes_the_demo(self):
         # Validation of PR 270 at bfa8f098 (2026-12-03), r65-r66: "I'm done" after the score led to the card after an
@@ -688,7 +691,7 @@ class DemoFlow(unittest.TestCase):
         card = kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(result))
         self.assertEqual([o['id'] for o in card['options']], ['demo.check.pick_fixes.1', 'demo.check.pick_fixes.keep'])
         self.assertTrue(card['ask_native']['question'].startswith('Miss 2, "How busy were the crews?"'))
-        self.assertTrue(card['ask_native']['question'].endswith('Which fixes should I apply?'))
+        self.assertTrue(card['ask_native']['question'].endswith('Which one should I fix?'), 'the flow asks for one')
 
     def test_the_score_card_takes_its_lines_from_the_result_and_one_sentence_from_the_model(self):
         # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's free text.
@@ -725,7 +728,8 @@ class DemoFlow(unittest.TestCase):
         (ev / 'hillclimb' / 'baseline').mkdir(parents=True)
         (ev / 'hillclimb' / 'baseline' / 'results.jsonl').write_text('{"prompt_id": "a"}\n{"prompt_id": "b"}\n')
         result = ev / 'result.json'
-        result.write_text(json.dumps({'status': 'ok', 'text': 'Accuracy: 50%.', 'file': str(result), 'score_text':
+        result.write_text(json.dumps({'status': 'ok', 'text': 'Accuracy: 50%.', 'file': str(result), 'score_lines':
+                                      'Accuracy: 50%.\n\n  2. Question b?', 'score_text':
                                       'Accuracy: 50%.\n\n  2. Question b?\n\n1 still wrong. Reply "fix" or "keep".'}))
         return ev, result
 
@@ -801,29 +805,26 @@ class DemoFlow(unittest.TestCase):
             {'label': 'Fix 1', 'description': 'x'}, {'label': 'Fix 2', 'description': 'x'},
             {'label': 'Fix 3', 'description': 'x'}, {'label': 'Keep the score', 'description': 'y'}]}))
         kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(asked))
-        kit.questions.choose(self.folder, 'demo.check.pick_fixes.1+2')
+        kit.questions.choose(self.folder, 'demo.check.pick_fixes.2')
         (ev / 'fixes.json').write_text(fixes)
         run = self.folder / '.atlan-analytics' / 'run_x'
         say = kit.job.state(self.folder)['check']['say']
-        self.assertIn(f'toolkit.py" metrics edit --run-dir {run} --evals {ev} --fix 1', say)
-        self.assertIn('Gross Sales', say)
+        self.assertIn(f'toolkit.py" metrics edit --run-dir {run} --evals {ev} --fix 2', say)
+        self.assertIn('Sell-Through', say, 'the picked fix, a shared one, by its metric')
+        self.assertNotIn('Gross Sales', say)
+        self.assertNotIn('Not Picked', say)
         kept = self.folder / '.atlan-analytics' / 'metric-versions' / 'run_x'
         kept.mkdir(parents=True)
-        (kept / 'gross-sales-v2.json').write_text('{}')
-        say = kit.job.state(self.folder)['check']['say']
-        self.assertIn('--fix 2', say, 'fix 1 applied: the next picked fix, a shared one, by its metric')
-        self.assertIn('Sell-Through', say)
-        self.assertNotIn('Not Picked', say)
         (kept / 'sell-through-v3.json').write_text('{}')
         say = kit.job.state(self.folder)['check']['say']
         self.assertNotIn('metrics edit', say)
         self.assertIn('test the same questions again', say)
         old = time.time() - 3600
-        os.utime(kept / 'gross-sales-v2.json', (old, old))
-        self.assertIn('--fix 1', kit.job.state(self.folder)['check']['say'],
+        os.utime(kept / 'sell-through-v3.json', (old, old))
+        self.assertIn('--fix 2', kit.job.state(self.folder)['check']['say'],
                       'a version kept before the pick is an earlier change, not this fix')
 
-    def picked_fixes(self, pick='1+2'):
+    def picked_fixes(self, pick='1'):
         """In a check with two fixes offered and `pick` chosen on the fixes card: (eval folder, the choose result)."""
         ev, _ = self.in_check()
         (ev / 'fixes.json').write_text(json.dumps([
@@ -1046,7 +1047,7 @@ class DemoFlow(unittest.TestCase):
 
     def test_a_shared_move_is_written_once_and_resolved_on_load(self):
         # PR 270 design review #7: the accuracy-check move was copied word for word into two options.
-        self.assertEqual((SKILL / 'flow.json').read_text().count("Check this demo's run on its sample's own 8 questions"), 1)
+        self.assertEqual((SKILL / 'flow.json').read_text().count("Check this demo's run: CHECK start"), 1)
         raw = json.loads((SKILL / 'flow.json').read_text())
         next(o for o in raw['questions']['demo.ask.after_answer']['options'] if o['id'] == 'check')['leads_to'] = \
             {'same_as': 'demo.ask.ready.nothing'}
@@ -1196,15 +1197,41 @@ class DemoFlow(unittest.TestCase):
     def test_a_composed_card_keeps_the_question_its_command_gave(self):
         # Desktop session, PR 270 at f0845597, 2026-12-03: question get <card> --options - with the composing command's
         # ask on stdin returned ask_native with "question": "" (options kept), and the model typed the question itself.
-        card = self.fixes_card()
-        self.assertEqual(card['ask_native']['question'].splitlines()[-1], 'Which fixes should I apply?')
-        self.assertIn('Which fixes should I apply?\n', card['print'])
+        # The demo's pick of its questions (2026-12-07) has no question of its own in the flow: CHECK start's is kept.
+        card = self.pick_set_card()
+        self.assertEqual(card['ask_native']['question'].splitlines()[-1], "Use the 8 questions Fixit's analysts already ask, or write new ones?")
+        self.assertEqual([o['label'] for o in card['ask_native']['options']], ['Use the 8 existing questions', 'Write 8 new questions'])
 
     def test_a_composed_card_with_no_question_is_refused(self):
         # Principles review of PR 270 (2026-12-03): a composed card whose flow and command both give no question was
         # handed over with "question": "", which the model fills in its own words.
         with self.assertRaisesRegex(kit.flow.FlowError, 'no question'):
-            self.fixes_card(question=None)
+            self.pick_set_card(question=None)
+
+    def test_picking_the_existing_questions_is_the_yes_and_leads_to_loading_them(self):
+        # Owner, 2026-12-07: "do you want to use the existing questions or generate from scratch? load should happen
+        # after that". The pick is the yes to test them (no second card), and its move loads with CHECK start's command.
+        card = self.pick_set_card()
+        self.assertEqual([o['id'] for o in card['options']], ['demo.check.pick_set.existing', 'demo.check.pick_set.new'])
+        picked = kit.questions.choose(self.folder, 'demo.check.pick_set.existing')
+        self.assertEqual(kit.job.load_job(self.folder)['check_picked'], 'demo.check.pick_set.existing')
+        self.assertEqual((picked['next']['kind'], picked['next']['run']), ('skill', 'accuracy-check'))
+        self.assertIn('load_command', picked['next']['say'])
+        self.assertIn('CHECK confirm', picked['next']['say'])
+
+    def pick_set_card(self, question="Use the 8 questions Fixit's analysts already ask, or write new ones?"):
+        """The card that asks whether to use the sample's questions or write new ones, with CHECK start's ask."""
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.pick_set'
+        kit.job.save_job(self.folder, job)
+        ask = {'text': 'I test your agent on 8 questions.', 'options': [
+            {'label': 'Use the 8 existing questions', 'description': 'x'}, {'label': 'Write 8 new questions', 'description': 'y'}]}
+        if question:
+            ask['question'] = question
+        started = self.folder / 'start.json'
+        started.write_text(json.dumps({'status': 'ok', 'ask': ask}))
+        return kit.questions.get_question(self.folder, 'demo.check.pick_set', options=str(started))
 
     def fixes_card(self, question='Which fixes should I apply?'):
         """The fixes card, asked right after "Check how accurate it is" on the card after the first answer, with ACC
@@ -1741,7 +1768,7 @@ class DemoFlow(unittest.TestCase):
                          ('demo.check.pick_fixes', 'demo.check.pick_fixes'))
         self.assertIn(str(ev / 'fixes-ask.json'), resumed['next']['say'])
         card = kit.questions.get_question(self.folder, 'demo.check.pick_fixes', options=str(ev / 'fixes-ask.json'))
-        self.assertTrue(card['ask_native']['question'].endswith('Which fixes should I apply?'))
+        self.assertTrue(card['ask_native']['question'].endswith('Which one should I fix?'))
         kit.questions.choose(self.folder, 'demo.check.pick_fixes.keep')
         self.assertNotEqual(kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')['next'].get('run'),
                             'demo.check.pick_fixes', 'once picked, the fixes card is not asked again')

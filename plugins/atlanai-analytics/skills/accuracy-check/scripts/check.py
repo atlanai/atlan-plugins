@@ -135,6 +135,13 @@ def checks(project: pathlib.Path, run: pathlib.Path) -> list:
 DEMO_SET = "demo-check.jsonl"
 
 
+def firm_of(project: pathlib.Path, run: pathlib.Path) -> str:
+    """A demo's firm, from its facts file beside the job, or ''."""
+    job = job_for(project, run) or {}
+    facts = layout.evals(project).parent / f"{job.get('dataset')}-facts.json" if job.get("dataset") else None
+    return str((load(facts, {}) or {}).get("firm") or "") if facts and facts.is_file() else ""
+
+
 def install_demo_set(project: pathlib.Path, run: pathlib.Path) -> None:
     """In a demo's folder, put its sample's set in the project's sets, once: the job names the sample."""
     job = job_for(project, run) or {}
@@ -167,6 +174,24 @@ def cmd_start(a) -> dict:
     if not found:
         out["next"] = "generate"
         return out
+    # A demo's sample ships its set: the person chooses it or new questions first, and it loads only then (owner,
+    # 2026-12-07: "do you want to use the existing questions or generate from scratch? load should happen after that").
+    demo = [s for s in found if pathlib.Path(s["file"]).name == DEMO_SET]
+    if demo:
+        n = demo[0]["questions"]
+        load_cmd = f'{CHECK} load --project "{project}" --file "{demo[0]["file"]}" --run "{run}"'
+        team = f"{firm_of(project, run)}'s analysts" if firm_of(project, run) else "your team"
+        out["ask"] = {
+            "question": f"Use the {n} questions {team} already ask, or write new ones?",
+            "text": (f"I test your agent on {n} questions {team} already ask, each with a known answer. Each is answered "
+                     "with metrics, and again with column names only."),
+            "options": [{"label": f"Use the {n} existing questions",
+                         "description": "Each with its known answer. I test them straight away."},
+                        {"label": f"Write {a.questions} new questions",
+                         "description": "From scratch, from the dashboard and past queries. You see them before they run."}]}
+        return {**out, "next": "ask", "load": demo[0]["file"], "load_command": load_cmd,
+                "say": "Ask `ask` through the caller's card. On the existing questions, run load_command as given, "
+                       "drafting no questions."}
     # The one set is the questions written for this agent: the person picked the check, and "Which questions?" offered
     # only those (2026-11-26).
     if len(found) == 1 and found[0]["written"]:
@@ -437,6 +462,13 @@ def yes_card(job: dict):
     return None
 
 
+def yes_options(job: dict) -> set:
+    """Every option of the job's flow that records a yes to a set (`check.yes`), as `<card>.<option>`."""
+    flow = load(pathlib.Path(str(job.get("flow") or "")), {}) if job.get("flow") else {}
+    return {f"{qid}.{o.get('id')}" for qid, q in ((flow or {}).get("questions") or {}).items() if isinstance(q, dict)
+            for o in q.get("options") or [] if isinstance(o, dict) and o.get("effect") == "check.yes"}
+
+
 def card_hint(ev: pathlib.Path) -> str:
     """In a job's folder, the card that asks the set's question: its id and how to pass CHECK show's ask to it."""
     card = yes_card(job_of(ev) or {})
@@ -612,7 +644,9 @@ def cmd_confirm(a) -> dict:
         raise Blocked(f"No loaded set in {ev}: run `check.py load` (and `gold` on a warehouse run) first.")
     job = job_of(ev)
     card = yes_card(job) if job is not None else None
-    if card and not str(job.get("check_picked") or "").startswith(card + "."):
+    # Any card's yes counts: the set's own card (Test them) or the demo's pick of its existing questions; never another
+    # option of those cards (write new ones).
+    if card and str((job or {}).get("check_picked") or "") not in yes_options(job):
         # In a job's folder the yes is the person's Test on the job's card, recorded by the toolkit: never the model's.
         raise Blocked(f"The person has not said yes on this folder's card: ask {card} (question get {card} --options - "
                       "with CHECK show's result on stdin, analytics-toolkit), and on Test confirm again.")

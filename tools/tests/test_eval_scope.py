@@ -709,6 +709,16 @@ class ScopeTest(unittest.TestCase):
         self.assertTrue(confirmed["confirmed"], confirmed)
         self.assertTrue(check.confirmed(check.pathlib.Path(res["evals"])), "EVAL todo and collect accept the set")
 
+    def test_the_demos_pick_of_its_existing_questions_is_a_yes_confirm_accepts(self) -> None:
+        # The owner, 2026-12-07: "use the existing questions or generate from scratch?" is the one question before the
+        # sample's set loads, so picking the existing ones is the yes; another pick (or none) is not.
+        flow = str(ROOT / "plugins/atlanai-analytics/skills/analytics-demo/flow.json")
+        self.job(flow=flow, check_started=True, check_picked="demo.check.pick_set.new")
+        res = self.load_written()
+        self.assertEqual(self.check("confirm", "--evals", res["evals"])["status"], "BLOCKED", "writing new ones is no yes")
+        self.job(flow=flow, check_started=True, check_picked="demo.check.pick_set.existing")
+        self.assertTrue(self.check("confirm", "--evals", res["evals"])["confirmed"])
+
     def test_edit_and_drop_then_the_card_then_test_runs_the_changed_set_and_a_reload_keeps_the_drop(self) -> None:
         # Audit #9, the walk on Fixit (2026-12-03): Edit questions on the set's card, then CHECK edit and drop, CHECK show,
         # the card again, Test, CHECK confirm and EVAL todo must each be accepted, on the changed set; a load of the
@@ -1030,6 +1040,10 @@ class ScopeTest(unittest.TestCase):
         first = self.acc("result", "--evals", str(ev))
         self.assertEqual(first["next"]["run"], "demo.check.score")
         self.assertEqual(json.loads((ev / "result.json").read_text())["text"], first["text"], "the result is kept as a file")
+        # The score card asks with buttons (2026-12-07): its lines carry no "Reply fix" line.
+        self.assertTrue(first["score_lines"].startswith(first["text"]))
+        self.assertNotIn("Reply", first["score_lines"])
+        self.assertEqual(first["reply_line"], "", "the card's buttons ask in its place")
         later = __import__("time").time() + 5
         self.job(flow=flow, picks={"demo.check.score": "keep"}, picked_at={"demo.check.score": later})
         kept = self.acc("result", "--evals", str(ev))["next"]
@@ -1049,6 +1063,27 @@ class ScopeTest(unittest.TestCase):
         import analytics_eval as harness
         self.assertEqual(harness._short(["Sprout", 0.56797583081571]), "Sprout, 0.568")
         self.assertEqual(harness._short([0.7777777777777778, 1234567, None]), "0.778, 1,234,567, none")
+
+    def test_a_demos_miss_names_no_metric_and_reads_a_list_by_its_size(self) -> None:
+        # The owner's Desktop session on 6f8b1df9 (2026-12-07): "Tests Gross Margin. Expected Buttercup Vale Bus Shelter,
+        # 8,512. Got P01, 0.0429." named what the house word means and read as two unrelated values. In a demo's own set
+        # no metric is named; a list reads as its size and first row, never its column names.
+        sys.path.insert(0, str(check.BUILD))
+        ev = self.scored_check()
+        spec = json.loads((ev / "work" / "spec.json").read_text())
+        check.dump(ev / "work" / "spec.json", {**spec, "name": "demo-check"})
+        vd = ev / "hillclimb" / "v1"
+        check.dump(vd / "results" / "c_rep0.agent.json", {"columns": ["project_id", "waste"],
+                                                          "rows": [["P01", 0.0429], ["P02", 0.01], ["P03", 0.2]]})
+        check.dump(vd / "results" / "c_rep0.gold.json", {"columns": ["PROJECT_NAME", "GROSS_MARGIN"],
+                                                         "rows": [["Buttercup Vale Bus Shelter", 8512], ["Hammerton", 1]]})
+        (ev / "why.json").write_text(json.dumps({"c": {"why": "Unknown term", "detail": "Offcut is the team's word."}}))
+        text = self.harness("report", "--dir", str(ev), "--why", "why.json")["misses_text"]
+        self.assertIn("Term it didn't know (1)", text)
+        self.assertIn("Expected 2 rows, the first June, 10. Got 3 rows, the first P01, 0.0429.", text)
+        self.assertNotIn("Tests ", text)
+        self.assertNotIn("Net Revenue", text, "the metric it tests")
+        self.assertNotIn("GROSS_MARGIN", text, "a column name can name it too")
 
     def test_every_run_gets_the_same_report_naming_the_run_it_is_compared_with(self) -> None:
         sys.path.insert(0, str(check.BUILD))

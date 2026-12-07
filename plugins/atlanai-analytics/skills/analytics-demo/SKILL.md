@@ -29,8 +29,9 @@ the intent: never ask what to build.
 - The blocks are the product. Questions and UI elements come from the tools and are shown as given. Keep no
   task list of your own.
 - Numbers come from the tools, never from you.
-- The accuracy check tests the sample's own 8 questions (`assets/<sample>/evals/`), each with its trusted SQL;
-  the demo drafts no questions. A person's own data gets questions written by eval-generation.
+- The accuracy check asks first whether to use the sample's own 8 questions (`assets/<sample>/evals/`, each with its
+  trusted SQL) or write new ones; on the existing ones it drafts nothing and runs them, and a fix changes one
+  question's answer. A person's own data gets questions written by eval-generation.
 
 ## How to work
 

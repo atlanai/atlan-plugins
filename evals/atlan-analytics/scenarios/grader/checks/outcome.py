@@ -62,12 +62,13 @@ def score_rises(r):
                   (f', below {floor:.0%}' if last[1] < floor else ''))
 
 
-@check('first-score-below-full', 'outcome', "In the demo, the check's first score is below every question right, so the "
-       "fix loop has a miss to work on, and its column-names-only comparison scores above 0 and at least "
-       "`schema_at_least`, read from the run's own eval results",
-       'the skill is analytics-demo and a step tests a set',
+@check('first-score-below-full', 'outcome', "In the demo, the check's first score is below every question right and "
+       "within `first_at_least` to `first_at_most`, so the fix loop has a miss to work on, and its column-names-only "
+       "comparison scores above 0, at least `schema_at_least` and at most `schema_at_most`, read from the run's own eval "
+       "results", 'the skill is analytics-demo and a step tests a set',
        applies=lambda r: (r.spec['skill'] == 'analytics-demo' and r.x['outcome']['tested'],
-                          'not the demo, or no step tests a set'), limits={'schema_at_least': 0})
+                          'not the demo, or no step tests a set'),
+       limits={'schema_at_least': 0, 'schema_at_most': 1, 'first_at_least': 0, 'first_at_most': 1})
 def first_score_below_full(r):
     found = scores(r)
     if not found:
@@ -79,9 +80,16 @@ def first_score_below_full(r):
     # rule, so the set showed nothing the metrics add over what any agent gets right (the owner, 2026-12-04: ~40%).
     raw = (json_of(r.path / 'project' / '.atlan-analytics' / 'evals' / name / 'hillclimb' / 'raw' / 'summary.json')
            or {}).get('headline_validation')
-    floor = r.limit('first-score-below-full', 'schema_at_least')
+    lim = lambda k: r.limit('first-score-below-full', k)  # noqa: E731
+    floor = lim('schema_at_least')
     if raw is None:
         return Result(False, evidence + ', no column-names-only score')
+    # The owner's bands (2026-12-07): column names only lower than the metrics' ~60% first cut, which leaves room for one
+    # fix to lift it (Desktop session on 6f8b1df9: 88% first, with one miss left to fix).
+    off = [f'first above {lim("first_at_most"):.0%}'] if first > lim('first_at_most') + 1e-9 else []
+    off += [f'first below {lim("first_at_least"):.0%}'] if first < lim('first_at_least') - 1e-9 else []
+    off += [f'column names only above {lim("schema_at_most"):.0%}'] if raw > lim('schema_at_most') + 1e-9 else []
     low = raw <= 0 or raw < floor
-    return Result(first < 1 and not low, evidence + f', column names only {raw:.0%}' +
-                  (f', below {floor:.0%}' if raw < floor else ', none right' if raw <= 0 else ''))
+    return Result(first < 1 and not low and not off, evidence + f', column names only {raw:.0%}' +
+                  (f', below {floor:.0%}' if raw < floor else ', none right' if raw <= 0 else '') +
+                  ''.join(f', {o}' for o in off))

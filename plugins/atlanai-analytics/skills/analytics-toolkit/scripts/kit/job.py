@@ -128,8 +128,9 @@ def fixes_card(job):
 
 def after_score_card(job):
     """The card with options after a score: what ends the check."""
-    return card_with(job, lambda q: 'ACC result' in str(q.get('text_from') or '') and any(
-        isinstance(o, dict) and not o.get('hidden') for o in q.get('options') or []))
+    # The score's own card takes "fix" or "keep", with buttons since 2026-12-07; the card after it is the other one.
+    return card_with(job, lambda q: 'ACC result' in str(q.get('text_from') or '') and q.get('options') and not
+                     {'fix', 'keep'} <= {o.get('id') for o in q.get('options') or [] if isinstance(o, dict)})
 
 
 def check_position(job):

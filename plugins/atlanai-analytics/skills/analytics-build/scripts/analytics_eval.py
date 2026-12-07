@@ -2355,13 +2355,17 @@ def _apply(pr: Proj, pub: Publication, V: str, step: str, got: dict) -> None:
 
 
 # ====================================================================== the run report
+DEMO_SET_NAME = "demo-check"   # the set a demo's sample ships (accuracy-check's DEMO_SET, without .jsonl)
 # One report shape for every run of a check, first or tenth, so a later run never reads thinner
 # than the first: the score, every run on this set, which run it is compared with and where that
 # run lives, what flipped, and the misses grouped by cause. Read-only, outside the harness span.
-REPORT_WHYS = ("Different rule", "Different filter", "No definition", "Query failed", "Question asks the opposite")
+REPORT_WHYS = ("Different rule", "Different filter", "Unknown term", "No definition", "Query failed", "Question asks the opposite")
 _CLASS_WHY = {"no_sql": "Query failed", "agent_sql_error": "Query failed"}
 # The words the report prints for each cause. The keys stay the values why.json carries.
-_WHY_SHOWN = {"Different rule": "Different definition", "No definition": "No metric fit", "Query failed": "Its SQL failed"}
+# "Unknown term": the question says it in the team's own words, and no metric says those words, though one answers it
+# (Desktop session on 6f8b1df9, 2026-12-07: "offcut" shown as "No metric fit", which pointed the fix at a new metric).
+_WHY_SHOWN = {"Different rule": "Different definition", "Unknown term": "Term it didn't know", "No definition": "No metric fit",
+              "Query failed": "Its SQL failed"}
 
 
 def _report_runs(pr: Proj, skip=()) -> list:
@@ -2369,6 +2373,17 @@ def _report_runs(pr: Proj, skip=()) -> list:
     found = [d.name for d in pr.p("hillclimb").glob("*") if (d / "results.jsonl").is_file() and d.name not in skip]
     later = sorted((v for v in found if re.fullmatch(r"v\d+", v)), key=lambda v: int(v[1:]))
     return (["baseline"] if "baseline" in found else []) + later + sorted(set(found) - {"baseline"} - set(later))
+
+
+def _side(result, first=None) -> str:
+    """One side of a miss as a person reads it: a single value as it is; a list as its size and its first row, never
+    its column names, which can name the metric a question tests (Desktop session on 6f8b1df9, 2026-12-07: "Expected
+    Buttercup Vale Bus Shelter, 8,512. Got P01, 0.0429." read as two unrelated values)."""
+    rows = [r for r in (normalize_result(result).get("rows") or []) if isinstance(r, list)] if result else []
+    first = first if first is not None else (rows[0] if rows else [])
+    if len(rows) <= 1:
+        return _short(first)
+    return f"{len(rows)} rows, the first {_short(first)}" if first else f"{len(rows)} rows"
 
 
 def _short(cells, width: int = 60) -> str:
@@ -2414,6 +2429,7 @@ def cmd_report(a) -> dict:
     scored = lambda v: [i for i, r in rows[v].items() if r.get("class") not in UNSCORED]  # noqa: E731
     summ = summarize(pr, last, False)
     name = (load_json(pr.p("work", "spec.json"), {}) or {}).get("name") or pr.dir.name
+    demo = name == DEMO_SET_NAME
     lines = [f"Accuracy on {name}: test {runs.index(last) + 1} of {len(runs)}", summ.get("score_line") or "No question was scored."]
 
     table = [("Test", "When", "Right", "Accuracy")]
@@ -2453,12 +2469,14 @@ def cmd_report(a) -> dict:
             missed.append(f"{_WHY_SHOWN.get(why, why)} ({len(groups[why])})")
             for i, detail in groups[why]:
                 got = load_json(pr.vdir(last) / "results" / f"{i}_rep0.agent.json", {}) or {}
-                got_row = ((normalize_result(got).get("rows") or [[]]) or [[]])[0] if got else []
-                tests = (picked.get(i) or {}).get("metric")
+                gold = load_json(pr.vdir(last) / "results" / f"{i}_rep0.gold.json", {}) or {}
+                # A demo's set never names the metric a question tests: its hard questions use the team's own words, and
+                # the name gives their meaning away (owner, 2026-12-07).
+                tests = None if demo else (picked.get(i) or {}).get("metric")
                 missed.append(f"  {number.get(i, '?')}. {question.get(i, i)}")
                 missed.append("     " + (f"Tests {tests}. " if tests else "") +
-                              f"Expected {_short((picked.get(i) or {}).get('expected')) or 'not recorded'}. "
-                              f"Got {_short(got_row) or 'no result'}.")
+                              f"Expected {_side(gold, (picked.get(i) or {}).get('expected')) or 'not recorded'}. "
+                              f"Got {_side(got) or 'no result'}.")
                 if detail:
                     missed.append(f"     Why: {detail}")
         lines += [""] + missed

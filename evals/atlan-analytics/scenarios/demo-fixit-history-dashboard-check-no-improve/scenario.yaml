@@ -5,7 +5,7 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-fixit-history-dashboard-check-no-improve
-summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a suggested question, a typed question, a dashboard, then the accuracy check on its sample's own set, skipped at its card, then done.
+summary: Fixit from its dashboard and past queries (the recommended build), kept on this machine, a suggested question, a typed question, a dashboard, then the accuracy check on its sample's own 8 questions, its first score kept, then done.
 
 setup:
   sample: yard                # Fixit & Co.: Power BI, with 110 past queries
@@ -31,16 +31,16 @@ steps:
     expect: demo.ask.after_answer
   - select: demo.ask.after_answer.dashboard
     expect: demo.ask.after_answer
-  # A change from main's journey, agreed by the owner (2026-12-03): the written set is shown, and one question,
-  # "Test your agent on these 8 questions?", asks before anything of it runs.
-  - select: demo.ask.after_answer.check   # the sample's own set, shown, and asked before it runs (no draft, 2026-12-04)
-    expect: demo.check.run_set
-  # A change from main's journey, agreed by the owner (2026-12-03): this is the path that checks without improving, so
-  # it ends at the set's card with Skip, and covers the Skip path; the improve loop scenario covers testing, misses
-  # and fixes.
-  - select: demo.check.run_set.skip       # "Skip for now", as the card words it: the questions stay on this machine
-    expect: demo.ask.after_answer
-  - select: demo.ask.after_answer.done
+  # The check's journey, set by the owner (2026-12-07): "use the existing questions or generate from scratch?" first,
+  # and the set loads only after. This is the path that checks without improving: it keeps the first score; the improve
+  # loop scenario covers the fix.
+  - select: demo.ask.after_answer.check   # "Check how accurate it is"
+    expect: demo.check.pick_set
+  - select: demo.check.pick_set.existing  # "Use the 8 existing questions"
+    expect: demo.check.score
+  - select: demo.check.score.keep         # "Keep this score"
+    expect: demo.check.after_score
+  - select: demo.check.after_score.done
     expect: demo.wrap.close
 
 # Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
@@ -58,8 +58,10 @@ checks:
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
-    score-rises-after-fix: {skip: "no fix: the journey skips the set at its card; demo-ticketfuddle-input-agent-only-improve-loop covers it"}
-    first-score-below-full: {skip: "the improve loop covers misses: this journey skips the set at its card"}
+    score-rises-after-fix: {skip: "no fix: the journey keeps the first score; demo-ticketfuddle-input-agent-only-improve-loop covers it"}
+    # The owner, 2026-12-07, on the build the owner tests (dashboard and past queries): metrics' first cut ~60%, column
+    # names only lower and never 0%.
+    first-score-below-full: {schema_at_least: 0.125, schema_at_most: 0.5, first_at_least: 0.5, first_at_most: 0.75}
   numbers:
     answer-from-a-query: run
     dashboard-from-metrics: run

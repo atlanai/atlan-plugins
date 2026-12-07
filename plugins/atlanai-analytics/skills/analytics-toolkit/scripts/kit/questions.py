@@ -372,10 +372,11 @@ def choose(folder, option_id, evidence=None, typed=None):
         askable(job, option_id)
         # A printed card's words are its options ("fix", "keep" after a score): the word typed is that pick.
         word = typed.strip().strip('."\'!').strip().lower()
-        if not any(not o.get('hidden') for o in options_of(q)):
-            named = next((o for o in options_of(q) if word in (o['id'], str(o.get('label', '')).lower())), None)
-            if named:
-                return choose(folder, f"{option_id}.{named['id']}", evidence=typed)
+        # The words of an option, or its id, are that pick, buttons or not: the score's "fix" or "keep" typed below its
+        # Fix one and Keep this score (2026-12-07).
+        named = next((o for o in options_of(q) if word in (o['id'], str(o.get('label', '')).lower())), None)
+        if named:
+            return choose(folder, f"{option_id}.{named['id']}", evidence=typed)
         job['picks'][option_id] = 'typed'
         job.setdefault('typed', {})[option_id] = typed
         job.pop('expect', None)

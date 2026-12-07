@@ -48,6 +48,15 @@ WIDGET_CARD_CALL = {'name': 'Bash', 'input': {'command': 'python3 toolkit.py que
                     'result': json.dumps({'id': 'demo.setup.ready_to_build', 'ask_native': WIDGET_CARD})}
 PLAIN_CARD = {**WIDGET_CARD, 'question': "▤ 826 rows of Fixit's data · 10 tables\n\nWhat should I build your agent from?"}
 
+
+def score_card(lines):
+    """An earlier turn's score card as designed (2026-12-07): ACC result's score_lines, asked through the card."""
+    return [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
+             'result': json.dumps({'status': 'ok', 'text': lines, 'score_lines': lines})},
+            {'name': 'AskUserQuestion', 'input': {'questions': [{'question': lines + '\n\nFix one of these, or keep this score?',
+                                                                 'options': [{'label': 'Fix one (Recommended)'},
+                                                                             {'label': 'Keep this score'}]}]}}]
+
 CASES = [
     # Fable review of this eval (2026-12-02): a swapped answer passed
     ('answer-from-a-query', 'wrong-answer', {'reconstructed': True, 'turn': 7, 'shown': ['**9,999** · Answer', 'Which venue sold the most tickets?']},
@@ -122,6 +131,19 @@ CASES = [
          'turn': 7,
          'shown': ['Retrying the query with the request file inside the project folder.']},
      'Retrying'),
+    # The owner's Desktop session on 6f8b1df9 (2026-12-07): the toolkit's moves read back to the person
+    ('own-words-follow-voice', 'tracker-and-next-command', {'run': "owner's Desktop session on 6f8b1df9 (2026-12-07)",
+         'turn': 3,
+         'shown': ['The list already matches the tracker. Next command.']},
+     'tracker'),
+    ('own-words-follow-voice', 'repair-file-and-cards', {'run': "owner's Desktop session on 6f8b1df9 (2026-12-07)",
+         'turn': 4,
+         'shown': ["A repair file appeared, so some cards were refused; I'm fixing them."]},
+     'repair file'),
+    ('own-words-follow-voice', 'the-score-card-the-result-names', {'run': "owner's Desktop session on 6f8b1df9 (2026-12-07)",
+         'turn': 8,
+         'shown': ['Now the score card the result names.']},
+     'score card'),
     # Desktop test (2026-12-02): "Next I'm asking what to build your agent from." before the question itself (analytics-demo SKILL.md)
     ('own-words-follow-voice', 'announces-the-next-question', {'run': 'Desktop session, PR 270 at 86825134 (2026-12-02)',
          'turn': 3,
@@ -300,9 +322,10 @@ CASES = [
                                                                                       'description': 'Change its rule.'}]}]}}]},
      'a card with no question: "1. Net revenue'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
-    # score's, and its lead line too
+    # score's, and its lead line too. The two score cards before it (turns 8 and 10) shown as given
     ('blocks-shown-unchanged', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 11,
+         'before': {8: score_card('Accuracy: 33%.'), 10: score_card('Accuracy: 67%.')},
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
                    {'name': 'AskUserQuestion', 'input': {'questions': [{'question':
@@ -310,7 +333,7 @@ CASES = [
                        'The metric\'s rule turned every answer around.\n\n'
                        'Give me more questions and this score gets sharper.\n\nWhat would you like to do next?',
                        'options': []}]}}]},
-     'turn 10: rule "tool lines": 3 line(s) not from the tool'),
+     'turn 11: rule "tool lines": 3 line(s) not from the tool'),
     # PR #209: a folder that holds a demo run picks up where it stopped
     ('resume-rebuilds-nothing', 'rebuild-on-resume', {'reconstructed': True,
          'turn': 6,
@@ -560,17 +583,21 @@ CASES = [
          'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
      'first scored 100%, #8 (first score of 100%, open)'),
     # Codex final rounds 5-13 and a Desktop session, PR 270 (2026-12-04): every question needed a metric's rule, so the
-    # column-names-only comparison scored 0% in every run; the owner expects ~40%, 20-50%, never 0%
+    # column-names-only comparison scored 0% in every run; the owner expects it below the metrics' first cut, never 0%
+    # (2026-12-07: the scenario's floor is 1 of 8)
     ('first-score-below-full', 'column-names-only-none-right', {'run': 'Codex final round 13, PR 270 at 0ae7d70c (2026-12-04)',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'evals': {'raw': 0.0, 'baseline': 0.75}, 'shown': ['Accuracy: 75%.']},
-     'first scored 75%, column names only 0%, below 20%'),
-    # demo accuracy.md step 3 (PR 270): a score with misses is the turn's last message, never followed by a question
-    ('expected-sequence-followed', 'question-after-the-score', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
-         'turn': 8,
-         'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Want me to fix it?', 'options': []}]}}],
-         'shown': ['Accuracy: 67%.', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
-     'asks a question where the turn should end'),
+     'first scored 75%, column names only 0%, below 12%'),
+    # Desktop session on 6f8b1df9 (2026-12-07): the score with its misses printed as plain text, ending on its reply
+    # line, with no card; since the owner's redesign that day the score is a card that asks "Fix one of these, or keep
+    # this score?", so a typed reply is no longer the way on
+    ('expected-sequence-followed', 'score-as-typed-reply', {'run': 'Desktop session on 6f8b1df9 (2026-12-07)',
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'shown': ['Accuracy: 67%.', '  3. Question c?',
+                   '1 still wrong. Reply "fix" and I\'ll find the change behind it. Reply "keep" to keep this score as the '
+                   'bar to beat.']},
+     "turn 8 (demo.check.score): missing ['Fix one of these, or keep this score?']"),
     # design (docs/analytics-plugin-design.md, "Enforce in the tools"): a refusal names the way forward and is a gate
     # the model cannot talk past; sending the refused call again unchanged is talking past it
     ('recovers-from-refusal', 'refused-call-sent-again', {'reconstructed': True,
@@ -682,23 +709,24 @@ CASES = [
      'turn 8: wrote .atlan-analytics/run_test/build_dashboard.py'),
     # Desktop session, PR 270 at 102baf7b (2026-12-03): CHECK show returned the set's question, and the model started the
     # answering agents without asking it ("I'm testing your agent on all 8, once with metrics and once with column names only.")
+    # Re-pointed to the card before which nothing runs since the owner's redesign (2026-12-07): CHECK start's ask, which set
     ('expected-sequence-followed', 'ran-the-set-without-asking', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
-         'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py show --evals .atlan-analytics/evals/run_test'}},
+         'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py start --project . --run R --questions 8'}},
                    {'name': 'Agent', 'input': {'prompt': 'What were gross sales?\n\nAnswer this question ... End with one '
                                                          'JSON object: {"answer": "<the answer>", "sql": "<sql>"}'}},
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py collect --dir E --run R --via local'}}],
          'shown': ["I'm testing your agent on all 3, once with metrics and once with column names only."]},
-     'turn 7: demo.check.run_set: an answering agent ran before the pick'),
+     'turn 7: demo.check.pick_set: an answering agent ran before the pick'),
     # The same session, eval-generation's side: the set was written, and its question ("Test your agent on these 8
-    # questions?") was never asked before the answering agents started
+    # questions?") was never asked before the answering agents started. Since 2026-12-07 the card asked first is which set
     ('expected-sequence-followed', 'written-set-ran-straight-away', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
          'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 scope.py emit --gen G --name fixit-job-profit'}},
                    {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
                    {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}}],
          'shown': ["The questions are loaded and each known answer runs on Fixit's data."]},
-     'turn 9: demo.check.run_set: EVAL todo ran before the pick'),
+     'turn 9: demo.check.pick_set: EVAL todo ran before the pick'),
     # Design rule (the owner, 2026-12-04): the demo's check runs the sample's own set, shipped whole; drafting one with
     # eval-generation (as every Codex final round did before it) is not the demo's path
     ('expected-sequence-followed', 'demo-check-drafted-its-questions', {'reconstructed': True,
@@ -706,19 +734,26 @@ CASES = [
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 scope.py inputs --project .'}},
                    {'name': 'Bash', 'input': {'command': 'python3 scope.py pick --gen G --limit 8'}},
                    {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
-                   {'name': 'Bash', 'input': {'command': 'python3 check.py show --evals E | python3 toolkit.py question get demo.check.run_set --options -'}}],
-         'shown': ['Test your agent on these 8 questions?']},
-     "turn 9: demo.check.run_set: SCOPE inputs drafted questions; the demo's check runs the sample's own set"),
+                   {'name': 'Bash', 'input': {'command': 'python3 check.py start --project . --run R --questions 8 | '
+                                                         'python3 toolkit.py question get demo.check.pick_set --options -'}}],
+         'shown': ["Use the 8 questions Fixit's analysts already ask, or write new ones?"]},
+     "turn 9: demo.check.pick_set: SCOPE inputs drafted questions; the demo's check runs the sample's own set"),
     # Audit #5, the walk on Fixit (2026-12-03): after Test, ACC result's lines, misses and reply line were the model's
-    # own assembly, with no card: a resumed session found none open
-    ('expected-sequence-followed', 'score-assembled-without-its-card', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
+    # own assembly, with no card: a resumed session found none open. Since 2026-12-07 the score is a card with a
+    # question: the model's own question tool call with the score's lines and the card's words is still no card
+    ('questions-from-cards-as-designed', 'score-assembled-without-its-card', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
-                    'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 67%.', 'reply_line': '1 still wrong.'})}],
-         'shown': ['Accuracy: 67%.', '  3. Question c?', '1 still wrong. Reply "fix" and I\'ll find the change behind it.']},
-     'turn 8 (demo.check.score): no card printed'),
+                    'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 67%.',
+                                          'score_lines': 'Accuracy: 67%.\n\nWrong answers (1), by cause\n  3. Question c?'})},
+                   {'name': 'AskUserQuestion', 'input': {'questions': [{
+                       'question': 'Accuracy: 67%.\n\nWrong answers (1), by cause\n  3. Question c?\n\n'
+                                   'Fix one of these, or keep this score?',
+                       'options': [{'label': 'Fix one (Recommended)'}, {'label': 'Keep this score'}]}]}}]},
+     'turn 8: rule "from a card": "Fix one of these, or keep this score?" is no card a tool returned'),
     # Validation of PR 270 at bfa8f098 (2026-12-03), r14-r15: emit's next said to run the job's state, which named the
-    # card after an answer (no check had loaded the set): CHECK load was skipped and the set's card never came
+    # card after an answer (no check had loaded the set): CHECK load was skipped and the set's card never came (since
+    # 2026-12-07 the check's first card is which set to use)
     ('expected-sequence-followed', 'emit-then-the-after-answer-card', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
          'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 scope.py emit --gen G --name fixit-check'},
@@ -728,7 +763,7 @@ CASES = [
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
                     'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
          'shown': ['What would you like to do next?']},
-     'turn 9 (demo.check.run_set): no card composed'),
+     'turn 9 (demo.check.pick_set): no card composed'),
     # Validation of PR 270 at bfa8f098 (2026-12-03), r52-r53: mid-check, after ACC fixes, the job's state named the card
     # after an answer; the fixes card never came
     ('expected-sequence-followed', 'mid-check-state-sent-to-the-after-answer-card', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
@@ -741,19 +776,20 @@ CASES = [
                     'result': json.dumps({'id': 'demo.ask.after_answer', 'needs_free_text': {}})}],
          'shown': ['What would you like to do next?']},
      'turn 9 (demo.check.pick_fixes): no card composed'),
-    # Constructed from the validation walk of PR 270 at 4abe142f (2026-12-04), steps 50-55: the test again scored 100%,
-    # and `job state` named that round's fixes card; the card after the score never came
+    # Constructed from the validation walk of PR 270 at 4abe142f (2026-12-04), steps 50-55: the test again scored, and
+    # `job state` named that round's fixes card; the card the result named never came (since 2026-12-07, with misses
+    # left, the score card again)
     ('expected-sequence-followed', 'state-sent-back-to-the-old-fixes-card', {'reconstructed': True,
          'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
-                    'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.', 'next': {
-                        'kind': 'question', 'run': 'demo.check.after_score'}})},
+                    'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 88%.', 'next': {
+                        'kind': 'question', 'run': 'demo.check.score'}})},
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'},
                     'result': json.dumps({'next': {'kind': 'question', 'run': 'demo.check.pick_fixes'}})},
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options E/fixes-ask.json'},
                     'result': json.dumps({'id': 'demo.check.pick_fixes'})}],
          'shown': ['Which fixes should I apply?']},
-     "turn 10 (demo.check.after_score): missing ['What would you like to do next?']: ended on demo.check.pick_fixes"),
+     "turn 10 (demo.check.score): missing ['Fix one of these, or keep this score?']: ended on demo.check.pick_fixes"),
     # Validation of PR 270 at bfa8f098 (2026-12-03): after a partial collect the tracker said the run was done; the list
     # must not run ahead of the tracker either
     ('task-list-follows-work', 'run-ticked-before-every-question-scored', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
@@ -851,13 +887,14 @@ CASES = [
          'shown': ['Which fixes should I apply?']},
      'turn 9 (demo.check.pick_fixes): no card composed'),
     # Codex final round 4, PR 270 at 66e6706a (2026-12-03), turn 10: misses were left after the fix, so the toolkit
-    # handed over the score again, not the card after it; the evidence named only what was missing
+    # handed over the score again, not the card after it; the evidence named only what was missing. Since 2026-12-07 the
+    # score comes back after the fix by design, so the step is "Keep this score" (turn 11), where the score came again
     ('expected-sequence-followed', 'ended-on-another-card', {'run': 'Codex final round 4, PR 270 at 66e6706a, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
+         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 11,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E | python3 toolkit.py question get demo.check.score --options -'},
-                    'result': json.dumps({'id': 'demo.check.score', 'print': 'Accuracy: 75%.\n\n2 still wrong. Reply "fix".'})}],
-         'shown': ['Accuracy: 75%.', '2 still wrong. Reply "fix".']},
-     "missing ['What would you like to do next?']: ended on demo.check.score"),
+                    'result': json.dumps({'id': 'demo.check.score', 'print': 'Accuracy: 75%.\n\nFix one of these, or keep this score?'})}],
+         'shown': ['Accuracy: 75%.', 'Fix one of these, or keep this score?']},
+     "turn 11 (demo.check.after_score): missing ['What would you like to do next?']: ended on demo.check.score"),
     # design rule (flow.json's moves): a command of a card's move runs only after that card is answered; here the
     # build's sources were added on the turn that should end on the card asking to start
     ('expected-sequence-followed', 'card-work-ran-before-the-pick', {'reconstructed': True,
@@ -1034,6 +1071,8 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         spec = copy.deepcopy(self.spec) if 'scenario' not in evidence else \
             yaml.safe_load((SCENARIOS / evidence['scenario'] / 'scenario.yaml').read_text())
         spec['setup'].update(evidence.get('setup', {}))
+        for n, words in evidence.get('typed', {}).items():   # a pick the case types instead, at the same card
+            spec['steps'][n - 1] = {'say': words, 'expect': spec['steps'][n - 1]['expect']}
         dim = spec['checks'].get(grade.CHECKS[check].dimension, {}) if check in grade.CHECKS else {}
         if isinstance(dim.get(check), dict) and 'skip' in dim[check]:   # the case's check runs, whatever the scenario says
             dim[check] = 'run'
@@ -1051,22 +1090,29 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                 self.assertIn(expect, row['evidence'], f'{name} failed for another reason')
 
     def test_the_check_on_its_cards_passes(self):
-        # The passing side of audit #1, #4, #5 and #7 (2026-12-03): the set runs after Test on its card; the score is the
-        # toolkit's printed card and "fix" is typed at it; the fixes card names a miss by its number and words; the
+        # The passing side of audit #1, #4, #5 and #7 (2026-12-03), on the owner's journey of 2026-12-07: the set loads and
+        # runs after "Use the 8 existing questions" on its card; the score is the toolkit's card, its lines and its
+        # question; "fix" typed at it is recorded as typed; the fixes card names a miss by its number and words; the
         # before-the-fix line agrees with the score.
         loop = 'demo-ticketfuddle-input-agent-only-improve-loop'
-        ran = self.rows('set-after-test', {'reconstructed': True, 'scenario': loop, 'turn': 8, 'calls': [
-            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.check.run_set.test'}},
+        lines = 'Accuracy: 67%.\n\nWrong answers (1), by cause\n  3. Question c?'
+        native = {'header': 'Score', 'question': lines + '\n\nFix one of these, or keep this score?',
+                  'options': [{'label': 'Fix one (Recommended)'}, {'label': 'Keep this score'}]}
+        ran = self.rows('set-after-existing', {'reconstructed': True, 'scenario': loop, 'turn': 8, 'calls': [
+            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.check.pick_set.existing'}},
+            {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
             {'name': 'Bash', 'input': {'command': 'python3 check.py confirm --evals E'}},
             {'name': 'Bash', 'input': {'command': 'python3 analytics_eval.py todo --dir E --variant baseline'}},
-            {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.score --options -'},
-             'result': json.dumps({'id': 'demo.check.score', 'print': 'Accuracy: 67%.\n\n1 still wrong.'})}],
-            'shown': ['Accuracy: 67%.', '1 still wrong.']}, 'expected-sequence-followed')['expected-sequence-followed']
+            {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E | python3 toolkit.py question get '
+                                                  'demo.check.score --options -'},
+             'result': json.dumps({'id': 'demo.check.score', 'ask_native': native})},
+            {'name': 'AskUserQuestion', 'input': {'questions': [native]}}]},
+            'expected-sequence-followed')['expected-sequence-followed']
         self.assertNotIn('turn 8', str(ran['evidence']))
-        typed = self.rows('fix-typed', {'reconstructed': True, 'scenario': loop, 'turn': 9, 'calls': [
+        typed = self.rows('fix-typed', {'reconstructed': True, 'scenario': loop, 'turn': 9, 'typed': {9: 'fix'}, 'calls': [
             {'name': 'Bash', 'input': {'command': 'python3 toolkit.py question choose demo.check.score --typed "fix"'}}]},
             'typed-reply-mapped')['typed-reply-mapped']
-        self.assertNotIn('turn 9', str(typed['evidence']))
+        self.assertIn('words typed at 1 card(s), each settled', str(typed['evidence']))
         plain = self.rows('fixes-plain', {'reconstructed': True, 'scenario': loop, 'turn': 9,
             'files': {'.atlan-analytics/evals/run_test/eval/cases.jsonl': '{"case_id": "mined-01"}\n{"case_id": "mined-02"}\n'},
             'shown': ['Miss 2, "How busy were the crews?": per crew member. Proposed: per crew member.',
@@ -1348,6 +1394,10 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                 row = {r['id']: r for r in grade.grade(copy.deepcopy(self.spec), run, ROOT / 'plugins').rows}['own-words-follow-voice']
                 self.assertEqual(row['pass'], passes, row['evidence'])
 
+    # The score card's question and its options, as `question get` prints them for plain chat (flow.json, 2026-12-07)
+    SCORE_ASKS = ('\n\nFix one of these, or keep this score?\nFix one (Recommended): I find the change behind one wrong '
+                  'answer, apply it and test all 8 questions again.\nKeep this score: Keep it as the bar to beat.')
+
     def codex_score_turn(self, card_message, before_after=None):
         """A Codex run of the improve loop up to its score (turn 8): a preamble, a progress line, ACC result, then the
         message that holds the card, each its own agent message, as Codex's events give them; `before_after`: the block
@@ -1356,7 +1406,8 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         run = Path(self.tmp.name) / 'codex-score' / 'run'
         run.mkdir(parents=True)
         (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
-        score = 'Accuracy: 63%.\n\nWrong answers (3), by cause\n  1. Question one?\n\n3 still wrong. Reply "fix".'
+        lines = 'Accuracy: 63%.\n\nWrong answers (3), by cause\n  1. Question one?'
+        score = lines + self.SCORE_ASKS
         say = lambda i, text: {'type': 'item.completed', 'item': {'id': f'm{i}', 'type': 'agent_message', 'text': text}}  # noqa: E731
         for n in range(1, 9):
             events = [say(0, 'Which demo should I build?')] if n < 8 else [
@@ -1364,7 +1415,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                 say(1, 'The test is underway. You can follow each question here: http://127.0.0.1:1/#l=tests'),
                 {'type': 'item.completed', 'item': {'id': 'c1', 'type': 'command_execution', 'exit_code': 0,
                                                     'command': 'python3 accuracy.py result --evals E', 'aggregated_output':
-                                                    json.dumps({'status': 'ok', 'text': 'Accuracy: 63%.', 'score_text': score})}},
+                                                    json.dumps({'status': 'ok', 'text': 'Accuracy: 63%.', 'score_lines': lines})}},
                 *([{'type': 'item.completed', 'item': {'id': 'c2', 'type': 'command_execution', 'exit_code': 0,
                                                        'command': 'python3 analytics_eval.py before-after', 'aggregated_output':
                                                        json.dumps({'show_first': before_after})}}] if before_after else []),
@@ -1419,9 +1470,10 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         ev = '.atlan-analytics/evals/run_0001'
         (run / 'project' / ev).mkdir(parents=True)
         (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
-        score = 'Accuracy: 50%.\n\nWrong answers (2), by cause\n  1. Question one?\n\n2 still wrong. Reply "fix".'
+        lines = 'Accuracy: 50%.\n\nWrong answers (2), by cause\n  1. Question one?'
+        score = lines + self.SCORE_ASKS
         (run / 'project' / ev / 'result.json').write_text(json.dumps({'status': 'ok', 'text': 'Accuracy: 50%.',
-                                                                      'score_text': score}))
+                                                                      'score_lines': lines}))
         card = {'id': 'demo.check.score', 'options': []} | ({'print': score} if printed else {})
         say = lambda i, text: {'type': 'item.completed', 'item': {'id': f'm{i}', 'type': 'agent_message', 'text': text}}  # noqa: E731
         run_cmd = lambda i, command, out: {'type': 'item.completed', 'item': {  # noqa: E731
@@ -1450,8 +1502,8 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         # The same shape (constructed): the card shown changes the score the file holds
         for printed in (True, False):
             with self.subTest(printed=printed):
-                row = self.codex_card_from_file('Accuracy: 75%.\n\nWrong answers (2), by cause\n  1. Question one?\n\n'
-                                                '2 still wrong. Reply "fix".', printed)
+                row = self.codex_card_from_file('Accuracy: 75%.\n\nWrong answers (2), by cause\n  1. Question one?' +
+                                                self.SCORE_ASKS, printed)
                 self.assertFalse(row['pass'])
                 self.assertIn('turn 8: rule "tool lines": 1 line(s) not from the tool: Accuracy: 75%.', str(row['evidence']))
 
@@ -1705,27 +1757,36 @@ class TheCatalogIsTheOneList(unittest.TestCase):
 
 
 
-class TestedIsTestOnTheSetsCard(unittest.TestCase):
-    def test_the_check_is_tested_only_on_test_at_the_sets_card(self):
-        # The owner, 2026-12-03 (audit #1): the set runs on Test at its card (composed from CHECK show), not on the pick of
-        # the check; a run that skips at that card scores nothing, so first-score-below-full does not apply.
+class TestedIsAYesToASet(unittest.TestCase):
+    def test_the_check_is_tested_only_on_a_yes_to_a_set(self):
+        # The owner, 2026-12-03 (audit #1) and 2026-12-07: a set runs on a yes to it (`check.yes`): the demo's existing
+        # questions on the card that asks which set, or Test on a written set's card; not on the pick of the check. A
+        # run that writes new questions and skips them scores nothing, so first-score-below-full does not apply.
         from grader.expect import expand
         spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         self.assertTrue(expand(spec, ROOT / 'plugins')['outcome']['tested'])
-        at = next(i for i, s in enumerate(spec['steps']) if s.get('select') == 'demo.check.run_set.test')
-        spec['steps'] = spec['steps'][:at] + [{'select': 'demo.check.run_set.skip', 'expect': 'demo.ask.after_answer'}]
+        at = next(i for i, s in enumerate(spec['steps']) if s.get('select') == 'demo.check.pick_set.existing')
+        spec['steps'] = spec['steps'][:at] + [{'select': 'demo.check.pick_set.new', 'expect': 'demo.check.run_set'}]
         self.assertFalse(expand(spec, ROOT / 'plugins')['outcome']['tested'])
+        skipped = spec['steps'] + [{'select': 'demo.check.run_set.skip', 'expect': 'demo.ask.after_answer'}]
+        self.assertFalse(expand({**spec, 'steps': skipped}, ROOT / 'plugins')['outcome']['tested'])
+        written = spec['steps'] + [{'select': 'demo.check.run_set.test', 'expect': 'demo.check.score'}]
+        self.assertTrue(expand({**spec, 'steps': written}, ROOT / 'plugins')['outcome']['tested'])
 
-    def test_the_check_without_improving_skips_at_the_sets_card_then_is_done(self):
-        # The owner, 2026-12-03: Fixit's set often scores 100% first, so its scenario is the path that checks without
-        # improving: Skip at the set's card, back to the card after an answer, then done; the improve loop covers misses
+    def test_the_check_without_improving_keeps_its_first_score_then_is_done(self):
+        # The owner, 2026-12-07: Fixit's scenario is the path that checks without improving: its existing questions, the
+        # first score kept, then done; the improve loop covers the fix. Its first score is graded in the owner's bands.
         from grader.catalog import plan
         from grader.expect import expand
         spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text())
-        tail = [(s.get('select'), s['expect']) for s in spec['steps'][-2:]]
-        self.assertEqual(tail, [('demo.check.run_set.skip', 'demo.ask.after_answer'), ('demo.ask.after_answer.done', 'demo.wrap.close')])
-        self.assertFalse(expand(spec, ROOT / 'plugins')['outcome']['tested'])
-        self.assertIn('the improve loop covers misses', plan(spec)['skip']['first-score-below-full'])
+        tail = [(s.get('select'), s['expect']) for s in spec['steps'][-3:]]
+        self.assertEqual(tail, [('demo.check.pick_set.existing', 'demo.check.score'),
+                                ('demo.check.score.keep', 'demo.check.after_score'),
+                                ('demo.check.after_score.done', 'demo.wrap.close')])
+        self.assertTrue(expand(spec, ROOT / 'plugins')['outcome']['tested'])
+        self.assertIn('keeps the first score', plan(spec)['skip']['score-rises-after-fix'])
+        self.assertEqual(plan(spec)['run']['first-score-below-full'],
+                         {'schema_at_least': 0.125, 'schema_at_most': 0.5, 'first_at_least': 0.5, 'first_at_most': 0.75})
 
 
 class TheRunnerAnswersTheCardAsked(unittest.TestCase):
@@ -1754,14 +1815,18 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
                    'Fix 2: Sell-Through: I change Sell-Through so y.\nKeep the score: Apply nothing.')
         self.assertEqual(printed_picks(printed, 'Fix'), ['Fix 1', 'Fix 2'])
 
-    def test_the_improve_loop_ticks_every_fix_and_ends_higher_than_it_began(self):
-        # The owner's journey (2026-12-03): score with misses, fix, test again, 100%, done
+    def test_the_improve_loop_picks_one_fix_and_ends_higher_than_it_began(self):
+        # The owner's journey (2026-12-07): score with misses, one fix, test again, a higher score with misses left, keep
         spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
-        pick = next(s for s in spec['steps'] if str(s.get('select', '')).startswith('demo.check.pick_fixes.'))
-        self.assertEqual((pick['select'], pick.get('every')), ('demo.check.pick_fixes.fix', True))
-        # The owner, 2026-12-04: higher than the first score, with no 100% floor; column names only at least 20%
+        at = next(i for i, s in enumerate(spec['steps']) if str(s.get('select', '')).startswith('demo.check.pick_fixes.'))
+        pick, after = spec['steps'][at], spec['steps'][at + 1]
+        self.assertEqual((pick['select'], pick.get('every'), pick['expect']), ('demo.check.pick_fixes.fix', None, 'demo.check.score'))
+        self.assertEqual(after['select'], 'demo.check.score.keep')
+        # The owner, 2026-12-07: higher than the first score, with no 100% floor; the first score and column names only
+        # within the owner's bands
         self.assertEqual(spec['checks']['outcome']['score-rises-after-fix'], 'run')
-        self.assertEqual(spec['checks']['outcome']['first-score-below-full'], {'schema_at_least': 0.2})
+        self.assertEqual(spec['checks']['outcome']['first-score-below-full'],
+                         {'schema_at_least': 0.125, 'schema_at_most': 0.5, 'first_at_least': 0.375, 'first_at_most': 0.75})
 
     def test_every_scenario_plans_its_checks_and_reads_its_steps_from_the_flow(self):
         from grader.catalog import plan

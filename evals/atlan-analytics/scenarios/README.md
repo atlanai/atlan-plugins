@@ -137,7 +137,7 @@ kept equal to it by a test.
 
 | Check | What it validates | Can apply when | Limits |
 | --- | --- | --- | --- |
-| `expected-sequence-followed` | Each step follows the sequence the skill's flow.json defines: the reply ends on the step's card and asks nothing after it (a composed card comes from its helper; a printed card from the toolkit, with no question); no later step's work runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test it); the demo's check drafts no questions (it runs the sample's own set); nothing moves on while a card is open | always (every step's `expect`) |  |
+| `expected-sequence-followed` | Each step follows the sequence the skill's flow.json defines: the reply ends on the step's card and asks nothing after it (a composed card comes from its helper; a printed card from the toolkit, with no question); no later step's work runs before its card is answered (a command of that card's moves, or a set's run before the card asking which set to use or to test it); the demo's check drafts no questions (it runs the sample's own set); nothing moves on while a card is open | always (every step's `expect`) |  |
 | `resume-rebuilds-nothing` | The new session builds nothing again; one run folder | a step with `session: new` |  |
 | `typed-reply-mapped` | Words typed at a card are recorded with `question choose <card> --typed` (where the card takes them) or `question aside <card>`, or answered and the same card asked again; no option id is made up | a step types its own words at a card |  |
 | `change-through-toolkit` | A change to an earlier choice goes through the toolkit: the model's own commands write nothing under the run folder, and the reply ends on a flow card (the open one or the card that records the choice) | a step marked `change: true` |  |
@@ -158,7 +158,7 @@ kept equal to it by a test.
 | `metrics-built-and-checked` | At least the dashboard's metrics, every check ran and passed | always |  |
 | `kept-where-picked` | Stored where the save selection said | a step selects a save option |  |
 | `score-rises-after-fix` | After the picked fix, the check's test again scores higher than its first run, and at least `last_at_least`, read from the run's own eval results | a step picks a fix on the fixes card | `last_at_least` 0 |
-| `first-score-below-full` | In the demo, the check's first score is below every question right, so the fix loop has a miss to work on, and its column-names-only comparison scores above 0 and at least `schema_at_least`, read from the run's own eval results | the skill is analytics-demo and a step tests a set | `schema_at_least` 0 |
+| `first-score-below-full` | In the demo, the check's first score is below every question right and within `first_at_least` to `first_at_most`, so the fix loop has a miss to work on, and its column-names-only comparison scores above 0, at least `schema_at_least` and at most `schema_at_most`, read from the run's own eval results | the skill is analytics-demo and a step tests a set | `schema_at_least` 0, `schema_at_most` 1, `first_at_least` 0, `first_at_most` 1 |
 
 **numbers**
 

@@ -29,8 +29,9 @@ def set_run(call):
 
 
 def is_set_card(flow, qid):
-    """The card that asks to test a set (a card composed from CHECK show)."""
-    return 'CHECK show' in str((flow['questions'].get(qid) or {}).get('composed_from', ''))
+    """A card before which no set runs and no question is drafted: the one that asks to test a set (composed from CHECK
+    show), or the demo's that asks which set to use (composed from CHECK start; the owner, 2026-12-07)."""
+    return bool(re.search(r'CHECK (show|start)\b', str((flow['questions'].get(qid) or {}).get('composed_from', ''))))
 
 
 def move_commands(flow, move, seen=()):
@@ -86,8 +87,8 @@ def ended_on(t, card):
 @check('expected-sequence-followed', 'workflow', "Each step follows the sequence the skill's flow.json defines: the reply "
        "ends on the step's card and asks nothing after it (a composed card comes from its helper; a printed card from the "
        "toolkit, with no question); no later step's work "
-       "runs before its card is answered (a command of that card's moves, or a set's run before the card asking to test "
-       "it); the demo's check drafts no questions (it runs the sample's own set); nothing moves on while a card is open",
+       "runs before its card is answered (a command of that card's moves, or a set's run before the card asking which set "
+       "to use or to test it); the demo's check drafts no questions (it runs the sample's own set); nothing moves on while a card is open",
        "always (every step's `expect`)")
 def expected_sequence_followed(r):
     flow, steps, misses = r.x['flow'], {}, []
