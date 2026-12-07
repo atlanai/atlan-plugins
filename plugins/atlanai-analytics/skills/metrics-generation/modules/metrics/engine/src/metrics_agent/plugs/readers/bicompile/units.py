@@ -659,9 +659,14 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
                             f"\n  WHERE  {blank}")
                 res.rules_used.append("engine.dax_date_set_blank_member")
             ctx_sql += "\n) c"
-            lo, hi = _date_set_range(ds, fmt)
-            body = (f"FROM   {ctx_sql}\nJOIN {dtab} s ON s.{dcol} BETWEEN {lo} AND {hi}"
-                    "\n" + fact_on(f"s.{dcol}"))
+            if ds.kind == "balance":
+                keys_in_context = [f"c.k{i + 1}" for i in mine_d]
+                snapshot = _balance_date_sql(ds, ctx_sql, keys_in_context, dtab, dcol, fmt)
+                body = "FROM   (\n" + _indent(snapshot) + "\n) c\n" + fact_on("c.dt")
+            else:
+                lo, hi = _date_set_range(ds, fmt)
+                body = (f"FROM   {ctx_sql}\nJOIN {dtab} s ON s.{dcol} BETWEEN {lo} AND {hi}"
+                        "\n" + fact_on(f"s.{dcol}"))
         else:
             # Several steps, or several date sets in one CALCULATE: each step reads the dates
             # (one row per visual row and date) the step before it left, the first the
@@ -814,7 +819,6 @@ def _date_step(ds: "_DateSet", rel: str, kc: list[str], dtab: str, dcol: str, fm
                 + f"\nJOIN {dtab} v ON v.{dcol} = c.dt"
                 + f"\nJOIN {dtab} s ON s.{date_col(ds.match)} = v.{date_col(ds.via)}")
     if ds.anchor_fact and anchor is not None:
-        lo, hi = _date_set_range(ds, fmt)
         ctx_sql = "(\n" + _indent(anchor(rel), "    ") + "\n  ) c"
     elif ds.kind == "shift":
         lo, hi = _shift_bounds(ds, fmt)
@@ -822,12 +826,32 @@ def _date_step(ds: "_DateSet", rel: str, kc: list[str], dtab: str, dcol: str, fm
                                                            f"AS prev"])
                    + f"\n    FROM   (\n{inner}\n    ) r\n  ) c")
     else:
-        lo, hi = _date_set_range(ds, fmt)
         ctx_sql = ("(\n    SELECT " + ", ".join(kc + ["MIN(dt) AS lo", "MAX(dt) AS hi"])
                    + f"\n    FROM   (\n{inner}\n    ) r"
                    + (f"\n    GROUP BY {', '.join(kc)}" if kc else "") + "\n  ) c")
+    if ds.kind == "balance":
+        return _balance_date_sql(ds, ctx_sql, ck, dtab, dcol, fmt)
+    if ds.kind != "shift":
+        lo, hi = _date_set_range(ds, fmt)
     return ("SELECT DISTINCT " + ", ".join(ck + [f"s.{dcol} AS dt"])
             + f"\nFROM   {ctx_sql}\nJOIN {dtab} s ON s.{dcol} BETWEEN {lo} AND {hi}")
+
+
+def _balance_date_sql(ds, context, keys, dtab, dcol, fmt) -> str:
+    """Pick the last date in the period from the calendar before joining to fact rows."""
+    months = {"year": 12, "quarter": 3, "month": 1}[ds.period]
+    anchor = "c.lo" if ds.previous else "c.hi"
+    shift = (12 - ds.year_end[0]) if ds.year_end else 0
+    adjusted = fmt("add_months", anchor, str(shift)) if shift else anchor
+    start = fmt("trunc", adjusted, ds.period)
+    if shift:
+        start = fmt("add_months", start, str(-shift))
+    lower = fmt("add_months", start, str(-months)) if ds.previous else start
+    upper = start if ds.previous else fmt("add_months", start, str(months))
+    date = f"s.{dcol}"
+    return ("SELECT " + ", ".join(keys + [f"MAX({date}) AS dt"])
+            + f"\nFROM {context}\nJOIN {dtab} s ON {date} >= {lower} AND {date} < {upper}"
+            + (("\nGROUP BY " + ", ".join(keys)) if keys else ""))
 
 
 def _date_set_range(ds: "_DateSet", fmt) -> tuple[str, str]:
