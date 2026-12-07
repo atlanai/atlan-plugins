@@ -63,6 +63,13 @@ def compile_unit(unit: dict, rules, dialect: str, *, table_sql: dict[str, str] |
             _hoisted(res, rules, dialect)
         return res
     res = _compile_unit(unit, rules, dialect, **kw)
+    if res.coverage == REFUSED and not res.sql:
+        rewritten = _bridge_filter_card(unit, kw)
+        if rewritten is not None:
+            attempt = _compile_unit(rewritten, rules, dialect, **kw)
+            if attempt.sql and attempt.coverage == TRANSLATED:
+                res = attempt
+                res.rules_used.append("engine.dax_bridge_context")
     if res.sql and "engine.dax_context_bound" in (res.rules_used or []):
         _bound_gotcha(res)
     if res.sql and table_sql:
@@ -72,6 +79,75 @@ def compile_unit(unit: dict, rules, dialect: str, *, table_sql: dict[str, str] |
     if not inner:
         _hoisted(res, rules, dialect)
     return res
+
+
+def _bridge_filter_card(unit, kw):
+    """Evaluate a scalar SUM under a replacement filter on a many-to-many lookup.
+
+    The ordinary visual filter planner joins a DISTINCT set of matching bridge keys.
+    That is also the context of a single aggregate under CALCULATE. Applying the
+    condition to a joined bridge row inside SUM would instead multiply fact rows.
+    """
+    table_of = kw.get("table_of") or {}
+    shown = unit.get("measures") or []
+    tables = unit.get("warehouse_tables") or []
+    if (len(shown) != 1 or len(tables) != 2 or unit.get("group_by") or unit.get("top_n")
+            or unit.get("totals") or shown[0].get("formula_language") != "dax"):
+        return None
+    graph = unit.get("join_graph") or []
+    if len(graph) != 1:
+        return None
+    edge = graph[0]
+    if (_card_ends(edge.get("cardinality")) != ("many", "many")
+            or edge.get("is_active") is False or edge.get("cross_filter") != "single"
+            or [edge.get("from_table"), edge.get("to_table")] != tables):
+        return None
+    try:
+        head, args = _call_head(tokenize(shown[0].get("formula") or ""))
+    except CompileError:
+        return None
+    parts = _split_top(args)
+    if head != "CALCULATE" or len(parts) != 2:
+        return None
+    agg, predicate = parts
+    if len(agg) != 1 or agg[0][0] != "col" or len(predicate) != 3:
+        return None
+    formula = (kw.get("measures") or {}).get(_column_ref(agg[0][1]).lower())
+    if not formula:
+        return None
+    try:
+        head, column = _call_head(tokenize(formula))
+    except CompileError:
+        return None
+    if (head != "SUM" or len(column) != 1 or column[0][0] not in ("qualified", "quoted_qualified")
+            or table_of.get(_table_ref(column[0][1]).lower()) != tables[0]):
+        return None
+    field, op, literal = predicate
+    if (field[0] not in ("qualified", "quoted_qualified") or op != ("op", "=")
+            or literal[0] != "str" or not literal[1].startswith('"')
+            or table_of.get(_table_ref(field[1]).lower()) != tables[1]):
+        return None
+    value = literal[1][1:-1].replace('""', '"')
+    if not value or value != value.rstrip() or value == "%null%" or not _foldable(value):
+        return None
+    col = _column_ref(field[1]).lower()
+    logical = _table_ref(field[1]).lower()
+    typ = (kw.get("types") or {}).get((logical, col), "")
+    if not re.match(r"(?i)^(string|text|varchar|char|nvarchar|nchar)\b", typ):
+        return None
+    col = (kw.get("renames") or {}).get((_bare(tables[1]), col), col)
+    filters = []
+    for filt in unit.get("filters") or []:
+        if filt.get("op") in ("any_of", "all_of") or filt.get("table") not in tables:
+            return None
+        if filt.get("table") == tables[1] and str(filt.get("column")).lower() == col.lower():
+            if filt.get("stage", "dimension") != "dimension":
+                return None
+        else:
+            filters.append(filt)
+    filters.append({"stage": "dimension", "column": col, "table": tables[1],
+                    "op": "in", "value": value})
+    return dict(unit, measures=[dict(shown[0], formula=formula)], filters=filters)
 
 
 def _hoisted(res: Result, rules, dialect: str) -> None:
@@ -1694,6 +1770,8 @@ def _over_of(tc: dict, ctx: "_UnitContext") -> dict:
 from .parser import (  # noqa: E402
     _Parser,
     _column_ref,
+    _table_ref,
+    tokenize,
 )
 from .expressions import (  # noqa: E402
     _AGGREGATE_CALL,
@@ -1705,6 +1783,8 @@ from .expressions import (  # noqa: E402
     _SqlDate,
     _TimeIntelligence,
     _agg_emit,
+    _call_head,
+    _split_top,
     _apply,
     _lod_refusal,
     _tokens,
@@ -1723,10 +1803,12 @@ from .statements import (  # noqa: E402
 from .joins import (  # noqa: E402
     _JOIN_CLAUSE,
     _bare,
+    _card_ends,
     _blank_member_test,
     _blank_rows_having,
     _expanded_tokens,
     _filter_reads_column,
+    _foldable,
     _hide_blank_rows_after,
     _limit,
     _plan_filters,
