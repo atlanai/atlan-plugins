@@ -3520,7 +3520,8 @@ class _Parser:
     def _percentile(self, name: str) -> str:
         """Evaluate a literal percentile at this statement's grain. Column percentiles omit
         blanks; iterator percentiles retain them as the first ranked members."""
-        if self.dialect != "duckdb" or self.row_level:
+        snowflake_column = self.dialect == "snowflake" and name == "PERCENTILE.INC"
+        if (self.dialect != "duckdb" and not snowflake_column) or self.row_level:
             raise CompileError(f"{name} needs a DuckDB aggregate over the statement's rows")
         end, args = _call_args(self.t, self.i)
         iterator = name.startswith("PERCENTILEX")
@@ -3547,7 +3548,13 @@ class _Parser:
                 raise CompileError(f"{name} needs the rows of the statement's own table")
         else:
             col = self._column_arg(args[0])
-            if col is None or (col[1] and col[1] != src):
+            if snowflake_column and self.colmap is not None and col and col[1]:
+                # A native query projects columns under the model table's name. A
+                # different projection can expose the same column at another grain.
+                owner = _table_ref(args[0][0][1])
+                if not self.ctx or not owner or owner.casefold() != self.ctx.native_logical:
+                    raise CompileError(f"{name} needs a column of the statement's own table")
+            elif col is None or (col[1] and col[1] != src):
                 raise CompileError(f"{name} needs a column of the statement's own table")
         tokens = args[-2]
         sub = self._child(tokens, row_filter=None, inlining=self.inlining, share_vars=True)
@@ -3558,6 +3565,13 @@ class _Parser:
             self._absorb(sub)
         if not re.search(rf"\b{re.escape(self.alias)}\.", value) or self._blank_kind(value) in ("str", "bool"):
             raise CompileError(f"{name} needs a numeric value depending on a source row")
+        if snowflake_column:
+            # Snowflake interpolates between non-NULL ordered values. The standard
+            # aggregate path gates the value under CALCULATE before ordering it.
+            self.i = end + 1
+            self.used.append("engine.dax_percentile")
+            template = f"PERCENTILE_CONT({fraction}) WITHIN GROUP (ORDER BY {{0}})"
+            return self._aggregate(name, {"template": template}, [value], [tokens])
         if not iterator:
             gates.append(f"({value}) IS NOT NULL")
         # Keep filtering separate from the ranked value: FILTER removes a row entirely,
