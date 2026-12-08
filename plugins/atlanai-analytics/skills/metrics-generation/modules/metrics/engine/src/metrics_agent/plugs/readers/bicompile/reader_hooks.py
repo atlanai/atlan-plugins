@@ -318,6 +318,176 @@ def _captured(formula, home, bounds, types, row_markers):
     return " ".join(rewritten + ["RETURN", f"COALESCE({calc}, 0)" if zero else calc])
 
 
+def _calendar_selection(unit, usage, role, cols, types, dialect):
+    predicates = []
+    for f in usage.get("filters", []):
+        col = str(f.get("column") or "").casefold()
+        if (str(f.get("table") or "").casefold() != role or col not in cols
+                or types.get(col) != "string" or f.get("op") != "in"
+                or f.get("stage") != "dimension"):
+            return None
+        values = f["value"] if isinstance(f.get("value"), list) else [f.get("value")]
+        if not values or not all(isinstance(v, str) and v.rstrip() for v in values):
+            return None
+        choices = ", ".join(f"LOWER(RTRIM({_quote(v, dialect)}))" for v in values)
+        predicates.append(f"LOWER(RTRIM(d.{_ident(cols[col])})) IN ({choices})")
+    # The compiler can be called again for variants. Do not drop a new filter carried
+    # by the unit unless it is one of the exact selections already read off the calendar.
+    selections = {(str(f["column"]).casefold(), f["op"], repr(f["value"]))
+                  for f in usage.get("filters", [])}
+    if any((str(f.get("column")).casefold(), f.get("op"), repr(f.get("value"))) not in selections
+           for f in unit.get("filters", [])):
+        return None
+    return predicates
+
+
+def _qualified_column(tokens):
+    if len(tokens) == 1 and tokens[0][0] in ("qualified", "quoted_qualified"):
+        return _table_ref(tokens[0][1]).casefold(), _column_ref(tokens[0][1]).casefold()
+    return None
+
+
+def _one_call(tokens, name):
+    head, inner = _call_head(tokens)
+    return inner if head == name else []
+
+
+def _selected_date_measure(measure, model, home):
+    """Recognize a zero-filled distinct count and its optional visible-date denominator."""
+    if measure.get("formula_language") != "dax":
+        return None
+    tokens = tokenize(measure.get("formula") or "")
+    denominator = None
+    head, inner = _call_head(tokens)
+    if head == "DIVIDE":
+        args = _split_top(inner)
+        if len(args) != 2 or len(args[0]) != 1 or args[0][0][0] != "col":
+            return None
+        denominator = _qualified_column(_one_call(_one_call(args[1], "COUNTROWS"), "VALUES"))
+        if not denominator:
+            return None
+        ref = _column_ref(args[0][0][1]).casefold()
+        tokens = tokenize(model["measures"].get(ref) or "")
+    args = _split_top(_one_call(tokens, "COALESCE"))
+    if len(args) != 2 or args[1] != [("num", "0")]:
+        return None
+    args = _split_top(_one_call(args[0], "CALCULATE"))
+    if len(args) != 2:
+        return None
+    key = _qualified_column(_one_call(args[0], "DISTINCTCOUNT"))
+    treat = _split_top(_one_call(_one_call(args[1], "KEEPFILTERS"), "TREATAS"))
+    if len(treat) != 2:
+        return None
+    selected = _qualified_column(_one_call(treat[0], "VALUES"))
+    target = _qualified_column(treat[1])
+    if not key or not target or not selected or key[0] != home or target[0] != home:
+        return None
+    if selected[0] == home or (denominator and denominator != selected):
+        return None
+    return selected, target[1], key[1], bool(denominator)
+
+
+def _with_selected_dates(unit, model, roles, usage, dialect, grand_total):
+    """Attach date-set membership to every fact row, preserving nonmatching fact groups."""
+    native = unit["native_source"]
+    home = native["logical"].casefold()
+    try:
+        specs = [_selected_date_measure(m, model, home) for m in unit["measures"]]
+    except CompileError:
+        return None
+    if not specs or any(s is None for s in specs) or len({s[:2] for s in specs}) != 1:
+        return None
+    (role, day), target = specs[0][:2]
+    if role not in roles:
+        return None
+    dates = roles[role]
+    lineage = dates["source_lineage"]
+    cols = {c["name"].casefold(): c["column"] for c in lineage.get("native_columns") or []
+            if c.get("name") and c.get("column")}
+    types = {c["name"].casefold(): str(c["data_type"]).casefold() for c in dates["columns"]}
+    fact_cols = {k.casefold(): v for k, v in native["columns"].items()}
+    fact_types = {c["name"].casefold(): str(c["data_type"]).casefold() for c in roles[home]["columns"]}
+    if (day not in cols or types.get(day) not in ("date", "datetime") or target not in fact_cols
+            or fact_types.get(target) not in ("date", "datetime") or any(s[2] not in fact_cols for s in specs)):
+        return None
+    predicates = _calendar_selection(unit, usage, role, cols, types, dialect)
+    if predicates is None:
+        return None
+    groups = unit.get("group_by") or []
+    owners = [] if grand_total else usage.get("column_tables", [])
+    names = [] if grand_total else usage.get("columns", [])
+    if len(owners) != len(groups) or len(names) != len(groups):
+        return None
+    # A date's presence and its cardinality are independent. A real blank date is one
+    # member, while an empty calendar has no members and a zero denominator.
+    selected = [f"d.{_ident(cols[day])} AS member_day"]
+    scope, projected, join_keys, calendar_cols = [], [], [], {}
+    reserved = {"__member_fact", "__member_hit", "__member_size"}
+    occupied = set(fact_cols) | {v.casefold() for v in fact_cols.values()}
+    if reserved & (occupied | set(model["measures"]) | {g.casefold() for g in groups}):
+        return None
+    for i, (name, owner, g) in enumerate(zip(names, owners, groups)):
+        if str(owner).casefold() == home:
+            if name.casefold() not in fact_cols:
+                return None
+            continue
+        col = name.casefold()
+        if str(owner).casefold() != role or col not in cols or g.casefold() in occupied:
+            return None
+        expr = f"d.{_ident(cols[col])}"
+        label = f"label_{i}"
+        member = f"key_{i}"
+        if types.get(col) == "string":
+            norm = f"LOWER(RTRIM({expr}))"
+        elif types.get(col) in ("date", "datetime"):
+            cast = "TIMESTAMP_NTZ" if dialect == "snowflake" else "TIMESTAMP"
+            norm = f"CAST({expr} AS {cast})" if types[col] == "datetime" else expr
+        else:
+            return None
+        selected += [f"{norm} AS {member}", f"{expr} AS {label}"]
+        scope.append(member)
+        value = f"MIN({label})" if types[col] == "string" else member
+        projected.append(f"{value} AS display_{i}")
+        join_keys.append(f"s.{member} IS NOT DISTINCT FROM d.{member}")
+        calendar_cols[g] = f"display_{i}"
+    source = lineage["native_sql"].strip().rstrip(";")
+    selected_sql = f"SELECT {', '.join(selected)} FROM (\n{source}\n) d"
+    if predicates:
+        selected_sql += " WHERE " + " AND ".join(predicates)
+    keys = ", ".join([*scope, "member_day"])
+    members = f"SELECT {keys}, 1 AS __member_hit FROM selected GROUP BY {keys}"
+    scope_fields = [*scope, *projected, "COUNT(DISTINCT member_day) + "
+                    "COALESCE(MAX(CASE WHEN member_day IS NULL THEN 1 ELSE 0 END), 0) AS __member_size"]
+    scope_sql = "SELECT " + ", ".join(scope_fields) + " FROM selected"
+    if scope:
+        scope_sql += " GROUP BY " + ", ".join(scope)
+    fact = native["sql"].strip().rstrip(";")
+    has_fact_group = any(str(owner).casefold() == home for owner in owners)
+    fact_join = "INNER JOIN" if has_fact_group else "LEFT JOIN"
+    join_keys += ["f.__member_fact = 1",
+                  f"f.{_ident(fact_cols[target])} IS NOT DISTINCT FROM d.member_day"]
+    fields = ["f.*", *[f"s.{label} AS {_ident(g)}" for g, label in calendar_cols.items()], "s.__member_size", "d.__member_hit"]
+    sql = (f"WITH selected AS (\n{selected_sql}\n), members AS ({members}), scopes AS ({scope_sql}) "
+           f"SELECT {', '.join(fields)} FROM scopes s {fact_join} "
+           f"(SELECT input_rows.*, 1 AS __member_fact FROM (\n{fact}\n) input_rows) f ON TRUE "
+           f"LEFT JOIN members d ON " + " AND ".join(join_keys))
+    measures = []
+    for m, (_, _, key, rate) in zip(unit["measures"], specs):
+        # Quote identifiers from the original DAX tokens via the native DAX escaping.
+        key_name = next(k for k in native["columns"] if k.casefold() == key).replace("]", "]]")
+        formula = (f"COALESCE(CALCULATE(DISTINCTCOUNT([{key_name}]), "
+                   f"[__member_hit] = 1), 0)")
+        if rate:
+            formula = f"DIVIDE({formula}, MAX([__member_size]))"
+        measures.append({**m, "formula": formula})
+    extra = {c: c for c in [*calendar_cols, *reserved]}
+    new_unit = {**unit, "native_source": {**native, "sql": sql, "columns": {**native["columns"], **extra}},
+                "filters": [], "totals": [], "measures": measures}
+    new_model = {**model, "disconnected_bounds": None, "measures": {**model["measures"],
+                 **{m["name"].casefold(): m["formula"] for m in measures}}}
+    return new_unit, new_model, None
+
+
 def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
     idx = model.get("disconnected_bounds")
     native = unit.get("native_source")
@@ -331,6 +501,9 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
         return None
     if any(t.get("group_by") or t.get("kind") != "grand_total" for t in unit.get("totals") or []):
         return None
+    membership = _with_selected_dates(unit, model, roles, usage, dialect, grand_total)
+    if membership:
+        return membership
     bounds, formulas, row_markers = {}, {}, set()
     iterator = None
     day_grain = None
@@ -439,24 +612,8 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
                 expr = f"CAST({expr} AS {stamp})"
         exprs.append(f"{expr} AS {_ident(source)}")
         extra[source] = source
-    predicates = []
-    for f in usage.get("filters", []):
-        col = str(f.get("column") or "").casefold()
-        if (str(f.get("table") or "").casefold() != role or col not in cols
-                or types.get(col) != "string" or f.get("op") != "in"
-                or f.get("stage") != "dimension"):
-            return None
-        values = f["value"] if isinstance(f.get("value"), list) else [f.get("value")]
-        if not values or not all(isinstance(v, str) and v.rstrip() for v in values):
-            return None
-        choices = ", ".join(f"LOWER(RTRIM({_quote(v, dialect)}))" for v in values)
-        predicates.append(f"LOWER(RTRIM(d.{_ident(cols[col])})) IN ({choices})")
-    # The compiler can be called again for variants. Do not drop a new filter carried
-    # by the unit unless it is one of the exact selections already read off the calendar.
-    selections = {(str(f["column"]).casefold(), f["op"], repr(f["value"]))
-                  for f in usage.get("filters", [])}
-    if any((str(f.get("column")).casefold(), f.get("op"), repr(f.get("value"))) not in selections
-           for f in unit.get("filters", [])):
+    predicates = _calendar_selection(unit, usage, role, cols, types, dialect)
+    if predicates is None:
         return None
     date_sql = ds["native_sql"].strip().rstrip(";")
     period = "SELECT " + ", ".join(exprs) + f" FROM (\n{date_sql}\n) d"
