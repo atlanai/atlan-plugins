@@ -236,6 +236,7 @@ class TridentDemo(unittest.TestCase):
         resumed = job.reply(self.folder, j, {})
         self.assertEqual(picked['next'], resumed['next'])
         self.assertEqual(picked['next']['run'], 'accuracy-check')
+        self.assertEqual(json.loads(Path(picked['next']['check_file']).read_text()), picked['next']['check'])
         self.assertEqual(picked['next']['check']['context_files'], j['improve']['check']['context_files'])
         self.assertEqual(picked['show_first'], picked['next']['check']['progress_shown'])
         self.assertIn('starting context', picked['show_first'])
@@ -245,7 +246,7 @@ class TridentDemo(unittest.TestCase):
         self.assertIn('--variant raw', commands['todo'][1])
         self.assertTrue(commands['return'].endswith('trident check before'))
         self.assertIn('--folder', commands['return'])
-        self.assertIn(str(self.folder / 'evals'), picked['next']['say'])
+        self.assertIn('check_file', picked['next']['say'])
         self.assertIn('without narration', picked['relay'])
         j['improve_before'] = True
         self.assertEqual(job.reply(self.folder, j, {})['next']['run'], 'trident check apply')
@@ -253,7 +254,7 @@ class TridentDemo(unittest.TestCase):
         after_result = job.reply(self.folder, j, {})
         self.assertIn('change applied', after_result['show_first'])
         after = after_result['next']
-        self.assertIn('variant v1 only', after['say'])
+        self.assertEqual(after['kind'], 'skill')
         self.assertEqual(len(after['check']['commands']['todo']), 1)
         self.assertIn('--variant v1', after['check']['commands']['todo'][0])
         self.assertTrue(after['check']['commands']['return'].endswith('trident check after'))

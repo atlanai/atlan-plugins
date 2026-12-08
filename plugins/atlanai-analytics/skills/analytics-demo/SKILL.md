@@ -37,9 +37,10 @@ then uses signed-in Atlan Trident and the local accuracy runner to check a metri
 
 ## How to work
 
-Load `analytics-toolkit` once and run its commands as it says.
+Start with the command below. Its result supplies the toolkit command, tracker and delivery;
+the opening card is the first visible response. For command details only, load `analytics-toolkit`.
 
-1. `job start --flow "<skill-dir>/flow.json" --samples "<skill-dir>/assets"`, where `<skill-dir>`
+1. `python3 "<skill-dir>/../analytics-toolkit/scripts/toolkit.py" job start --flow "<skill-dir>/flow.json" --samples "<skill-dir>/assets"`, where `<skill-dir>`
    is this skill's directory. It starts the job, or resumes it where it stands.
 2. Do what the result's `next` says. A question: `question get <id>`, ask it, and on their reply
    `question choose <option-id>`.

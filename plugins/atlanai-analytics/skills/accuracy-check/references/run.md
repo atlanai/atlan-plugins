@@ -14,6 +14,7 @@ the banner and the result's numbers on any check. Run each command as written, t
 - Where the SQL runs
 - Trusted answers on a warehouse run
 - Why the score can be trusted
+- Confirmed caller
 - Run it
 - Before and after
 - Show the score
@@ -79,6 +80,18 @@ trusted results come from the warehouse, and no model copies a value:
   says how many answers the judge decided.
 - A transcript that opens anything under `.atlan-analytics/evals/` or names an eval artifact is marked
   contaminated and fails.
+
+## Confirmed caller
+
+When a toolkit move supplies `check_file`, read that JSON file as the complete handoff;
+never reconstruct it or copy only some fields into a skill invocation. Its `progress_shown`
+is already visible. Run its `commands.todo` separately, then use Run it below to launch fresh
+agents and collect. For the answering agent, replace the generic context location with exactly
+`context_files`: allow Read of those definitions only and analytics-ask's explicit local route.
+Do not give it the run folder as a context location. Keep the run path only in the SQL command.
+Use `commands.collect`, adding the agent and judge transcript arguments. After scoring, run
+`commands.return` immediately, then follow the toolkit result. The caller supplies the next
+progress block or question, so skip this reference's summary, result and follow-up steps.
 
 ## Run it
 

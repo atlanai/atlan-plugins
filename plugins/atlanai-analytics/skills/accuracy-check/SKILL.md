@@ -34,12 +34,12 @@ Every result of `CHECK` and `ACC` names it whole as `check` and `acc`.
 
 ## Resume a confirmed caller check
 
-A caller's confirmed `check` resumes at [run it](references/run.md#run-it), skipping steps
+Read any `check_file`. Resume its check at [run it](references/run.md#run-it), skipping steps
 1 to 3 below. Do not repeat setup. Recover it from
 `TOOLKIT job state`'s `next.check`. Use its execution and local snapshot even when published:
 pass `context_files` to the answering agent for Read and analytics-ask's explicit local route,
 never eval files or expected results. Run the variants through fresh agents
-and `EVAL collect`, with isolation and judging. `progress_shown` is already displayed; helper notices need no message. Write no narration, chip, score or
+and `EVAL collect`, with isolation and judging. The progress block is visible; helper notices need no message. Write no narration, chip, score or
 follow-up question. After scoring, execute the caller's return command; follow `next` to
 `question get`, then pass `ask_native` unchanged to the question tool, never plain text.
 

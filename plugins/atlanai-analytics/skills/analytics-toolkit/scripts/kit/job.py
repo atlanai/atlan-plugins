@@ -521,7 +521,7 @@ def resolve(job, m):
             'return': f'{TOOLKIT} --folder {shlex.quote(str(job["_folder"]))} trident check ' +
                       ('after' if job.get('improve_applied') else 'before')}
         m['check'] = check
-        m['say'] += ' Pass this whole move, including check, as the skill invocation arguments. Run check.commands.todo separately as written. Append the agent and judge transcript arguments to check.commands.collect. When done, run check.commands.return; it measures the score. No ACC result, why file, shell variables, filters or extra shell checks. Keep the tracker updated; write no transition or progress of your own.'
+        m['say'] = 'Invoke accuracy-check with check_file as its argument. The file is the complete confirmed handoff; do not copy individual fields. The caller owns delivery.'
     if isinstance(m.get('then'), dict):
         m['then'] = resolve(job, m['then'])
     return m
@@ -660,10 +660,14 @@ def reply(folder, job, result, move=None):
     st = state(folder, job)
     result['state'] = st
     result['next'] = resolve(job, move) if move else next_move(job, st)
-    if (result['next'] or {}).get('run') == 'accuracy-check' and job.get('improve', {}).get('check'):
+    if (result['next'] or {}).get('check') and job.get('improve', {}).get('check'):
         result['show_first'] = ('Checking the offcut question with the metric change applied.' if job.get('improve_applied')
                                 else 'Checking the offcut question against the starting context and column names.')
         result['next']['check']['progress_shown'] = result['show_first']
+        handoff = jobs_dir(folder) / 'evals' / 'improve-caller.json'
+        handoff.parent.mkdir(parents=True, exist_ok=True)
+        handoff.write_text(json.dumps(result['next']['check'], indent=1))
+        result['next']['check_file'] = str(handoff)
     if (result['next'] or {}).get('print'):   # a move's fixed line, shown as the toolkit wrote it
         result['print'] = result['next'].pop('print')
     relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
