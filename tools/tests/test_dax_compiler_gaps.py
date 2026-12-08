@@ -53,6 +53,28 @@ class DaxCompilerGapsTest(unittest.TestCase):
         with mock.patch.object(evidence, 'sources', lambda: (*languages, *evidence.CORE_SOURCES)):
             RULES = R.load(bicompile.RULES)
 
+    @unittest.skipUnless(importlib.util.find_spec('duckdb'), 'needs DuckDB')
+    def test_row_filter_text_membership(self):
+        import duckdb
+        source = 'sample.parcels'
+        unit = {'unit_id': 'parcels', 'warehouse_tables': [source], 'group_by': [],
+                'filters': [], 'join_graph': [], 'measures': []}
+        db = duckdb.connect()
+        self.addCleanup(db.close)
+        db.execute('CREATE SCHEMA sample')
+        db.execute('CREATE TABLE sample.parcels(label VARCHAR, weight INTEGER)')
+        db.executemany('INSERT INTO sample.parcels VALUES (?, ?)',
+                       [('Red ', 2), ('BLUE', 1), ('blue', 0), ('green', 8), (None, 3), ('', 4)])
+        for members, expected in [('"red", "Blue"', 2), ('""', 1), ('"red "', None)]:
+            with self.subTest(members=members):
+                unit['measures'] = [measure('COUNTROWS(FILTER(Parcels, Parcels[label] IN {'
+                                            + members + '} && Parcels[weight] > 0))')]
+                result = bicompile.compile_unit(
+                    unit, RULES, 'duckdb', columns={source: {'label', 'weight'}},
+                    table_of={'parcels': source}, types={('parcels', 'label'): 'string'})
+                self.assertEqual(result.coverage, 'translated', result.reason)
+                self.assertEqual(db.execute(result.sql).fetchone(), (expected,))
+
     # -- comments -------------------------------------------------------------------------
     def test_dax_line_and_block_comments_are_dropped(self):
         toks = bicompile.tokenize('-- DISTINCTCOUNT(T[a])\nCOUNTROWS(VALUES(T[a])) /* old */ + 1 // n')
