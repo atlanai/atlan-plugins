@@ -19,19 +19,22 @@ const script = html.split(/<script[^>]*>/).pop().split('</script>')[0];
 const el = () => ({innerHTML: '', textContent: '', dataset: {}, style: {}, removeAttribute() {}, setAttribute() {},
   querySelector: () => null, querySelectorAll: () => [], contains: () => false, focus() {}, scrollIntoView() {},
   getBoundingClientRect: () => ({top: 0}), classList: {add() {}, remove() {}}});
+const elements = {};
+const byId = id => elements[id] || (elements[id] = el());
 const noop = () => 0;
 const window = {addEventListener: noop, matchMedia: () => ({matches: false, addEventListener: noop}), scrollTo: noop,
   scrollY: 0};
-const sandbox = {window, document: {getElementById: el, addEventListener: noop, querySelector: () => null,
+const sandbox = {window, document: {getElementById: byId, addEventListener: noop, querySelector: () => null,
   documentElement: el(), activeElement: null}, location: {hash: '', pathname: '/', search: ''},
   history: {replaceState: noop}, localStorage: {getItem: () => null, setItem: noop}, setInterval: noop,
-  setTimeout: noop, clearInterval: noop, clearTimeout: noop, fetch: () => new Promise(() => {}), console,
+  setTimeout: noop, clearInterval: noop, clearTimeout: noop, fetch: () => payload.live ? Promise.resolve({ok: true, json: async () => payload.snapshot}) : new Promise(() => {}), console,
   URLSearchParams, Date, Math, JSON, Set, Map, Object, Array, String, Number, Promise};
 sandbox.window.document = sandbox.document;
 vm.createContext(sandbox);
 vm.runInContext(script, sandbox);
 const ui = Object.assign({}, payload.ui || {}); ui.tog = new Set(ui.tog || []);
-process.stdout.write(sandbox.window.SidePage.view(payload.snapshot, ui));
+if (payload.live) setImmediate(() => process.stdout.write(byId('app').innerHTML));
+else process.stdout.write(sandbox.window.SidePage.view(payload.snapshot, ui));
 """
 
 
@@ -64,6 +67,17 @@ SNAPSHOT = {
 
 @unittest.skipUnless(shutil.which('node'), 'Node renders the page script')
 class SidePageView(unittest.TestCase):
+    def test_improve_snapshot_reaches_the_live_page(self):
+        snapshot = {'v': 1, 'improve': {'workspace_name': 'Demo workspace',
+                    'counts': {'metric': 7, 'sql_query': 28}, 'diff': 'Gross Margin: offcut',
+                    'before': {'score_line': '0 of 1 right'}, 'after': {'score_line': '1 of 1 right'}}}
+        result = subprocess.run([shutil.which('node'), '-e', DRIVER, str(PAGE)], capture_output=True, text=True,
+                                input=json.dumps({'snapshot': snapshot, 'live': True}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for expected in ('<h1>Improve</h1>', 'Demo workspace', '7 metrics and 28 saved queries',
+                         'Gross Margin: offcut', '0 of 1 right', '1 of 1 right'):
+            self.assertIn(expected, result.stdout)
+
     def render(self, snapshot=SNAPSHOT, **ui):
         result = subprocess.run([shutil.which('node'), '-e', DRIVER, str(PAGE)], capture_output=True, text=True,
                                 input=json.dumps({'snapshot': snapshot, 'ui': ui}), timeout=60)

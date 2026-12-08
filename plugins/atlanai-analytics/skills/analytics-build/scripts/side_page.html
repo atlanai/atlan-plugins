@@ -34,6 +34,8 @@ code, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, mono
 .ic.xs { width: 12px; height: 12px; }
 
 /* Surfaces */
+.improve .card { min-width: 0; padding: 20px; overflow-wrap: anywhere; }
+.improve pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .card { background: var(--bg-surface); border: 0.5px solid var(--border-card); border-radius: 16px; box-shadow: var(--elevation-1); }
 .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: 6px; font-size: 12px; line-height: 16px;
   background: var(--bg-neutral-subtle); color: var(--text-subtle); white-space: nowrap; }
@@ -837,7 +839,7 @@ function view(S, UI) {
       + (scorer.verdicts?.results || []).map(r => para(question(r.session_id)) + para(r.choice || 'Not judged') + para(r.reasoning || r.error)).join('')).join('');
     const issues = i.issue?.preview ? para('Preview. The loop runs daily; turn it on in the agent Improve tab.')
       : (i.issue?.items || []).map(r => para(r.title || r.display_name || r.description)).join('');
-    return `<div class="sp2">${toolbar(S, UI)}<h1>Improve</h1>${para(i.workspace_name)}<a href="${esc(href)}">Open agent</a>`
+    return `<div class="sp2 improve">${toolbar(S, UI)}<h1>Improve</h1>${para(i.workspace_name)}<a href="${esc(href)}">Open agent</a>`
       + section('Context', para(`${i.counts?.metric || 0} metrics and ${i.counts?.sql_query || 0} saved queries`))
       + section('Traces', traces.map(([, t]) => para(t.question) + para(t.status)).join(''))
       + section('Insights', insights) + section(i.issue?.label || 'Issues', issues)
@@ -1012,7 +1014,7 @@ let es = null, pollTimer = null, retryTimer = null, lastOk = 0, polledAt = 0;
 function accept(data, fromPoll) {
   let s = data, r = data;
   try { if (typeof data === 'string') s = JSON.parse(data); else r = JSON.stringify(data); } catch (e) { return; }
-  if (!obj(s) || !Array.isArray(s.metrics)) return;
+  if (!obj(s) || (!Array.isArray(s.metrics) && !obj(s.improve))) return;
   lastOk = Date.now();
   if (fromPoll) polledAt = lastOk;
   if (r === raw) return;
