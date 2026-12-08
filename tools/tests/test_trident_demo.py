@@ -64,6 +64,10 @@ class TridentDemo(unittest.TestCase):
         self.assertTrue(all(s['traceId'] == ext for s in spans))
         self.assertTrue(all(s['parentSpanId'] == spans[0]['spanId'] for s in spans[1:]))
         self.assertLess(int(spans[0]['startTimeUnixNano']), int(spans[0]['endTimeUnixNano']))
+        starts = [int(s['startTimeUnixNano']) for s in spans]
+        self.assertEqual(starts, sorted(set(starts)))
+        self.assertTrue(all(any(a['key'] == 'session.id' and a['value']['stringValue'] == ext
+                               for a in s['attributes']) for s in spans))
         self.assertEqual(payload, trident.otlp(run, ext))
         self.assertNotEqual(ext, trident.external_id('agent_other', run))
 

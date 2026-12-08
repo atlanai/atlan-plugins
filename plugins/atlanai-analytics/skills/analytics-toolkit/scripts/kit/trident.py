@@ -109,10 +109,13 @@ def otlp(run, ext):
     """Deterministic span IDs and recorded timestamps make replay safe across retries."""
     end = int(datetime.fromisoformat(run['ts']).timestamp() * 1_000_000_000)
     start = end - int(run['latency_s'] * 1_000_000_000)
+    count = sum(len(m.get('tool_calls', [])) for m in run['messages']) + 2
+    step = max(1, (end - start) // (count + 1))
     sid = lambda n: hashlib.sha256(f'{ext}:{n}'.encode()).hexdigest()[:16]
     def span(n, name, attrs):
         return {'traceId': ext, 'spanId': sid(n), **({'parentSpanId': sid(0)} if n else {}),
-                'name': name, 'kind': 1, 'startTimeUnixNano': str(start), 'endTimeUnixNano': str(end),
+                'name': name, 'kind': 1, 'startTimeUnixNano': str(start + n * step if n else start),
+                'endTimeUnixNano': str(min(end, start + (n + 1) * step - 1) if n else end),
                 'attributes': attributes({'session.id': ext, **attrs}), 'status': {'code': 1}}
     spans = [span(0, 'analytics-ask', {'atlan.span.type': 'task', 'session.id': ext,
              'atlan.input': run['question'], 'atlan.output': run['answer'], 'atlan.trace.status': 'completed'})]
