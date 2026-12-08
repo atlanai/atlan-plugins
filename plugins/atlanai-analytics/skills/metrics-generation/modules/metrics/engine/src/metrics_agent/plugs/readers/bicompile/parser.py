@@ -2256,6 +2256,8 @@ class _Parser:
             out = self._selected_dimension()
             if out is not None:
                 return out
+        if self._dax and up in _BALANCE_PERIODS:
+            return self._balance_snapshot(up)
         if self._dax and up in _PERIOD_TOTALS:
             return self._period_total(up)
         if self._tableau and up in _LOD_OUTER and self.peek()[0] == "lparen":
@@ -3830,6 +3832,23 @@ class _Parser:
         self.used.append("engine.dax_today")
         return _SqlDate(f"CAST({now} AS DATE)")
 
+    def _balance_snapshot(self, up: str) -> str:
+        """Evaluate a stock SUM on one calendar member, retaining the other dimensions."""
+        end, args = _call_args(self.t, self.i)
+        period = _BALANCE_PERIODS[up]
+        if end is None or len(args) not in (2, 3) or (len(args) == 3 and period != "year"):
+            raise CompileError(f"{up} requires a sum and date column, with an optional fiscal year end")
+        head, field = _call_head(args[0])
+        if head != "SUM" or self._column_arg(field) is None:
+            raise CompileError(f"{up} is compiled for a sum of a fact column")
+        year_end = _year_end(args[2]) if len(args) == 3 else None
+        if year_end and year_end[0] == 2:
+            raise CompileError(f"{up} with a February fiscal cutoff needs a leap-year policy")
+        dates = self._date_column(args[1], up)
+        ds = _DateSet("balance", dates, period=period, year_end=year_end,
+                      previous=up.startswith("OPENING"))
+        return self._at_period_dates(up, end, args[0], ds)
+
     def _period_total(self, up: str) -> str:
         """`TOTALYTD(expr, dates[, year_end])` (and QTD / MTD): `CALCULATE(expr,
         DATESYTD(dates[, year_end]))`. With a filter argument (`TOTALYTD(expr, dates, filter[,
@@ -3870,11 +3889,14 @@ class _Parser:
         for i, a in enumerate(rest):
             inner += ([("comma", ",")] if i else []) + a
         ds = self._date_set(head, inner, label=up)
+        return self._at_period_dates(up, end, args[0], ds)
+
+    def _at_period_dates(self, up, end, expression, ds) -> str:
         if self.slots is None:
             raise _TimeIntelligence()
         if self.window is not None:
             raise CompileError(f"{up} inside an ALL is not compiled")
-        sub = self._child(args[0], row_filter=self.row_filter, inlining=self.inlining,
+        sub = self._child(expression, row_filter=self.row_filter, inlining=self.inlining,
                           share_vars=True)
         sub.date_set = _DateChain.then(self.date_set, [ds])
         try:
@@ -3889,6 +3911,7 @@ class _Parser:
 # call each other, and a name is looked up only when a function runs.
 from .expressions import (  # noqa: E402
     _AGGREGATE_CALL,
+    _BALANCE_PERIODS,
     _COMPARISONS,
     _CTX_MARK,
     _DATE_SETS,

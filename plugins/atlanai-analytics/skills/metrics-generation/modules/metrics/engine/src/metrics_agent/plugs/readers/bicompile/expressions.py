@@ -24,6 +24,8 @@ _REMOVERS = {"ALL", "REMOVEFILTERS", "ALLEXCEPT", "ALLSELECTED"}
 _DATE_SETS = {"DATESYTD", "DATESQTD", "DATESMTD", "SAMEPERIODLASTYEAR", "DATEADD",
               "PARALLELPERIOD", "DATESINPERIOD", "DATESBETWEEN", "PREVIOUSMONTH",
               "PREVIOUSQUARTER", "PREVIOUSYEAR"}
+_BALANCE_PERIODS = {prefix + "BALANCE" + part.upper(): part
+                    for prefix in ("OPENING", "CLOSING") for part in ("month", "quarter", "year")}
 _PERIOD_TOTALS = {"TOTALYTD", "TOTALQTD", "TOTALMTD"}
 
 
