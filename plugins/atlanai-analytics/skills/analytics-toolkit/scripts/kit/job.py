@@ -509,6 +509,9 @@ def resolve(job, m):
         # the file whole is followed as it is (walk at 75db274a, 2026-12-04).
         ev = (job.get('improve') or {}).get('evals') or check_folder(job)
         m['say'] = m['say'].replace('{evals}', str(ev) if ev else "<the check's eval folder>")
+    if m.get('run') == 'accuracy-check' and job.get('improve', {}).get('check'):
+        m['check'] = job['improve']['check']
+        m['say'] += ' Pass this whole move, including check, as the skill invocation arguments.'
     if isinstance(m.get('then'), dict):
         m['then'] = resolve(job, m['then'])
     return m

@@ -32,6 +32,17 @@ command.
 `CHECK`, `EVAL` and `PROJECT` are as [run and score a set](references/run.md) names them. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 Every result of `CHECK` and `ACC` names it whole as `check` and `acc`.
 
+## Resume a confirmed caller check
+
+A caller's confirmed `check` resumes at [run it](references/run.md#run-it), skipping steps
+1 to 3 below. Do not start, load, show or confirm again. Recover a lost improve handoff from
+`TOOLKIT job state`'s `next.check`. Use its execution and local snapshot even when published:
+pass `context_files` to the answering agent for Read and analytics-ask's explicit local route,
+never the eval folder, fixes or expected result. Run the caller's variants through fresh agents
+and `EVAL collect`, retaining isolation and judging. Write no narration, chip, score or
+follow-up question. After scoring, execute the caller's return command; follow `next` to
+`question get`, then pass `ask_native` unchanged to the question tool, never plain text.
+
 ## Run a set
 
 A helper result with `show_first` carries a chip or card the run has reached: show it before

@@ -209,17 +209,68 @@ class TridentDemo(unittest.TestCase):
         self.assertEqual(len(result['state']['tracker']), 8)
         self.assertIn('relay', result)
 
-    def test_apply_pick_and_resume_use_the_same_command(self):
+    def test_fix_precedes_baseline_and_apply_resumes_through_done(self):
         j = job.load_job(self.folder)
-        j['run_dir'] = str(self.folder)
-        for flag in ('status', 'signed_in', 'workspace', 'ship', 'traces', 'insights', 'issues', 'check_added', 'before'):
+        j['run_dir'] = str(self.folder / 'run')
+        j['improve'] = {'evals': str(self.folder / 'evals'), 'check': {
+            'confirmed': True, 'context_saved_to': None, 'context_source': 'local snapshot',
+            'context_files': [str(self.folder / 'run/context/metrics.json')],
+            'execution': {'via': 'local'}}}
+        for flag in ('status', 'signed_in', 'workspace', 'ship', 'traces', 'insights', 'issues', 'check_added'):
+            j['improve_' + flag] = True
+        job.save_job(self.folder, j)
+        self.assertEqual(job.reply(self.folder, j, {})['next']['run'], 'demo.improve.fix')
+        card = questions.get_question(self.folder, 'demo.improve.fix')
+        self.assertIn('ask_native', card)
+        picked = questions.choose(self.folder, 'demo.improve.fix.apply')
+        j = job.load_job(self.folder)
+        resumed = job.reply(self.folder, j, {})
+        self.assertEqual(picked['next'], resumed['next'])
+        self.assertEqual(picked['next']['run'], 'accuracy-check')
+        self.assertEqual(picked['next']['check'], j['improve']['check'])
+        self.assertIn(str(self.folder / 'evals'), picked['next']['say'])
+        self.assertIn('without narration', picked['relay'])
+        j['improve_before'] = True
+        self.assertEqual(job.reply(self.folder, j, {})['next']['run'], 'trident check apply')
+        j.update(improve_apply_picked=False, improve_applied=True)
+        self.assertIn('variant v1 only', job.reply(self.folder, j, {})['next']['say'])
+        j['improve_after'] = True
+        self.assertEqual(job.reply(self.folder, j, {})['next']['run'], 'trident check save')
+        j['improve_scenario'] = True
+        job.save_job(self.folder, j)
+        done = job.reply(self.folder, j, {})
+        self.assertEqual(done['next']['run'], 'demo.improve.done')
+        self.assertIn('question tool', done['relay'])
+        self.assertIn('ask_native', questions.get_question(self.folder, 'demo.improve.done'))
+
+    def test_local_snapshot_handoff_names_readable_definitions(self):
+        j = job.load_job(self.folder)
+        run = self.folder / 'run'
+        ev = self.folder / '.atlan-analytics/evals/test'
+        j.update(improve_issues=True, improve={'artifacts': {}, 'workspace_id': 'workspace_example'})
+        with patch.object(trident_check, 'project', return_value={'run_dir': str(run)}), \
+                patch.object(source, 'open_demo', return_value={'working_folder': str(self.folder)}), \
+                patch.object(source, 'requests', return_value={'database': 'example', 'schema': 'site'}), \
+                patch.object(trident_check, 'skill_command', return_value={
+                    'status': 'ok', 'questions': 1, 'run': str(run), 'evals': str(ev),
+                    'execution': {'via': 'local', 'tables': ['site.projects']}}):
+            result = trident_check.check(self.folder, j, 'add')
+        handoff = result['check']
+        self.assertIsNone(handoff['context_saved_to'])
+        self.assertTrue(handoff['confirmed'])
+        self.assertEqual(handoff['execution']['via'], 'local')
+        self.assertEqual([len(json.loads(Path(p).read_text())) for p in handoff['context_files']], [7, 28])
+        self.assertTrue(all(Path(p).is_absolute() for p in handoff['context_files']))
+        self.assertTrue((ev / 'work/confirmed.json').is_file())
+
+    def test_skip_does_not_run_baseline_or_apply(self):
+        j = job.load_job(self.folder)
+        for flag in ('status', 'signed_in', 'workspace', 'ship', 'traces', 'insights', 'issues', 'check_added'):
             j['improve_' + flag] = True
         job.save_job(self.folder, j)
         questions.get_question(self.folder, 'demo.improve.fix')
-        picked = questions.choose(self.folder, 'demo.improve.fix.apply')
-        resumed = job.reply(self.folder, job.load_job(self.folder), {})
-        self.assertEqual(picked['next']['run'], 'trident check apply')
-        self.assertEqual(resumed['next']['run'], picked['next']['run'])
+        self.assertEqual(questions.choose(self.folder, 'demo.improve.fix.skip')['next']['kind'], 'stop')
+        self.assertEqual(job.reply(self.folder, job.load_job(self.folder), {})['next']['kind'], 'stop')
 
     def test_key_is_private_and_rotated_once(self):
         with patch.object(Path, 'home', return_value=self.folder), patch.object(trident, 'request', return_value={

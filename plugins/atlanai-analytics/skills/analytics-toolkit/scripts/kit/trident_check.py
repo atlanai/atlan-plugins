@@ -115,7 +115,9 @@ def check(folder, job, action):
                 raise FlowError('The one-case check could not load its trusted answer.')
             state['evals'] = loaded['evals']
             state['check'] = {k: loaded[k] for k in ('run', 'evals', 'execution') if k in loaded}
-            state['check'].update(context_saved_to=None, context_source='local snapshot', confirmed=True)
+            state['check'].update(context_saved_to=None, context_source='local snapshot', confirmed=True,
+                                  context_files=[str(Path(job['run_dir']) / 'context' / name)
+                                                 for name in ('metrics.json', 'queries.json')])
             # This journey explicitly authorizes this fixed check, without an extra card.
             dump(Path(state['evals']) / 'work/confirmed.json', {'source': 'improve journey'})
             dump(Path(state['evals']) / 'fixes.json', [proposal(job)])

@@ -54,14 +54,19 @@
       "run": "trident check add"
      },
      {
-      "when": "!job:improve_before",
-      "kind": "skill",
-      "run": "accuracy-check",
-      "say": "Resume the already loaded and confirmed one-case set at {evals}; do not start, load or confirm another set. Test the local snapshot at {run}, using its query runner, with fresh agents and isolation checks, baseline and raw. The check handoff supplies execution and context_source. Then trident check before. Return to the calling flow without normal check cards."
+      "when": "!picked:demo.improve.fix",
+      "kind": "question",
+      "run": "demo.improve.fix"
      },
      {
       "when": "picked:demo.improve.fix.skip",
       "kind": "stop"
+     },
+     {
+      "when": "!job:improve_before",
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Resume the confirmed check at {evals}, baseline and raw, using the check handoff. Read the confirmed caller section of accuracy-check. No start, load, show, confirm, result card or narration. After scoring, trident check before; follow its next."
      },
      {
       "when": "job:improve_apply_picked",
@@ -69,15 +74,10 @@
       "run": "trident check apply"
      },
      {
-      "when": "!job:improve_applied",
-      "kind": "question",
-      "run": "demo.improve.fix"
-     },
-     {
       "when": "!job:improve_after",
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Test the same set at {evals}, variant v1, with a fresh agent reading the changed local snapshot at {run} and using its query runner. trident check applied verified the remote release. Then trident check after. Return to the calling flow without normal check cards."
+      "say": "Resume the confirmed check at {evals}, variant v1 only, using the check handoff and the changed local definitions. Read the confirmed caller section of accuracy-check. No setup, result card or narration. After scoring, trident check after; follow its next."
      },
      {
       "when": "!job:improve_scenario",
@@ -936,8 +936,9 @@
      "label": "Apply it",
      "description": "",
      "leads_to": {
-      "kind": "command",
-      "run": "trident check apply"
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Resume the confirmed check at {evals}, baseline and raw, using the check handoff. Read the confirmed caller section of accuracy-check. No start, load, show, confirm, result card or narration. After scoring, trident check before; follow its next."
      },
      "effect": "job.flag",
      "flag": "improve_apply_picked"
@@ -948,11 +949,11 @@
      "description": "",
      "leads_to": {
       "kind": "stop",
-      "print": "The metric stays as it is. The failing check stays on this machine."
+      "print": "The metric stays as it is."
      }
     }
    ],
-   "requires": "job:improve_before"
+   "requires": "job:improve_check_added"
   },
   "demo.improve.done": {
    "header": "Done",
