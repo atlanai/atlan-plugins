@@ -14,7 +14,7 @@ then uses signed-in Atlan Trident and the local accuracy runner to check a metri
 
 ## Principles
 
-- The opening request starts the job and shows its first card. Only a reply to an open card records a pick, including an improvement intent typed in their own words.
+- A stated intent is never asked again. Pass an opening request to improve an existing or shipped agent as `job start --intent improve`; the flow records that choice before the first card. Plain demo requests start without an intent.
 - Read state, then act. Each result's `state` says where the job stands; never rely on memory.
 - The toolkit decides where the flow goes. Do what each result's `next` says, and go back to the flow only
   through it.
@@ -41,7 +41,7 @@ Start with the command below. Its result supplies the toolkit command, tracker a
 the opening card is the first visible response. For command details only, load `analytics-toolkit`.
 
 1. `python3 "<skill-dir>/../analytics-toolkit/scripts/toolkit.py" job start --flow "<skill-dir>/flow.json" --samples "<skill-dir>/assets"`, where `<skill-dir>`
-   is this skill's directory. It starts the job, or resumes it where it stands.
+   is this skill's directory. Add `--intent improve` when they ask to improve an existing or shipped agent. It starts the job, or resumes it where it stands.
 2. Do what the result's `next` says. A question: `question get <id>`, ask it, and on their reply
    `question choose <option-id>`.
 3. Carry on with each result's `next` until it is `stop`.

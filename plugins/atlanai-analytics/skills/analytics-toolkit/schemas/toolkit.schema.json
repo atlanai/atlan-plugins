@@ -10,6 +10,11 @@
     "questions"
   ],
   "properties": {
+    "intents": {
+      "type": "object",
+      "additionalProperties": {"type": "string"},
+      "description": "Opening intent names mapped to question.option IDs. job start --intent records the choice only for a new job, before showing a card."
+    },
     "job": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*$",

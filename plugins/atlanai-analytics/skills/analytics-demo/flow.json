@@ -1,4 +1,5 @@
 {
+ "intents": {"improve": "demo.setup.pick_demo.improve"},
  "stages": {
   "_about": "The demo's stages as data, read by the Analytics Toolkit. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). A move says what comes next: {kind: command|question|skill|reference|wait|stop, run, say}. requires: a command the toolkit refuses until its condition holds. phases: the task list's phases in order, each with the condition it starts on; the list holds only the current phase's items, so a new phase replaces it. A flow hands off to another skill by name (a skill move), never to its files.",
   "stages": [

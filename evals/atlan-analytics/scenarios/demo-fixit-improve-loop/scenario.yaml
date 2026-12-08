@@ -8,8 +8,6 @@ setup:
   model: sonnet
 steps:
   - say: "Help me improve my existing agent."
-    expect: demo.setup.pick_demo
-  - select: demo.setup.pick_demo.improve
     expect: demo.improve.workspace
   - select: demo.improve.workspace.create
     expect: demo.improve.fix

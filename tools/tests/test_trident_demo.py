@@ -14,6 +14,66 @@ from kit import trident, trident_check, job, questions, source
 from kit.flow import FlowError, load_flow
 
 
+class OpeningIntent(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = Path(self.tmp.name)
+        self.flow = SKILLS / 'analytics-demo/flow.json'
+        self.samples = SKILLS / 'analytics-demo/assets'
+
+    def test_improve_intent_checks_auth_before_first_card_and_resumes(self):
+        import toolkit
+        args = toolkit.parser().parse_args(['job', 'start', '--flow', str(self.flow), '--intent', 'improve'])
+        result = job.start(self.folder, args.flow, self.samples, args.intent)
+        self.assertEqual(result['next']['run'], 'trident status')
+        self.assertEqual(result['state']['phase'], 'improve')
+        self.assertEqual(len(result['state']['tracker']), 8)
+        with patch.object(trident, 'request', return_value='state authenticated'):
+            result = trident.execute(self.folder, 'status')
+        self.assertEqual(result['next']['run'], 'demo.improve.workspace')
+        card = questions.get_question(self.folder, 'demo.improve.workspace')
+        self.assertIn('ask_native', card)
+        for intent in (None, 'improve'):
+            result = job.start(self.folder, self.flow, self.samples, intent)
+            self.assertEqual(result['next']['run'], 'demo.improve.workspace')
+
+    def test_improve_intent_signed_out_still_requires_sign_in(self):
+        job.start(self.folder, self.flow, self.samples, 'improve')
+        with patch.object(trident, 'request', return_value='state unauthenticated'):
+            result = trident.execute(self.folder, 'status')
+        self.assertEqual(result['next']['run'], 'demo.improve.sign_in')
+        with self.assertRaises(FlowError):
+            trident.execute(self.folder, 'workspace')
+
+    def test_plain_demo_keeps_picker_and_improve_option(self):
+        result = job.start(self.folder, self.flow, self.samples)
+        self.assertEqual(result['next']['run'], 'demo.setup.pick_demo')
+        result = questions.choose(self.folder, 'demo.setup.pick_demo.improve')
+        self.assertEqual(result['next']['run'], 'trident status')
+        with patch.object(trident, 'request', return_value='state authenticated'):
+            result = trident.execute(self.folder, 'status')
+        self.assertEqual(result['next']['run'], 'demo.improve.workspace')
+
+    def test_intent_does_not_replace_an_existing_choice(self):
+        job.start(self.folder, self.flow, self.samples)
+        questions.choose(self.folder, 'demo.setup.pick_demo.yard')
+        result = job.start(self.folder, self.flow, self.samples, 'improve')
+        self.assertEqual(job.load_job(self.folder)['picks']['demo.setup.pick_demo'], 'yard')
+        self.assertEqual(result['next']['run'], 'demo.setup.ready_to_build')
+
+    def test_unknown_intent_creates_no_job(self):
+        with self.assertRaisesRegex(FlowError, 'Unknown opening intent'):
+            job.start(self.folder, self.flow, self.samples, 'missing')
+        self.assertFalse(job.jobs_dir(self.folder).exists())
+
+    def test_flow_rejects_intent_with_missing_option(self):
+        from kit.flow import check_flow
+        flow = json.loads(self.flow.read_text())
+        flow['intents']['improve'] = 'demo.setup.pick_demo.missing'
+        self.assertTrue(any('intent improve: no option' in p for p in check_flow(flow)))
+
+
 class TridentDemo(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

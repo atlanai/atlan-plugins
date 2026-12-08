@@ -95,12 +95,15 @@ def load_job(folder):
     return job
 
 
-def start(folder, flow_path, samples=None):
+def start(folder, flow_path, samples=None, intent=None):
     flow = load_flow(flow_path)
+    if intent is not None and intent not in flow.get('intents', {}):
+        raise FlowError(f'Unknown opening intent {intent!r} for {flow["job"]}.')
     p = job_path(folder, flow['job'])
     job = json.loads(p.read_text()) if p.exists() else None
     if job is None:
         job = adopt(folder, flow) or {'picks': {}, 'answers': []}
+    opening = not p.exists() and not job.get('adopted')
     job.update(name=flow['job'], flow=str(Path(flow_path).expanduser().resolve()))
     if samples:
         job['samples'] = str(Path(samples).expanduser().resolve())
@@ -108,6 +111,10 @@ def start(folder, flow_path, samples=None):
     job['_folder'] = str(Path(folder).expanduser().resolve())
     back = resume_check(job)
     save_job(folder, job)
+    if opening and intent is not None:
+        # Use the same option effects and routing as an explicit picker reply, before showing any card.
+        from kit.questions import choose
+        return choose(folder, flow['intents'][intent])
     job['_resumed'] = bool(job['picks'])   # this call only: the whole list goes to the new session
     try:
         return reply(folder, job, {'status': 'resumed' if job['picks'] else 'started', 'job': job['name']}, back)

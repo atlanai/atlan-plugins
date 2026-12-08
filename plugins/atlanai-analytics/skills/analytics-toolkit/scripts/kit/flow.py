@@ -97,6 +97,12 @@ def check_flow(flow):
         return problems
     questions = {k: q for k, q in flow['questions'].items() if not k.startswith('_')}
 
+    for intent, option in (flow.get('intents') or {}).items():
+        qid, _, oid = option.rpartition('.')
+        q = questions.get(qid) or {}
+        if not any(o.get('id') == oid for o in (q.get('options') or []) + (q.get('extra_options') or [])):
+            problems.append(f'intent {intent}: no option {option}')
+
     def cond(c, where):
         kind = c.lstrip('!').partition(':')[0]
         if kind not in CONDITIONS:

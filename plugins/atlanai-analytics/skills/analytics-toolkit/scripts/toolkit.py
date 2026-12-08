@@ -96,6 +96,7 @@ def parser():
     job = verbs('job', "A skill's job: its flow, picks and run")
     s = job.add_parser('start', help="Start or resume the job from a skill's flow.json")
     s.add_argument('--flow', required=True); s.add_argument('--samples')
+    s.add_argument('--intent', help='Opening intent declared by the flow; applied only to a new job')
     # `status` too: a Codex run asked for `job status` and was refused (final round 3, PR 270 at b2624d3c).
     job.add_parser('state', aliases=['status'], help='Stage, what is open, the next question, due chips, the tracker')
     t = job.add_parser('tasks', help='Record whether this session keeps a task list')
@@ -173,7 +174,7 @@ def main(argv=None):
         if args.noun == 'trident':
             from kit.trident import execute
             result = execute(f, args.verb, getattr(args, 'name', None), getattr(args, 'sample', 'yard'), getattr(args, 'action', None))
-        elif cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
+        elif cmd == ('job', 'start'): result = start(f, args.flow, args.samples, args.intent)
         elif cmd in (('job', 'state'), ('job', 'status')):
             job = load_job(f)
             result = reply(f, job, {})
