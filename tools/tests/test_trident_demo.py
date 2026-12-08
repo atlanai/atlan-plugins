@@ -200,6 +200,15 @@ class TridentDemo(unittest.TestCase):
             result = trident_check.check(self.folder, j, 'before')
         self.assertTrue(j['improve_before'])
 
+    def test_remote_evidence_does_not_bury_the_tracker_and_relay(self):
+        j = job.load_job(self.folder)
+        j['improve'] = {'scorers': {'example': {'verdicts': 'detail' * 10000}},
+                        'issue': {'label': 'Preview', 'preview': True, 'insights': 'detail' * 10000}}
+        result = job.reply(self.folder, j, {'status': 'ok'})
+        self.assertLess(len(json.dumps(result)), 8000)
+        self.assertEqual(len(result['state']['tracker']), 8)
+        self.assertIn('relay', result)
+
     def test_key_is_private_and_rotated_once(self):
         with patch.object(Path, 'home', return_value=self.folder), patch.object(trident, 'request', return_value={
                 'api_key': 'opaque-test-key'}) as remote:

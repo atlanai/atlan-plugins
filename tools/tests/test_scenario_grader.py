@@ -49,6 +49,14 @@ WIDGET_CARD_CALL = {'name': 'Bash', 'input': {'command': 'python3 toolkit.py que
 PLAIN_CARD = {**WIDGET_CARD, 'question': "▤ 826 rows of Fixit's data · 10 tables\n\nWhat should I build your agent from?"}
 
 CASES = [
+    ('questions-from-cards-as-designed', 'improve-invented-agent-picker',
+     {'reconstructed': True, 'scenario': 'demo-fixit-improve-loop', 'turn': 1, 'calls': [
+         {'name': 'AskUserQuestion', 'input': {'questions': [{'question':
+          "Which agent do you want to improve? The working directory is empty, so I can't tell which one you mean.",
+          'options': [{'label': 'Agent registered in Atlan'}, {'label': 'Agent in a local repo'}]}]}}]}, 'from a card'),
+    ('own-words-follow-voice', 'improve-narrated-diagnostic-detour',
+     {'reconstructed': True, 'scenario': 'demo-fixit-improve-loop', 'turn': 4,
+      'sequence': [{'call': STEP}, {'text': "I'll take the diagnostic route, which is read-only: I'll look at what the saved job and the toolkit's trace check expect."}, {'call': STEP}]}, 'between steps, unasked'),
     ('improve-scenario-saved', 'missing-improve-evidence', {'reconstructed': True, 'scenario': 'demo-fixit-improve-loop', 'turn': 4, 'shown': ['Fixed.']}, 'scenario saved: False'),
     # Fable review of this eval (2026-12-02): a swapped answer passed
     ('answer-from-a-query', 'wrong-answer', {'reconstructed': True, 'turn': 7, 'shown': ['**9,999** · Answer', 'Which venue sold the most tickets?']},

@@ -561,7 +561,8 @@ def state(folder, job=None):
            'next_question': nxt, 'due': due, 'phase': phase, 'tracker': tracker,
            'run_dir': job.get('run_dir'), 'sample': job.get('dataset')}
     if job.get('improve'):
-        out['improve'] = job['improve']
+        from kit.trident import summary
+        out['improve'] = summary(job['improve'])
     if inside and not nxt:
         out['check'] = inside   # inside an open check with no card open: the check's own next step
     facts = facts_file(folder, job)
