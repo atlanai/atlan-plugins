@@ -836,7 +836,8 @@ def _edge_key(e: dict) -> tuple:
 
 
 def _measure_graph(unit: dict, source: str, measures: dict[str, str] | None,
-                   table_of: dict[str, str] | None, model_graph: list[dict] | None
+                   table_of: dict[str, str] | None, model_graph: list[dict] | None,
+                   renames: dict | None = None
                    ) -> tuple[list[dict], list[tuple[str, str]], set, bool]:
     """The relationships a statement may join along, the columns its DAX measures read on
     other tables, the relationship changes its measures make, and whether its measures need
@@ -869,14 +870,14 @@ def _measure_graph(unit: dict, source: str, measures: dict[str, str] | None,
     named = {x for x in specs if x}
     if not named:
         return graph, extra, set(), False
-    used = {k for sp in named for k in _spec_keys(sp)}
+    used = {k for sp in named for k in _spec_keys(sp) if _spec_edge(graph, k, renames) is not None}
     if len(named) == 1 and all(x == next(iter(named)) for x in specs):
-        return _apply_spec(graph, next(iter(named))), extra, used, False
+        return _apply_spec(graph, next(iter(named)), renames), extra, used, False
     spec = next(iter(named))
     if len(named) == 1 and all(k[0] == "use" for k in spec):
         ends = set()
         for k in spec:
-            hit = _spec_edge(graph, k[1])
+            hit = _spec_edge(graph, k[1], renames)
             if hit is not None:
                 ends |= {_bare(graph[hit].get("from_table")), _bare(graph[hit].get("to_table"))}
         read = {_bare(t) for t in (unit.get("warehouse_tables") or [])[1:]}
@@ -966,20 +967,24 @@ def _relationship_spec(m: dict, measures: dict[str, str] | None, tmap: dict, src
     return frozenset(out)
 
 
-def _spec_edge(graph: list[dict], ends: frozenset) -> int | None:
+def _spec_edge(graph: list[dict], ends: frozenset, renames: dict | None = None) -> int | None:
+    # DAX names model columns. Relationship edges name their warehouse sources.
+    if renames:
+        ends = frozenset((renames.get((table, column), column).lower(), table)
+                         for column, table in ends)
     return next((i for i, e in enumerate(graph)
                  if frozenset({(str(e.get("from_column") or "").lower(), _bare(e.get("from_table"))),
                                (str(e.get("to_column") or "").lower(), _bare(e.get("to_table")))})
                  == ends), None)
 
 
-def _apply_spec(graph: list[dict], spec: frozenset) -> list[dict]:
+def _apply_spec(graph: list[dict], spec: frozenset, renames: dict | None = None) -> list[dict]:
     """The graph a measure's relationship changes leave: USERELATIONSHIP activates its
     relationship and deactivates the others between the same two tables; CROSSFILTER Both
     filters both ways, None filters nothing (the relationship is not walked), OneWay one way."""
     out = [dict(e) for e in graph]
     for k in sorted(spec, key=lambda x: x[0] != "use"):
-        hit = _spec_edge(out, k[1])
+        hit = _spec_edge(out, k[1], renames)
         if hit is None:
             continue
         if k[0] == "use":

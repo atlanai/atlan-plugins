@@ -472,7 +472,7 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                     renames=renames)))
             return _joined_statements(unit, parts, rules, dialect)
         graph, extra, userel, split = _measure_graph(unit, source, measures, table_of,
-                                                     model_graph)
+                                                     model_graph, renames)
         if calc_language and measures and table_of:
             # A CALCULATED COLUMN the visual groups or filters by is a row expression; one that
             # reads a related table's column (RELATED) reads it through the relationship, so
