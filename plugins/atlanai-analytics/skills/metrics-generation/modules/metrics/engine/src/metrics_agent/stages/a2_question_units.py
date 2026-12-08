@@ -573,6 +573,16 @@ def body(ctx: stage.Ctx) -> None:
             native = _native_for(u["measures"], logical_home_of, native_by_logical,
                                  measure_home if (not u["measures"] and measure_home) else wh,
                                  logical_of)
+            if native and len(wh) == 2 and facts.get("vendor") == "powerbi":
+                # An isolated native lookup has both its original query and a joinable
+                # projection. Only row aggregates can switch to the joined population.
+                home = native["logical"].lower()
+                if all(lineage[t].get("native_sql") and lineage[t].get("statement") for t in wh):
+                    from metrics_agent.plugs.readers.mquery import native_lookup_aggregates
+                    if (logical_to_physical.get(home) == wh[0]
+                            and any(r.get("from_table", "").lower() == home for r in facts["relationships"])
+                            and native_lookup_aggregates(u["measures"], measures, home)):
+                        native = None
 
             def _source_names(names: list[str]) -> list[str]:
                 return _unit_source_columns(names, native, wh, source_of)
