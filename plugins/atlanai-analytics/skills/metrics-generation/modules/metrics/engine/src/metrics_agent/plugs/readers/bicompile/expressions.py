@@ -329,6 +329,7 @@ class _UnitContext:
         # lookup date set (`_lookup_key`): any key, a date or not.
         self.lookup_keys: dict[tuple[str, str], dict] = {}
         self.graph: list[dict] = []
+        self.lookup_scalars: set[str] = set()
         self.text_key = False
         self.source_compared = False
         # (warehouse table, bare, lower; model column, lower) -> the column the table reads it
