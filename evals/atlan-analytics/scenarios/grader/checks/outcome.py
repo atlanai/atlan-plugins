@@ -85,3 +85,21 @@ def first_score_below_full(r):
     low = raw <= 0 or raw < floor
     return Result(first < 1 and not low, evidence + f', column names only {raw:.0%}' +
                   (f', below {floor:.0%}' if raw < floor else ', none right' if raw <= 0 else ''))
+
+
+@check('improve-scenario-saved', 'outcome',
+       'One isolated case fails before, passes after, and is saved in a dataset related to the agent')
+def improve_scenario(r):
+    job = json_of(r.path / 'project/.atlan-analytics/demo-job.json') or {}
+    state = job.get('improve', {})
+    before, after = state.get('before', {}), state.get('after', {})
+    def measured(result, rate):
+        return (result.get('rows') == 1 and result.get('all', {}).get('n') == 1
+                and result.get('all', {}).get('pass_rate') == rate and not result.get('isolation_unverified'))
+    saved = state.get('scenario', {})
+    ok = (measured(before, 0) and measured(after, 1) and state.get('released_version')
+          and saved.get('record_id') and saved.get('dataset_id') == state.get('dataset_id')
+          and saved.get('agent_id') == state.get('agent_id') and saved.get('relationship') == 'evaluates'
+          and job.get('improve_scenario'))
+    return Result(bool(ok), f"before: {before.get('score_line')}; after: {after.get('score_line')}; "
+                           f"released: {bool(state.get('released_version'))}; scenario saved: {bool(saved)}")

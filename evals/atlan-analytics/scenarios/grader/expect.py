@@ -169,6 +169,9 @@ def expand(spec: dict, plugins: Path) -> dict:
             text = welcome[:1]
         else:
             text = [fill(line, ctx) for line in text if line and '{free_text}' not in line and '{given}' not in line]
+            # Runtime values are checked against the returned card by the delivery gate.
+            # A literal placeholder is not user-facing wording.
+            text = [line for line in text if not re.search(r'\{[\w.]+\}', line)]
         # Options a question tool leaves out when there are more than it shows (the flow's overflow).
         left_out = [fill(o['label'], ctx) for o in (q.get('options') or []) if isinstance(o, dict) and o['id'] in q.get('overflow', [])] \
             if q.get('max_native_options') and len(options) > q['max_native_options'] else []

@@ -60,6 +60,7 @@ checks:
     task-list-as-shipped: run
     task-list-follows-work: run
   outcome:
+    improve-scenario-saved: {skip: "This journey does not save an improve scenario on an agent."}
     metrics-built-and-checked: run
     kept-where-picked: run
     score-rises-after-fix: run   # the owner, 2026-12-04: higher than the first score, ~80%; 100% is not expected

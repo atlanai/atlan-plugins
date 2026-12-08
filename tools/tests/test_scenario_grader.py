@@ -49,6 +49,7 @@ WIDGET_CARD_CALL = {'name': 'Bash', 'input': {'command': 'python3 toolkit.py que
 PLAIN_CARD = {**WIDGET_CARD, 'question': "▤ 826 rows of Fixit's data · 10 tables\n\nWhat should I build your agent from?"}
 
 CASES = [
+    ('improve-scenario-saved', 'missing-improve-evidence', {'reconstructed': True, 'scenario': 'demo-fixit-improve-loop', 'turn': 4, 'shown': ['Fixed.']}, 'scenario saved: False'),
     # Fable review of this eval (2026-12-02): a swapped answer passed
     ('answer-from-a-query', 'wrong-answer', {'reconstructed': True, 'turn': 7, 'shown': ['**9,999** · Answer', 'Which venue sold the most tickets?']},
      "not in a query result: ['9999']"),
@@ -1225,6 +1226,39 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                                              {'call': COLLECT_DONE}]},
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
+
+    def test_improve_sequence_expects_runtime_card_values_not_placeholders(self):
+        from grader.expect import expand
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-improve-loop/scenario.yaml').read_text())
+        expected = expand(spec, ROOT / 'plugins')['stops']['demo.improve.fix']
+        self.assertEqual(expected['question'], 'Apply this metric change?')
+        self.assertFalse(any('{improve_' in line for line in expected['text']))
+
+    def test_improve_requires_measured_scores_release_and_saved_relationship(self):
+        from types import SimpleNamespace
+        from grader.checks.outcome import improve_scenario
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'project/.atlan-analytics/demo-job.json'
+            path.parent.mkdir(parents=True)
+            run = SimpleNamespace(path=Path(root))
+            self.assertFalse(improve_scenario(run).ok)
+            state = {'before': {'rows': 1, 'all': {'n': 1, 'pass_rate': 0}},
+                     'after': {'rows': 1, 'all': {'n': 1, 'pass_rate': 1}},
+                     'released_version': 2, 'dataset_id': 'dataset_example', 'agent_id': 'agent_example',
+                     'scenario': {'record_id': 'record_example', 'dataset_id': 'dataset_example',
+                                  'agent_id': 'agent_example', 'relationship': 'evaluates'}}
+            def write():
+                path.write_text(json.dumps({'improve': state, 'improve_scenario': True}))
+            write()
+            self.assertTrue(improve_scenario(run).ok)
+            for key in ('before', 'after', 'released_version', 'scenario'):
+                saved = state.pop(key)
+                write()
+                self.assertFalse(improve_scenario(run).ok, key)
+                state[key] = saved
+            state['before']['isolation_unverified'] = 1
+            write()
+            self.assertFalse(improve_scenario(run).ok)
 
     def test_a_low_first_score_fixed_to_full_passes(self):
         # Audit #15 (the owner, 2026-12-03): hard questions start the demo near 40%, and the fix loop reaches 100%

@@ -28,6 +28,7 @@ checks:
     task-list-as-shipped: run
     task-list-follows-work: run
   outcome:
+    improve-scenario-saved: run
     metrics-built-and-checked: {skip: "Prepared context; signed-in Trident improve journey, no build or dashboard."}
     kept-where-picked: {skip: "Prepared context; signed-in Trident improve journey, no build or dashboard."}
     score-rises-after-fix: {skip: "Requires signed-in Trident and fresh local harness runs; unit tests refuse unmeasured results."}
