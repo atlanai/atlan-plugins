@@ -150,6 +150,39 @@ class TridentDemo(unittest.TestCase):
         result = job.reply(self.folder, j, {}, {'kind': 'command', 'run': 'trident workspace'})
         self.assertIn('without narration', result['relay'])
 
+    def test_apply_reuses_version_builder_and_editor_with_conditional_append(self):
+        from kit import metrics
+        j = job.load_job(self.folder)
+        j.update(improve_before=True, run_dir=str(self.folder),
+                 improve={'evals': str(self.folder), 'artifacts': {'metric:Gross Margin': 'metric_example'}})
+        j['picks']['demo.improve.fix'] = 'apply'
+        head = {'etag': 'head-tag', 'version_ordinal': 1, 'version_id': 'one', 'metadata': {}}
+        changed = {'version_id': 'two', 'current_releases': {'latest': {'version_id': 'ver_two'}}}
+        with patch.object(trident_check, 'request', side_effect=[head, {}, changed]) as remote, \
+                patch.object(trident_check, 'skill_command', return_value={'status': 'ok', 'metadata': {'definition': {}}}) as version, \
+                patch.object(metrics, '_edit_fix', return_value=(0, {'status': 'ok'})) as edit, \
+                patch.object(job, 'load_job', return_value=j):
+            trident_check.apply_fix(self.folder, j)
+        self.assertEqual(version.call_args.args[:3], ('accuracy-check', 'accuracy', 'version'))
+        self.assertEqual(remote.call_args_list[1].kwargs['if_match'], 'head-tag')
+        self.assertEqual(remote.call_args_list[1].args[1], 'registry:/artifacts/metric/metric_example/versions')
+        edit.assert_called_once()
+        j['picks'].pop('demo.improve.fix')
+        with patch.object(trident_check, 'request') as remote, self.assertRaises(FlowError):
+            trident_check.apply_fix(self.folder, j)
+        remote.assert_not_called()
+
+    def test_baseline_tool_failure_is_not_a_metric_failure(self):
+        j = job.load_job(self.folder)
+        j.update(improve_issues=True, improve_check_added=True, improve={'evals': str(self.folder)})
+        measured = {'all': {'n': 1, 'pass_rate': 0}, 'rows': 1, 'classes': {'no_sql': 1}}
+        with patch.object(trident_check, 'measured', return_value=measured), self.assertRaisesRegex(FlowError, 'wrong measure'):
+            trident_check.check(self.folder, j, 'before')
+        measured['classes'] = {'wrong_result': 1}
+        with patch.object(trident_check, 'measured', return_value=measured):
+            result = trident_check.check(self.folder, j, 'before')
+        self.assertTrue(j['improve_before'])
+
     def test_key_is_private_and_rotated_once(self):
         with patch.object(Path, 'home', return_value=self.folder), patch.object(trident, 'request', return_value={
                 'api_key': 'opaque-test-key'}) as remote:

@@ -667,6 +667,8 @@ def reply(folder, job, result, move=None):
         # 8**." above the score card (final round 15, PR 270 at 75cbb2cb, turn 8).
         relay.append('End your message with print exactly as it is: the same words and line breaks, nothing added, and '
                      'no line of yours just before it that says its content again (no score, count or summary, no bold).')
+    if (result.get('next') or {}).get('kind') in ('command', 'skill', 'reference'):
+        relay.append('Run next without narration between steps. Read the whole result, including its tracker and relay; never pipe it through a filter.')
     if relay:
         result['relay'] = ' '.join(relay)
     return result
@@ -690,6 +692,6 @@ def guard(job, command):
 
 def skill_command(skill, command, *args):
     """Invoke a skill's public command by name, keeping path resolution in the toolkit."""
-    if (skill, command) != ('accuracy-check', 'check'):
+    if skill != 'accuracy-check' or command not in ('check', 'accuracy'):
         raise FlowError('Unknown skill command.')
     return run([SKILLS / skill / 'scripts' / (command + '.py'), *args])

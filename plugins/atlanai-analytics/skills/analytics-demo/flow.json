@@ -57,7 +57,7 @@
       "when": "!job:improve_before",
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Run the loaded one-case set at {evals} with the existing runner, fresh agents and isolation checks, baseline and raw. The improve journey already authorizes this check. Then trident check before. Do not show the normal check cards."
+      "say": "Resume the already loaded and confirmed one-case set at {evals}; do not start, load or confirm another set. Test the local snapshot at {run}, using its query runner, with fresh agents and isolation checks, baseline and raw. The check handoff supplies execution and context_source. Then trident check before. Return to the calling flow without normal check cards."
      },
      {
       "when": "picked:demo.improve.fix.skip",
@@ -65,9 +65,8 @@
      },
      {
       "when": "job:improve_apply_picked",
-      "kind": "skill",
-      "run": "accuracy-check",
-      "say": "Apply the one fix already written in {evals}/fixes.json through your existing Apply it path for context in Atlan: read the head, ACC version, append with its etag, release latest, then metrics edit --evals {evals} --fix 1. Then trident check applied. Ask no additional card."
+      "kind": "command",
+      "run": "trident check apply"
      },
      {
       "when": "!job:improve_applied",
@@ -78,7 +77,7 @@
       "when": "!job:improve_after",
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Test again on the same set at {evals}, as variant v1, using a fresh agent and the released metric. Then trident check after. Do not show the normal check cards."
+      "say": "Test the same set at {evals}, variant v1, with a fresh agent reading the changed local snapshot at {run} and using its query runner. trident check applied verified the remote release. Then trident check after. Return to the calling flow without normal check cards."
      },
      {
       "when": "!job:improve_scenario",

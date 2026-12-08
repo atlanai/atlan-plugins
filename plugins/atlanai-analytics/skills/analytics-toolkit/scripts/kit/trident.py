@@ -20,7 +20,7 @@ class APIError(FlowError):
         super().__init__(f'Atlan refused {path} (HTTP {status}).')
 
 
-def request(method, path, body=None, *, key=None, workspace=None):
+def request(method, path, body=None, *, key=None, workspace=None, if_match=None):
     """The only network boundary. Never include a credential or response body in errors."""
     if key:
         if path != '/otel/v1/traces':
@@ -34,6 +34,8 @@ def request(method, path, body=None, *, key=None, workspace=None):
         except HTTPError as error:
             raise APIError(error.code, path) from None
     args = ['atlanai', 'auth', 'status'] if path == 'auth' else ['atlanai', 'api', method.lower(), path]
+    if if_match:
+        args += ['--header', 'If-Match:' + if_match]
     if body is not None:
         args += ['--input', '-']
     proc = subprocess.run(args, input=json.dumps(body) if body is not None else None,
@@ -266,6 +268,19 @@ def issue_view(issues, scorers):
         'insights': scorers}
 
 
+def summary(state):
+    """Keep the action and relay visible; full traces and judgments live in the side page."""
+    out = {k: state[k] for k in ('workspace_name', 'agent_link', 'counts', 'scenario') if k in state}
+    if 'traces' in state:
+        out['traces_completed'] = sum(r.get('status') == 'completed' for r in state['traces'].values())
+    if 'issue' in state:
+        out['issue'] = {k: v for k, v in state['issue'].items() if k in ('label', 'preview', 'text')}
+    for phase in ('before', 'after'):
+        if phase in state:
+            out[phase] = state[phase]['score_line']
+    return out
+
+
 def execute(folder, verb, name=None, sample='yard', action=None):
     job = load_job(folder)
     if job['picks'].get('demo.setup.pick_demo') != 'improve':
@@ -304,7 +319,7 @@ def execute(folder, verb, name=None, sample='yard', action=None):
             return check(folder, job, action)
         job['improve_' + verb] = True
     save_job(folder, job)
-    result = {'status': 'ok', 'improve': state}
+    result = {'status': 'ok', 'improve': summary(state)}
     if verb == 'ship':
         result['show_first'] = f"{state['counts']['metric']} metrics and {state['counts']['sql_query']} saved queries. {state['agent_link']}"
     if verb == 'ship':

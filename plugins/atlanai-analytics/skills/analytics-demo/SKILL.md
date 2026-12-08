@@ -1,6 +1,6 @@
 ---
 name: analytics-demo
-description: "Guided Atlan Analytics demo: build a sample agent or improve one with traces and a checked metric fix. Use when asked to try Analytics or improve an existing demo agent. Not for own data (analytics-build)."
+description: "Improve an existing agent or try Atlan Analytics on a sample. Use when asked to improve my existing agent, improve a shipped agent or try Analytics. Not for building on own data (analytics-build)."
 ---
 
 # Atlan Analytics demo
@@ -14,6 +14,7 @@ then uses signed-in Atlan Trident and the local accuracy runner to check a metri
 
 ## Principles
 
+- The opening request starts the job and shows its first card. Only a reply to an open card records a pick, including an improvement intent typed in their own words.
 - Read state, then act. Each result's `state` says where the job stands; never rely on memory.
 - The toolkit decides where the flow goes. Do what each result's `next` says, and go back to the flow only
   through it.

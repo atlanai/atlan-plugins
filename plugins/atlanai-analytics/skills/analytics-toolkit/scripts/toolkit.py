@@ -142,7 +142,7 @@ def parser():
         t = trident.add_parser(verb)
         if verb == 'workspace': t.add_argument('--name')
         if verb in ('ship', 'traces'): t.add_argument('--sample', default='yard', choices=['yard'])
-        if verb == 'check': t.add_argument('action', choices=['add', 'before', 'applied', 'after', 'save'])
+        if verb == 'check': t.add_argument('action', choices=['add', 'before', 'apply', 'applied', 'after', 'save'])
     return p
 
 
