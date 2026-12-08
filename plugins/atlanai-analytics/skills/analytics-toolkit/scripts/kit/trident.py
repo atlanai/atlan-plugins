@@ -281,6 +281,8 @@ def execute(folder, verb, name=None, sample='yard', action=None):
             state.update(workspace_id=got['id'], workspace_name=got.get('display_name') or got['name'])
         elif verb == 'ship':
             ship(folder, job, state)
+            from kit.trident_check import local_context
+            local_context(folder, job)
         elif verb == 'traces':
             traces(folder, job, state)
         elif verb == 'insights':
@@ -298,5 +300,5 @@ def execute(folder, verb, name=None, sample='yard', action=None):
     if verb == 'ship':
         result['show_first'] = f"{state['counts']['metric']} metrics and {state['counts']['sql_query']} saved queries. {state['agent_link']}"
     if verb == 'ship':
-        result['side_view'] = project(jobs_dir(folder) / 'improve', 'view')
+        result['side_view'] = project(job['run_dir'], 'view')
     return reply(folder, job, result)

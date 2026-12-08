@@ -617,6 +617,9 @@ def snapshot(run, engine_dir=None):
     and the dashboard are the chat's."""
     import side_view
     run = Path(run)
+    improve = read_json(run / 'improve.json', dict, {})
+    if improve:
+        return {'v': 1, 'updated': _now(), 'title': 'Fixit job profit agent', 'improve': improve}
     f = RunFacts(run, engine_dir)
     flow = f.interaction.get('flow') if f.interaction.get('flow') in ('demo', 'dashboard') else 'build'
     demo = flow == 'demo'

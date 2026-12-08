@@ -138,6 +138,25 @@ class TridentDemo(unittest.TestCase):
         with self.assertRaises(FlowError):
             questions.choose(self.folder, 'demo.improve.done.done')
 
+    def test_accuracy_result_returns_to_its_calling_journey(self):
+        sys.path.insert(0, str(SKILLS / 'accuracy-check/scripts'))
+        import accuracy
+        for step in ('before', 'after'):
+            move = {'kind': 'command', 'run': 'trident check ' + step}
+            with patch.object(accuracy, 'job_here', return_value={'check_return': {
+                    'evals': str(self.folder), 'move': move}}):
+                self.assertEqual(accuracy.after_result(self.folder, True), move)
+
+    def test_side_page_reads_improve_state_without_a_build(self):
+        import side_page
+        state = {'workspace_name': 'Fixit agent (demo)', 'traces': {}, 'issue': {'preview': True},
+                 'diff': 'Gross Margin calls it offcut.', 'before': {'score_line': '0 of 1 right'}}
+        (self.folder / 'improve.json').write_text(json.dumps(state))
+        self.assertEqual(side_page.snapshot(self.folder)['improve'], state)
+        state['after'] = {'score_line': '1 of 1 right'}
+        (self.folder / 'improve.json').write_text(json.dumps(state))
+        self.assertEqual(side_page.snapshot(self.folder)['improve']['after']['score_line'], '1 of 1 right')
+
     def test_flow_resumes_commands_without_extra_cards(self):
         j = job.load_job(self.folder)
         j['improve_status'] = True

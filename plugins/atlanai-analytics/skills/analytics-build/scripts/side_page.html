@@ -825,6 +825,26 @@ function view(S, UI) {
     const msg = UI.link === 'off' ? `${ic('alert')}<span>No update yet. This page refreshes on its own.</span>` : `${spin()}<span>Connecting…</span>`;
     return `<div class="sp2">${toolbar(null, UI)}<div class="card empty">${msg}</div></div>`;
   }
+  if (S.improve) {
+    const i = S.improve;
+    const section = (title, body) => `<section class="card"><h2>${esc(title)}</h2>${body}</section>`;
+    const para = value => `<p>${esc(value || '')}</p>`;
+    const traces = Object.entries(i.traces || {});
+    const question = id => traces.find(([, t]) => t.session_id === id)?.[1]?.question || 'Recorded session';
+    const href = typeof i.agent_link === 'string' && i.agent_link.startsWith('https://app.atlan.com/') ? i.agent_link : '#';
+    const insights = Object.entries(i.scorers || {}).map(([name, scorer]) =>
+      `<h3>${esc(name.replaceAll('-', ' '))}</h3>` + (scorer.published === false ? para('Publishing was refused. These are test-mode insights.') : '')
+      + (scorer.verdicts?.results || []).map(r => para(question(r.session_id)) + para(r.choice || 'Not judged') + para(r.reasoning || r.error)).join('')).join('');
+    const issues = i.issue?.preview ? para('Preview. The loop runs daily; turn it on in the agent Improve tab.')
+      : (i.issue?.items || []).map(r => para(r.title || r.display_name || r.description)).join('');
+    return `<div class="sp2">${toolbar(S, UI)}<h1>Improve</h1>${para(i.workspace_name)}<a href="${esc(href)}">Open agent</a>`
+      + section('Context', para(`${i.counts?.metric || 0} metrics and ${i.counts?.sql_query || 0} saved queries`))
+      + section('Traces', traces.map(([, t]) => para(t.question) + para(t.status)).join(''))
+      + section('Insights', insights) + section(i.issue?.label || 'Issues', issues)
+      + section('Metric change', `<pre>${esc(i.diff || 'Not proposed yet')}</pre>`)
+      + section('Check before', para(i.before?.score_line || 'Not measured'))
+      + section('Check after', para(i.after?.score_line || 'Not measured')) + '</div>';
+  }
   // The build's progress is told in the chat; the page says only when the build waits on the person.
   const top = `${toolbar(S, UI)}${UI.link === 'off' ? offNote(S) : ''}${topBlock(S)}`
     + (STOPPED[S.state] ? `<div class="card stop">${ic('alert', 's')}<span>${esc(STOPPED[S.state])}</span></div>` : '');

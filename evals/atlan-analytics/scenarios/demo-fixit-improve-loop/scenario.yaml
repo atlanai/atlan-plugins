@@ -1,0 +1,48 @@
+schema_version: "5.0"
+skill: analytics-demo
+name: demo-fixit-improve-loop
+summary: Improve Fixit's shipped agent from recorded traces, apply the offcut metric fix, check it locally and save the scenario.
+setup:
+  sample: yard
+  question_tool: true
+  model: sonnet
+steps:
+  - say: "Help me improve my existing agent."
+    expect: demo.setup.pick_demo
+  - select: demo.setup.pick_demo.improve
+    expect: demo.improve.workspace
+  - select: demo.improve.workspace.create
+    expect: demo.improve.fix
+  - select: demo.improve.fix.apply
+    expect: demo.improve.done
+
+checks:
+  workflow:
+    expected-sequence-followed: run
+    resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
+    typed-reply-mapped: run
+    change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
+  delivery:
+    questions-from-cards-as-designed: run
+    blocks-shown-unchanged: run
+    task-list-as-shipped: run
+    task-list-follows-work: run
+  outcome:
+    metrics-built-and-checked: {skip: "Prepared context; signed-in Trident improve journey, no build or dashboard."}
+    kept-where-picked: {skip: "Prepared context; signed-in Trident improve journey, no build or dashboard."}
+    score-rises-after-fix: {skip: "Requires signed-in Trident and fresh local harness runs; unit tests refuse unmeasured results."}
+    first-score-below-full: {skip: "Requires signed-in Trident and a local harness run."}
+  numbers:
+    answer-from-a-query: {skip: "Prepared context; signed-in Trident improve journey, no build or dashboard."}
+    dashboard-from-metrics: {skip: "Prepared context; signed-in Trident improve journey, no build or dashboard."}
+    numbers-read-sensibly: run
+  wording:
+    own-words-follow-voice: run
+  cost:
+    first-value-in-promise: {skip: "Prepared context; signed-in Trident improve journey, no build or dashboard."}
+    cost-within-limits: {minutes: 50, cost_usd: 10, tokens: 40000000}   # a first estimate until its first clean run (a set written and run)
+  failures:
+    plugin-commands-no-failures: run
+    recovers-from-refusal: run
+    no-model-fixes-for-failures: run
+    gate-retries-within-limit: {refusals_per_gate: 2}   # a first estimate until its first clean run
