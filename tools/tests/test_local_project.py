@@ -1,5 +1,6 @@
 """Project setup, source preservation and real read-only DuckDB query contracts."""
 import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -19,6 +20,23 @@ import context_contracts as mine
 from trident.powerbi_file import inspect_file, measure_type
 
 HAS_DUCKDB = importlib.util.find_spec('duckdb') is not None
+
+
+def execute_cli(run, raw, stdin=False):
+    path = run.root / 'request.json'
+    if not stdin:
+        path.write_text(raw, encoding='utf-8')
+    proc = subprocess.run([sys.executable, '-I', str(SCRIPTS / 'project.py'), '--run-dir', str(run.root),
+                           'execute', '-' if stdin else str(path)], input=raw if stdin else None,
+                          capture_output=True, text=True)
+    if proc.stderr:
+        raise AssertionError(proc.stderr)
+    return proc.returncode, json.loads(proc.stdout)
+
+
+def sql_hash(query):
+    payload = {'sql': query['sql'], 'parameters': query.get('parameters', {})}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
 def model():
@@ -306,10 +324,12 @@ class DuckDBFlow(unittest.TestCase):
 
     def test_native_parameter_binding_executes_exact_value(self):
         query = {'sql': 'SELECT SUM(cost) AS value FROM site.work WHERE kind=$p0', 'parameters': {'p0': 'rework'}}
-        self.assertEqual(query['parameters'], {'p0': 'rework'})
-        answer = self.run.execute(query)
+        code, answer = execute_cli(self.run, json.dumps(query))
+        self.assertEqual(code, 0, answer)
         self.assertEqual(answer['rows'], [['14.75']])
         self.assertTrue(answer['columns'][0]['type'].startswith('DECIMAL'))
+        self.assertEqual((answer['sql'], answer['parameters'], answer['sql_hash']),
+                         (query['sql'], query['parameters'], sql_hash(query)))
 
     def test_publish_readback_restart_retrieve_fresh_answer(self):
         # The Atlan Trident transport is a test double; DuckDB execution is real.
@@ -476,9 +496,56 @@ class SQLiteFlow(unittest.TestCase):
         self.assertFalse((self.estate / 'prepared/analytics.sqlite').exists())
 
     def test_native_parameter_binding_executes_exact_value(self):
-        query = {'sql': 'SELECT SUM(cost) AS value FROM site.work WHERE kind=:p0', 'parameters': {'p0': 'rework'}}
-        self.assertEqual(query['parameters'], {'p0': 'rework'})
-        self.assertEqual(self.run.execute(query)['rows'], [[14.75]])
+        query = {'sql': 'SELECT SUM(cost) AS value FROM site.site.work WHERE kind=:p0', 'parameters': {'p0': 'rework'}}
+        for stdin in (False, True):
+            with self.subTest(stdin=stdin):
+                code, answer = execute_cli(self.run, json.dumps(query), stdin)
+                self.assertEqual(code, 0, answer)
+                self.assertEqual(answer['rows'], [[14.75]])
+                self.assertEqual((answer['sql'], answer['parameters'], answer['sql_hash']),
+                                 (query['sql'], query['parameters'], sql_hash(query)))
+
+    def test_execute_error_identifies_the_attempted_statement(self):
+        query = {'sql': 'SELECT missing FROM site.work WHERE kind=:kind', 'parameters': {'kind': 'build'}}
+        for stdin in (False, True):
+            with self.subTest(stdin=stdin):
+                code, error = execute_cli(self.run, json.dumps(query), stdin)
+                self.assertEqual((code, error['status']), (2, 'blocked'))
+                self.assertIn('SQLite could not complete the query', error['message'])
+                self.assertEqual((error['sql'], error['parameters'], error['sql_hash']),
+                                 (query['sql'], query['parameters'], sql_hash(query)))
+
+    def test_compact_execute_result_identifies_the_statement(self):
+        query = {'sql': "SELECT '" + 'x' * 80 + "' AS value FROM site.work"}
+        query['sql'] += ' CROSS JOIN site.work b CROSS JOIN site.work c CROSS JOIN site.work d'
+        code, answer = execute_cli(self.run, json.dumps(query))
+        self.assertEqual(code, 0, answer)
+        complete = json.loads(Path(answer['result_file']).read_text())
+        self.assertEqual(len(complete['rows']), 81)
+        for result in (complete, answer):
+            self.assertEqual((result['sql'], result['sql_hash']), (query['sql'], sql_hash(query)))
+
+    def test_compact_execute_keeps_oversized_statement_in_private_result(self):
+        parameters = {f'kind_{n}': f'category_{n}' for n in range(200)}
+        bindings = ', '.join(':' + name for name in parameters)
+        query = {'sql': f'SELECT COUNT(*) FROM site.work WHERE kind IN ({bindings})', 'parameters': parameters}
+        code, answer = execute_cli(self.run, json.dumps(query), stdin=True)
+        self.assertEqual(code, 0)
+        self.assertLessEqual(len(json.dumps(answer).encode()) + 1, 4096)
+        self.assertTrue({'sql', 'parameters'}.isdisjoint(answer))
+        self.assertEqual(answer['sql_hash'], sql_hash(query))
+        receipt = Path(answer['result_file'])
+        self.assertEqual(receipt.stat().st_mode & 0o777, 0o600)
+        complete = json.loads(receipt.read_bytes())
+        self.assertTrue(all(complete[k] == v for k, v in query.items()))
+        self.assertEqual(complete['sql_hash'], answer['sql_hash'])
+
+    def test_stdin_and_file_enforce_the_same_request_limits(self):
+        for raw in ('{', '[]', '{"sql":"SELECT 1","padding":"' + 'é' * 2_000_000 + '"}'):
+            with self.subTest(length=len(raw)):
+                file_result = execute_cli(self.run, raw)
+                self.assertEqual(file_result[0], 2)
+                self.assertEqual(execute_cli(self.run, raw, stdin=True), file_result)
 
     def test_publish_readback_restart_retrieve_fresh_answer(self):
         import sqlite3
