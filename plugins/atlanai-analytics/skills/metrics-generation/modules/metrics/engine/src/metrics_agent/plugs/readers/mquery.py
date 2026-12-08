@@ -39,6 +39,7 @@ import contextlib
 import contextvars
 import pathlib
 import re
+from collections import Counter
 
 # Kept for callers that publish an M expression rather than parse it. NOTHING in this module
 # truncates any more: `raw_expression` is recorded whole (guardrail 8) and the FROM scan is
@@ -996,22 +997,66 @@ def _native_statement_role(table: dict) -> tuple | None:
     return name, statement, list(zip(cols, outputs))
 
 
-def _separate_native_roles(tables: list[dict], relationships: list[dict]) -> None:
-    """Plan a declared relationship between two projections of the same source.
-    Without separate table names their relationship becomes a self-edge and the
-    compiler either refuses the grouping or reads both roles from the measure's query.
+def native_lookup_aggregates(names: list[str], measures: dict, home: str) -> bool:
+    """Whether every displayed DAX measure aggregates this table's rows in their visual context.
+
+    A table iterator, context modifier, or another table's measure can require a different
+    population. Keep such a visual on its original native source until its whole expression
+    has a cross-query rule.
     """
+    from .bicompile.joins import _expanded_tokens
+    from .bicompile.parser import _table_ref
+
+    aggregates = {"SUM", "COUNT", "COUNTROWS", "DISTINCTCOUNT", "AVERAGE", "MIN", "MAX",
+                  "STDEV.P", "STDEV.S", "VAR.P", "VAR.S"}
+    scalar = aggregates | {"COALESCE", "IF", "DIVIDE", "BLANK"}
+    formulas = {name: m["formula"] for name, m in measures.items()
+                if m.get("formula_language") == "dax" and m.get("formula")
+                and str(m.get("home_table") or "").lower() == home}
+    for name in names:
+        tokens = _expanded_tokens(formulas.get(name.lower(), ""), formulas)
+        if not any(kind == "func" and value.upper() in aggregates for kind, value in tokens):
+            return False
+        for index, (kind, value) in enumerate(tokens):
+            if kind == "col":  # an unresolved reference, including a foreign measure
+                return False
+            if kind in {"qualified", "quoted_qualified"} and _table_ref(value).lower() != home:
+                return False
+            if kind == "func" and tokens[index + 1:index + 2] == [("lparen", "(")]:
+                if value.upper() not in scalar:
+                    return False
+            elif kind == "func" or (kind == "str" and value.startswith("'")):
+                if value.strip("'").replace("''", "'").lower() != home:
+                    return False
+    return bool(names)
+
+
+def _separate_native_roles(tables: list[dict], relationships: list[dict]) -> None:
+    """Expose related native projections as separate tables to the relational planner."""
     by_role = {str(t.get("logical_name") or "").casefold(): t for t in tables
                if (t.get("source_lineage") or {}).get("native_sql")
                and not t["source_lineage"].get("refusal")}
     names = {t["name"].lower() for t in tables}
     prepared = {}
+    preserve_native = set()
+    edge_count = Counter(str(rel.get(end) or "").casefold() for rel in relationships
+                         for end in ("from_table", "to_table"))
     for rel in relationships:
         left = by_role.get(str(rel.get("from_table") or "").casefold())
         right = by_role.get(str(rel.get("to_table") or "").casefold())
-        if not left or not right or left is right or left["name"].lower() != right["name"].lower():
+        if not left or not right or left is right:
             continue
         lin, other = left["source_lineage"], right["source_lineage"]
+        distinct_sources = left["name"].lower() != right["name"].lower()
+        if distinct_sources:
+            # A single lookup edge can use the ordinary relationship planner on the
+            # two complete result sets. Leave alternative paths and bridge grains alone.
+            if (not lin.get("native_sql") or not other.get("native_sql") or not lin.get("database")
+                    or not rel.get("is_active") or rel.get("cardinality") != "M:1"
+                    or rel.get("cross_filter") != "single"
+                    or any(c.get("is_calculated") for t in (left, right) for c in t["columns"])
+                    or any(edge_count[t["logical_name"].casefold()] != 1 for t in (left, right))):
+                continue
         connection = str(lin.get("connection") or "").lower()
         if (not connection.endswith(".snowflakecomputing.com")
                 or connection != str(other.get("connection") or "").lower()
@@ -1020,13 +1065,16 @@ def _separate_native_roles(tables: list[dict], relationships: list[dict]) -> Non
         roles = [(t, _native_statement_role(t)) for t in (left, right)]
         if all(role and role[0] not in names for t, role in roles):
             prepared.update({t["logical_name"]: (t, role) for t, role in roles})
+            if distinct_sources:
+                preserve_native.update(t["logical_name"] for t, role in roles)
     aliases = [role[0] for _, role in prepared.values()]
     if len(set(aliases)) != len(aliases):
         return
     for table, (name, stmt, cols) in prepared.values():
         lin = table["source_lineage"]
-        lin.pop("native_sql")
-        lin.pop("native_columns", None)
+        if table["logical_name"] not in preserve_native:
+            lin.pop("native_sql")
+            lin.pop("native_columns", None)
         lin.update(object_kind="statement", statement=stmt)
         table["name"] = name
         for column, output in cols:
