@@ -292,6 +292,9 @@ class _Parser:
     def expr(self) -> str:
         if self._dax and self._kw("VAR"):
             # A VAR block is an expression in its own right and may open any argument.
+            boundary = self._captured_calendar_boundary()
+            if boundary is not None:
+                return boundary
             return self._var_block()
         if self._dax:
             return self._dax_binary(0)
@@ -3700,6 +3703,60 @@ class _Parser:
         """`MAX(dates)` / `LASTDATE(dates)` of the same date column: the row's last date."""
         head, inner = _call_head(toks)
         return head in ("MAX", "LASTDATE") and self._column_arg(inner) == col
+
+    def _captured_calendar_boundary(self) -> str | None:
+        """A scalar calendar MIN/MAX, captured before FILTER(ALL(calendar), ...)."""
+        t = self.t[self.i:]
+        if (len(t) < 12 or t[1][0] != "func" or t[2] != ("op", "=")
+                or t[3] not in (("func", "MIN"), ("func", "MAX"))
+                or t[4][0] != "lparen" or t[6:10] != [
+                    ("rparen", ")"), ("func", "RETURN"), ("func", "CALCULATE"), ("lparen", "(")]):
+            return None
+        end, args = _call_args(t, 9)
+        if end != len(t) - 1 or len(args) != 2:
+            return None
+        value, filt = args
+        col = self._column_arg(t[5:6])
+        head, inner = _call_head(filt)
+        parts = _split_top(inner) if head == "FILTER" else []
+        if col is None or len(parts) != 2 or len(parts[1]) != 3:
+            return None
+        table_op, table = _call_head(parts[0])
+        left, op, var = parts[1]
+        opening = t[3][1] == "MIN"
+        if (table_op != "ALL" or self._table_arg(table) != col[1] or not col[1]
+                or self._column_arg([left]) != col or op != ("op", "<" if opening else "<=")
+                or var[0] != "func" or var[1].lower() != t[1][1].lower()):
+            return None
+        aggregate = value
+        if len(value) == 1 and value[0][0] == "col":
+            name = _column_ref(value[0][1]).lower()
+            aggregate = _tokens(self.measures.get(name, ""), self.language)
+        fn, column = _call_head(aggregate)
+        if fn != "SUM" or self._column_arg(column) is None:
+            return None
+        model_col = ((_table_ref(t[5][1]) or "").lower(), _column_ref(t[5][1]).lower())
+        if not self.ctx or not str(self.ctx.types.get(model_col, "")).lower().startswith(
+                ("date", "timestamp")):
+            return None
+        if (self.row_level or self.date_set or self.row_filter
+                or self.window is not None or self.slot_drops or self.slot_keep is not None
+                or self.ctx.expanded(col[1]) - {col[1]}):
+            raise CompileError("calendar boundary needs an unexpanded calendar in the visual context")
+        if any((e.get("cross_filter") or "").lower() in ("both", "bothdirections", "bidirectional")
+               for e in self.ctx.graph):
+            raise CompileError("calendar boundary under a bidirectional relationship is not compiled")
+        col = self._date_column(t[5:6], "a calendar boundary")
+        if self.slots is None:
+            raise _TimeIntelligence()
+        sub = self._child(value, row_filter=None, inlining=self.inlining, share_vars=True)
+        sub.date_set = _DateChain.then(None, [_DateSet("before_first" if opening else "through_last", col)])
+        try:
+            sql = sub.parse()
+        finally:
+            self._absorb(sub)
+        self.i += end + 1
+        return sql
 
     def _running_dates(self, toks) -> "_DateSet | None":
         """The running-total date set as pattern libraries write it:
