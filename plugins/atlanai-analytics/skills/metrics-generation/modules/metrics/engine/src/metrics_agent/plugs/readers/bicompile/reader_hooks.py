@@ -227,6 +227,199 @@ def _item_formats(items: list[dict]) -> str:
             "value" + (f": {', '.join(fmt)}" if fmt else "") + ")")
 
 
+def _disconnected_calendars(facts):
+    if facts.get("vendor") != "powerbi":
+        return None
+    linked = {str(edge.get(k, "")).casefold() for edge in facts.get("relationships", [])
+              for k in ("from_table", "to_table")}
+    roles = {t["logical_name"].casefold(): t for t in facts["tables"] if t.get("logical_name")
+             and t["logical_name"].casefold() not in linked and t["name"].casefold() not in linked
+             and t.get("storage_mode") == "import" and (t.get("source_lineage") or {}).get("native_sql")}
+    if len(roles) < 2:
+        return None
+    return roles, {u["unit_id"]: u for u in facts.get("usage", []) if u.get("unit_id")}
+
+
+def _captured(formula, home, bounds, types):
+    """Only row predicates over the event table; another CALCULATE could recapture a variable."""
+    toks = tokenize(formula)
+    i = 0
+    rewritten = []
+    variables = set()
+    while i + 7 < len(toks) and toks[i][1].upper() == "VAR":
+        v, eq, agg, lp, col, rp = toks[i + 1:i + 7]
+        if (v[0] != "func" or eq[1] != "=" or agg[1].upper() not in ("MIN", "MAX")
+                or lp[1] != "(" or col[0] not in ("qualified", "quoted_qualified") or rp[1] != ")"):
+            return None
+        role = _table_ref(col[1]).casefold()
+        if role == home.casefold():
+            return None
+        i += 7
+        plus_day = toks[i:i + 2] == [("op", "+"), ("num", "1")]
+        i += 2 if plus_day else 0
+        key = (role, _column_ref(col[1]).casefold(), agg[1].upper(), plus_day)
+        alias = bounds.setdefault(key, f"__period_bound_{len(bounds)}")
+        rewritten.append(f"VAR {v[1]} = [{alias}]")
+        variables.add(v[1].casefold())
+    if not rewritten or not toks[i:] or toks[i][1].upper() != "RETURN":
+        return None
+    head, inner = _call_head(toks[i + 1:])
+    args = _split_top(inner)
+    if head != "CALCULATE" or len(args) != 2:
+        return None
+    agg, agg_col = _call_head(args[0])
+    filt, filtered = _call_head(args[1])
+    parts = _split_top(filtered)
+    if agg != "DISTINCTCOUNT" or len(agg_col) != 1 or filt != "FILTER" or len(parts) != 2:
+        return None
+    if len(parts[0]) != 1 or parts[0][0][1].strip("'").replace("''", "'").casefold() != home.casefold():
+        return None
+    for kind, val in agg_col + parts[1]:
+        if kind in ("quoted_qualified", "qualified"):
+            if _table_ref(val).casefold() != home.casefold():
+                return None
+        elif kind == "func":
+            if val.casefold() not in variables | {"isblank"}:
+                return None
+        elif kind not in ("lparen", "rparen", "op", "num"):
+            return None
+    # Loose DAX date comparisons coerce a blank to day zero. Preserve the original
+    # value for ISBLANK and DISTINCTCOUNT; only the two comparison operands are coerced.
+    body = list(toks[i:])
+    seen = set()
+    for n, (kind, op) in enumerate(body):
+        if kind != "op" or op in ("&&", "||"):
+            continue
+        if op not in ("<", "<=", ">", ">=") or not 0 < n < len(body) - 1:
+            return None
+        left, right = body[n - 1], body[n + 1]
+        col, var = (left, right) if left[0] in ("qualified", "quoted_qualified") else (right, left)
+        if (col[0] not in ("qualified", "quoted_qualified") or var[0] != "func"
+                or var[1].casefold() not in variables or str(types.get(
+                    (home.casefold(), _column_ref(col[1]).casefold()), "")).casefold() not in ("date", "datetime")):
+            return None
+        seen.add(var[1].casefold())
+        for pos in (n - 1, n + 1):
+            body[pos] = ("bound_operand", f"COALESCE({body[pos][1]}, [__period_zero_date])")
+    if seen != variables:
+        return None
+    return " ".join(rewritten + [_text_of(body)])
+
+
+def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
+    idx = model.get("disconnected_bounds")
+    native = unit.get("native_source")
+    if not idx or not native or dialect not in ("duckdb", "snowflake"):
+        return None
+    roles, usages = idx
+    usage = usages.get(unit.get("unit_id"))
+    home = native["logical"]
+    if not usage or home.casefold() not in roles or any(unit.get(k) for k in
+            ("sort", "top_n", "visual_matrix", "variant_of", "parameters")):
+        return None
+    if any(t.get("group_by") or t.get("kind") != "grand_total" for t in unit.get("totals") or []):
+        return None
+    bounds, formulas = {}, {}
+    def expand(name, formula, trail):
+        if name in formulas:
+            return True
+        if name in trail or not formula:
+            return False
+        parsed = tokenize(formula)
+        kind, inner = _call_head(parsed)
+        if kind == "DIVIDE":
+            args = _split_top(inner)
+            if len(args) != 2 or not all(len(a) == 1 and a[0][0] == "col" for a in args):
+                return False
+            for a in args:
+                ref = _column_ref(a[0][1]).casefold()
+                if not expand(ref, model["measures"].get(ref), trail | {name}):
+                    return False
+            formulas[name] = formula
+        else:
+            transformed = _captured(formula, home, bounds, model["types"])
+            if not transformed:
+                return False
+            formulas[name] = transformed
+        return True
+    try:
+        for m in unit["measures"]:
+            if m.get("formula_language") != "dax" or not expand(m["name"].casefold(), m.get("formula"), set()):
+                return None
+    except CompileError:
+        return None
+    date_roles = {role for role, _, _, _ in bounds}
+    if len(date_roles) != 1 or not date_roles <= roles.keys():
+        return None
+    role = date_roles.pop()
+    dates = roles[role]
+    ds = dates["source_lineage"]
+    cols = {c["name"].casefold(): c["column"] for c in ds.get("native_columns") or [] if c.get("name") and c.get("column")}
+    types = {c["name"].casefold(): str(c["data_type"]).casefold() for c in dates["columns"]}
+    emitted = {k.casefold() for k in native["columns"]} | {v.casefold() for v in native["columns"].values()}
+    if (set(bounds.values()) | {"__period_zero_date"}).intersection(emitted | set(model["measures"])):
+        return None
+    exprs, groups = ["DATE '1899-12-30' AS __period_zero_date"], []
+    extra = {"__period_zero_date": "__period_zero_date"}
+    for (_, col, agg, plus_day), alias in bounds.items():
+        if col not in cols or types.get(col) not in ("datetime", "date"):
+            return None
+        sql = f"{agg}(d.{_ident(cols[col])})"
+        if plus_day:
+            sql = f"COALESCE({sql}, DATE '1899-12-30') + INTERVAL '1 day'"
+        exprs.append(f"{sql} AS {alias}")
+        extra[alias] = alias
+    # Use the reader's logical role: A2 can give both native projections one physical name.
+    raw_groups = [] if grand_total else usage.get("columns", [])
+    group_roles = [] if grand_total else usage.get("column_tables", [])
+    if len(raw_groups) != len(group_roles) or len(raw_groups) != len(unit.get("group_by", [])):
+        return None
+    for name, owner, source in zip(raw_groups, group_roles, unit["group_by"]):
+        if str(owner).casefold() == home.casefold():
+            continue
+        col = name.casefold()
+        if str(owner).casefold() != role or col not in cols or source.casefold() in emitted:
+            return None
+        expr = f"d.{_ident(cols[col])}"
+        if types.get(col) == "string":
+            groups.append(f"LOWER(RTRIM({expr}))")
+            expr = f"MIN({expr})"
+        else:
+            groups.append(expr)
+        exprs.append(f"{expr} AS {_ident(source)}")
+        extra[source] = source
+    predicates = []
+    for f in usage.get("filters", []):
+        col = str(f.get("column") or "").casefold()
+        if (str(f.get("table") or "").casefold() != role or col not in cols
+                or types.get(col) != "string" or f.get("op") != "in"
+                or f.get("stage") != "dimension"):
+            return None
+        values = f["value"] if isinstance(f.get("value"), list) else [f.get("value")]
+        if not values or not all(isinstance(v, str) and v.rstrip() for v in values):
+            return None
+        choices = ", ".join(f"LOWER(RTRIM({_quote(v, dialect)}))" for v in values)
+        predicates.append(f"LOWER(RTRIM(d.{_ident(cols[col])})) IN ({choices})")
+    # The compiler can be called again for variants. Do not drop a new filter carried
+    # by the unit unless it is one of the exact selections already read off the calendar.
+    selections = {(str(f["column"]).casefold(), f["op"], repr(f["value"]))
+                  for f in usage.get("filters", [])}
+    if any((str(f.get("column")).casefold(), f.get("op"), repr(f.get("value"))) not in selections
+           for f in unit.get("filters", [])):
+        return None
+    date_sql = ds["native_sql"].strip().rstrip(";")
+    period = "SELECT " + ", ".join(exprs) + f" FROM (\n{date_sql}\n) d"
+    if predicates:
+        period += " WHERE " + " AND ".join(predicates)
+    if groups:
+        period += " GROUP BY " + ", ".join(groups)
+    fact = native["sql"].strip().rstrip(";")
+    joined = f"SELECT f.*, reporting_bounds.* FROM (\n{fact}\n) f CROSS JOIN (\n{period}\n) reporting_bounds"
+    new_unit = {**unit, "native_source": {**native, "sql": joined, "columns": {**native["columns"], **extra}},
+                "filters": [], "totals": [], "measures": [{**m, "formula": formulas[m["name"].casefold()]} for m in unit["measures"]]}
+    return new_unit, {**model, "measures": {**model["measures"], **formulas}, "disconnected_bounds": None}
+
+
 class FormulaCompiler:
     """The compile part of the reader socket (`sockets.BIReader`), shared by the built-in
     readers. A reader mixes it in and declares its `languages`; A3 calls `prepare` once per
@@ -353,7 +546,7 @@ class FormulaCompiler:
         # off its rows per unit (`fixedtables`).
         from metrics_agent.plugs.readers import fixedtables as _fixed  # noqa: PLC0415
         fixed = _fixed.index(facts, facts.get("relationships") or [])
-        return {"columns": cols_of, "measures": measure_formulas, "params": tp,
+        return {"disconnected_bounds": _disconnected_calendars(facts), "columns": cols_of, "measures": measure_formulas, "params": tp,
                 "calc_groups": calc_groups, "fixed": fixed, "interactions": interactions,
                 "labels": labels,
                 "table_of": table_of, "declared": declared, "graph": graph,
@@ -372,6 +565,24 @@ class FormulaCompiler:
         if model is None:
             return compile_unit(unit, rules, dialect, columns=columns, logical=logical,
                                 table_of=table_of, types=types)
+        captured = _with_calendar_bounds(unit, model, dialect)
+        if captured is not None:
+            def compile_bounds(pair):
+                bound_unit, bound_model = pair
+                return self.compile_unit(bound_unit, rules, dialect, model=bound_model, columns=columns,
+                                         logical=logical, table_of=table_of, types=types)
+            result = compile_bounds(captured)
+            if result.sql and unit.get("totals"):
+                # An interval across quarters must capture its boundaries at the total grain.
+                whole = dict(unit, group_by=[], group_by_tables=[], totals=[])
+                pair = _with_calendar_bounds(whole, model, dialect, grand_total=True)
+                if pair is not None:
+                    total = compile_bounds(pair)
+                    result.totals = [{"kind": "grand_total", "group_by": [], "sql": total.sql or None,
+                                      "reason": total.reason or None}]
+                    if not total.sql:
+                        result.coverage = PARTIAL
+            return result
         tp = model["params"]
         model_measures = list(unit["measures"])
         # A filter's own expression (a condition, a Top N's ranking) names parameters too, and
@@ -472,12 +683,17 @@ class FormulaCompiler:
 from .parser import (  # noqa: E402
     _column_ref,
     _sql_string,
+    _quote,
+    _table_ref,
     tokenize,
 )
 from .expressions import (  # noqa: E402
     _call_args,
+    _call_head,
+    _split_top,
 )
 from .statements import (  # noqa: E402
+    _ident,
     _leaf_names,
     _measure_alias,
     _text_of,
