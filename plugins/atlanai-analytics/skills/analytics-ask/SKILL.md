@@ -65,7 +65,8 @@ you meant something else."
    `registry__get_artifact` and `channel: "latest"`; a missing or withdrawn release never falls
    back to a head. Keep each returned id, `version_id`, `release_id` and `channel`.
 
-**Nothing found** is an answer too: write your own SQL, and step 5's **Based on** says so.
+**Nothing found** is an answer too: write your own SQL as [past queries first](references/past-queries.md)
+says, and step 5's **Based on** says so.
 
 ## 3. Reach the data
 
@@ -133,9 +134,9 @@ good ÷ answered ratings, Q2 2026: 94.1%"). Then, in the layout of
 
 ## 6. Close the gap
 
-For missing definitions, corrections or a request to save/share the answer, follow
-[answer follow-ups](references/ask-followups.md). For a dashboard from the answers, a
-question no published metric covers, or a wrong rule, follow [next steps](references/next-steps.md).
+For missing definitions, corrections, a wrong rule, a request to save/share the answer, a
+dashboard from the answers, or a question no published metric covers, follow
+[next steps](references/next-steps.md).
 
 End with one `Next:` line: one a step above names, else "Next: ask a follow-up, or ask to
 see the SQL." A setup run ends as [retrieval](references/retrieval.md) says.

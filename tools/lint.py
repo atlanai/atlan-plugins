@@ -567,9 +567,9 @@ CROSS_SKILL_ALLOWED: dict[str, dict[str, int]] = {
         "accuracy-check/scripts/accuracy.py": 1,
         "accuracy-check/scripts/check.py": 11,
         "analytics-ask/SKILL.md": 4,
-        "analytics-ask/references/ask-followups.md": 1,
         "analytics-ask/references/dashboard.md": 4,
-        "analytics-ask/references/next-steps.md": 1,
+        "analytics-ask/references/next-steps.md": 2,   # main's #315 moved ask-followups' link here
+        "analytics-ask/references/past-queries.md": 1,   # main's #315: the query-history sources
         "analytics-ask/references/retrieval.md": 1,
         "analytics-build/SKILL.md": 2,
         "analytics-build/references/conventions.md": 2,
