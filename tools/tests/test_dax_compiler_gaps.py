@@ -95,6 +95,37 @@ class DaxCompilerGapsTest(unittest.TestCase):
         res = compile_measures(measure('DIVIDE(SUM(Sales[units_sold]), SUM(Sales[units_received]), 0, 1)'))
         self.assertNotEqual(res.coverage, 'translated')
 
+    def test_direct_date_set_variable_keeps_defining_context(self):
+        graph = [{**EDGE, 'to_column': 'calendar_date'}]
+        shift = "SAMEPERIODLASTYEAR('Date'[calendar_date])"
+        total = 'SUM(Sales[amount])'
+        def query(formula):
+            return compile_measures(measure(formula), by_year=True, graph=graph)
+        def bound(body):
+            return 'VAR PriorDates = ' + shift + ' RETURN ' + body
+        control = query(f"CALCULATE({total}, REMOVEFILTERS('Date'), {shift})")
+        self.assertEqual(control.coverage, 'translated', control.reason)
+        result = query(bound(f"CALCULATE({total}, REMOVEFILTERS('Date'), priordates)"))
+        self.assertEqual(result.coverage, 'translated', result.reason)
+        self.assertEqual(control.sql, result.sql)
+        # A nested CALCULATE would evaluate an inlined shift in a different context.
+        nested = query(bound(f"CALCULATE(CALCULATE({total}, PriorDates), 'Date'[retail_year] = 2024)"))
+        self.assertNotEqual(nested.coverage, 'translated')
+
+    def test_shifted_snapshot_totals_include_ties_and_blank_at_epoch(self):
+        import duckdb
+        from metrics_agent.plugs.readers.bicompile.units import _last_visible_group
+        db = duckdb.connect()
+        try:
+            db.execute("CREATE TABLE f (grp INT, d DATE, n INT)")
+            db.execute("INSERT INTO f VALUES (1, '2024-01-31', 3), (1, '2024-02-29', 7), "
+                       "(1, '2024-02-29', 11), (2, NULL, 1), (2, '1899-12-30', 2), "
+                       "(3, NULL, 4), (3, '1800-01-01', 9), (4, NULL, 12)")
+            sql = "SELECT grp, SUM(n) FROM f" + _last_visible_group(['grp'], 'd')
+            self.assertEqual(sorted(db.execute(sql).fetchall()), [(1, 18), (2, 3), (3, 9), (4, 12)])
+        finally:
+            db.close()
+
     # -- prior-year lookup ----------------------------------------------------------------
     def test_prior_year_lookup_reads_the_mapped_dates_through_the_key(self):
         res = compile_measures(measure('SUM(Sales[amount])', 'Sales'),
