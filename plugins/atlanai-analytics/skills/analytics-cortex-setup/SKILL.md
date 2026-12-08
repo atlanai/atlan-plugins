@@ -40,7 +40,7 @@ checks run only on an MCP connector, `mark` the steps from what the read-only qu
 
 **Run folder.** Everything this setup writes for one agent lives in `<run>` =
 `.atlan-analytics/cortex/<agent-slug>/` at the project root (slug: the `agent` value in lower case, `_` →
-`-`; agent `SALES_ANALYST` gives `sales-analyst`). Names and results only, never a secret (the
+`-`; agent `SALES_PIPELINE_CORTEX_AGENT` gives `sales-pipeline-cortex-agent`). Names and results only, never a secret (the
 agent key, and a fallback OAuth client file, stay in
 `~/.atlan/agent-credentials/<workspace id>/`):
 
