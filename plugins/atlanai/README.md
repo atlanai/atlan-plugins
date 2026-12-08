@@ -181,9 +181,11 @@ install id. A hook's event adds a session key: 16 characters of a hash of that i
 session id. An Analytics event adds a run key: the same kind of hash of the run folder's path.
 
 The hooks never see who you are, so no event carries your name, email, user or organization.
-Three events carry `mcp_session_id`, the id Atlan's gateway gave the session a call ran in. Atlan
-keeps that id with the call's user and organization, as it does for every call it records, so
-Atlan can tell whose call an event was about.
+Once a tool has made an Atlan call on this machine, every event it sends carries `mcp_session_id`,
+the id Atlan's gateway gave the session that call ran in: the event's own call where it has one,
+or else the last one that tool made here. Atlan keeps that id with the call's user and
+organization, as it does for every call it records, so Atlan can tell whose work an event was
+about. The id is kept in `~/.config/atlan-plugin/` beside the install id, one file per tool.
 
 Never sent: a prompt or a reply; a file's name, path or contents; a tool's arguments or results;
 an error's text; the name of any skill, command or tool that is not this repository's own; a

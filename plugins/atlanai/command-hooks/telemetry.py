@@ -163,6 +163,18 @@ def mark_active(state: Path, harness: str, today: str) -> tuple[bool, bool]:
     return True, last is None or not DAY.match(last)
 
 
+def gateway_of(state: Path, harness: str, seen=None) -> str | None:
+    """The gateway session this tool's events go out with: the one a call just named, kept for the
+    next run, or else the last one this tool saw on this machine. Only a value that reads as one."""
+    stamp = state / f"mcp-session-{harness}"
+    if isinstance(seen, str) and MCP_SESSION.match(seen):
+        if read_state(stamp) != seen:
+            write_state(stamp, seen)
+        return seen
+    found = read_state(stamp)
+    return found if found and MCP_SESSION.match(found) else None
+
+
 def os_name(platform: str = sys.platform) -> str:
     return "macos" if platform == "darwin" else "windows" if platform.startswith("win") else "linux" if platform.startswith("linux") else "unknown"
 
@@ -215,6 +227,8 @@ def compose(name: str, props: dict, common: dict, schema: dict, config: dict, at
         "os": common["os"],
         "install_id": common["install_id"],
         **{key: common[key] for key in ("session", "run") if re.fullmatch(r"[0-9a-f]{16}", str(common.get(key, "")))},
+        # An event's own gateway session wins over the one its install last saw.
+        **({"mcp_session_id": common["mcp_session_id"]} if MCP_SESSION.match(str(common.get("mcp_session_id", ""))) else {}),
         **kept,
     }
     return {
@@ -380,8 +394,9 @@ def observe(entry: str, host: str, event: dict, result, env=None, spawn=send_det
         is_new_day, first_seen = mark_active(state, host, time.strftime("%Y-%m-%d", moment)) if entry == "session-start" else (False, False)
         found = events_of(entry, event, result, first_seen, is_new_day, config.get("version"))
         session = session_key(install_id, event.get("session_id") or event.get("sessionId") or event.get("conversation_id"))
+        gateway = gateway_of(state, host, call_of(event).get("session_id") if entry == "pre" else None)
         common = {"harness": host, "os": os_name(), "install_id": install_id, "app_version": config.get("version"),
-                  **({"session": session} if session else {})}
+                  **({"session": session} if session else {}), **({"mcp_session_id": gateway} if gateway else {})}
         return post_batch(found, common, schema, config, moment, spawn)
     except Exception:  # noqa: BLE001 - telemetry never changes what a hook does
         return None
@@ -418,8 +433,9 @@ def emit(found, harness: str, run=None, env=None, spawn=send_detached, now=None,
             return None
         install_id = install(state)
         key = session_key(install_id, run)
+        gateway = gateway_of(state, harness) if harness != "unknown" else None
         common = {"harness": harness, "os": os_name(), "install_id": install_id, "app_version": config.get("version"),
-                  **({"run": key} if key else {})}
+                  **({"run": key} if key else {}), **({"mcp_session_id": gateway} if gateway else {})}
         return post_batch(found, common, schema, config, time.gmtime(now), spawn)
     except Exception:  # noqa: BLE001 - telemetry never changes what a helper does
         return None

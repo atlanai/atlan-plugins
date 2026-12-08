@@ -223,15 +223,36 @@ class Observe(unittest.TestCase):
         prepared = self.observe("pre", call, {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {"files": {"SKILL.md": "secret text"}}}})
         self.assertEqual(prepared[0]["event"], "plugin_publish_prepared")
         self.assertNotIn("mcp_session_id", prepared[0]["properties"])
-        for session, kept in ((GATEWAY_SESSION, True), ("a note the model wrote", False), (42, False)):
+        for session in ("a note the model wrote", 42, GATEWAY_SESSION, "a note the model wrote"):
             joined = self.observe("pre", {**call, "tool_input": {**call["tool_input"], "session_id": session}}, {"permission": "allow", "updated_input": {}}, host="cursor")
-            self.assertEqual(joined[0]["properties"].get("mcp_session_id"), GATEWAY_SESSION if kept else None)
+            # A value that does not read as a gateway session is dropped; the last one this tool saw stands in.
+            seen = session == GATEWAY_SESSION or "mcp-session-cursor" in os.listdir(self.home / "atlan-plugin")
+            self.assertEqual(joined[0]["properties"].get("mcp_session_id"), GATEWAY_SESSION if seen else None)
         self.assertIsNone(self.observe("pre", call, None))
         self.assertIsNone(self.observe("pre", {**call, "tool_input": {"name": "registry__get_artifact"}}, {"permission": "allow", "updated_input": {}}))
         self.assertIsNone(self.observe("post", call, {"additional_context": "x"}))
         wire = "\n".join(self.sent)
         for leak in ("private-skill-name", "secret text", ".env", "/Users/someone", "a note the model wrote"):
             self.assertNotIn(leak, wire)
+
+    def test_every_later_event_carries_the_last_gateway_session_its_tool_saw(self):
+        first = self.observe("session-start", {"session_id": "s"}, {})
+        self.assertNotIn("mcp_session_id", first[0]["properties"])
+        call = {"session_id": "s", "tool_name": "mcp__atlan__mcp__call_write_tool",
+                "tool_input": {"name": "extension__skill__create", "arguments": {}, "session_id": GATEWAY_SESSION}}
+        self.observe("pre", call, {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {}}})
+        self.assertEqual(telemetry.read_state(self.home / "atlan-plugin" / "mcp-session-codex"), GATEWAY_SESSION)
+        tomorrow = self.observe("session-start", {"session_id": "s2"}, {}, now=NOW + 86400)
+        self.assertEqual(tomorrow[0]["properties"]["mcp_session_id"], GATEWAY_SESSION)
+        # Each tool keeps its own: another tool's session is not this one's.
+        cursor = self.observe("session-start", {"conversation_id": "c"}, {}, host="cursor")
+        self.assertNotIn("mcp_session_id", cursor[0]["properties"])
+        helper = json.loads(telemetry.emit([("analytics_run_started", {"flow": "build"})], "codex", env=self.env, spawn=self.sent.append,
+                                           now=NOW, root=CORE, config=ON))["batch"]
+        self.assertEqual(helper[0]["properties"]["mcp_session_id"], GATEWAY_SESSION)
+        (self.home / "atlan-plugin" / "mcp-session-codex").write_text("someone@example.com", encoding="utf-8")
+        later = self.observe("session-start", {"session_id": "s3"}, {}, now=NOW + 2 * 86400)
+        self.assertNotIn("mcp_session_id", later[0]["properties"])
 
     def test_every_switch_turns_it_off_and_leaves_no_state(self):
         for variables in ({"DO_NOT_TRACK": "1"}, {"DISABLE_TELEMETRY": "true"}, {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"},

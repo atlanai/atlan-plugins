@@ -34,7 +34,7 @@ import {
   versionOf,
 } from './notices'
 import { LATEST_URL, VERSION } from './release'
-import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, operationOf, releasedIn, runnerOf, track, trackRefusal, type Config } from './telemetry'
+import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, runnerOf, track, trackRefusal, type Config } from './telemetry'
 import { TELEMETRY } from './telemetry-config'
 
 /**
@@ -548,6 +548,7 @@ export const register: Register = on => {
       }
       const session = await $.session.id()
       usedAtlan.add(session)
+      noteGateway(telemetry, session, made.session_id)
       if (ran.deny === undefined && ran.isError === true) {
         // The kind of failure, never its text; the inner tool by whose it is, never by name.
         track($, telemetry, 'tool_call_failed', { runner: runnerOf(e.tool), namespace: namespaceOf(made.name), reason: failureReason(resultText(ran)), ...joinOf(made.session_id) })

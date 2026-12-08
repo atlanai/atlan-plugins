@@ -11,7 +11,8 @@
     "os": "macos, windows, linux or unknown.",
     "install_id": "A random id made on this machine; Claude Code keeps its own, and the command hooks share one. It is also the event's anonymous id.",
     "session": "On the hooks' events. The first 16 hex characters of sha256(install_id + the harness's session id): events of one session group together, and the harness's own id is never sent.",
-    "run": "On the analytics events. The first 16 hex characters of sha256(install_id + the run folder's path): events of one analytics run group together, and the path is never sent."
+    "run": "On the analytics events. The first 16 hex characters of sha256(install_id + the run folder's path): events of one analytics run group together, and the path is never sent.",
+    "mcp_session_id": "When this tool has made an Atlan call on this machine. The id Atlan's gateway gave the session of the event's own call, or else of the last call this tool made here; kept as `mcp-session-<harness>` in the state folder. Atlan already keeps that id with the call's user and organisation."
   },
   "enums": {
     "harness": [

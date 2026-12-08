@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 
-import { FLUSH_MS, MAX_BATCH, MAX_EVENTS, analyticsOf, compose, createTelemetry, failureReason, isOn, joinOf, namespaceOf, operationOf, osOf, flush, refusalOf, releasedIn, runnerOf, sessionKey, track, type Config } from '../telemetry'
+import { FLUSH_MS, MAX_BATCH, MAX_EVENTS, analyticsOf, compose, createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, osOf, flush, refusalOf, releasedIn, runnerOf, sessionKey, track, type Config } from '../telemetry'
 import { SCHEMA, TELEMETRY } from '../telemetry-config'
 
 const ENDPOINT = 'https://telemetry.example/v1/batch'
@@ -279,6 +279,41 @@ describe('the sender', () => {
     for (const metrics of [-1, 1.5, '12', 2_000_000, true]) expect(compose('analytics_stage_reached', { ...reached, metrics }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('analytics_checks_chosen', { choice: 'run', answer: 'churn in the enterprise segment' }, COMMON, ON, AT, MESSAGE)?.properties).not.toHaveProperty('answer')
     expect(compose('analytics_intent_recorded', { topic: 'domain' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+  })
+
+  test('carries the last gateway session on every later event, and leaves it for the next process', async () => {
+    const shared = '/Users/someone/.config/atlan-plugin/mcp-session-claude_code'
+    const OTHER = 'mcp_session_01JZYXWVTSRQPNMKJHGFEDCBA9'
+    const first = world({ store: { 'telemetry.install_id': INSTALL } })
+    const telemetry = createTelemetry(ON)
+    // Before any Atlan call there is nothing to carry.
+    track(first.$, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
+    await flush(first.$, telemetry)
+    expect(first.sent[0]?.body.batch[0]?.properties).not.toHaveProperty('mcp_session_id')
+    // Only a value that reads as a gateway session is kept.
+    noteGateway(telemetry, 'session-1', 'someone@example.com')
+    expect(telemetry.gateway.size).toBe(0)
+    noteGateway(telemetry, 'session-1', GATEWAY_SESSION)
+    track(first.$, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
+    track(first.$, telemetry, 'publish_prepared', { operation: 'skill_create', ...joinOf(OTHER) })
+    await flush(first.$, telemetry)
+    const [later, own] = first.sent[1]!.body.batch
+    expect(later?.properties.mcp_session_id).toBe(GATEWAY_SESSION)
+    // An event's own gateway session wins, and becomes the one the install last saw.
+    expect(own?.properties.mcp_session_id).toBe(OTHER)
+    expect(first.files[shared]).toBe(`${OTHER}\n`)
+    // A later process starts from the file, before it has made a call of its own.
+    const second = world({ files: { [shared]: `${OTHER}\n` }, store: { 'telemetry.install_id': INSTALL } })
+    const again = createTelemetry(ON)
+    track(second.$, again, 'install_active', { surface: 'terminal', interactive: true })
+    await flush(second.$, again)
+    expect(second.sent[0]?.body.batch[0]?.properties.mcp_session_id).toBe(OTHER)
+    // A file that does not hold one is ignored.
+    const third = world({ files: { [shared]: 'someone@example.com\n' }, store: { 'telemetry.install_id': INSTALL } })
+    const quiet = createTelemetry(ON)
+    track(third.$, quiet, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
+    await flush(third.$, quiet)
+    expect(third.sent[0]?.body.batch[0]?.properties).not.toHaveProperty('mcp_session_id')
   })
 
   test('shares the active day with every Claude Code process on the machine', async () => {
