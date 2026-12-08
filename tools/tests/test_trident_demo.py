@@ -209,6 +209,18 @@ class TridentDemo(unittest.TestCase):
         self.assertEqual(len(result['state']['tracker']), 8)
         self.assertIn('relay', result)
 
+    def test_apply_pick_and_resume_use_the_same_command(self):
+        j = job.load_job(self.folder)
+        j['run_dir'] = str(self.folder)
+        for flag in ('status', 'signed_in', 'workspace', 'ship', 'traces', 'insights', 'issues', 'check_added', 'before'):
+            j['improve_' + flag] = True
+        job.save_job(self.folder, j)
+        questions.get_question(self.folder, 'demo.improve.fix')
+        picked = questions.choose(self.folder, 'demo.improve.fix.apply')
+        resumed = job.reply(self.folder, job.load_job(self.folder), {})
+        self.assertEqual(picked['next']['run'], 'trident check apply')
+        self.assertEqual(resumed['next']['run'], picked['next']['run'])
+
     def test_key_is_private_and_rotated_once(self):
         with patch.object(Path, 'home', return_value=self.folder), patch.object(trident, 'request', return_value={
                 'api_key': 'opaque-test-key'}) as remote:

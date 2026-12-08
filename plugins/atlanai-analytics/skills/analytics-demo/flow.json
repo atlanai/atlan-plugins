@@ -936,9 +936,8 @@
      "label": "Apply it",
      "description": "",
      "leads_to": {
-      "kind": "skill",
-      "run": "accuracy-check",
-      "say": "Apply the one fix already written in {evals}/fixes.json through your existing Apply it path for context in Atlan: read the head, ACC version, append with its etag, release latest, then metrics edit --evals {evals} --fix 1. Then trident check applied. Ask no additional card."
+      "kind": "command",
+      "run": "trident check apply"
      },
      "effect": "job.flag",
      "flag": "improve_apply_picked"

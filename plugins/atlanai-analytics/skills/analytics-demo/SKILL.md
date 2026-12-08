@@ -30,6 +30,7 @@ then uses signed-in Atlan Trident and the local accuracy runner to check a metri
   a rule change. Everything else is fixed by the flow.
 - The blocks are the product. Questions and UI elements come from the tools and are shown as given. Keep no
   task list of your own.
+- Speak at cards, not between steps, including before loading the toolkit. Show the blocks as given; only a host request for progress calls for a brief progress line.
 - Numbers come from the tools, never from you.
 - The accuracy check tests the sample's own 8 questions (`assets/<sample>/evals/`), each with its trusted SQL;
   the demo drafts no questions. A person's own data gets questions written by eval-generation.
