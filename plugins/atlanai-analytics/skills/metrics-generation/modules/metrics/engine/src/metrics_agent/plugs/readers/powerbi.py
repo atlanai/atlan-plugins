@@ -3061,7 +3061,7 @@ def parse(path: pathlib.Path, report_index: dict | None = None,
         # The model's own name where `.platform` carries one. Without it a model is known by
         # its GUID, and the GUID is what would reach every card a person reads.
         "model_name": _crawler.display_name(root) or root.name,
-        "tables": _mquery.attach_native_statements(tables),
+        "tables": _mquery.attach_native_statements(tables, relationships),
         "measures": measures,
         "relationships": relationships,
         "usage": usage,

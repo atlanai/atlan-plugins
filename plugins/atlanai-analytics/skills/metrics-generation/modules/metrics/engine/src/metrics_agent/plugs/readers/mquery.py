@@ -926,7 +926,7 @@ def qualified(lineage: dict) -> str | None:
     return ".".join([*(p.lower() for p in parts), obj]) if parts else obj
 
 
-def attach_native_statements(tables: list[dict]) -> list[dict]:
+def attach_native_statements(tables: list[dict], relationships: list[dict] | None = None) -> list[dict]:
     """Say, in the common format, which tables are a SQL statement — so no stage reads M.
 
     A partition whose source is a native query is the query's RESULT SET, and A3 compiles
@@ -959,7 +959,78 @@ def attach_native_statements(tables: list[dict]) -> list[dict]:
              "column": quoted.get((c.get("source_column") or c["name"]).lower(),
                                   c.get("source_column") or c["name"])}
             for c in t.get("columns") or []]
+    _separate_native_roles(tables, relationships or [])
     return tables
+
+
+def _native_statement_role(table: dict) -> tuple | None:
+    """Give exact projection names simple output aliases for the relational planner."""
+    import sqlglot
+    from sqlglot import exp
+    from sqlglot.errors import SqlglotError
+
+    lin = table["source_lineage"]
+    sql = lin["native_sql"].strip().rstrip(";")
+    try:
+        query = sqlglot.parse_one(sql, dialect="snowflake")
+    except SqlglotError:
+        return None
+    if not isinstance(query, exp.Select):
+        return None
+    # Stars and case-ambiguous projections cannot bind a model column to one output.
+    projected = {}
+    for col in query.selects:
+        name = col.args.get("alias") if isinstance(col, exp.Alias) else (
+            col.this if isinstance(col, exp.Column) else None)
+        if not isinstance(name, exp.Identifier) or name.name.lower() in projected:
+            return None
+        projected[name.name.lower()] = name.sql(dialect="snowflake")
+    cols = [c for c in table["columns"] if not c.get("is_calculated")]
+    keys = [str(c.get("source_column") or c["name"]).lower() for c in cols]
+    outputs = ["src_" + _slug(k) for k in keys]
+    if not keys or not projected.keys() >= set(keys) or len(set(outputs)) != len(outputs):
+        return None
+    projection = ", ".join(f"q.{projected[k]} AS {v}" for k, v in zip(keys, outputs))
+    statement = f"SELECT {projection}\nFROM ({sql}) q"
+    name = "power_query.native." + _slug(table["logical_name"]) + "__native_query"
+    return name, statement, list(zip(cols, outputs))
+
+
+def _separate_native_roles(tables: list[dict], relationships: list[dict]) -> None:
+    """Plan a declared relationship between two projections of the same source.
+    Without separate table names their relationship becomes a self-edge and the
+    compiler either refuses the grouping or reads both roles from the measure's query.
+    """
+    by_role = {str(t.get("logical_name") or "").casefold(): t for t in tables
+               if (t.get("source_lineage") or {}).get("native_sql")
+               and not t["source_lineage"].get("refusal")}
+    names = {t["name"].lower() for t in tables}
+    prepared = {}
+    for rel in relationships:
+        left = by_role.get(str(rel.get("from_table") or "").casefold())
+        right = by_role.get(str(rel.get("to_table") or "").casefold())
+        if not left or not right or left is right or left["name"].lower() != right["name"].lower():
+            continue
+        lin, other = left["source_lineage"], right["source_lineage"]
+        connection = str(lin.get("connection") or "").lower()
+        if (not connection.endswith(".snowflakecomputing.com")
+                or connection != str(other.get("connection") or "").lower()
+                or lin.get("database") != other.get("database")):
+            continue
+        roles = [(t, _native_statement_role(t)) for t in (left, right)]
+        if all(role and role[0] not in names for t, role in roles):
+            prepared.update({t["logical_name"]: (t, role) for t, role in roles})
+    aliases = [role[0] for _, role in prepared.values()]
+    if len(set(aliases)) != len(aliases):
+        return
+    for table, (name, stmt, cols) in prepared.values():
+        lin = table["source_lineage"]
+        lin.pop("native_sql")
+        lin.pop("native_columns", None)
+        lin.update(object_kind="statement", statement=stmt)
+        table["name"] = name
+        for column, output in cols:
+            column["source_column"] = output
 
 
 # ── what the table IS: Power Query steps (readers/mquery_steps) ───────────────────────────
