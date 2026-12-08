@@ -2055,7 +2055,8 @@ _CONTEXT_TESTS = {"SELECTEDVALUE", "HASONEVALUE", "ISFILTERED", "ISINSCOPE", "IS
 
 def _row_tokens(toks: list) -> list:
     """`toks` as far as they name the tables whose rows they aggregate: without the arguments
-    of the context tests (`_CONTEXT_TESTS`), and of a CALCULATE without its filter arguments
+    of context tests or a RELATED lookup on the current row, and without a CALCULATE
+    filter argument
     (a filter on a dimension's column is read through the relationship from the table the
     expression aggregates, not as rows of the dimension)."""
     out, i = [], 0
@@ -2063,6 +2064,12 @@ def _row_tokens(toks: list) -> list:
         k, v = toks[i]
         if k == "func" and i + 1 < len(toks) and toks[i + 1][0] == "lparen":
             up = v.upper()
+            if up == "RELATED":
+                end, args = _call_args(toks, i + 1)
+                if end is not None and len(args) == 1 and len(args[0]) == 1 \
+                        and args[0][0][0] in ("qualified", "quoted_qualified"):
+                    i = end + 1
+                    continue
             if up in _CONTEXT_TESTS or up in ("CALCULATE", "CALCULATETABLE"):
                 end, args = _call_args(toks, i + 1)
                 if end is not None:

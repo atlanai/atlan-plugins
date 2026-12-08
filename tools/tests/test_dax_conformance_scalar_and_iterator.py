@@ -9,6 +9,7 @@ Power BI's own answer:
 """
 import importlib.util
 from pathlib import Path
+import sqlite3
 import sys
 import unittest
 from unittest import mock
@@ -71,6 +72,37 @@ class DaxConformanceTest(unittest.TestCase):
         got = self.compile(name, **kw)
         self.assertTrue(got.sql, got.reason)
         return ' '.join(got.sql.split())
+
+    def test_related_lookup_keeps_iterator_table_as_the_measure_home(self):
+        graph = [{'from_table': 'movements', 'from_column': 'bin_id',
+                  'to_table': 'bins', 'to_column': 'bin_id', 'cardinality': 'M:1',
+                  'cross_filter': 'single', 'is_active': True, 'kind': 'relationship'}]
+        formulas = {'work': 'SUMX(Movements, Movements[pieces] * RELATED(Bins[effort]))',
+                    'unassigned': 'COUNTROWS(FILTER(Movements, ISBLANK(RELATED(Bins[bin_id]))))'}
+        unit = {'unit_id': 'u', 'warehouse_tables': ['bins', 'movements'],
+                'join_graph': graph, 'group_by': [], 'filters': [],
+                'measures': [{'name': n, 'formula': f, 'formula_language': 'dax'}
+                             for n, f in formulas.items()]}
+        result = bicompile.compile_unit(
+            unit, self.rules, 'duckdb', measures=formulas,
+            columns={'movements': {'bin_id', 'pieces'}, 'bins': {'bin_id', 'effort'}},
+            table_of={'movements': 'movements', 'bins': 'bins'})
+        self.assertTrue(result.sql, result.reason)
+        with sqlite3.connect(':memory:') as db:
+            db.executescript('CREATE TABLE movements(bin_id, pieces);'
+                             'INSERT INTO movements VALUES (2, 4), (2, 3), (9, 11);'
+                             'CREATE TABLE bins(bin_id, effort);'
+                             'INSERT INTO bins VALUES (2, 5), (3, 7);')
+            self.assertEqual(db.execute(result.sql).fetchall(), [(35, 1)])
+
+        for inactive, card in ((True, 'M:1'), (False, 'M:M')):
+            with self.subTest(inactive=inactive, cardinality=card):
+                edge = dict(graph[0], is_active=not inactive, cardinality=card)
+                refused = bicompile.compile_unit(
+                    dict(unit, join_graph=[edge]), self.rules, 'duckdb', measures=formulas,
+                    columns={'movements': {'bin_id', 'pieces'}, 'bins': {'bin_id', 'effort'}},
+                    table_of={'movements': 'movements', 'bins': 'bins'})
+                self.assertFalse(refused.sql, refused.sql)
 
     # -- `^` before the sign
     def test_power_binds_tighter_than_unary_minus(self):
