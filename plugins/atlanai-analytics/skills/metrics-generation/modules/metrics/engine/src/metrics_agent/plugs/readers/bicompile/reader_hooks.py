@@ -240,7 +240,7 @@ def _disconnected_calendars(facts):
     return roles, {u["unit_id"]: u for u in facts.get("usage", []) if u.get("unit_id")}
 
 
-def _captured(formula, home, bounds, types):
+def _captured(formula, home, bounds, types, row_markers):
     """Only row predicates over the event table; another CALCULATE could recapture a variable."""
     toks = tokenize(formula)
     i = 0
@@ -265,6 +265,10 @@ def _captured(formula, home, bounds, types):
         return None
     head, inner = _call_head(toks[i + 1:])
     args = _split_top(inner)
+    zero = head == "COALESCE" and len(args) == 2 and args[1] == [("num", "0")]
+    if zero:
+        head, inner = _call_head(args[0])
+        args = _split_top(inner)
     if head != "CALCULATE" or len(args) != 2:
         return None
     agg, agg_col = _call_head(args[0])
@@ -285,7 +289,7 @@ def _captured(formula, home, bounds, types):
             return None
     # Loose DAX date comparisons coerce a blank to day zero. Preserve the original
     # value for ISBLANK and DISTINCTCOUNT; only the two comparison operands are coerced.
-    body = list(toks[i:])
+    body = list(parts[1])
     seen = set()
     for n, (kind, op) in enumerate(body):
         if kind != "op" or op in ("&&", "||"):
@@ -303,7 +307,15 @@ def _captured(formula, home, bounds, types):
             body[pos] = ("bound_operand", f"COALESCE({body[pos][1]}, [__period_zero_date])")
     if seen != variables:
         return None
-    return " ".join(rewritten + [_text_of(body)])
+    predicate = _text_of(body)
+    if zero:
+        # A left join can supply an empty fact population for a real calendar day.
+        # Exclude its placeholder before DISTINCTCOUNT, which counts a real blank key.
+        row_markers.add("__period_fact_row")
+        predicate = f"[__period_fact_row] = 1 && ({predicate})"
+    calc = (f"CALCULATE({_text_of(args[0])}, "
+            f"FILTER({_text_of(parts[0])}, {predicate}))")
+    return " ".join(rewritten + ["RETURN", f"COALESCE({calc}, 0)" if zero else calc])
 
 
 def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
@@ -319,7 +331,26 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
         return None
     if any(t.get("group_by") or t.get("kind") != "grand_total" for t in unit.get("totals") or []):
         return None
-    bounds, formulas = {}, {}
+    bounds, formulas, row_markers = {}, {}, set()
+    iterator = None
+    day_grain = None
+    measures = unit["measures"]
+    if len(measures) == 1 and measures[0].get("formula_language") == "dax":
+        try:
+            kind, inner = _call_head(tokenize(measures[0].get("formula") or ""))
+            if kind in ("AVERAGEX", "MAXX"):
+                args = _split_top(inner)
+                if len(args) != 2 or len(args[1]) != 1 or args[1][0][0] != "col":
+                    return None
+                values, key = _call_head(args[0])
+                if values != "VALUES" or len(key) != 1 or key[0][0] not in ("qualified", "quoted_qualified"):
+                    return None
+                day_grain = (_table_ref(key[0][1]).casefold(), _column_ref(key[0][1]).casefold())
+                ref = _column_ref(args[1][0][1]).casefold()
+                measures = [{**measures[0], "formula": model["measures"].get(ref)}]
+                iterator = {"AVERAGEX": "AVG", "MAXX": "MAX"}[kind]
+        except CompileError:
+            return None
     def expand(name, formula, trail):
         if name in formulas:
             return True
@@ -337,13 +368,13 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
                     return False
             formulas[name] = formula
         else:
-            transformed = _captured(formula, home, bounds, model["types"])
+            transformed = _captured(formula, home, bounds, model["types"], row_markers)
             if not transformed:
                 return False
             formulas[name] = transformed
         return True
     try:
-        for m in unit["measures"]:
+        for m in measures:
             if m.get("formula_language") != "dax" or not expand(m["name"].casefold(), m.get("formula"), set()):
                 return None
     except CompileError:
@@ -351,13 +382,20 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
     date_roles = {role for role, _, _, _ in bounds}
     if len(date_roles) != 1 or not date_roles <= roles.keys():
         return None
+    if row_markers and len(formulas) != 1:
+        return None
+    if iterator and (not row_markers or {key[:2] for key in bounds} != {day_grain}):
+        return None
     role = date_roles.pop()
     dates = roles[role]
     ds = dates["source_lineage"]
     cols = {c["name"].casefold(): c["column"] for c in ds.get("native_columns") or [] if c.get("name") and c.get("column")}
     types = {c["name"].casefold(): str(c["data_type"]).casefold() for c in dates["columns"]}
     emitted = {k.casefold() for k in native["columns"]} | {v.casefold() for v in native["columns"].values()}
-    if (set(bounds.values()) | {"__period_zero_date"}).intersection(emitted | set(model["measures"])):
+    reserved = set(bounds.values()) | {"__period_zero_date"} | row_markers
+    if iterator:
+        reserved.add("__period_day")
+    if reserved.intersection(emitted | set(model["measures"]) | {g.casefold() for g in unit["group_by"]}):
         return None
     exprs, groups = ["DATE '1899-12-30' AS __period_zero_date"], []
     extra = {"__period_zero_date": "__period_zero_date"}
@@ -374,6 +412,15 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
     group_roles = [] if grand_total else usage.get("column_tables", [])
     if len(raw_groups) != len(group_roles) or len(raw_groups) != len(unit.get("group_by", [])):
         return None
+    if iterator:
+        # A fact grouping has the same member labels on every day. Calendar grouping
+        # labels may have different representatives at the denser grain.
+        if any(str(owner).casefold() != home.casefold() for owner in group_roles):
+            return None
+        day = f"d.{_ident(cols[day_grain[1]])}"
+        groups.append(day)
+        exprs.append(f"{day} AS __period_day")
+        extra["__period_day"] = "__period_day"
     for name, owner, source in zip(raw_groups, group_roles, unit["group_by"]):
         if str(owner).casefold() == home.casefold():
             continue
@@ -386,6 +433,10 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
             expr = f"MIN({expr})"
         else:
             groups.append(expr)
+            if row_markers and types.get(col) == "datetime":
+                # An imported DateTime field can project a warehouse DATE.
+                stamp = "TIMESTAMP_NTZ" if dialect == "snowflake" else "TIMESTAMP"
+                expr = f"CAST({expr} AS {stamp})"
         exprs.append(f"{expr} AS {_ident(source)}")
         extra[source] = source
     predicates = []
@@ -414,10 +465,21 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
     if groups:
         period += " GROUP BY " + ", ".join(groups)
     fact = native["sql"].strip().rstrip(";")
-    joined = f"SELECT f.*, reporting_bounds.* FROM (\n{fact}\n) f CROSS JOIN (\n{period}\n) reporting_bounds"
+    if row_markers:
+        extra["__period_fact_row"] = "__period_fact_row"
+        fact = f"SELECT input_rows.*, 1 AS __period_fact_row FROM (\n{fact}\n) input_rows"
+    has_fact_group = any(str(owner).casefold() == home.casefold() for owner in group_roles)
+    if row_markers and not has_fact_group:
+        joined = (f"SELECT f.*, reporting_bounds.* FROM (\n{period}\n) reporting_bounds "
+                  f"LEFT JOIN (\n{fact}\n) f ON TRUE")
+    else:
+        joined = f"SELECT f.*, reporting_bounds.* FROM (\n{fact}\n) f CROSS JOIN (\n{period}\n) reporting_bounds"
     new_unit = {**unit, "native_source": {**native, "sql": joined, "columns": {**native["columns"], **extra}},
                 "filters": [], "totals": [], "measures": [{**m, "formula": formulas[m["name"].casefold()]} for m in unit["measures"]]}
-    return new_unit, {**model, "measures": {**model["measures"], **formulas}, "disconnected_bounds": None}
+    if iterator:
+        new_unit["group_by"] = [*unit["group_by"], "__period_day"]
+        new_unit["group_by_tables"] = [*(unit.get("group_by_tables") or [None] * len(unit["group_by"])), None]
+    return new_unit, {**model, "measures": {**model["measures"], **formulas}, "disconnected_bounds": None}, iterator
 
 
 class FormulaCompiler:
@@ -568,9 +630,19 @@ class FormulaCompiler:
         captured = _with_calendar_bounds(unit, model, dialect)
         if captured is not None:
             def compile_bounds(pair):
-                bound_unit, bound_model = pair
-                return self.compile_unit(bound_unit, rules, dialect, model=bound_model, columns=columns,
-                                         logical=logical, table_of=table_of, types=types)
+                bound_unit, bound_model, iterator = pair
+                result = self.compile_unit(bound_unit, rules, dialect, model=bound_model, columns=columns,
+                                           logical=logical, table_of=table_of, types=types)
+                if iterator and result.sql:
+                    groups = bound_unit["group_by"][:-1]
+                    keys = [f"g{i}" for i in range(len(groups))]
+                    select = [f"{key} AS {_ident(name)}" for key, name in zip(keys, groups)]
+                    select.append(f"{iterator}(v) AS {_measure_alias(bound_unit['measures'][0]['name'])}")
+                    cols = ", ".join([*keys, "day_key", "v"])
+                    result.sql = f"SELECT {', '.join(select)} FROM (\n{result.sql}\n) daily({cols})"
+                    if keys:
+                        result.sql += " GROUP BY " + ", ".join(keys)
+                return result
             result = compile_bounds(captured)
             if result.sql and unit.get("totals"):
                 # An interval across quarters must capture its boundaries at the total grain.
