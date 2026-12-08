@@ -2246,6 +2246,10 @@ class _Parser:
             out = self._calculate()
             if out is not None:
                 return out
+        if self._dax and up in ("SUM", "AVERAGE"):
+            sql = self._aggregate_related_product(up)
+            if sql is not None:
+                return sql
         if self._dax and up == _SET_COUNT:
             return self._intersect_count()
         if self._dax and up == "SWITCH":
@@ -3215,6 +3219,34 @@ class _Parser:
         return f"({sql})"
 
     # -- aggregates ----------------------------------------------------------------------
+    def _aggregate_related_product(self, up: str) -> str | None:
+        """The stored product is evaluated on the original active lookup for each fact."""
+        if self.row_level or self.colmap is not None or not self.ctx or not self.home \
+                or self.ctx.relationships_used:
+            return None
+        product = _related_product(self.t[self.i - 1:self.i + 3], self.measures)
+        if not product:
+            return None
+        key, output, local, related = product
+        table_map, source = self.home
+        if key not in self.ctx.row_formulas or table_map.get(output[0]) != source \
+                or not table_map.get(related[0]) or table_map[related[0]] == source:
+            return None
+        # Multiplication must already yield the declared Double, with no storage conversion.
+        inputs = {self.ctx.types.get(local), self.ctx.types.get(related)}
+        if self.ctx.types.get(output) != "double" or "double" not in inputs \
+                or not inputs <= {"int64", "double"}:
+            return None
+        sub = self._child(_tokens(self.measures[key], "dax"), row_filter=None,
+                          inlining=self.inlining + (key,), share_vars=False)
+        sub.row_level = True
+        try:
+            expr = sub.parse()
+        finally:
+            self._absorb(sub)
+        self.i += 3
+        return self._aggregate(up, _emit_for(self._function_rule(up), self.dialect), [expr], [])
+
     def _aggregate(self, up: str, emit: dict, args: list[str], raw) -> str:
         """One DAX aggregate over the statement's rows: gated by the CALCULATE filter around
         it, its text argument compared as the model compares text, summed across the visual's
@@ -3943,6 +3975,7 @@ from .joins import (  # noqa: E402
     _bare,
     _card_ends,
     _expanded_tokens,
+    _related_product,
     _foldable,
     _keyed_date,
     _lookup_key,
