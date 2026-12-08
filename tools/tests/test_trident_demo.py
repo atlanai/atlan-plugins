@@ -1,0 +1,153 @@
+"""Improve commands use recorded evidence and never file preview issues."""
+import copy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+SKILLS = ROOT / 'plugins/atlanai-analytics/skills'
+sys.path.insert(0, str(SKILLS / 'analytics-toolkit/scripts'))
+from kit import trident, trident_check, job, questions, source
+from kit.flow import FlowError, load_flow
+
+
+class TridentDemo(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = Path(self.tmp.name)
+        self.samples = SKILLS / 'analytics-demo/assets'
+        job.start(self.folder, SKILLS / 'analytics-demo/flow.json', self.samples)
+        questions.choose(self.folder, 'demo.setup.pick_demo', typed='Help me improve my existing agent.')
+
+    def test_auth_parses_text_json_and_signed_out(self):
+        self.assertEqual(trident.auth_status('state authenticated\nuser U\norg O')['org'], 'O')
+        self.assertEqual(trident.auth_status('{"state":"unauthenticated"}')['state'], 'unauthenticated')
+        with patch.object(trident, 'request', return_value='state unauthenticated'):
+            result = trident.execute(self.folder, 'status')
+        self.assertEqual(result['next']['run'], 'demo.improve.sign_in')
+        self.assertEqual(result['state']['phase'], 'improve')
+        self.assertEqual(len(result['state']['tracker']), 8)
+        with self.assertRaises(FlowError):
+            trident.execute(self.folder, 'ship')
+
+    def test_workspace_reuses_name_or_id_and_creates_private(self):
+        w = {'id': 'workspace_example', 'name': 'fixit-agent-demo', 'display_name': 'Fixit agent (demo)'}
+        with patch.object(trident, 'request', return_value={'items': [w]}) as remote:
+            self.assertEqual(trident.workspace(w['display_name']), w)
+            self.assertEqual(remote.call_count, 1)
+        with patch.object(trident, 'request', side_effect=[{'items': []}, w]) as remote:
+            self.assertEqual(trident.workspace(w['display_name']), w)
+            self.assertEqual(remote.call_args.args[2]['visibility'], 'private')
+
+    def test_fixture_counts_and_no_trident_files_in_survey(self):
+        j = job.load_job(self.folder)
+        rows = trident.fixture(j, 'context.json')
+        self.assertEqual([sum(r['kind'] == k for r in rows) for k in ('metric', 'sql_query')], [7, 28])
+        self.assertEqual(len(trident.fixture(j, 'scorers.json')), 2)
+        self.assertFalse(any(p.startswith('trident/') for p in source.files(self.samples, 'yard')))
+        example = trident_check.proposal(j)['changes'][1]['value'][-1]['question']
+        cases = [json.loads(l)['question'] for l in (self.samples / 'yard/evals/demo-check.jsonl').read_text().splitlines()]
+        self.assertNotIn(example, cases)
+
+    def test_otlp_has_task_tools_answer_and_recorded_times(self):
+        run = trident.fixture(job.load_job(self.folder), 'runs.json')[0]
+        ext = trident.external_id('agent_example', run)
+        payload = trident.otlp(run, ext)
+        spans = payload['resourceSpans'][0]['scopeSpans'][0]['spans']
+        self.assertEqual(spans[0]['name'], 'analytics-ask')
+        self.assertEqual(spans[-1]['name'], 'answer')
+        self.assertEqual(len(ext), 32)
+        self.assertTrue(all(s['traceId'] == ext for s in spans))
+        self.assertTrue(all(s['parentSpanId'] == spans[0]['spanId'] for s in spans[1:]))
+        self.assertLess(int(spans[0]['startTimeUnixNano']), int(spans[0]['endTimeUnixNano']))
+        self.assertEqual(payload, trident.otlp(run, ext))
+        self.assertNotEqual(ext, trident.external_id('agent_other', run))
+
+    def test_trace_completed_runs_skip_without_key_rotation(self):
+        j = job.load_job(self.folder)
+        runs = trident.fixture(j, 'runs.json')
+        j['improve'] = {'agent_id': 'agent_example', 'workspace_id': 'workspace_example',
+                        'traces': {trident.external_id('agent_example', r): {'status': 'completed'} for r in runs}}
+        with patch.object(trident, 'request') as remote, patch.object(trident, 'agent_key') as key:
+            trident.traces(self.folder, j, j['improve'])
+        remote.assert_not_called()
+        key.assert_not_called()
+
+    def test_resume_messages_does_not_resend_otlp(self):
+        j = job.load_job(self.folder)
+        run = trident.fixture(j, 'runs.json')[0]
+        run['messages'] = [{'message_role': 'user', 'content': run['question']}, {'message_role': 'assistant', 'content': 'answer'}]
+        ext = trident.external_id('agent_example', run)
+        j['improve'] = {'agent_id': 'agent_example', 'workspace_id': 'workspace_example', 'traces': {
+            ext: {'status': 'pending', 'otlp_sent': True, 'session_id': 'session_example', 'messages_sent': 1}}}
+        with patch.object(trident, 'fixture', return_value=[run]), patch.object(trident, 'request') as remote:
+            trident.traces(self.folder, j, j['improve'])
+        self.assertEqual(remote.call_count, 1)
+        self.assertEqual(remote.call_args.args[2]['sequence_number'], 2)
+
+    def test_preview_is_labelled_and_issues_are_read_only(self):
+        j = job.load_job(self.folder)
+        j.update(improve_signed_in=True, improve_insights=True, improve={'workspace_id': 'workspace_example', 'agent_id': 'agent_example', 'scorers': {'test': 'fail'}})
+        job.save_job(self.folder, j)
+        with patch.object(trident, 'request', return_value={'items': []}) as remote:
+            got = trident.execute(self.folder, 'issues')['improve']['issue']
+        self.assertTrue(got['preview'])
+        self.assertEqual(got['label'], 'What the improvement loop will file')
+        self.assertEqual(remote.call_args.args[0], 'get')
+        self.assertFalse(trident.issue_view([{'id': 'issue_example'}], {})['preview'])
+
+    def test_missing_or_unexpected_scores_never_finish(self):
+        j = job.load_job(self.folder)
+        j.update(improve_issues=True, improve_check_added=True, improve={'evals': str(self.folder)})
+        for result in ({}, {'all': {'n': 1, 'pass_rate': 1}, 'rows': 1},
+                       {'all': {'n': 1, 'pass_rate': 0}, 'rows': 1, 'isolation_unverified': 1}):
+            with patch.object(trident_check, 'measured', return_value=result), self.assertRaises(FlowError):
+                trident_check.check(self.folder, j, 'before')
+        self.assertFalse(j.get('improve_before'))
+
+    def test_remote_completed_run_is_skipped_in_a_new_job(self):
+        j = job.load_job(self.folder)
+        run = trident.fixture(j, 'runs.json')[0]
+        ext = trident.external_id('agent_example', run)
+        j['improve'] = {'agent_id': 'agent_example', 'workspace_id': 'workspace_example'}
+        messages = [{'sequence_number': n} for n in range(1, len(run['messages']) + 1)]
+        with patch.object(trident, 'fixture', return_value=[run]), patch.object(trident, 'request', side_effect=[
+                {'items': [{'id': 'session_example', 'external_session_id': ext}]}, {'items': messages}]) as remote, \
+                patch.object(trident, 'agent_key') as key:
+            trident.traces(self.folder, j, j['improve'])
+        self.assertTrue(all(c.args[0] == 'get' for c in remote.call_args_list))
+        key.assert_not_called()
+        self.assertEqual(j['improve']['traces'][ext]['status'], 'completed')
+
+    def test_key_is_private_and_rotated_once(self):
+        with patch.object(Path, 'home', return_value=self.folder), patch.object(trident, 'request', return_value={
+                'api_key': 'opaque-test-key'}) as remote:
+            self.assertEqual(trident.agent_key('agent_example'), 'opaque-test-key')
+            self.assertEqual(trident.agent_key('agent_example'), 'opaque-test-key')
+        self.assertEqual(remote.call_count, 1)
+        path = self.folder / '.config/atlan-plugin/agents/agent_example.json'
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_done_cannot_claim_an_unmeasured_fix(self):
+        with self.assertRaises(FlowError):
+            questions.get_question(self.folder, 'demo.improve.done')
+        with self.assertRaises(FlowError):
+            questions.choose(self.folder, 'demo.improve.done.done')
+
+    def test_flow_resumes_commands_without_extra_cards(self):
+        j = job.load_job(self.folder)
+        j['improve_status'] = True
+        for flag, expected in [('signed_in', 'demo.improve.workspace'), ('workspace', 'trident ship --sample yard'),
+                               ('ship', 'trident traces --sample yard'), ('traces', 'trident insights'),
+                               ('insights', 'trident issues'), ('issues', 'trident check add')]:
+            j['improve_' + flag] = True
+            job.save_job(self.folder, j)
+            self.assertEqual(job.reply(self.folder, j, {})['next']['run'], expected)
+
+
+if __name__ == '__main__':
+    unittest.main()

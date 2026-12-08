@@ -83,7 +83,7 @@ class ShippedSets(unittest.TestCase):
         for demo in kit.source.demos(SAMPLES):
             with self.subTest(demo=demo):
                 built_from = ' '.join(p.read_bytes().decode('utf-8', 'ignore') for p in (SAMPLES / demo).rglob('*')
-                                      if p.is_file() and 'evals' not in p.relative_to(SAMPLES / demo).parts).lower()
+                                      if p.is_file() and not {'evals', 'trident'}.intersection(p.relative_to(SAMPLES / demo).parts)).lower()
                 hard = [r for r in shipped(demo) if r['class'] == 'hard']
                 self.assertEqual(sorted(LINGO[demo]), sorted(r['id'] for r in hard))
                 for r in hard:

@@ -3,6 +3,95 @@
   "_about": "The demo's stages as data, read by the Analytics Toolkit. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). A move says what comes next: {kind: command|question|skill|reference|wait|stop, run, say}. requires: a command the toolkit refuses until its condition holds. phases: the task list's phases in order, each with the condition it starts on; the list holds only the current phase's items, so a new phase replaces it. A flow hands off to another skill by name (a skill move), never to its files.",
   "stages": [
    {
+    "id": "improve",
+    "repeat": true,
+    "enters_when": "picked:demo.setup.pick_demo.improve",
+    "questions": [
+     "demo.improve.sign_in",
+     "demo.improve.workspace",
+     "demo.improve.fix",
+     "demo.improve.done"
+    ],
+    "routes": [
+     {
+      "when": "!job:improve_status",
+      "kind": "command",
+      "run": "trident status"
+     },
+     {
+      "when": "!job:improve_signed_in",
+      "kind": "question",
+      "run": "demo.improve.sign_in"
+     },
+     {
+      "when": "!job:improve_workspace",
+      "kind": "question",
+      "run": "demo.improve.workspace"
+     },
+     {
+      "when": "!job:improve_ship",
+      "kind": "command",
+      "run": "trident ship --sample yard"
+     },
+     {
+      "when": "!job:improve_traces",
+      "kind": "command",
+      "run": "trident traces --sample yard"
+     },
+     {
+      "when": "!job:improve_insights",
+      "kind": "command",
+      "run": "trident insights"
+     },
+     {
+      "when": "!job:improve_issues",
+      "kind": "command",
+      "run": "trident issues"
+     },
+     {
+      "when": "!job:improve_check_added",
+      "kind": "command",
+      "run": "trident check add"
+     },
+     {
+      "when": "!job:improve_before",
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Run the loaded one-case set at {evals} with the existing runner, fresh agents and isolation checks, baseline and raw. The improve journey already authorizes this check. Then trident check before. Do not show the normal check cards."
+     },
+     {
+      "when": "picked:demo.improve.fix.skip",
+      "kind": "stop"
+     },
+     {
+      "when": "job:improve_apply_picked",
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Apply the one fix already written in {evals}/fixes.json through your existing Apply it path for context in Atlan: read the head, ACC version, append with its etag, release latest, then metrics edit --evals {evals} --fix 1. Then trident check applied. Ask no additional card."
+     },
+     {
+      "when": "!job:improve_applied",
+      "kind": "question",
+      "run": "demo.improve.fix"
+     },
+     {
+      "when": "!job:improve_after",
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Test again on the same set at {evals}, as variant v1, using a fresh agent and the released metric. Then trident check after. Do not show the normal check cards."
+     },
+     {
+      "when": "!job:improve_scenario",
+      "kind": "command",
+      "run": "trident check save"
+     },
+     {
+      "kind": "question",
+      "run": "demo.improve.done"
+     }
+    ]
+   },
+   {
     "id": "setup",
     "done_when": [
      "step:sources"
@@ -82,7 +171,8 @@
   },
   "phases": {
    "build": "picked:demo.setup.ready_to_build.start",
-   "check": "job:check_started"
+   "check": "job:check_started",
+   "improve": "picked:demo.setup.pick_demo.improve"
   },
   "after_answer": "demo.ask.after_answer"
  },
@@ -159,6 +249,54 @@
    "text": "Test again",
    "phase": "check",
    "done_by": "skill:accuracy-check ACC result"
+  },
+  "demo.task.improve_signed_in": {
+   "text": "Sign in",
+   "phase": "improve",
+   "done_by": "command:trident status",
+   "done_when": "job:improve_signed_in"
+  },
+  "demo.task.improve_workspace": {
+   "text": "Workspace",
+   "phase": "improve",
+   "done_by": "command:trident workspace",
+   "done_when": "job:improve_workspace"
+  },
+  "demo.task.improve_ship": {
+   "text": "Ship Fixit's context",
+   "phase": "improve",
+   "done_by": "command:trident ship",
+   "done_when": "job:improve_ship"
+  },
+  "demo.task.improve_traces": {
+   "text": "Send traces",
+   "phase": "improve",
+   "done_by": "command:trident traces",
+   "done_when": "job:improve_traces"
+  },
+  "demo.task.improve_insights": {
+   "text": "Insights",
+   "phase": "improve",
+   "done_by": "command:trident insights",
+   "done_when": "job:improve_insights"
+  },
+  "demo.task.improve_applied": {
+   "text": "Issue and fix",
+   "phase": "improve",
+   "done_by": "command:trident check",
+   "done_when": "job:improve_applied"
+  },
+  "demo.task.improve_scenario": {
+   "text": "Check",
+   "phase": "improve",
+   "done_by": "command:trident check",
+   "done_when": "job:improve_scenario"
+  },
+  "demo.task.improve_done": {
+   "text": "Done",
+   "phase": "improve",
+   "done_by": "question:demo.improve.done",
+   "done_when": "picked:demo.improve.done"
   }
  },
  "questions": {
@@ -178,6 +316,15 @@
       "run": "analytics-build",
       "say": "Their own data: hand over to analytics-build in this chat."
      }
+    },
+    {
+     "id": "improve",
+     "label": "Improve an agent you've shipped",
+     "description": "Fixit's agent is already saved to Atlan Trident with its traces; find what to fix and fix it",
+     "leads_to": {
+      "kind": "command",
+      "run": "trident status"
+     }
     }
    ],
    "default": "first",
@@ -185,7 +332,12 @@
     "kind": "question",
     "run": "demo.setup.ready_to_build"
    },
-   "sets": "sample"
+   "sets": "sample",
+   "typed": {
+    "kind": "command",
+    "run": "question get demo.setup.pick_demo",
+    "say": "Map an intent to improve an existing agent to question choose demo.setup.pick_demo.improve. Otherwise choose the sample they named."
+   }
   },
   "demo.setup.ready_to_build": {
    "header": "Ready?",
@@ -708,6 +860,126 @@
    "leads_to": {
     "kind": "stop"
    }
+  },
+  "demo.improve.sign_in": {
+   "header": "Sign in",
+   "text": "The improvement loop is part of Atlan Trident. Sign in to carry on. Run atlanai auth login or sign in through /mcp.",
+   "question": "Signed in?",
+   "options": [
+    {
+     "id": "signed_in",
+     "label": "I've signed in",
+     "description": "",
+     "leads_to": {
+      "kind": "command",
+      "run": "trident status"
+     }
+    },
+    {
+     "id": "stop",
+     "label": "Stop",
+     "description": "",
+     "leads_to": {
+      "kind": "stop"
+     }
+    }
+   ]
+  },
+  "demo.improve.workspace": {
+   "header": "Workspace",
+   "question": "Where should Fixit live?",
+   "default": "create",
+   "options": [
+    {
+     "id": "create",
+     "label": "Create 'Fixit agent (demo)'",
+     "description": "",
+     "leads_to": {
+      "kind": "command",
+      "run": "trident workspace --name \"Fixit agent (demo)\""
+     }
+    },
+    {
+     "id": "existing",
+     "label": "Use an existing workspace",
+     "description": "",
+     "leads_to": {
+      "kind": "wait",
+      "print": "Type the workspace name or id.",
+      "then": {
+       "kind": "command",
+       "run": "trident workspace"
+      },
+      "say": "Record their reply with question choose demo.improve.workspace --typed - on stdin."
+     }
+    }
+   ],
+   "typed": {
+    "kind": "command",
+    "run": "trident workspace"
+   },
+   "text": "The starting context and runs are prepared demo copies. Local trace sync cannot file traces under an agent yet, so this plugin keeps the agent's key privately on this machine."
+  },
+  "demo.improve.fix": {
+   "header": "Fix",
+   "text": [
+    "{improve_issue}",
+    "Traces go in, scorers judge them, the improvement loop files issues, a fix is proposed, and a check proves it.",
+    "{improve_diff}",
+    "{improve_check}",
+    "The improvement loop proposes agent-instruction fixes today. This metric change comes from the plugin."
+   ],
+   "question": "Apply this metric change?",
+   "default": "apply",
+   "options": [
+    {
+     "id": "apply",
+     "label": "Apply it",
+     "description": "",
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Apply the one fix already written in {evals}/fixes.json through your existing Apply it path for context in Atlan: read the head, ACC version, append with its etag, release latest, then metrics edit --evals {evals} --fix 1. Then trident check applied. Ask no additional card."
+     },
+     "effect": "job.flag",
+     "flag": "improve_apply_picked"
+    },
+    {
+     "id": "skip",
+     "label": "Skip",
+     "description": "",
+     "leads_to": {
+      "kind": "stop",
+      "print": "The metric stays as it is. The failing check stays on this machine."
+     }
+    }
+   ],
+   "requires": "job:improve_before"
+  },
+  "demo.improve.done": {
+   "header": "Done",
+   "text": "Fixed: offcut now maps to Gross Margin. The check fails before and passes after, and it's saved as a scenario on your agent.",
+   "question": "What next?",
+   "options": [
+    {
+     "id": "open",
+     "label": "Open the agent",
+     "description": "",
+     "leads_to": {
+      "kind": "stop",
+      "print": "{agent_link}"
+     }
+    },
+    {
+     "id": "done",
+     "label": "Done",
+     "description": "",
+     "leads_to": {
+      "kind": "stop"
+     }
+    }
+   ],
+   "requires": "job:improve_scenario"
   }
  },
  "job": "demo"

@@ -438,6 +438,9 @@ def after_result(ev: pathlib.Path, misses: bool) -> dict:
     the check asks what next. In a job's folder, the job's own card, with this result's file as its options. A score
     already answered is not asked again: after "keep" the card after the score, and once that is answered the job's
     next (walk at 75db274a, 2026-12-04: ACC result run again after "keep" named the score card once more)."""
+    caller = (job_here(ev) or {}).get('check_return') or {}
+    if caller.get('evals') and pathlib.Path(caller['evals']).resolve() == ev.resolve():
+        return caller['move']
     cards = score_cards(ev)
     answered = answered_since_score(ev, cards)
     if cards.get("after") and cards["after"] in answered:

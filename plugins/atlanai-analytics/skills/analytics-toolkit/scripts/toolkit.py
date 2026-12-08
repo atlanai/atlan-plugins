@@ -137,6 +137,12 @@ def parser():
     answer = verbs('answer', 'Answered questions')
     w = answer.add_parser('record', help='Record an answered question')
     w.add_argument('--question', required=True, help=STDIN)
+    trident = verbs('trident', 'Improve an agent in Atlan Trident')
+    for verb in ('status', 'workspace', 'ship', 'traces', 'insights', 'issues', 'check'):
+        t = trident.add_parser(verb)
+        if verb == 'workspace': t.add_argument('--name')
+        if verb in ('ship', 'traces'): t.add_argument('--sample', default='yard', choices=['yard'])
+        if verb == 'check': t.add_argument('action', choices=['add', 'before', 'applied', 'after', 'save'])
     return p
 
 
@@ -164,7 +170,10 @@ def main(argv=None):
             if args.fix is None and not (args.run_dir and args.request):
                 raise FlowError('metrics edit takes --run-dir and a request file, or --evals <eval folder> --fix <n>.')
             return edit(args.run_dir, args.request, f, args.evals, args.misses, args.fix, TOOLKIT)
-        if cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
+        if args.noun == 'trident':
+            from kit.trident import execute
+            result = execute(f, args.verb, getattr(args, 'name', None), getattr(args, 'sample', 'yard'), getattr(args, 'action', None))
+        elif cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
         elif cmd in (('job', 'state'), ('job', 'status')):
             job = load_job(f)
             result = reply(f, job, {})

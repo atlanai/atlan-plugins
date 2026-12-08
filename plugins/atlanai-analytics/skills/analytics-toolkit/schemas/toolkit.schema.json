@@ -105,6 +105,10 @@
               "type": "string",
               "pattern": "^(question:[a-z][\\w.-]*|command:[a-z]+ [a-z]+|skill:[a-z][a-z0-9-]* [A-Z]+ [a-z]+)$",
               "description": "What completes the item: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run, a command another skill's results report the item from."
+            },
+            "done_when": {
+              "type": "string",
+              "pattern": "^!?((step|picked|job):).+"
             }
           }
         }
@@ -411,6 +415,9 @@
         "multiple": {
           "type": "boolean",
           "description": "The person may pick several options; `question choose <q>.<a>+<b>` records them together."
+        },
+        "requires": {
+          "type": "string"
         }
       }
     },
@@ -464,6 +471,12 @@
         "after": {
           "$ref": "#/$defs/move",
           "description": "The move once the stage's long task (the metrics engine's run) completes."
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/move"
+          }
         }
       }
     },

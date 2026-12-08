@@ -1,6 +1,6 @@
 ---
 name: analytics-demo
-description: "Guided Atlan Analytics demo on made-up data: build an agent for a sample firm, save its metrics, ask it, then build a dashboard. Use when someone wants to try, see or learn Atlan Analytics. Not for their own data (analytics-build)."
+description: "Guided Atlan Analytics demo: build a sample agent or improve one with traces and a checked metric fix. Use when asked to try Analytics or improve an existing demo agent. Not for own data (analytics-build)."
 ---
 
 # Atlan Analytics demo
@@ -9,7 +9,8 @@ description: "Guided Atlan Analytics demo on made-up data: build an agent for a 
 
 An agent for a made-up firm, built from its dashboard and past queries, kept where the person
 chooses, that has answered their question, with the next step theirs to pick. The demo fixes
-the intent: never ask what to build.
+the intent: never ask what to build. The improve option starts with prepared Fixit context and runs,
+then uses signed-in Atlan Trident and the local accuracy runner to check a metric fix.
 
 ## Principles
 

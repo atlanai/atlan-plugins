@@ -26,6 +26,7 @@ OPTION_SOURCES = ('samples', 'given')   # given: composed by a skill's own comma
 # (demo-off-script, 2026-12-03: a wait whose way back lived in another option's say was not followed back).
 NEXT_KINDS = ('command', 'question', 'skill', 'reference', 'wait', 'stop')
 COMMANDS = ('job start', 'job state', 'job tasks', 'question get', 'question choose', 'question aside', 'source samples', 'source add',
+            'trident status', 'trident workspace', 'trident ship', 'trident traces', 'trident insights', 'trident issues', 'trident check',
             'metrics configure', 'metrics step', 'metrics edit', 'milestone show', 'answer record')
 # Other skills' commands whose results move a flow's task list (each result carries `tasks`), by skill: what a task's
 # `done_by: skill:<skill> <COMMAND>` may name.
@@ -133,6 +134,10 @@ def check_flow(flow):
         for qid in stage.get('questions', []):
             if qid not in questions:
                 problems.append(f'{where}: no question {qid}')
+        for route in stage.get('routes', []):
+            if route.get('when'):
+                cond(route['when'], where)
+            move(route, where)
         move(stage.get('next'), where)
         move(stage.get('after'), f'{where} after')
     for command, c in flow['stages'].get('requires', {}).items():
@@ -150,12 +155,16 @@ def check_flow(flow):
             problems.append(f'{tid}: match must be the start of its text')
         if t.get('phase') not in phases:
             problems.append(f'{tid}: phase {t.get("phase")!r} is not one of stages.phases ({", ".join(phases) or "none"})')
+        if t.get('done_when'):
+            cond(t['done_when'], tid)
         problem = completer(t.get('done_by'), questions)
         if problem:
             problems.append(f'{tid}: {problem}')
     if flow['stages'].get('after_answer') and flow['stages']['after_answer'] not in questions:
         problems.append(f'after_answer: no question {flow["stages"]["after_answer"]}')
     for qid, q in questions.items():
+        if q.get('requires'):
+            cond(q['requires'], qid)
         if q.get('options_from') and q['options_from'] not in OPTION_SOURCES:
             problems.append(f'{qid}: unknown options_from {q["options_from"]!r}')
         if 'composed_by' in q and not isinstance(q['composed_by'], dict):

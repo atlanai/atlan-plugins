@@ -182,6 +182,8 @@ def get_question(folder, qid, free_text=None, options=None):
     if q is None or qid.startswith('_'):
         raise FlowError(f'No question {qid}. Questions: {", ".join(k for k in questions if not k.startswith("_"))}.')
     done = steps(job, [])[0]
+    if q.get('requires') and not holds(q['requires'], job, done):
+        raise FlowError('Finish the work this card reports first. Run job state.')
     stage = current_stage(job, done)
     if qid not in stage.get('questions', []) and qid != job.get('expect'):
         # The way forward with the reason (demo-off-script at fc1e83f6, turn 7: a refusal with none, and the model went
@@ -194,6 +196,9 @@ def get_question(folder, qid, free_text=None, options=None):
                         {'kind': 'question', 'run': open_card} if open_card else None)
     demo = job.get('dataset')
     ctx = {}
+    if job.get('improve'):
+        from kit.trident_check import card_context
+        ctx.update(card_context(job))
     sample = picked_sample(job)
     again = job.get('again') == qid   # the card asked again after a detour (`question aside`)
     # A fixed sentence the move here carried, in place of one the model writes.
@@ -323,6 +328,9 @@ def aside(folder, qid, typed):
     q = job['_flow']['questions'].get(qid)
     if q is None or qid.startswith('_'):
         raise FlowError(f'No question {qid}.')
+    q = job['_flow']['questions'].get(qid) or {}
+    if q.get('requires') and not holds(q['requires'], job, steps(job, [])[0]):
+        raise FlowError('Finish the work this card reports first. Run job state.')
     stage = current_stage(job, steps(job, [])[0])
     if qid != job.get('expect') and qid not in stage.get('questions', []):
         raise FlowError(f'Not now: {qid} is not the open card. Run job state for where the job stands.')
@@ -351,6 +359,9 @@ def aside(folder, qid, typed):
 def askable(job, qid):
     """A pick is recorded only on the open card or one the current stage asks: a pick of a card never asked moved the
     job on past the one open (audit #11, 2026-12-03)."""
+    q = job['_flow']['questions'].get(qid) or {}
+    if q.get('requires') and not holds(q['requires'], job, steps(job, [])[0]):
+        raise FlowError('Finish the work this card reports first. Run job state.')
     stage = current_stage(job, steps(job, [])[0])
     if qid != job.get('expect') and qid not in stage.get('questions', []):
         open_card = job.get('expect')
@@ -372,6 +383,8 @@ def choose(folder, option_id, evidence=None, typed=None):
         askable(job, option_id)
         # A printed card's words are its options ("fix", "keep" after a score): the word typed is that pick.
         word = typed.strip().strip('."\'!').strip().lower()
+        if q.get('options_from') == 'samples' and 'improve' in word and 'agent' in word:
+            return choose(folder, f'{option_id}.improve', evidence=typed)
         if not any(not o.get('hidden') for o in options_of(q)):
             named = next((o for o in options_of(q) if word in (o['id'], str(o.get('label', '')).lower())), None)
             if named:

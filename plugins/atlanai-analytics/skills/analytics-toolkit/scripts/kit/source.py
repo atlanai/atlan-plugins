@@ -67,7 +67,7 @@ def files(samples, demo):
         if not path.is_file() or path == source / MANIFEST:
             continue
         relative = path.relative_to(source)
-        if relative.parts[0] == EVALS:
+        if relative.parts[0] in (EVALS, 'trident'):
             continue
         template = next((p for p in relative.parents if p.name.endswith(TEMPLATE_PARTS)), None)
         part = PART.fullmatch(relative.name)

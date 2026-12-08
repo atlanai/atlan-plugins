@@ -354,7 +354,7 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(started['next'], {'kind': 'question', 'run': 'demo.setup.pick_demo'})
         card = kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         self.assertEqual(card['next']['kind'], 'wait')
-        self.assertEqual([o['label'] for o in card['ask_native']['options']], [line.split(':')[0] for line in card['print'].split('\n')[-3:]])
+        self.assertEqual([o['label'] for o in card['ask_native']['options']], [line.split(':')[0] for line in card['print'].split('\n')[-len(card['ask_native']['options']):]])
         picked = kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         self.assertEqual(picked['next'], {'kind': 'question', 'run': 'demo.setup.ready_to_build'})
         started = kit.questions.choose(self.folder, 'demo.setup.ready_to_build.start')
@@ -409,7 +409,7 @@ class DemoFlow(unittest.TestCase):
     def test_a_typed_reply_is_recorded_where_the_question_takes_one(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         with self.assertRaisesRegex(kit.flow.FlowError, 'takes no typed reply'):
-            kit.questions.choose(self.folder, 'demo.setup.pick_demo', typed='the fast one')
+            kit.questions.choose(self.folder, 'demo.setup.ready_to_build', typed='the fast one')
         job = kit.job.load_job(self.folder)
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
         job['expect'] = 'demo.ask.ready'
@@ -1841,7 +1841,7 @@ class DemoFlow(unittest.TestCase):
         flow['tasks']['demo.task.ask']['phase'] = 'wrap'
         del flow['tasks']['demo.task.save']['phase']
         problems = ' '.join(kit.flow.check_flow(flow))
-        self.assertIn("demo.task.ask: phase 'wrap' is not one of stages.phases (build, check)", problems)
+        self.assertIn("demo.task.ask: phase 'wrap' is not one of stages.phases (build, check, improve)", problems)
         self.assertIn('demo.task.save: phase None', problems)
         flow['stages']['phases']['check'] = 'checked:yes'
         self.assertIn("phase check: unknown condition 'checked:yes'", ' '.join(kit.flow.check_flow(flow)))

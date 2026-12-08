@@ -35,6 +35,10 @@ def run(cmd, python=sys.executable):
     if proc.returncode != 0:
         raise FlowError((proc.stderr or out).strip()[-600:] or f'{cmd[0]} failed')
     try:
+        return json.loads(out) if out else {}
+    except json.JSONDecodeError:
+        pass
+    try:
         return json.loads(out.splitlines()[-1]) if out else {}
     except (json.JSONDecodeError, IndexError):
         return {'text': out}
@@ -71,6 +75,10 @@ def save_job(folder, job):
     p = job_path(folder, job['name'])
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({k: v for k, v in job.items() if not k.startswith('_')}, indent=1))
+    if job.get('improve'):
+        for page in {jobs_dir(folder) / 'improve', Path(job.get('run_dir') or jobs_dir(folder) / 'improve')}:
+            page.mkdir(parents=True, exist_ok=True)
+            (page / 'improve.json').write_text(json.dumps(job['improve'], indent=1))
 
 
 def load_job(folder):
@@ -434,7 +442,9 @@ def flow_items(job, phase, done):
             fixes_seen += 1
             if ev is None or not (ev / 'fixes.json').is_file():
                 break
-        if kind == 'question':
+        if v.get('done_when'):
+            ok, ready = holds(v['done_when'], job, done), True
+        elif kind == 'question':
             ok, ready = what in job['picks'] and ev is not None, True
         elif command == 'CHECK load':
             ok, ready = ev is not None and (ev / 'work' / 'spec.json').is_file(), True
@@ -470,7 +480,7 @@ def current_stage(job, done):
         return entered
     for st in stages:
         if st.get('repeat'):
-            return stages[-1]
+            continue
         if not all(holds(c, job, done) for c in st.get('done_when', [])):
             return st
     return stages[-1]
@@ -481,7 +491,7 @@ def resolve(job, m):
     if not m:
         return None
     m = dict(m)
-    ctx = {'sample': job.get('dataset') or ''}
+    ctx = {'sample': job.get('dataset') or '', 'agent_link': (job.get('improve') or {}).get('agent_link', '')}
     for key in ('run', 'print'):
         if m.get(key):
             m[key] = fill(m[key], ctx, picked_sample(job) if '{sample.' in m[key] else None)
@@ -497,7 +507,7 @@ def resolve(job, m):
     if '{evals}' in str(m.get('say') or ''):
         # The check's eval folder, where its commands keep their results (ACC result's result.json): a relay that names
         # the file whole is followed as it is (walk at 75db274a, 2026-12-04).
-        ev = check_folder(job)
+        ev = (job.get('improve') or {}).get('evals') or check_folder(job)
         m['say'] = m['say'].replace('{evals}', str(ev) if ev else "<the check's eval folder>")
     if isinstance(m.get('then'), dict):
         m['then'] = resolve(job, m['then'])
@@ -529,7 +539,7 @@ def state(folder, job=None):
     if inside and inside.get('kind') == 'question':
         asked = job.get('expect')
     nxt = asked or (None if inside else next((q for q in current.get('questions', [])
-                                               if q not in job['picks'] or current.get('repeat')), None))
+                                               if (q not in job['picks'] or current.get('repeat')) and not current.get('routes')), None))
     due = []
     if job.get('run_dir') and Path(job['run_dir']).is_dir():
         try:
@@ -538,6 +548,8 @@ def state(folder, job=None):
         except Exception as error:  # a chip that cannot be worked out is reported, not dropped
             warnings.append(f'Due chips could not be read: {error}')
     phase = phase_of(job, done)
+    if phase == 'improve':
+        due = []
     ours = task_phases(job['_flow'])
     shown = {k: v for k, v in done.items() if not phase or ours.get(k) == phase}   # only the current phase's items
     tracker = [{'id': k, 'content': labels.get(k), 'status': v} for k, v in shown.items()]
@@ -548,6 +560,8 @@ def state(folder, job=None):
     out = {'stage': current['id'], 'open': [c for c in current.get('done_when', []) if not holds(c, job, done)],
            'next_question': nxt, 'due': due, 'phase': phase, 'tracker': tracker,
            'run_dir': job.get('run_dir'), 'sample': job.get('dataset')}
+    if job.get('improve'):
+        out['improve'] = job['improve']
     if inside and not nxt:
         out['check'] = inside   # inside an open check with no card open: the check's own next step
     facts = facts_file(folder, job)
@@ -594,6 +608,9 @@ def next_move(job, st):
     if st.get('check'):
         return st['check']
     stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == st['stage'])
+    for route in stage.get('routes', []):
+        if not route.get('when') or holds(route['when'], job, steps(job, [])[0]):
+            return resolve(job, {k: v for k, v in route.items() if k != 'when'})
     return resolve(job, stage.get('next')) or {'kind': 'stop'}
 
 
@@ -669,3 +686,10 @@ def guard(job, command):
     need = job['_flow']['stages'].get('requires', {}).get(command)
     if need and not holds(need, job, steps(job, [])[0]):
         raise FlowError(f'Not yet: {command} needs {need.lstrip("!")} first. Run job state for where the job stands.')
+
+
+def skill_command(skill, command, *args):
+    """Invoke a skill's public command by name, keeping path resolution in the toolkit."""
+    if (skill, command) != ('accuracy-check', 'check'):
+        raise FlowError('Unknown skill command.')
+    return run([SKILLS / skill / 'scripts' / (command + '.py'), *args])
