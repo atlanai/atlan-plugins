@@ -364,7 +364,11 @@ class _Parser:
         if level == len(self._DAX_LEVELS):
             return self._dax_unary()
         ops = self._DAX_LEVELS[level]
+        start = self.i
         left = self._dax_binary(level + 1)
+        if ("=" in ops and self.row_level and self._kw("IN")
+                and self._is_text_column(self.t[start:self.i])):
+            left = self._row_text_membership(left)
         terms = [("+", left)]
         while True:
             kind, value = self.peek()
@@ -380,6 +384,30 @@ class _Parser:
             if len(left) > self._MAX_EXPRESSION_CHARS:
                 raise CompileError(f"the compiled expression is too large to run ({len(left)} "
                                    f"characters); split the formula into smaller measures")
+
+    def _row_text_membership(self, column: str) -> str:
+        """Strict membership in a constructor of text literals. A BLANK column never
+        matches a text literal, including the empty string."""
+        self.take()  # IN
+        if self.take() != ("brace", "{"):
+            raise CompileError("IN on a text column needs a constructor of text literals")
+        fold = not self.ctx.source_compared
+        items = []
+        while True:
+            kind, value = self.take()
+            if kind != "str" or not value.startswith('"'):
+                raise CompileError("IN on a text column needs text literals of one type")
+            text = value[1:-1].replace('""', '"')
+            items.append(_quote(text.upper() if fold else text, self.dialect))
+            if self.peek()[0] != "comma":
+                break
+            self.take()
+        if self.take() != ("brace", "}"):
+            raise CompileError("IN on a text column needs a closed literal constructor")
+        if fold:
+            self.used.append("engine.dax_text_key")
+            column = self._text_key(column)
+        return f"COALESCE({column} IN ({', '.join(items)}), FALSE)"
 
     def _dax_unary(self) -> str:
         kind, value = self.peek()
