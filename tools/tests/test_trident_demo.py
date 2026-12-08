@@ -153,7 +153,7 @@ class TridentDemo(unittest.TestCase):
     def test_apply_reuses_version_builder_and_editor_with_conditional_append(self):
         from kit import metrics
         j = job.load_job(self.folder)
-        j.update(improve_before=True, run_dir=str(self.folder),
+        j.update(improve_issues=True, improve_before=True, run_dir=str(self.folder),
                  improve={'evals': str(self.folder), 'artifacts': {'metric:Gross Margin': 'metric_example'}})
         j['picks']['demo.improve.fix'] = 'apply'
         head = {'etag': 'head-tag', 'version_ordinal': 1, 'version_id': 'one', 'metadata': {}}
@@ -171,6 +171,23 @@ class TridentDemo(unittest.TestCase):
         with patch.object(trident_check, 'request') as remote, self.assertRaises(FlowError):
             trident_check.apply_fix(self.folder, j)
         remote.assert_not_called()
+
+    def test_applied_verifies_top_level_description_and_nested_definition(self):
+        from kit import metrics
+        j = job.load_job(self.folder)
+        fix = trident_check.proposal(j)
+        j.update(improve_issues=True, improve_before=True, run_dir=str(self.folder),
+                 improve={'evals': str(self.folder), 'artifacts': {'metric:Gross Margin': 'metric_example'}})
+        j['picks']['demo.improve.fix'] = 'apply'
+        head = {'description': fix['rule_proposed'], 'metadata': {'definition': {'examples': fix['changes'][1]['value']}},
+                'version_id': 'two', 'version_ordinal': 2, 'current_releases': {'latest': {'version_id': 'ver_two'}}}
+        with patch.object(metrics, 'fix_in_place', return_value=True), patch.object(trident_check, 'request', return_value=head):
+            trident_check.check(self.folder, j, 'applied')
+        self.assertTrue(j['improve_applied'])
+        head['metadata']['definition']['examples'] = []
+        with patch.object(metrics, 'fix_in_place', return_value=True), patch.object(trident_check, 'request', return_value=head), \
+                self.assertRaisesRegex(FlowError, 'does not contain'):
+            trident_check.check(self.folder, j, 'applied')
 
     def test_baseline_tool_failure_is_not_a_metric_failure(self):
         j = job.load_job(self.folder)

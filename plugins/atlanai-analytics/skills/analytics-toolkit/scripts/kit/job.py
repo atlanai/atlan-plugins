@@ -667,6 +667,8 @@ def reply(folder, job, result, move=None):
         # 8**." above the score card (final round 15, PR 270 at 75cbb2cb, turn 8).
         relay.append('End your message with print exactly as it is: the same words and line breaks, nothing added, and '
                      'no line of yours just before it that says its content again (no score, count or summary, no bold).')
+    if (result.get('next') or {}).get('kind') == 'question' and 'ask_native' not in result:
+        relay.append('Get the question next names with question get, then pass its ask_native unchanged to the question tool. Write no question or transition of your own.')
     if (result.get('next') or {}).get('kind') in ('command', 'skill', 'reference'):
         relay.append('Run next without narration between steps. Read the whole result, including its tracker and relay; never pipe it through a filter.')
     if relay:

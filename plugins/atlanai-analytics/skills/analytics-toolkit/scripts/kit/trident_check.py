@@ -71,7 +71,7 @@ def apply_fix(folder, job):
     head = request('get', path)
     fix = proposal(job)
     meta = head.get('metadata', {})
-    if meta.get('description') != fix['rule_proposed']:
+    if head.get('description', meta.get('description')) != fix['rule_proposed']:
         version = skill_command('accuracy-check', 'accuracy', 'version', '--evals', state['evals'],
                                 '--run', job['run_dir'], '--metric', fix['metric'],
                                 '--head-version', str(head['version_ordinal']))
@@ -155,7 +155,7 @@ def check(folder, job, action):
         if str(released.get('version_id', '')).removeprefix('ver_') != str(head.get('version_id') or '').removeprefix('ver_') or not released:
             raise FlowError('Release the changed metric to latest before testing again.')
         meta = head.get('metadata', {})
-        if (meta.get('description') != fix['rule_proposed'] or
+        if (head.get('description', meta.get('description')) != fix['rule_proposed'] or
                 fix['changes'][1]['value'][-1] not in meta.get('definition', {}).get('examples', [])):
             raise FlowError('The Trident metric does not contain the fix yet.')
         state['released_version'] = head['version_ordinal']
