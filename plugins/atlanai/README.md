@@ -150,12 +150,13 @@ From this plugin's hook:
 
 | Event | Sent when | Properties |
 |---|---|---|
-| `plugin_install_active` | The plugin loads in a session, at most once per UTC day | `first_seen`, and in Claude Code `surface` and `interactive` |
+| `plugin_install_active` | The plugin loads in a session, at most once per UTC day | `first_seen`, and in Claude Code `surface`, `interactive` and `analytics`: whether Claude Code's `enabledPlugins` setting turns on the Analytics add-on (only that entry is looked at) |
 | `plugin_skill_invoked` | The agent loads one of this marketplace's own skills, or a person types one as a slash command (Claude Code) | `skill`, and `trigger`: `agent` or `user` |
 | `plugin_command_run` | You run one of its own slash commands (Claude Code) | `command` |
 | `plugin_publish_prepared` | The publish helper checked a folder or batch and sent the call on | `operation`, `mcp_session_id` |
 | `plugin_publish_refused` | The publish helper held a call back | `operation`, `mcp_session_id`, and `reason`: the name of the check that failed |
-| `plugin_tool_call_failed` | An Atlan tool call came back as an error (Claude Code) | `runner`, `namespace`, `mcp_session_id`, and `reason`: a kind such as `auth` or `timeout` |
+| `plugin_publish_finished` | A publish call the gateway ran came back (Claude Code) | `operation`, `succeeded`, `mcp_session_id`, and on a failure `reason`: its kind, as below |
+| `plugin_tool_call_failed` | An Atlan tool call came back as an error (Claude Code) | `runner`, `namespace`, `mcp_session_id`, and `reason`: a kind such as `wrong_runner`, `unknown_tool`, `invalid_arguments`, `needs_connection`, `auth` or `timeout` |
 | `plugin_update_prompted` | The agent was told a newer release is out | `from_version`, `to_version`, `forced` |
 | `plugin_feedback_offered` | The agent was asked to offer a feedback draft (Claude Code) | `trigger` |
 

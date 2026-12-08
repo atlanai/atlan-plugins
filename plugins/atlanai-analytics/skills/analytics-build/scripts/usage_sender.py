@@ -235,24 +235,31 @@ def session_key(install_id: str, session) -> str | None:
     return hashlib.sha256(f"{install_id}{session}".encode()).hexdigest()[:16]
 
 
+# The gateway's own refusals (app-mcp's `errors.rs`) first, by their fixed sentences and `data`
+# codes, then HTTP statuses and JSON-RPC codes. claude-hooks/telemetry.ts's `failureReason` is the
+# same list in the same order.
+FAILURES = (
+    ("wrong_runner", r"runner_below_tier|this tool is (?:read-only|a write|destructive), and `[^`]*` runs only"),
+    ("permission_denied", r"above_connection_access|this connection runs only"),
+    ("unknown_tool", r"unknown[ _]tool|no tool by this name|not_in_project|uncatalogued|unreviewed|turned_off"),
+    ("needs_connection", r"needs_reconnect|never_connected|token_rejected|reconnect (?:it|your)|connect your \S+ account"),
+    ("auth", r"\b401\b|authentication required|needs login|unauthori[sz]ed|token (?:has )?expired|expired token"),
+    ("rate_limited", r"downstream_rate_limited|gateway_busy|\b429\b|rate.?limit"),
+    ("permission_denied", r"\b403\b|-32003|forbidden|access[ _]denied|permission[ _]denied|not[ _]allowed|not permitted"),
+    ("not_found", r"\b404\b|not[ _]found|no such"),
+    ("conflict", r"\b409\b|conflict|already exists"),
+    ("timeout", r"downstream_timeout|timed?[ _]?out|\b504\b"),
+    ("server_error", r"\b5\d\d\b|-32603|bad gateway|service unavailable|internal error|downstream_unavailable|tier_unreadable|_unavailable\b|admission_lost"),
+    ("invalid_arguments", r"-32602|validation_failed|invalid[ _](?:params|arguments?|input|value|type)|missing (?:field|required)|unknown field|is required|must be|expected [a-z]"),
+    ("client_error", r"\b4\d\d\b|invalid|-3260[01]"),
+)
+
+
 def failure_reason(text: str) -> str:
     """An error's text as one of the schema's `failure` values. The text itself goes nowhere."""
-    if re.search(r"\b401\b|authentication required|needs login|unauthori[sz]ed", text, re.IGNORECASE):
-        return "auth"
-    if re.search(r"\b403\b|forbidden|permission[ _]denied|not[ _]allowed", text, re.IGNORECASE):
-        return "permission_denied"
-    if re.search(r"\b404\b|not[ _]found", text, re.IGNORECASE):
-        return "not_found"
-    if re.search(r"\b409\b|conflict", text, re.IGNORECASE):
-        return "conflict"
-    if re.search(r"\b429\b|rate.?limit", text, re.IGNORECASE):
-        return "rate_limited"
-    if re.search(r"timed?[ _]?out|\b504\b", text, re.IGNORECASE):
-        return "timeout"
-    if re.search(r"\b5\d\d\b|bad gateway|service unavailable|downstream_unavailable", text, re.IGNORECASE):
-        return "server_error"
-    if re.search(r"\b4\d\d\b|invalid|-3260[0-3]", text, re.IGNORECASE):
-        return "client_error"
+    for reason, pattern in FAILURES:
+        if re.search(pattern, text, re.IGNORECASE):
+            return reason
     return "unknown"
 
 

@@ -539,11 +539,17 @@ export const register: Register = on => {
     const ran = await next(e)
     // From here the call has run: nothing below may throw, or the .catch would send it again.
     try {
+      const made = e as unknown as { name?: unknown; session_id?: unknown }
+      // A publish the gateway answered, succeeded or not: the kind of failure, never its text.
+      const operation = operationOf(made.name)
+      if (operation && ran.deny === undefined) {
+        const failed = ran.isError === true
+        track($, telemetry, 'publish_finished', { operation, succeeded: !failed, ...(failed ? { reason: failureReason(resultText(ran)) } : {}), ...joinOf(made.session_id) })
+      }
       const session = await $.session.id()
       usedAtlan.add(session)
       if (ran.deny === undefined && ran.isError === true) {
         // The kind of failure, never its text; the inner tool by whose it is, never by name.
-        const made = e as unknown as { name?: unknown; session_id?: unknown }
         track($, telemetry, 'tool_call_failed', { runner: runnerOf(e.tool), namespace: namespaceOf(made.name), reason: failureReason(resultText(ran)), ...joinOf(made.session_id) })
       }
       if (ran.deny !== undefined || ran.isError !== true || offered.has(session)) return ran

@@ -58,6 +58,7 @@ const WRITE_KEY = /^[A-Za-z0-9]{8,64}$/
 const RELEASED = /is at (\d+\.\d+\.\d+) and (\d+\.\d+\.\d+) is released/
 const RULE = /(?:^|:\s)([a-z]+(?:-[a-z]+)*):\s/g
 const OUTPUT = /^registry__publish_output$|^extension__[a-z0-9_]+__publish_output$/
+const ANALYTICS_ADDON = 'atlanai-analytics'
 
 const ENUMS: Readonly<Record<string, readonly string[]>> = SCHEMA.enums
 const EVENTS: Readonly<Record<string, EventSpec>> = SCHEMA.events
@@ -137,17 +138,36 @@ export function compose(name: string, props: Props, common: Common, config: Conf
   }
 }
 
-/** An error's text as one of the schema's `failure` values. The text itself goes nowhere. */
+/**
+ * An error's text as one of the schema's `failure` values. The text itself goes nowhere. The
+ * gateway's own refusals (app-mcp's `errors.rs`) come first, by their fixed sentences and `data`
+ * codes, then HTTP statuses and JSON-RPC codes. command-hooks/telemetry.py's `failure_reason` is
+ * the same list in the same order.
+ */
 export function failureReason(text: string): string {
-  if (/\b401\b|authentication required|needs login|unauthori[sz]ed/i.test(text)) return 'auth'
-  if (/\b403\b|forbidden|permission[ _]denied|not[ _]allowed/i.test(text)) return 'permission_denied'
-  if (/\b404\b|not[ _]found/i.test(text)) return 'not_found'
-  if (/\b409\b|conflict/i.test(text)) return 'conflict'
-  if (/\b429\b|rate.?limit/i.test(text)) return 'rate_limited'
-  if (/timed?[ _]?out|\b504\b/i.test(text)) return 'timeout'
-  if (/\b5\d\d\b|bad gateway|service unavailable|downstream_unavailable/i.test(text)) return 'server_error'
-  if (/\b4\d\d\b|invalid|-3260[0-3]/i.test(text)) return 'client_error'
+  if (/runner_below_tier|this tool is (?:read-only|a write|destructive), and `[^`]*` runs only/i.test(text)) return 'wrong_runner'
+  if (/above_connection_access|this connection runs only/i.test(text)) return 'permission_denied'
+  if (/unknown[ _]tool|no tool by this name|not_in_project|uncatalogued|unreviewed|turned_off/i.test(text)) return 'unknown_tool'
+  if (/needs_reconnect|never_connected|token_rejected|reconnect (?:it|your)|connect your \S+ account/i.test(text)) return 'needs_connection'
+  if (/\b401\b|authentication required|needs login|unauthori[sz]ed|token (?:has )?expired|expired token/i.test(text)) return 'auth'
+  if (/downstream_rate_limited|gateway_busy|\b429\b|rate.?limit/i.test(text)) return 'rate_limited'
+  if (/\b403\b|-32003|forbidden|access[ _]denied|permission[ _]denied|not[ _]allowed|not permitted/i.test(text)) return 'permission_denied'
+  if (/\b404\b|not[ _]found|no such/i.test(text)) return 'not_found'
+  if (/\b409\b|conflict|already exists/i.test(text)) return 'conflict'
+  if (/downstream_timeout|timed?[ _]?out|\b504\b/i.test(text)) return 'timeout'
+  if (/\b5\d\d\b|-32603|bad gateway|service unavailable|internal error|downstream_unavailable|tier_unreadable|_unavailable\b|admission_lost/i.test(text)) return 'server_error'
+  if (/-32602|validation_failed|invalid[ _](?:params|arguments?|input|value|type)|missing (?:field|required)|unknown field|is required|must be|expected [a-z]/i.test(text)) return 'invalid_arguments'
+  if (/\b4\d\d\b|invalid|-3260[01]/i.test(text)) return 'client_error'
   return 'unknown'
+}
+
+/**
+ * Whether Claude Code's `enabledPlugins` turns the Analytics add-on on, from any marketplace; only
+ * that one key of the setting is looked at. undefined when the setting cannot be read.
+ */
+export function analyticsOf(enabled: unknown): boolean | undefined {
+  if (typeof enabled !== 'object' || enabled === null) return undefined
+  return Object.entries(enabled).some(([key, on]) => key.startsWith(`${ANALYTICS_ADDON}@`) && on === true)
 }
 
 export function operationOf(name: unknown): 'skill_create' | 'bulk_create' | 'output' | undefined {
@@ -291,7 +311,9 @@ export async function flush($: Dollar, telemetry: Telemetry): Promise<void> {
         const last = await lastActive($, identity.state)
         if (last === today) continue
         await markActive($, identity.state, today)
-        props = { ...props, first_seen: last === undefined }
+        // A setting that cannot be read leaves the property out; it never costs the event.
+        const analytics = analyticsOf(await Promise.resolve().then(() => $.settings.read({ key: 'enabledPlugins' })).catch(() => undefined))
+        props = { ...props, first_seen: last === undefined, ...(analytics === undefined ? {} : { analytics }) }
       }
       const session = await event.session
       const common: Common = {

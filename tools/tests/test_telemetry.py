@@ -40,6 +40,28 @@ INSTALL = "0b0e7a52-7d0e-4c1b-9a3e-2f6f1c9d4e10"
 COMMON = {"harness": "codex", "os": "macos", "install_id": INSTALL, "app_version": BUILT["version"]}
 
 
+# Each failure kind with the gateway's own wording where it has one (app-mcp, mcp/src/errors.rs).
+FAILURE_CASES = (
+    ('401 authentication required', 'auth'),
+    ('{"status":403,"code":"forbidden"}', 'permission_denied'),
+    ('{"code":"not_found"}', 'not_found'),
+    ('JSON-RPC -32003 rate_limited', 'rate_limited'),
+    ('HTTP 503 Service Unavailable', 'server_error'),
+    ('upstream timed out', 'timeout'),
+    ('{"code":"invalid_arguments"}', 'invalid_arguments'),
+    ('MCP error -32602: Not run: this tool is a write, and `mcp__call_read_tool` runs only read-only tools. Retry the same call (same `name`, `arguments` and `session_id`) through `mcp__call_write_tool`.', 'wrong_runner'),
+    ('MCP error -32602: Not run: this tool is a write, and this connection runs only read-only tools.', 'permission_denied'),
+    ('MCP error -32602: Not run: the registry has no tool by this name. Find the tool with `mcp__search_tools` or `mcp__describe_tools`, then call it by its exact name.', 'unknown_tool'),
+    ('MCP error -32602: unknown tool; this server does not offer it. Call tools/list for the tools it has', 'unknown_tool'),
+    ('MCP error -32003: Your linear account no longer grants access. Reconnect it to continue.', 'needs_connection'),
+    ("MCP error -32603: service unavailable: Not run. The gateway could not look up this tool's permission level just now.", 'server_error'),
+    ('{"code":"downstream_timeout","server":"linear","retryable":true}', 'timeout'),
+    ('{"code":"gateway_busy","category":"capacity","retryable":true}', 'rate_limited'),
+    ('MCP error -32602: `kind` must be one of: metric, sql_query', 'invalid_arguments'),
+    ('MCP error -32600: Invalid request', 'client_error'),
+    ('boom', 'unknown'),
+)
+
 class Schema(unittest.TestCase):
     def test_it_is_on_exactly_when_the_build_carries_a_write_key(self):
         """As the dashboard's analytics load only with a Segment write key, and go straight to Segment."""
@@ -129,10 +151,7 @@ class Compose(unittest.TestCase):
         self.assertEqual(telemetry.refusal_of("The local publication batch was refused.", "bulk_create"), "local-batch")
         self.assertEqual(telemetry.refusal_of("The receipt destination could not be prepared.", "bulk_create"), "receipt")
         self.assertEqual(telemetry.refusal_of(None, "skill_create"), "other")
-        for text, reason in (("401 authentication required", "auth"), ('{"status":403,"code":"forbidden"}', "permission_denied"),
-                             ('{"code":"not_found"}', "not_found"), ("JSON-RPC -32003 rate_limited", "rate_limited"),
-                             ("HTTP 503 Service Unavailable", "server_error"), ("upstream timed out", "timeout"),
-                             ('{"code":"invalid_arguments"}', "client_error"), ("boom", "unknown")):
+        for text, reason in FAILURE_CASES:
             self.assertEqual(telemetry.failure_reason(text), reason)
             self.assertIn(reason, SCHEMA["enums"]["failure"])
         self.assertEqual(telemetry.operation_of("extension__skill__create"), "skill_create")
