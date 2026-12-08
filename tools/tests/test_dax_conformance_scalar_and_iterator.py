@@ -38,6 +38,8 @@ MEASURES = {
     'no transition': 'SUMX ( Customers, SUM ( Orders[Amount] ) )',
     'with calculate': 'SUMX ( Customers, CALCULATE ( SUM ( Orders[Amount] ) ) )',
     'with measure': 'SUMX ( Customers, [Amount] )',
+    'per batch': 'AVERAGEX ( VALUES ( Orders[Batch Label] ), [Amount] )',
+    'per distinct batch': 'AVERAGEX ( DISTINCT ( Orders[Batch Label] ), [Amount] )',
 }
 GRAPH = [{'from_table': 'shop.sales.orders', 'from_column': 'customer_id',
           'to_table': 'shop.sales.customers', 'to_column': 'customer_id',
@@ -54,7 +56,7 @@ class DaxConformanceTest(unittest.TestCase):
         with mock.patch.object(evidence, 'sources', lambda: (*languages, *evidence.CORE_SOURCES)):
             cls.rules = R.load(bicompile.RULES)
 
-    def compile(self, name, group_by=(), group_tables=()):
+    def compile(self, name, group_by=(), group_tables=(), renames=None):
         unit = {'unit_id': 'u', 'warehouse_tables': ['shop.sales.orders', 'shop.sales.customers'],
                 'group_by': list(group_by), 'group_by_tables': list(group_tables),
                 'filters': [], 'join_graph': GRAPH,
@@ -65,7 +67,7 @@ class DaxConformanceTest(unittest.TestCase):
             columns={'shop.sales.orders': {'order_id', 'customer_id', 'amount', 'yr'},
                      'shop.sales.customers': {'customer_id', 'country'}},
             table_of={'orders': 'shop.sales.orders', 'customers': 'shop.sales.customers'},
-            measures=MEASURES)
+            measures=MEASURES, renames=renames)
 
     def sql(self, name, **kw):
         got = self.compile(name, **kw)
@@ -98,6 +100,13 @@ class DaxConformanceTest(unittest.TestCase):
     def test_dax_year(self):
         self.assertEqual([bicompile.dax_year(y) for y in (0, 49, 50, 99, 100, 1899, 2024)],
                          [2000, 2049, 1950, 1999, 100, 1899, 2024])
+
+    def test_member_iterator_groups_by_the_source_column(self):
+        for name in ('Per Batch', 'Per Distinct Batch'):
+            with self.subTest(name=name):
+                sql = self.sql(name, renames={('orders', 'batch label'): 'order_id'})
+                self.assertIn('GROUP BY t.order_id', sql)
+                self.assertNotIn('Batch Label', sql)
 
     # -- an iterator with no context transition
     def test_iterator_without_transition_is_refused_by_name(self):
