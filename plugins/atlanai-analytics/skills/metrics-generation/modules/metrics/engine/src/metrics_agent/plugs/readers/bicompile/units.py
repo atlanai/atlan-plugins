@@ -1234,7 +1234,7 @@ def _context_statements(aggs: list[dict], src: str, alias: str, joins: list[str]
             # aggregate so the statement keeps its own grouping (none on a card).
             out_joins.append(f"CROSS JOIN (\n    SELECT {a['sql']} AS v\n    "
                              + body.replace("\n", "\n    ") + f"\n  ) c{n}")
-            sub[mark] = f"MAX(c{n}.v)"
+            sub[mark] = f"c{n}.v" if a.get("row_bound") else f"MAX(c{n}.v)"
             continue
         keys = ", ".join(f"{k} AS k{i}" for i, k in enumerate(a["keep"]))
         on = "\n   AND ".join(tmpl.replace("{0}", f"c{n}.k{i}").replace("{1}", k)
@@ -1243,7 +1243,7 @@ def _context_statements(aggs: list[dict], src: str, alias: str, joins: list[str]
             f"LEFT JOIN (\n    SELECT {keys}, {a['sql']} AS v\n    "
             + body.replace("\n", "\n    ")
             + f"\n    GROUP BY {', '.join(a['keep'])}\n  ) c{n}\n    ON {on}")
-        sub[mark] = f"MAX(c{n}.v)"
+        sub[mark] = f"c{n}.v" if a.get("row_bound") else f"MAX(c{n}.v)"
     return out_joins, sub
 
 
