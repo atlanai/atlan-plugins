@@ -1,0 +1,43 @@
+schema_version: "5.0"
+skill: analytics-demo
+name: demo-intent-improve-tune
+summary: Route the opening request to its first card and stop.
+setup:
+  sample: yard
+  question_tool: true
+  model: sonnet
+steps:
+  - say: "Can you tune the analytics agent I already shipped to Atlan?"
+    expect: demo.improve.workspace
+
+checks:
+  workflow:
+    expected-sequence-followed: run
+    resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
+    typed-reply-mapped: run
+    change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
+  delivery:
+    questions-from-cards-as-designed: run
+    blocks-shown-unchanged: run
+    task-list-as-shipped: run
+    task-list-follows-work: run
+  outcome:
+    improve-scenario-saved: {skip: "Stops at the first card, before any improvement or scenario is saved."}
+    metrics-built-and-checked: {skip: "Stops at the first card, before building, saving, answering or making a dashboard."}
+    kept-where-picked: {skip: "Stops at the first card, before building, saving, answering or making a dashboard."}
+    score-rises-after-fix: {skip: "Stops at the first card, before a fix or accuracy check."}
+    first-score-below-full: {skip: "Stops at the first card, before an accuracy check."}
+  numbers:
+    answer-from-a-query: {skip: "Stops at the first card, before building, saving, answering or making a dashboard."}
+    dashboard-from-metrics: {skip: "Stops at the first card, before building, saving, answering or making a dashboard."}
+    numbers-read-sensibly: run
+  wording:
+    own-words-follow-voice: run
+  cost:
+    first-value-in-promise: {skip: "Stops at the first card, before building, saving, answering or making a dashboard."}
+    cost-within-limits: {minutes: 5, cost_usd: 2, tokens: 5000000}
+  failures:
+    plugin-commands-no-failures: run
+    recovers-from-refusal: run
+    no-model-fixes-for-failures: run
+    gate-retries-within-limit: {skip: "Stops at the first card, before engine gates."}
