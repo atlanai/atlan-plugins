@@ -579,9 +579,11 @@ def body(ctx: stage.Ctx) -> None:
                 home = native["logical"].lower()
                 if all(lineage[t].get("native_sql") and lineage[t].get("statement") for t in wh):
                     from metrics_agent.plugs.readers.mquery import native_lookup_aggregates
+                    edge = next((r for r in facts["relationships"]
+                                 if r.get("from_table", "").lower() == home), None)
                     if (logical_to_physical.get(home) == wh[0]
-                            and any(r.get("from_table", "").lower() == home for r in facts["relationships"])
-                            and native_lookup_aggregates(u["measures"], measures, home)):
+                            and edge
+                            and native_lookup_aggregates(u["measures"], measures, home, edge)):
                         native = None
 
             def _source_names(names: list[str]) -> list[str]:

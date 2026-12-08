@@ -997,7 +997,7 @@ def _native_statement_role(table: dict) -> tuple | None:
     return name, statement, list(zip(cols, outputs))
 
 
-def native_lookup_aggregates(names: list[str], measures: dict, home: str) -> bool:
+def native_lookup_aggregates(names: list[str], measures: dict, home: str, edge=None) -> bool:
     """Whether every displayed DAX measure aggregates this table's rows in their visual context.
 
     A table iterator, context modifier, or another table's measure can require a different
@@ -1013,7 +1013,39 @@ def native_lookup_aggregates(names: list[str], measures: dict, home: str) -> boo
     formulas = {name: m["formula"] for name, m in measures.items()
                 if m.get("formula_language") == "dax" and m.get("formula")
                 and str(m.get("home_table") or "").lower() == home}
+    # A captured related-key sum and a direct difference of that measure and another
+    # supported row aggregate each have an exact statement at the requested grain.
+    from .bicompile.parser import CompileError, _column_ref, tokenize
+    from .bicompile.statements import captured_key_sum
+
+    def captured(formula):
+        try:
+            shape = captured_key_sum(tokenize(formula))
+        except CompileError:
+            return False
+        if not shape or not edge:
+            return False
+        for ref, end in zip(shape, ("from", "to")):
+            if (str(_table_ref(ref)).lower(), _column_ref(ref).lower()) != (
+                    str(edge.get(end + "_table")).lower(), str(edge.get(end + "_column")).lower()):
+                return False
+        return True
+
     for name in names:
+        formula = formulas.get(name.lower(), "")
+        if edge and captured(formula):
+            continue
+        if edge:
+            try:
+                expr = tokenize(formula)
+            except CompileError:
+                return False
+            if len(expr) == 3 and expr[1] == ("op", "-") and expr[0][0] == expr[2][0] == "col":
+                operands = [_column_ref(expr[i][1]).lower() for i in (0, 2)]
+                if any(captured(formulas.get(k, "")) for k in operands) and all(
+                        captured(formulas.get(k, "")) or native_lookup_aggregates([k], measures, home)
+                        for k in operands):
+                    continue
         tokens = _expanded_tokens(formulas.get(name.lower(), ""), formulas)
         if not any(kind == "func" and value.upper() in aggregates for kind, value in tokens):
             return False
