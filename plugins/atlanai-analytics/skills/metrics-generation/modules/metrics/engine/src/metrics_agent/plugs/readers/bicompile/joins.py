@@ -934,6 +934,44 @@ def _spec_keys(spec: frozenset) -> set:
     return {k[1] for k in spec}
 
 
+def _related_product(toks, measures):
+    """SUM/AVERAGE of a stored product of a local column and one RELATED column."""
+    if not measures or len(toks) < 4 or toks[0][0] != "func" or toks[0][1].upper() not in (
+            "SUM", "AVERAGE") or toks[1][0] != "lparen" or toks[3][0] != "rparen":
+        return None
+    qualified = ("qualified", "quoted_qualified")
+    if toks[2][0] not in qualified:
+        return None
+
+    def field(token):
+        return _table_ref(token).lower(), _column_ref(token).lower()
+
+    owner, col = field(toks[2][1])
+    key = f"{owner}[{col}]"
+    if key not in measures:
+        return None
+    try:
+        row = _tokens(measures[key], "dax")
+    except CompileError:
+        return None
+    if len(row) != 6:
+        return None
+    if row[1] == ("op", "*"):
+        local, lookup = row[0], row[2:]
+    elif row[4] == ("op", "*"):
+        local, lookup = row[5], row[:4]
+    else:
+        return None
+    if local[0] not in qualified or lookup[0][0] != "func" or lookup[0][1].upper() != "RELATED" \
+            or lookup[1][0] != "lparen" or lookup[2][0] not in qualified or lookup[3][0] != "rparen":
+        return None
+    local_field, foreign_field = field(local[1]), field(lookup[2][1])
+    if local_field[0] != owner or foreign_field[0] == owner or any(
+            f"{table}[{name}]" in measures for table, name in (local_field, foreign_field)):
+        return None
+    return key, (owner, col), local_field, foreign_field
+
+
 def _relationship_spec(m: dict, measures: dict[str, str] | None, tmap: dict, src: str,
                        extra: list) -> frozenset | None:
     """The relationship changes one DAX measure makes: {("use", ends)} for USERELATIONSHIP,
@@ -945,6 +983,13 @@ def _relationship_spec(m: dict, measures: dict[str, str] | None, tmap: dict, src
     toks = _expanded_tokens(m["formula"], measures)
     out = set()
     for i, (k, v) in enumerate(toks):
+        if k == "func" and v.upper() in ("SUM", "AVERAGE"):
+            product = _related_product(toks[i:i + 4], measures)
+            if product:
+                table, col = product[3]
+                req = (col, tmap.get(table, table))
+                if req not in extra:
+                    extra.append(req)
         if k in ("qualified", "quoted_qualified"):
             t = _table_ref(v)
             physical = tmap.get(str(t).lower()) if t else None

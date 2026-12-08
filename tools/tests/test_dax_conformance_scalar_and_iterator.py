@@ -9,6 +9,7 @@ Power BI's own answer:
 """
 import importlib.util
 from pathlib import Path
+import sqlite3
 import sys
 import unittest
 from unittest import mock
@@ -71,6 +72,50 @@ class DaxConformanceTest(unittest.TestCase):
         got = self.compile(name, **kw)
         self.assertTrue(got.sql, got.reason)
         return ' '.join(got.sql.split())
+
+    def test_aggregate_calculated_product_reads_each_fact_row(self):
+        edge = {'from_table': 'jobs', 'from_column': 'rate_id', 'to_table': 'rates',
+                'to_column': 'rate_id', 'cardinality': 'M:1', 'cross_filter': 'single',
+                'is_active': True, 'kind': 'relationship'}
+        stored = 'jobs[cost]'
+        formulas = {stored: "Jobs[hours] * RELATED('Rates'[factor])"}
+        types = {('jobs', 'cost'): 'double', ('jobs', 'hours'): 'int64',
+                 ('rates', 'factor'): 'double'}
+
+        def compile_one(expr, graph=(edge,), model_types=types):
+            unit = {'unit_id': 'u', 'warehouse_tables': ['jobs'], 'join_graph': list(graph),
+                    'group_by': [], 'filters': [], 'measures': [
+                        {'name': 'result', 'formula': expr, 'formula_language': 'dax'}]}
+            return bicompile.compile_unit(
+                unit, self.rules, 'duckdb', measures=formulas, row_formulas={stored},
+                types=model_types, columns={'jobs': {'rate_id', 'hours', 'open'},
+                                            'rates': {'rate_id', 'factor'}},
+                table_of={'jobs': 'jobs', 'rates': 'rates'})
+
+        with sqlite3.connect(':memory:') as db:
+            db.executescript('CREATE TABLE jobs(rate_id, hours, open);'
+                             'CREATE TABLE rates(rate_id, factor REAL);'
+                             'INSERT INTO rates VALUES (4, 2.5), (7, NULL);'
+                             'INSERT INTO jobs VALUES (4, 2, 1), (4, 3, 0), (8, 9, 1),'
+                             '(7, 6, 1), (4, NULL, 1);')
+            for formula, expected in [
+                    ('SUM(Jobs[cost])', 12.5), ('AVERAGE(Jobs[cost])', 6.25),
+                    ('CALCULATE(SUM(Jobs[cost]), Jobs[open] = 1)', 5),
+                    ('CALCULATE(SUM(Jobs[cost]), Jobs[rate_id] = 8)', None),
+                    ('CALCULATE(AVERAGE(Jobs[cost]), Jobs[rate_id] = 13)', None)]:
+                with self.subTest(formula=formula):
+                    got = compile_one(formula)
+                    self.assertTrue(got.sql, got.reason)
+                    self.assertEqual(db.execute(got.sql).fetchone(), (expected,))
+
+        for wrong_edge in (dict(edge, is_active=False), dict(edge, cardinality='M:M')):
+            self.assertFalse(compile_one('SUM(Jobs[cost])', [wrong_edge]).sql)
+        other = dict(edge, from_column='old_rate', is_active=False)
+        switched = 'CALCULATE(SUM(Jobs[cost]), USERELATIONSHIP(Jobs[old_rate], Rates[rate_id]))'
+        self.assertFalse(compile_one(switched, [edge, other]).sql)
+        self.assertFalse(compile_one('RELATED(Rates[factor])').sql)
+        self.assertFalse(compile_one('SUM(Jobs[cost])', model_types={
+            **types, ('jobs', 'cost'): 'int64'}).sql)
 
     # -- `^` before the sign
     def test_power_binds_tighter_than_unary_minus(self):
