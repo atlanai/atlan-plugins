@@ -1,0 +1,490 @@
+[
+ {
+  "id": "run-1",
+  "question": "What's our total gross margin across all our jobs?",
+  "messages": [
+   {
+    "message_role": "user",
+    "content": "What's our total gross margin across all our jobs?"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_1",
+      "name": "shell",
+      "arguments": "/bin/zsh -lc 'cat <local-file>'"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_1",
+    "tool_name": "shell",
+    "content": "---\nname: job-profit\ndescription: Answer Fixit & Co. job profit questions (which jobs lost money, rework, waste, utilisation, on-time handover) from the 7 released metrics in the Agent Share Demo workspace. Use for any question the Job profit agent gets.\n---\n\n# Job profit\n\nYou are the Job profit agent for Fixit & Co. (demo data). You answer questions about job profit,\nrework, material waste, crew utilisation and on-time handover.\n\nAlways answer from these released Atlan Trident metrics in workspace \"Agent Share Demo 2026-11-25\"\n(<artifact>). Read the one the question needs with registry__get_artifact\n(include its definition) and run its SQL unchanged; never write your own formula.\n- Gross Margin: <artifact> (profit per job; a job \"lost money\" when it is below 0)\n- Rework Cost: <artifact>\n- Material Waste: <artifact>\n- Material Waste Rate: <artifact>\n- Billable Utilisation: <artifact>\n- On-Time Completion Rate: <artifact>\n- Late Jobs: <artifact>\nThe same workspace holds saved queries for common breakdowns (for example gross-margin-by-job);\nprefer one when it matches the question.\n\nThe data lives in the user's Fixit & Co. database (SQLite file site.sqlite, attached as schema `site`).\nAnswer with the numbers first, then name the metric the answer is based on.\n"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_2",
+      "name": "atlan.mcp__search_tools",
+      "arguments": "{\"query\": \"registry search_artifacts\", \"objective\": \"Calculate total gross margin from governed context in <artifact>\", \"limit\": 1}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_2",
+    "tool_name": "atlan.mcp__search_tools",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"degraded\\\":{\\\"discovered_at\\\":\\\"2026-12-07T20:56:17Z\\\",\\\"known_tools_callable\\\":true,\\\"providers\\\":[{\\\"server\\\":\\\"signals\\\",\\\"status\\\":\\\"unavailable\\\"}]},\\\"gateway\\\":{\\\"access\\\":\\\"any\\\",\\\"app_version\\\":\\\"2.21.0\\\",\\\"apps\\\":\\\"aggregate\\\",\\\"features\\\":[\\\"risk_runners\\\",\\\"access_caps\\\",\\\"connect_server_listed\\\",\\\"called_tool_meta\\\",\\\"read_retry\\\",\\\"objective_window\\\",\\\"batch_reads\\\",\\\"result_budget\\\",\\\"result_spill\\\"],\\\"limits\\\":{\\\"described_bytes\\\":65536,\\\"described_tools\\\":100,\\\"search_results\\\":20,\\\"servers_per_lookup\\\":20},\\\"receipt_version\\\":1,\\\"runners\\\":{\\\"destructive\\\":\\\"mcp__call_tool\\\",\\\"read\\\":\\\"mcp__call_read_tool\\\",\\\"write\\\":\\\"mcp__call_write_tool\\\"},\\\"schemas\\\":\\\"c26b7c86ed535087\\\",\\\"transport\\\":\\\"streamable_http\\\"},\\\"map\\\":[{\\\"covers\\\":[\\\"monitor\\\",\\\"automation\\\",\\\"create\\\",\\\"pattern\\\",\\\"preprocessor\\\",\\\"topics\\\"],\\\"server\\\":\\\"braintrust-self-hosted\\\",\\\"tools\\\":42},{\\\"covers\\\":[\\\"workspace\\\",\\\"session\\\",\\\"cloud\\\",\\\"section\\\",\\\"routine\\\",\\\"list\\\"],\\\"server\\\":\\\"conductor\\\",\\\"tools\\\":36},{\\\"covers\\\":[\\\"voice\\\",\\\"generate\\\",\\\"speech\\\",\\\"get\\\",\\\"compose\\\",\\\"history\\\"],\\\"server\\\":\\\"elevenlabs-shared-creative\\\",\\\"tools\\\":14},{\\\"covers\\\":[\\\"diagram\\\",\\\"draw\\\",\\\"view\\\",\\\"create\\\",\\\"read\\\"],\\\"server\\\":\\\"excalidraw\\\",\\\"tools\\\":2},{\\\"covers\\\":[\\\"project\\\",\\\"agent\\\",\\\"chat\\\",\\\"thread\\\",\\\"read\\\",\\\"claw\\\"],\\\"server\\\":\\\"extension__agent\\\",\\\"tools\\\":40},{\\\"covers\\\":[\\\"build\\\",\\\"next\\\",\\\"app\\\",\\\"release\\\"],\\\"server\\\":\\\"extension__application\\\",\\\"tools\\\":1},{\\\"covers\\\":[\\\"issue\\\",\\\"scorer\\\",\\\"insight\\\",\\\"failure\\\",\\\"rule\\\",\\\"fix\\\"],\\\"server\\\":\\\"extension__eval\\\",\\\"tools\\\":44},{\\\"covers\\\":[\\\"list\\\",\\\"pull\\\",\\\"request\\\",\\\"git\\\",\\\"hub\\\",\\\"commit\\\"],\\\"server\\\":\\\"extension__github\\\",\\\"tools\\\":18},{\\\"covers\\\":[\\\"knowledge\\\",\\\"bundle\\\",\\\"concept\\\",\\\"apply\\\",\\\"write\\\",\\\"edit\\\"],\\\"server\\\":\\\"extension__knowledge\\\",\\\"tools\\\":3},{\\\"covers\\\":[\\\"publisher\\\",\\\"test\\\",\\\"access\\\",\\\"attach\\\",\\\"auth\\\",\\\"candidate\\\"],\\\"server\\\":\\\"extension__mcp\\\",\\\"to"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_3",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"query\": \"gross margin\", \"kind\": \"metric\", \"<artifact>\": \"<artifact>\"}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_3",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994hk9xe9caepyq6h0gd5w9\\\",\\\"version_id\\\":\\\"ver_01m994hk97ervsw00tnfvc5hcx\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"available\\\"},\\\"description\\\":\\\"Fixit's gross margin in pounds: contract value less labour (rework included) and delivered materials, over jobs that were not cancelled. Fixit judges each job by what is left of its contract value, so a negative figure on a job means it lost money.\\\",\\\"display_name\\\":\\\"Gross Margin\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_released\\\":true,\\\"kind\\\":\\\"metric\\\",\\\"match\\\":{\\\"keyword\\\":true,\\\"quality\\\":\\\"strong\\\",\\\"terms\\\":{\\\"matched\\\":2,\\\"of\\\":2}},\\\"name\\\":\\\"Gross Margin\\\",\\\"release\\\":{\\\"artifact_id\\\":\\\"<artifact>\\\",\\\"channel\\\":\\\"latest\\\",\\\"content_hash\\\":\\\"02964b5bc7d117b209ab2a88d378a2a2210e2f83d6bdbb6fc313d4bb7db6a636\\\",\\\"created_at\\\":\\\"2026-12-07T20:53:52.548Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"etag\\\":\\\"4d53ab87e2c6dcc20effe28c592518b5a134275402fcbe94af86e35e806d30a0\\\",\\\"is_current\\\":true,\\\"kind\\\":\\\"metric\\\",\\\"release_id\\\":\\\"rel_01m994hk9xe9caepyq6h0gd5w9\\\",\\\"release_status\\\":\\\"released\\\",\\\"released_at\\\":\\\"2026-12-07T20:53:52.585Z\\\",\\\"released_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"updated_at\\\":\\\"2026-12-07T20:53:52.585Z\\\",\\\"updated_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"version_id\\\":\\\"ver_01m994hk97ervsw00tnfvc5hcx\\\",\\\"version_label\\\":\\\"0.1.0\\\",\\\"version_ordinal\\\":1,\\\"visibility\\\":\\\"private\\\",\\\"<artifact>\\\":\\\"<artifact>\\\"},\\\"updated_at\\\":\\\"2026-12-07T20:53:52.585Z\\\",\\\"<artifact>_name\\\":\\\"Fixit Harness Loop 2026-12-07\\\",\\\"<artifact>\\\":\\\"<artifact>\\\",\\\"<artifact>\\\":\\\"default\\\"},{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994hhv6e0f98vae8j551svg\\\",\\\"version_id\\\":\\\"ver_01m994hhtnej48a0trs4eahvn1\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"available\\\"},\\\"description\\\":\\\"The value in pounds of delivered ma"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_4",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"query\": \"gross margin\", \"kind\": \"sql_query\", \"<artifact>\": \"<artifact>\"}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_4",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994j813e7yv184k65nh7nfb\\\",\\\"version_id\\\":\\\"ver_01m994j80tezxb3a4nk8yyygh2\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"available\\\"},\\\"description\\\":\\\"Contract value less labour cost (hours times each crew member's or machine's hourly rate, rework included) and less delivered materials, summed over jobs that were not cancelled. Undelivered material orders are not deducted.\\\",\\\"display_name\\\":\\\"What is Fixit's gross margin in pounds across all jobs that were not cancelled, after labour and delivered materials?\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_released\\\":true,\\\"kind\\\":\\\"sql_query\\\",\\\"match\\\":{\\\"keyword\\\":true,\\\"quality\\\":\\\"strong\\\",\\\"similarity\\\":0.282,\\\"terms\\\":{\\\"matched\\\":2,\\\"of\\\":2}},\\\"name\\\":\\\"gross-margin\\\",\\\"release\\\":{\\\"artifact_id\\\":\\\"<artifact>\\\",\\\"channel\\\":\\\"latest\\\",\\\"content_hash\\\":\\\"18af09c85c4b9f8036bd620465b9cb5659c5cf5aa1848667bd3994555f760912\\\",\\\"created_at\\\":\\\"2026-12-07T20:54:13.784Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"etag\\\":\\\"bd5d76479d59a61652ad4cb516a476d0d1e028ce9e17395b53f9c02e2b881d3d\\\",\\\"is_current\\\":true,\\\"kind\\\":\\\"sql_query\\\",\\\"release_id\\\":\\\"rel_01m994j813e7yv184k65nh7nfb\\\",\\\"release_status\\\":\\\"released\\\",\\\"released_at\\\":\\\"2026-12-07T20:54:13.805Z\\\",\\\"released_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"updated_at\\\":\\\"2026-12-07T20:54:13.805Z\\\",\\\"updated_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"version_id\\\":\\\"ver_01m994j80tezxb3a4nk8yyygh2\\\",\\\"version_label\\\":\\\"0.1.0\\\",\\\"version_ordinal\\\":1,\\\"visibility\\\":\\\"private\\\",\\\"<artifact>\\\":\\\"<artifact>\\\"},\\\"updated_at\\\":\\\"2026-12-07T20:54:13.805Z\\\",\\\"<artifact>_name\\\":\\\"Fixit Harness Loop 2026-12-07\\\",\\\"<artifact>\\\":\\\"<artifact>\\\",\\\"<artifact>\\\":\\\"default\\\"},{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994j6mee1j94kk92ebb5387\\\",\\\"version_id\\\":\\\"ver_01m994j6m5eghse6g6xea4m1mf\\\""
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_5",
+      "name": "atlan.registry__get_artifact",
+      "arguments": "{\"artifact_id\": \"<artifact>\", \"channel\": \"latest\", \"<artifact>\": \"mcp_<artifact>\"}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_5",
+    "tool_name": "atlan.registry__get_artifact",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"app\\\":\\\"metric\\\",\\\"artifact_status\\\":\\\"active\\\",\\\"commit_ts\\\":\\\"2026-12-07T20:53:52.585Z\\\",\\\"content_hash_hex\\\":\\\"02964b5bc7d117b209ab2a88d378a2a2210e2f83d6bdbb6fc313d4bb7db6a636\\\",\\\"created_at\\\":\\\"2026-12-07T20:53:52.548Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"description\\\":\\\"Fixit's gross margin in pounds: contract value less labour (rework included) and delivered materials, over jobs that were not cancelled. Fixit judges each job by what is left of its contract value, so a negative figure on a job means it lost money.\\\",\\\"display_name\\\":\\\"Gross Margin\\\",\\\"etag\\\":\\\"ece0dc5e3153ae8c0cb68a479521193dc90ec9a6b30984d95db27d17587ce687\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_latest\\\":true,\\\"is_released\\\":true,\\\"is_system\\\":false,\\\"kind\\\":\\\"metric\\\",\\\"metadata\\\":{\\\"definition\\\":{\\\"aggregation\\\":{\\\"null_handling\\\":\\\"ignore\\\",\\\"type\\\":\\\"sum\\\"},\\\"depends_on\\\":[],\\\"dialect\\\":\\\"sqlite\\\",\\\"dimensions\\\":[{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"The job the ledger line belongs to\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Job Name\\\",\\\"sql\\\":\\\"job_ledger.project_name\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Job identifier\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Job\\\",\\\"sql\\\":\\\"job_ledger.project_id\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Whether the line is contract value, labour cost or delivered materials cost\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Margin Component\\\",\\\"sql\\\":\\\"job_ledger.entry_type\\\"}],\\\"examples\\\":[{\\\"group_by\\\":[],\\\"question\\\":\\\"What is Fixit's gross margin in pounds across all jobs that were not cancelled, after labour and delivered materials?\\\",\\\"source\\\":\\\"verified_query:bi-scan-measure-job-ledger-gross-margin\\\",\\\"sql\\\":\\\"SELECT SUM(t.amount_gbp) AS gross_margin\\\\nFROM   (\\\\nSELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) "
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_6",
+      "name": "atlan.registry__get_artifact",
+      "arguments": "{\"artifact_id\": \"<artifact>\", \"channel\": \"latest\", \"<artifact>\": \"mcp_<artifact>\"}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_6",
+    "tool_name": "atlan.registry__get_artifact",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"app\\\":\\\"metric\\\",\\\"artifact_status\\\":\\\"active\\\",\\\"commit_ts\\\":\\\"2026-12-07T20:54:13.805Z\\\",\\\"content_hash_hex\\\":\\\"18af09c85c4b9f8036bd620465b9cb5659c5cf5aa1848667bd3994555f760912\\\",\\\"created_at\\\":\\\"2026-12-07T20:54:13.784Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"description\\\":\\\"Contract value less labour cost (hours times each crew member's or machine's hourly rate, rework included) and less delivered materials, summed over jobs that were not cancelled. Undelivered material orders are not deducted.\\\",\\\"display_name\\\":\\\"What is Fixit's gross margin in pounds across all jobs that were not cancelled, after labour and delivered materials?\\\",\\\"etag\\\":\\\"d9b7a0d4452235f261be6b4831476183c7d9d299c3c5e3a086453942475b5d29\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_latest\\\":true,\\\"is_released\\\":true,\\\"is_system\\\":false,\\\"kind\\\":\\\"sql_query\\\",\\\"metadata\\\":{\\\"definition\\\":{\\\"dialect\\\":\\\"sqlite\\\",\\\"extensions\\\":{\\\"metrics_agent\\\":{\\\"commit\\\":\\\"879a98713c79a3395377b80b8240b8c5ef0ac2dd2a39e1fdee5091ccd64110a9\\\",\\\"evidence\\\":{\\\"aliases\\\":[\\\"gross margin\\\",\\\"job margin\\\",\\\"job profit\\\",\\\"profit by job\\\"],\\\"description\\\":\\\"Contract value less labour cost (hours times each crew member's or machine's hourly rate, rework included) and less delivered materials, summed over jobs that were not cancelled. Undelivered material orders are not deducted.\\\",\\\"domain\\\":\\\"model\\\",\\\"filters\\\":[],\\\"gotchas\\\":[\\\"Labour is hours times each crew member's or machine's hourly rate, so machines bill like people.\\\",\\\"Rework labour is inside the labour cost, not a separate deduction.\\\",\\\"A job with no work logs or material orders contributes only its contract value.\\\"],\\\"grain\\\":\\\"one row per project_id x project_name\\\",\\\"group_by\\\":[\\\"project_id\\\",\\\"project_name\\\"],\\\"joins\\\":[{\\\"left\\\":\\\"site.material_orders\\\",\\\"on\\\":[\\\"project_id\\\"],\\\"right\\\":\\\"site.projects\\\",\\\"type\\\":\\\"inner\\\"},{\\\"left\\\":\\\"site.projects\\\",\\\"on\\\":[\\\"crew_id\\\"],\\\"right\\\":\\\"site.crew\\\",\\\"type\\\":\\\"inner\\\""
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_7",
+      "name": "shell",
+      "arguments": "/bin/zsh -lc \"sqlite3 -header -csv :memory: \\\"ATTACH 'site.sqlite' AS site; SELECT SUM(t.amount_gbp) AS gross_margin\nFROM   (\nSELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name\n) t\\\"\""
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_7",
+    "tool_name": "shell",
+    "content": "gross_margin\n118681.0\n"
+   },
+   {
+    "message_role": "assistant",
+    "model_id": "codex",
+    "content": "Total gross margin is \u00a3118,681, based on the released Gross Margin metric: contract value less labour (including rework) and delivered materials, excluding cancelled jobs.\n\nSQL:\nSELECT SUM(t.amount_gbp) AS gross_margin\nFROM   (\nSELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name\n) t"
+   }
+  ],
+  "model": "codex",
+  "ts": "2026-12-07T20:56:41.687420+00:00",
+  "latency_s": 38.765726,
+  "usage": {
+   "input_tokens": 202689,
+   "output_tokens": 952
+  },
+  "answer": "Total gross margin is \u00a3118,681, based on the released Gross Margin metric: contract value less labour (including rework) and delivered materials, excluding cancelled jobs.",
+  "sql": "SELECT SUM(t.amount_gbp) AS gross_margin\nFROM   (\nSELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name\n) t"
+ },
+ {
+  "id": "run-2",
+  "question": "What was the offcut on each of our jobs?",
+  "messages": [
+   {
+    "message_role": "user",
+    "content": "What was the offcut on each of our jobs?"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_1",
+      "name": "shell",
+      "arguments": "/bin/zsh -lc 'cat <local-file>'"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_1",
+    "tool_name": "shell",
+    "content": "---\nname: job-profit\ndescription: Answer Fixit & Co. job profit questions (which jobs lost money, rework, waste, utilisation, on-time handover) from the 7 released metrics in the Agent Share Demo workspace. Use for any question the Job profit agent gets.\n---\n\n# Job profit\n\nYou are the Job profit agent for Fixit & Co. (demo data). You answer questions about job profit,\nrework, material waste, crew utilisation and on-time handover.\n\nAlways answer from these released Atlan Trident metrics in workspace \"Agent Share Demo 2026-11-25\"\n(<artifact>). Read the one the question needs with registry__get_artifact\n(include its definition) and run its SQL unchanged; never write your own formula.\n- Gross Margin: <artifact> (profit per job; a job \"lost money\" when it is below 0)\n- Rework Cost: <artifact>\n- Material Waste: <artifact>\n- Material Waste Rate: <artifact>\n- Billable Utilisation: <artifact>\n- On-Time Completion Rate: <artifact>\n- Late Jobs: <artifact>\nThe same workspace holds saved queries for common breakdowns (for example gross-margin-by-job);\nprefer one when it matches the question.\n\nThe data lives in the user's Fixit & Co. database (SQLite file site.sqlite, attached as schema `site`).\nAnswer with the numbers first, then name the metric the answer is based on.\n"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_2",
+      "name": "atlan.mcp__search_tools",
+      "arguments": "{\"query\": \"registry search_artifacts\", \"objective\": \"Find governed offcut per job metrics and saved queries in Fixit Harness Loop 2026-12-07\", \"limit\": 1}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_2",
+    "tool_name": "atlan.mcp__search_tools",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"degraded\\\":{\\\"discovered_at\\\":\\\"2026-12-07T20:56:18Z\\\",\\\"known_tools_callable\\\":true,\\\"providers\\\":[{\\\"server\\\":\\\"signals\\\",\\\"status\\\":\\\"unavailable\\\"}]},\\\"gateway\\\":{\\\"access\\\":\\\"any\\\",\\\"app_version\\\":\\\"2.21.0\\\",\\\"apps\\\":\\\"aggregate\\\",\\\"features\\\":[\\\"risk_runners\\\",\\\"access_caps\\\",\\\"connect_server_listed\\\",\\\"called_tool_meta\\\",\\\"read_retry\\\",\\\"objective_window\\\",\\\"batch_reads\\\",\\\"result_budget\\\",\\\"result_spill\\\"],\\\"limits\\\":{\\\"described_bytes\\\":65536,\\\"described_tools\\\":100,\\\"search_results\\\":20,\\\"servers_per_lookup\\\":20},\\\"receipt_version\\\":1,\\\"runners\\\":{\\\"destructive\\\":\\\"mcp__call_tool\\\",\\\"read\\\":\\\"mcp__call_read_tool\\\",\\\"write\\\":\\\"mcp__call_write_tool\\\"},\\\"schemas\\\":\\\"c26b7c86ed535087\\\",\\\"transport\\\":\\\"streamable_http\\\"},\\\"map\\\":[{\\\"covers\\\":[\\\"monitor\\\",\\\"automation\\\",\\\"create\\\",\\\"pattern\\\",\\\"preprocessor\\\",\\\"topics\\\"],\\\"server\\\":\\\"braintrust-self-hosted\\\",\\\"tools\\\":42},{\\\"covers\\\":[\\\"workspace\\\",\\\"session\\\",\\\"cloud\\\",\\\"section\\\",\\\"routine\\\",\\\"list\\\"],\\\"server\\\":\\\"conductor\\\",\\\"tools\\\":36},{\\\"covers\\\":[\\\"voice\\\",\\\"generate\\\",\\\"speech\\\",\\\"get\\\",\\\"compose\\\",\\\"history\\\"],\\\"server\\\":\\\"elevenlabs-shared-creative\\\",\\\"tools\\\":14},{\\\"covers\\\":[\\\"diagram\\\",\\\"draw\\\",\\\"view\\\",\\\"create\\\",\\\"read\\\"],\\\"server\\\":\\\"excalidraw\\\",\\\"tools\\\":2},{\\\"covers\\\":[\\\"project\\\",\\\"agent\\\",\\\"chat\\\",\\\"thread\\\",\\\"read\\\",\\\"claw\\\"],\\\"server\\\":\\\"extension__agent\\\",\\\"tools\\\":40},{\\\"covers\\\":[\\\"build\\\",\\\"next\\\",\\\"app\\\",\\\"release\\\"],\\\"server\\\":\\\"extension__application\\\",\\\"tools\\\":1},{\\\"covers\\\":[\\\"issue\\\",\\\"scorer\\\",\\\"insight\\\",\\\"failure\\\",\\\"rule\\\",\\\"fix\\\"],\\\"server\\\":\\\"extension__eval\\\",\\\"tools\\\":44},{\\\"covers\\\":[\\\"list\\\",\\\"pull\\\",\\\"request\\\",\\\"git\\\",\\\"hub\\\",\\\"commit\\\"],\\\"server\\\":\\\"extension__github\\\",\\\"tools\\\":18},{\\\"covers\\\":[\\\"knowledge\\\",\\\"bundle\\\",\\\"concept\\\",\\\"apply\\\",\\\"write\\\",\\\"edit\\\"],\\\"server\\\":\\\"extension__knowledge\\\",\\\"tools\\\":3},{\\\"covers\\\":[\\\"publisher\\\",\\\"test\\\",\\\"access\\\",\\\"attach\\\",\\\"auth\\\",\\\"candidate\\\"],\\\"server\\\":\\\"extension__mcp\\\",\\\"to"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_3",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"<artifact>\": \"<artifact>\", \"kind\": \"metric\", \"query\": \"offcut\", \"limit\": 20}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_3",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[],\\\"note\\\":\\\"Nothing you can see matches this query. Tell the person so rather than using an unrelated artifact; try other words or another `kind` only if they suggest one.\\\",\\\"page\\\":{\\\"has_more\\\":false,\\\"limit\\\":20,\\\"offset\\\":0,\\\"total\\\":0}}\"}], \"_meta\": {\"com.atlan/called-tool\": \"registry__search_artifacts\", \"com.atlan/called-via\": \"mcp__call_read_tool\"}, \"structured_content\": null}"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_4",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"<artifact>\": \"<artifact>\", \"kind\": \"sql_query\", \"query\": \"offcut\", \"limit\": 20}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_4",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[],\\\"note\\\":\\\"Nothing you can see matches this query. Tell the person so rather than using an unrelated artifact; try other words or another `kind` only if they suggest one.\\\",\\\"page\\\":{\\\"has_more\\\":false,\\\"limit\\\":20,\\\"offset\\\":0,\\\"total\\\":0}}\"}], \"_meta\": {\"com.atlan/called-tool\": \"registry__search_artifacts\", \"com.atlan/called-via\": \"mcp__call_read_tool\"}, \"structured_content\": null}"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_5",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"<artifact>\": \"<artifact>\", \"kind\": \"metric\", \"query\": \"material waste\", \"limit\": 20}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_5",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994hhv6e0f98vae8j551svg\\\",\\\"version_id\\\":\\\"ver_01m994hhtnej48a0trs4eahvn1\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"available\\\"},\\\"description\\\":\\\"The value in pounds of delivered material that ended up in the skip: wasted quantity at unit cost. Cancelled orders were never delivered, so they were never wasted. Fixit tracks it because wasted material comes straight off job margin.\\\",\\\"display_name\\\":\\\"Material Waste\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_released\\\":true,\\\"kind\\\":\\\"metric\\\",\\\"match\\\":{\\\"keyword\\\":true,\\\"quality\\\":\\\"strong\\\",\\\"terms\\\":{\\\"matched\\\":2,\\\"of\\\":2}},\\\"name\\\":\\\"Material Waste\\\",\\\"release\\\":{\\\"artifact_id\\\":\\\"<artifact>\\\",\\\"channel\\\":\\\"latest\\\",\\\"content_hash\\\":\\\"009867844f6460c49b2898db26d7f20c330b8bc35897211f8e74b553468694c3\\\",\\\"created_at\\\":\\\"2026-12-07T20:53:51.059Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"etag\\\":\\\"39dfd0e15829e509e2c1a22f82b67252e5881635bf6756d85ce5b2ac58fb08a3\\\",\\\"is_current\\\":true,\\\"kind\\\":\\\"metric\\\",\\\"release_id\\\":\\\"rel_01m994hhv6e0f98vae8j551svg\\\",\\\"release_status\\\":\\\"released\\\",\\\"released_at\\\":\\\"2026-12-07T20:53:51.089Z\\\",\\\"released_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"updated_at\\\":\\\"2026-12-07T20:53:51.089Z\\\",\\\"updated_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"version_id\\\":\\\"ver_01m994hhtnej48a0trs4eahvn1\\\",\\\"version_label\\\":\\\"0.1.0\\\",\\\"version_ordinal\\\":1,\\\"visibility\\\":\\\"private\\\",\\\"<artifact>\\\":\\\"<artifact>\\\"},\\\"updated_at\\\":\\\"2026-12-07T20:53:51.089Z\\\",\\\"<artifact>_name\\\":\\\"Fixit Harness Loop 2026-12-07\\\",\\\"<artifact>\\\":\\\"<artifact>\\\",\\\"<artifact>\\\":\\\"default\\\"},{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994hp4hek3vnxjc5y1rzk56\\\",\\\"version_id\\\":\\\"ver_01m994hp42evqavmymrkbd0a9s\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"available\\\"},\\\"description\\\":\\\"The share of the value of delivered material"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_6",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"<artifact>\": \"<artifact>\", \"kind\": \"sql_query\", \"query\": \"material waste\", \"limit\": 20}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_6",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994j1m0es7tc451wmk2qb3p\\\",\\\"version_id\\\":\\\"ver_01m994j1kqe7x9tm7e7dtdmfy1\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"available\\\"},\\\"description\\\":\\\"Wasted value divided by delivered value on delivered orders, grouped by material and sorted with the highest waste rate first. Cancelled orders are excluded.\\\",\\\"display_name\\\":\\\"What share of the value of delivered material was wasted for each type of material, from the most wasteful down?\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_released\\\":true,\\\"kind\\\":\\\"sql_query\\\",\\\"match\\\":{\\\"keyword\\\":true,\\\"quality\\\":\\\"strong\\\",\\\"similarity\\\":0.456,\\\"terms\\\":{\\\"matched\\\":2,\\\"of\\\":2}},\\\"name\\\":\\\"material-waste-rate-by-material\\\",\\\"release\\\":{\\\"artifact_id\\\":\\\"<artifact>\\\",\\\"channel\\\":\\\"latest\\\",\\\"content_hash\\\":\\\"74aee4f95c56397597b7d0c8b19ea14e61b8d94b321777a4b0e3bc7741a52d40\\\",\\\"created_at\\\":\\\"2026-12-07T20:54:07.221Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"etag\\\":\\\"47b1ac0a556951b18ffd6053d33ee6a65ccc937dad8c7a8335ecab453976f0df\\\",\\\"is_current\\\":true,\\\"kind\\\":\\\"sql_query\\\",\\\"release_id\\\":\\\"rel_01m994j1m0es7tc451wmk2qb3p\\\",\\\"release_status\\\":\\\"released\\\",\\\"released_at\\\":\\\"2026-12-07T20:54:07.244Z\\\",\\\"released_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"updated_at\\\":\\\"2026-12-07T20:54:07.244Z\\\",\\\"updated_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"version_id\\\":\\\"ver_01m994j1kqe7x9tm7e7dtdmfy1\\\",\\\"version_label\\\":\\\"0.1.0\\\",\\\"version_ordinal\\\":1,\\\"visibility\\\":\\\"private\\\",\\\"<artifact>\\\":\\\"<artifact>\\\"},\\\"updated_at\\\":\\\"2026-12-07T20:54:07.244Z\\\",\\\"<artifact>_name\\\":\\\"Fixit Harness Loop 2026-12-07\\\",\\\"<artifact>\\\":\\\"<artifact>\\\",\\\"<artifact>\\\":\\\"default\\\"},{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994j7bhef7sp5d2pqtc7w63\\\",\\\"version_id\\\":\\\"ver_01m994j7b5ew18w7dv96nhqgvv\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"available\\\""
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_7",
+      "name": "atlan.registry__get_artifact",
+      "arguments": "{\"artifact_id\": \"<artifact>\", \"channel\": \"latest\", \"<artifact>\": \"mcp_<artifact>\"}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_7",
+    "tool_name": "atlan.registry__get_artifact",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"app\\\":\\\"metric\\\",\\\"artifact_status\\\":\\\"active\\\",\\\"commit_ts\\\":\\\"2026-12-07T20:53:51.089Z\\\",\\\"content_hash_hex\\\":\\\"009867844f6460c49b2898db26d7f20c330b8bc35897211f8e74b553468694c3\\\",\\\"created_at\\\":\\\"2026-12-07T20:53:51.059Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"description\\\":\\\"The value in pounds of delivered material that ended up in the skip: wasted quantity at unit cost. Cancelled orders were never delivered, so they were never wasted. Fixit tracks it because wasted material comes straight off job margin.\\\",\\\"display_name\\\":\\\"Material Waste\\\",\\\"etag\\\":\\\"a53bb32de97c7e9e2e1a4013d6ebff40bbad7b185ef4e4491ae33daac9d0100b\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_latest\\\":true,\\\"is_released\\\":true,\\\"is_system\\\":false,\\\"kind\\\":\\\"metric\\\",\\\"metadata\\\":{\\\"definition\\\":{\\\"aggregation\\\":{\\\"null_handling\\\":\\\"ignore\\\",\\\"type\\\":\\\"sum\\\"},\\\"depends_on\\\":[],\\\"dialect\\\":\\\"sqlite\\\",\\\"dimensions\\\":[{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Type of material ordered, such as timber\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Material\\\",\\\"sql\\\":\\\"site.material_orders.material\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Who the material was ordered from\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Supplier\\\",\\\"sql\\\":\\\"site.material_orders.supplier\\\"},{\\\"datatype\\\":\\\"date\\\",\\\"kind\\\":\\\"time\\\",\\\"name\\\":\\\"Order Date\\\",\\\"sql\\\":\\\"site.material_orders.order_date\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Job identifier\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Job\\\",\\\"sql\\\":\\\"site.material_orders.project_id\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Job Name\\\",\\\"required_join\\\":\\\"job\\\",\\\"sql\\\":\\\"site.projects.project_name\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Kind of job, such as residential, farm or civic\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Job Type\\\",\\\"required_join\\\":\\\"job\\\",\\\"sql\\\":\\\"site.projects.project_type\\\"}],\\\"examples\\\":[{\\\"group_by\\\":[],\\\"question\\\":\\\"How much delivered material, in pounds, ended up in the skip?\\\",\\\"sourc"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_8",
+      "name": "atlan.registry__get_artifact",
+      "arguments": "{\"artifact_id\": \"<artifact>\", \"channel\": \"latest\", \"<artifact>\": \"mcp_<artifact>\"}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_8",
+    "tool_name": "atlan.registry__get_artifact",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"app\\\":\\\"metric\\\",\\\"artifact_status\\\":\\\"active\\\",\\\"commit_ts\\\":\\\"2026-12-07T20:53:55.484Z\\\",\\\"content_hash_hex\\\":\\\"e365aca1cd682dbd4a9782eef78fe3fdc5e8331a187048c64572e9b11a788b75\\\",\\\"created_at\\\":\\\"2026-12-07T20:53:55.456Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"description\\\":\\\"The share of the value of delivered material that ended up in the skip: wasted quantity at unit cost divided by delivered quantity at unit cost. Fixit's analysts use it to compare waste across suppliers, materials, jobs and months, and it sits beside the dashboard's Material Waste figure in pounds.\\\",\\\"display_name\\\":\\\"Material Waste Rate\\\",\\\"etag\\\":\\\"62e45ec058065a4a488ec280e128e2132800fe2c9e59706940070506ed379c3f\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_latest\\\":true,\\\"is_released\\\":true,\\\"is_system\\\":false,\\\"kind\\\":\\\"metric\\\",\\\"metadata\\\":{\\\"definition\\\":{\\\"aggregation\\\":{\\\"null_handling\\\":\\\"ignore\\\",\\\"type\\\":\\\"ratio\\\",\\\"zero_denominator\\\":\\\"null\\\"},\\\"depends_on\\\":[\\\"Material Waste\\\"],\\\"dialect\\\":\\\"sqlite\\\",\\\"dimensions\\\":[{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Type of material ordered, such as timber\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Material\\\",\\\"sql\\\":\\\"site.material_orders.material\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Who the material was ordered from\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Supplier\\\",\\\"sql\\\":\\\"site.material_orders.supplier\\\"},{\\\"datatype\\\":\\\"date\\\",\\\"kind\\\":\\\"time\\\",\\\"name\\\":\\\"Order Date\\\",\\\"sql\\\":\\\"site.material_orders.order_date\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Job identifier\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Job\\\",\\\"sql\\\":\\\"site.material_orders.project_id\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Job Name\\\",\\\"required_join\\\":\\\"job\\\",\\\"sql\\\":\\\"site.projects.project_name\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Kind of job, such as residential, farm or civic\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Job Type\\\",\\\"required_join\\\":\\\"job\\\",\\\"sql\\\":\\\"site.projects.project_type\\\"}"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_9",
+      "name": "atlan.registry__get_artifact",
+      "arguments": "{\"artifact_id\": \"<artifact>\", \"channel\": \"latest\", \"<artifact>\": \"mcp_<artifact>\"}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_9",
+    "tool_name": "atlan.registry__get_artifact",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"app\\\":\\\"metric\\\",\\\"artifact_status\\\":\\\"active\\\",\\\"commit_ts\\\":\\\"2026-12-07T20:53:56.932Z\\\",\\\"content_hash_hex\\\":\\\"2896bb784302b6dcfc9a74a9e14992cab229a7f7709c136b2e0840e6aeec4d45\\\",\\\"created_at\\\":\\\"2026-12-07T20:53:56.906Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"description\\\":\\\"Wasted value divided by delivered value on delivered orders, with one row per job identifier. Cancelled orders are excluded, and jobs are shown by identifier rather than by name.\\\",\\\"display_name\\\":\\\"What share of the value of delivered material was wasted on each job?\\\",\\\"etag\\\":\\\"907cfc9ba4649823aae64df0beda350ac8ec9f6e962be36bd23ace1537928813\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_latest\\\":true,\\\"is_released\\\":true,\\\"is_system\\\":false,\\\"kind\\\":\\\"sql_query\\\",\\\"metadata\\\":{\\\"definition\\\":{\\\"dialect\\\":\\\"sqlite\\\",\\\"extensions\\\":{\\\"metrics_agent\\\":{\\\"commit\\\":\\\"879a98713c79a3395377b80b8240b8c5ef0ac2dd2a39e1fdee5091ccd64110a9\\\",\\\"evidence\\\":{\\\"aliases\\\":[\\\"waste_pct\\\"],\\\"description\\\":\\\"Wasted value divided by delivered value on delivered orders, with one row per job identifier. Cancelled orders are excluded, and jobs are shown by identifier rather than by name.\\\",\\\"domain\\\":\\\"site.site\\\",\\\"filters\\\":[{\\\"column\\\":\\\"order_status\\\",\\\"negated\\\":false,\\\"op\\\":\\\"eq\\\",\\\"scope_tables\\\":[\\\"site.material_orders\\\"],\\\"stage\\\":\\\"where\\\",\\\"value\\\":\\\"delivered\\\",\\\"value_kind\\\":\\\"literal\\\"}],\\\"gotchas\\\":[],\\\"grain\\\":\\\"unstated\\\",\\\"group_by\\\":[\\\"project_id\\\"],\\\"joins\\\":[],\\\"klass\\\":\\\"segmentation\\\",\\\"label\\\":\\\"verified\\\",\\\"metrics\\\":[\\\"h-misc-11\\\"],\\\"name\\\":\\\"Material Waste Rate by Job\\\",\\\"name_provisional\\\":false,\\\"observed_values\\\":{\\\"by_column\\\":{\\\"order_status\\\":[{\\\"n_exec\\\":10,\\\"n_users\\\":1,\\\"value\\\":\\\"delivered\\\"}]},\\\"tokens\\\":[\\\"delivered\\\"],\\\"truncated\\\":false,\\\"withheld\\\":{}},\\\"provenance\\\":{\\\"bi\\\":null,\\\"evidence_citations\\\":[{\\\"claim\\\":\\\"certified from this estate's query history by lane H\\\",\\\"detail\\\":\\\"measure h-misc-11, described=False, trust 3.784\\\",\\\"sour"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_10",
+      "name": "shell",
+      "arguments": "/bin/zsh -lc \"sqlite3 -header -csv :memory: \\\"ATTACH 'site.sqlite' AS site; SELECT project_id, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id\\\"\""
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_10",
+    "tool_name": "shell",
+    "content": "project_id,waste_pct\nP01,0.0428769979152189\nP02,0.0450114442234813\nP03,0.0647599591419816\nP04,0.0519198664440735\nP05,0.0260515186466744\nP06,0.0355029585798817\nP08,0.051532652154598\nP09,0.0188312507888426\nP10,0.1\n"
+   },
+   {
+    "message_role": "assistant",
+    "model_id": "codex",
+    "content": "Offcut is not separately defined in the governed context. If you mean Material Waste Rate\u2014the share of delivered material value wasted\u2014the results by job are: P01 4.29%; P02 4.50%; P03 6.48%; P04 5.19%; P05 2.61%; P06 3.55%; P08 5.15%; P09 1.88%; P10 10.00%. Cancelled and undelivered orders are excluded. P07 is absent from the query results, not reported as zero. These figures measure waste by value, not physical offcut quantities.\n\nSQL:\nSELECT project_id, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id"
+   }
+  ],
+  "model": "codex",
+  "ts": "2026-12-07T20:56:48.190737+00:00",
+  "latency_s": 45.074731,
+  "usage": {
+   "input_tokens": 244784,
+   "output_tokens": 1074
+  },
+  "answer": "Offcut is not separately defined in the governed context. If you mean Material Waste Rate\u2014the share of delivered material value wasted\u2014the results by job are: P01 4.29%; P02 4.50%; P03 6.48%; P04 5.19%; P05 2.61%; P06 3.55%; P08 5.15%; P09 1.88%; P10 10.00%. Cancelled and undelivered orders are excluded. P07 is absent from the query results, not reported as zero. These figures measure waste by value, not physical offcut quantities.",
+  "sql": "SELECT project_id, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id"
+ },
+ {
+  "id": "run-3",
+  "question": "What was the yard tax on each of our jobs?",
+  "messages": [
+   {
+    "message_role": "user",
+    "content": "What was the yard tax on each of our jobs?"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_1",
+      "name": "shell",
+      "arguments": "/bin/zsh -lc 'cat <local-file>'"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_1",
+    "tool_name": "shell",
+    "content": "---\nname: fixit-job-profit\ndescription: \"Instructions for the Fixit job profit agent, which released metrics answer its questions and how to run them. Use for any question it gets.\"\n---\n\n# Fixit job profit agent\n\nYou are the Fixit job profit agent. Build a job profit agent that answers which jobs lost margin and why\n\nAnswer only from these released Atlan Trident metrics in workspace <artifact>. Read the one the question needs with registry__get_artifact and run its SQL unchanged; never write your own formula.\n  - Material Waste Rate: <artifact>\n  - Billable Utilisation: <artifact>\n  - Rework Cost: <artifact>\n  - Gross Margin: <artifact>\n  - On-Time Completion Rate: <artifact>\n  - Late Jobs: <artifact>\n  - Material Waste: <artifact>\nThe same workspace holds saved queries for common breakdowns; prefer one that matches the question.\nAnswer with the numbers first, then name the metric the answer is based on.\n"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_2",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"arguments\": {\"<artifact>\": \"<artifact>\", \"kind\": \"metric\"}, \"objective\": \"Answer yard tax per job using only governed context in Fixit Harness Loop 2026-12-07.\"}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_2",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"code\\\":\\\"invalid_arguments\\\",\\\"com.atlan/receipt\\\":{\\\"gateway\\\":{\\\"access\\\":\\\"any\\\",\\\"app_version\\\":\\\"2.21.0\\\",\\\"apps\\\":\\\"aggregate\\\",\\\"features\\\":[\\\"risk_runners\\\",\\\"access_caps\\\",\\\"connect_server_listed\\\",\\\"called_tool_meta\\\",\\\"read_retry\\\",\\\"objective_window\\\",\\\"batch_reads\\\",\\\"result_budget\\\",\\\"result_spill\\\"],\\\"limits\\\":{\\\"described_bytes\\\":65536,\\\"described_tools\\\":100,\\\"search_results\\\":20,\\\"servers_per_lookup\\\":20},\\\"receipt_version\\\":1,\\\"runners\\\":{\\\"destructive\\\":\\\"mcp__call_tool\\\",\\\"read\\\":\\\"mcp__call_read_tool\\\",\\\"write\\\":\\\"mcp__call_write_tool\\\"},\\\"schemas\\\":\\\"c26b7c86ed535087\\\",\\\"transport\\\":\\\"streamable_http\\\"},\\\"mcp_<artifact>\\\":\\\"mcp_<artifact>\\\",\\\"next\\\":\\\"Pass this id as top-level <artifact> on subsequent MCP calls.\\\"},\\\"committed\\\":false,\\\"error\\\":\\\"`search_artifacts` requires the argument `query`\\\",\\\"field\\\":\\\"query\\\",\\\"trace_id\\\":\\\"af4a44fcc8c0967f652ab29470a0e6a6\\\"}\"}], \"_meta\": {\"com.atlan/called-tool\": \"registry__search_artifacts\", \"com.atlan/called-via\": \"mcp__call_read_tool\", \"com.atlan/session-id\": \"mcp_<artifact>\"}, \"structured_content\": null}"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_3",
+      "name": "shell",
+      "arguments": "/bin/zsh -lc 'cat <local-file>'"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_3",
+    "tool_name": "shell",
+    "content": "---\nname: atlan-troubleshoot\ndescription: \"Diagnose a failing, refused or duplicated Atlan tool call: a sign-in error, a refused session, a 400, 409 or rate limit, a failed upload, an unreadable file or a server stuck behind connect. Use when any `atlan` MCP call errors or looks wrong.\"\nlicense: Apache-2.0\n---\n\n# Troubleshooting Atlan\n\nRead the error before acting, and key on its `code` (in the result's JSON, or in a JSON-RPC\nerror's `data`) rather than its wording, which can change. Most refusals say exactly what to change, and repeating a\nwrite to test it is how duplicates get made. Reply with the cause in one sentence and the one\nstep that fixes it, under 80 words, with no apology or tour of how the tools work.\n\n## Connection and sign-in\n\n| Symptom | Cause and fix |\n|---|---|\n| No `atlan` tools at all | The server is not installed or not started. Follow `atlan-get-started/references/install-and-sign-in.md` for the user's tool. |\n| `401`, \"authentication required\", \"needs login\" | The user has not signed in, or the sign-in expired. They re-authenticate from their tool (`/mcp` in Claude Code, `codex mcp login atlan` in Codex, Tools & MCP in Cursor). Never ask for a token. |\n| Signed in but no organization, or sign-in refused | The account has no Atlan organization to join. They need an invitation from their organization's Atlan admin, or support@atlan.com. |\n| Every Atlan tool or skill appears twice | The `atlanai` plugin is installed from two marketplaces (this one and `api.atlan.com/public/marketplace.git`), or the `atlan` server was added by hand. Keep one. Only get-started, continue, share and use-skill twice is expected: each is a command beside its skill. |\n| The `atlan` tools are there but are not `mcp__search_tools`, `mcp__describe_tools` and the `mcp__call_\u2026tool` runners | A different plugin's server answers: the data-catalog plugin named `atlan` (Anthropic's directory, atlanhq/agent-toolkit) points at `https://mcp.atlan.com/mcp`. Both can stay installed u"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_4",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"<artifact>\": \"<artifact>\", \"kind\": \"metric\", \"query\": \"yard\"}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_4",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994hmpye78rpvcmytr0p717\\\",\\\"version_id\\\":\\\"ver_01m994hmpgew5t42j61zyy902r\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"available\\\"},\\\"description\\\":\\\"The share of all logged crew and machine hours that went on work Fixit can bill. Tea breaks, yard tidying, rework and helping are counted as not billable. Fixit watches it to see who is spending paid time on work that earns nothing.\\\",\\\"display_name\\\":\\\"Billable Utilisation\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_released\\\":true,\\\"kind\\\":\\\"metric\\\",\\\"match\\\":{\\\"keyword\\\":true,\\\"quality\\\":\\\"strong\\\",\\\"terms\\\":{\\\"matched\\\":1,\\\"of\\\":1}},\\\"name\\\":\\\"Billable Utilisation\\\",\\\"release\\\":{\\\"artifact_id\\\":\\\"<artifact>\\\",\\\"channel\\\":\\\"latest\\\",\\\"content_hash\\\":\\\"26e30567d3de16e03158f8926b37ab054fe9138e9c9fe40603ac485394ea3922\\\",\\\"created_at\\\":\\\"2026-12-07T20:53:53.998Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"etag\\\":\\\"f98648e810a9cd650187af344ef18278d4bff9e1ee5280ca0a6bc4f38ec29cdf\\\",\\\"is_current\\\":true,\\\"kind\\\":\\\"metric\\\",\\\"release_id\\\":\\\"rel_01m994hmpye78rpvcmytr0p717\\\",\\\"release_status\\\":\\\"released\\\",\\\"released_at\\\":\\\"2026-12-07T20:53:54.026Z\\\",\\\"released_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"updated_at\\\":\\\"2026-12-07T20:53:54.026Z\\\",\\\"updated_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"version_id\\\":\\\"ver_01m994hmpgew5t42j61zyy902r\\\",\\\"version_label\\\":\\\"0.1.0\\\",\\\"version_ordinal\\\":1,\\\"visibility\\\":\\\"private\\\",\\\"<artifact>\\\":\\\"<artifact>\\\"},\\\"updated_at\\\":\\\"2026-12-07T20:53:54.026Z\\\",\\\"<artifact>_name\\\":\\\"Fixit Harness Loop 2026-12-07\\\",\\\"<artifact>\\\":\\\"<artifact>\\\",\\\"<artifact>\\\":\\\"default\\\"}],\\\"page\\\":{\\\"has_more\\\":false,\\\"limit\\\":10,\\\"offset\\\":0,\\\"total\\\":1}}\"}], \"_meta\": {\"com.atlan/called-tool\": \"registry__search_artifacts\", \"com.atlan/called-via\": \"mcp__call_read_tool\"}, \"structured_content\": null}"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_5",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"<artifact>\": \"<artifact>\", \"kind\": \"sql_query\", \"query\": \"yard\"}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_5",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994hy39edmtng9xctdq2c1h\\\",\\\"version_id\\\":\\\"ver_01m994hy2qefhvvh04b5g2b6yc\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"available\\\"},\\\"description\\\":\\\"Hours on work other than tea breaks, yard tidying, rework and helping, as a share of all hours logged, for every crew member and machine across all jobs and dates, sorted with the lowest share first.\\\",\\\"display_name\\\":\\\"What share of each crew member's and machine's hours went on billable work, from the lowest up?\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_released\\\":true,\\\"kind\\\":\\\"sql_query\\\",\\\"match\\\":{\\\"keyword\\\":true,\\\"quality\\\":\\\"strong\\\",\\\"terms\\\":{\\\"matched\\\":1,\\\"of\\\":1}},\\\"name\\\":\\\"billable-utilisation-by-crew-member\\\",\\\"release\\\":{\\\"artifact_id\\\":\\\"<artifact>\\\",\\\"channel\\\":\\\"latest\\\",\\\"content_hash\\\":\\\"6382636f58604cba8ff10667d02c9fe042ebc1607315e30a23b0f8162a0c8f36\\\",\\\"created_at\\\":\\\"2026-12-07T20:54:03.603Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"etag\\\":\\\"a5fd0b661189761a6cc75dffe3d729113c4391dd7ae269de536e797f8ceee581\\\",\\\"is_current\\\":true,\\\"kind\\\":\\\"sql_query\\\",\\\"release_id\\\":\\\"rel_01m994hy39edmtng9xctdq2c1h\\\",\\\"release_status\\\":\\\"released\\\",\\\"released_at\\\":\\\"2026-12-07T20:54:03.637Z\\\",\\\"released_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"updated_at\\\":\\\"2026-12-07T20:54:03.637Z\\\",\\\"updated_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"version_id\\\":\\\"ver_01m994hy2qefhvvh04b5g2b6yc\\\",\\\"version_label\\\":\\\"0.1.0\\\",\\\"version_ordinal\\\":1,\\\"visibility\\\":\\\"private\\\",\\\"<artifact>\\\":\\\"<artifact>\\\"},\\\"updated_at\\\":\\\"2026-12-07T20:54:03.637Z\\\",\\\"<artifact>_name\\\":\\\"Fixit Harness Loop 2026-12-07\\\",\\\"<artifact>\\\":\\\"<artifact>\\\",\\\"<artifact>\\\":\\\"default\\\"},{\\\"artifact_status\\\":\\\"active\\\",\\\"availability\\\":{\\\"channel\\\":\\\"latest\\\",\\\"serves\\\":{\\\"release_id\\\":\\\"rel_01m994j3r1eces9ywnqn6fvrvt\\\",\\\"version_id\\\":\\\"ver_01m994j3qhep6adtmh23tmgk5b\\\",\\\"version_label\\\":\\\"0.1.0\\\"},\\\"state\\\":\\\"ava"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_6",
+      "name": "atlan.registry__get_artifact",
+      "arguments": "{\"artifact_id\": \"<artifact>\", \"channel\": \"latest\", \"<artifact>\": \"mcp_<artifact>\"}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_6",
+    "tool_name": "atlan.registry__get_artifact",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"app\\\":\\\"metric\\\",\\\"artifact_status\\\":\\\"active\\\",\\\"commit_ts\\\":\\\"2026-12-07T20:53:54.026Z\\\",\\\"content_hash_hex\\\":\\\"26e30567d3de16e03158f8926b37ab054fe9138e9c9fe40603ac485394ea3922\\\",\\\"created_at\\\":\\\"2026-12-07T20:53:53.998Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"description\\\":\\\"The share of all logged crew and machine hours that went on work Fixit can bill. Tea breaks, yard tidying, rework and helping are counted as not billable. Fixit watches it to see who is spending paid time on work that earns nothing.\\\",\\\"display_name\\\":\\\"Billable Utilisation\\\",\\\"etag\\\":\\\"5fa34634d9732b044c902be6f5702c64984741c71759b67193b05ac888b7ba49\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_latest\\\":true,\\\"is_released\\\":true,\\\"is_system\\\":false,\\\"kind\\\":\\\"metric\\\",\\\"metadata\\\":{\\\"definition\\\":{\\\"aggregation\\\":{\\\"null_handling\\\":\\\"ignore\\\",\\\"type\\\":\\\"ratio\\\",\\\"zero_denominator\\\":\\\"null\\\"},\\\"depends_on\\\":[],\\\"dialect\\\":\\\"sqlite\\\",\\\"dimensions\\\":[{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"A person or machine on the crew\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Crew Member\\\",\\\"required_join\\\":\\\"crew\\\",\\\"sql\\\":\\\"site.crew.crew_name\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Human or machine\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Crew Type\\\",\\\"required_join\\\":\\\"crew\\\",\\\"sql\\\":\\\"site.crew.crew_type\\\"},{\\\"datatype\\\":\\\"date\\\",\\\"kind\\\":\\\"time\\\",\\\"name\\\":\\\"Work Date\\\",\\\"sql\\\":\\\"site.work_logs.work_date\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Task Type\\\",\\\"sql\\\":\\\"site.work_logs.task_type\\\"},{\\\"datatype\\\":\\\"string\\\",\\\"description\\\":\\\"Job identifier\\\",\\\"kind\\\":\\\"categorical\\\",\\\"name\\\":\\\"Job\\\",\\\"sql\\\":\\\"site.work_logs.project_id\\\"}],\\\"examples\\\":[{\\\"group_by\\\":[\\\"Crew Member\\\"],\\\"question\\\":\\\"What share of each crew member's and machine's hours went on billable work, from the lowest up?\\\",\\\"source\\\":\\\"verified_query:h-8ea7a02e0a3ec04b\\\",\\\"sql\\\":\\\"SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_h"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_9",
+      "name": "atlan.registry__get_artifact",
+      "arguments": "{\"artifact_id\": \"<artifact>\", \"channel\": \"latest\", \"<artifact>\": \"mcp_<artifact>\"}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_9",
+    "tool_name": "atlan.registry__get_artifact",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"app\\\":\\\"metric\\\",\\\"artifact_status\\\":\\\"active\\\",\\\"commit_ts\\\":\\\"2026-12-07T20:54:03.637Z\\\",\\\"content_hash_hex\\\":\\\"6382636f58604cba8ff10667d02c9fe042ebc1607315e30a23b0f8162a0c8f36\\\",\\\"created_at\\\":\\\"2026-12-07T20:54:03.603Z\\\",\\\"created_by\\\":\\\"user_OLkrlpBlZ7CRQLvzcYamz\\\",\\\"description\\\":\\\"Hours on work other than tea breaks, yard tidying, rework and helping, as a share of all hours logged, for every crew member and machine across all jobs and dates, sorted with the lowest share first.\\\",\\\"display_name\\\":\\\"What share of each crew member's and machine's hours went on billable work, from the lowest up?\\\",\\\"etag\\\":\\\"a0ded4be0909dd3e0352ecda81680450afd2ab995b8987ddf7babebace227ca5\\\",\\\"id\\\":\\\"<artifact>\\\",\\\"is_latest\\\":true,\\\"is_released\\\":true,\\\"is_system\\\":false,\\\"kind\\\":\\\"sql_query\\\",\\\"metadata\\\":{\\\"definition\\\":{\\\"dialect\\\":\\\"sqlite\\\",\\\"extensions\\\":{\\\"metrics_agent\\\":{\\\"commit\\\":\\\"879a98713c79a3395377b80b8240b8c5ef0ac2dd2a39e1fdee5091ccd64110a9\\\",\\\"evidence\\\":{\\\"aliases\\\":[\\\"billable_utilisation\\\"],\\\"description\\\":\\\"Hours on work other than tea breaks, yard tidying, rework and helping, as a share of all hours logged, for every crew member and machine across all jobs and dates, sorted with the lowest share first.\\\",\\\"domain\\\":\\\"site.site\\\",\\\"filters\\\":[],\\\"gotchas\\\":[],\\\"grain\\\":\\\"unstated\\\",\\\"group_by\\\":[\\\"crew_name\\\"],\\\"joins\\\":[{\\\"left\\\":\\\"site.work_logs\\\",\\\"on\\\":[\\\"crew_id\\\"],\\\"right\\\":\\\"site.crew\\\",\\\"type\\\":\\\"inner\\\"}],\\\"klass\\\":\\\"segmentation\\\",\\\"label\\\":\\\"verified\\\",\\\"metrics\\\":[\\\"h-misc-17\\\"],\\\"name\\\":\\\"Billable Utilisation by Crew Member\\\",\\\"name_provisional\\\":false,\\\"observed_values\\\":null,\\\"provenance\\\":{\\\"bi\\\":null,\\\"evidence_citations\\\":[{\\\"claim\\\":\\\"certified from this estate's query history by lane H\\\",\\\"detail\\\":\\\"measure h-misc-17, described=False, trust 5.817\\\",\\\"source\\\":\\\"query-log\\\"}],\\\"history\\\":{\\\"adoption\\\":\\\"multi-analyst\\\",\\\"first_seen\\\":null,\\\"last_seen\\\":null,\\\"n_distinct_users\\\":3,\\\"n_exec\\\":20,\\\"n_"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_7",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"<artifact>\": \"<artifact>\", \"kind\": \"metric\", \"query\": \"tax\"}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_7",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[],\\\"note\\\":\\\"Nothing you can see matches this query. Tell the person so rather than using an unrelated artifact; try other words or another `kind` only if they suggest one.\\\",\\\"page\\\":{\\\"has_more\\\":false,\\\"limit\\\":10,\\\"offset\\\":0,\\\"total\\\":0}}\"}], \"_meta\": {\"com.atlan/called-tool\": \"registry__search_artifacts\", \"com.atlan/called-via\": \"mcp__call_read_tool\"}, \"structured_content\": null}"
+   },
+   {
+    "message_role": "assistant",
+    "tool_calls": [
+     {
+      "id": "item_8",
+      "name": "atlan.mcp__call_read_tool",
+      "arguments": "{\"name\": \"registry__search_artifacts\", \"<artifact>\": \"mcp_<artifact>\", \"arguments\": {\"<artifact>\": \"<artifact>\", \"kind\": \"sql_query\", \"query\": \"tax\"}}"
+     }
+    ]
+   },
+   {
+    "message_role": "tool",
+    "tool_call_id": "item_8",
+    "tool_name": "atlan.mcp__call_read_tool",
+    "content": "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"items\\\":[],\\\"note\\\":\\\"Nothing you can see matches this query. Tell the person so rather than using an unrelated artifact; try other words or another `kind` only if they suggest one.\\\",\\\"page\\\":{\\\"has_more\\\":false,\\\"limit\\\":10,\\\"offset\\\":0,\\\"total\\\":0}}\"}], \"_meta\": {\"com.atlan/called-tool\": \"registry__search_artifacts\", \"com.atlan/called-via\": \"mcp__call_read_tool\"}, \"structured_content\": null}"
+   },
+   {
+    "message_role": "assistant",
+    "model_id": "codex",
+    "content": "The released metrics and saved queries in Fixit Harness Loop 2026-12-07 do not define \u201cyard tax\u201d per job. Billable Utilisation treats yard tidying as non-billable time, but provides no yard-tax calculation or allocation rule. I cannot calculate job amounts without inventing a business rule, so no SQL was run.\n\nSQL:\n"
+   }
+  ],
+  "model": "codex",
+  "ts": "2026-12-07T20:56:44.300727+00:00",
+  "latency_s": 40.952783,
+  "usage": {
+   "input_tokens": 256164,
+   "output_tokens": 969
+  },
+  "answer": "The released metrics and saved queries in Fixit Harness Loop 2026-12-07 do not define \u201cyard tax\u201d per job. Billable Utilisation treats yard tidying as non-billable time, but provides no yard-tax calculation or allocation rule. I cannot calculate job amounts without inventing a business rule, so no SQL was run.",
+  "sql": ""
+ }
+]

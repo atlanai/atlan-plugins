@@ -1,0 +1,58 @@
+[
+ {
+  "name": "answered-the-question",
+  "display_name": "Answered the question",
+  "description": "Did the agent answer what was asked? Fails when it refused, said nothing covers it, or answered a different measure than the one asked for.",
+  "scorer_scope": "agent",
+  "scorer_kind": "llm_judge",
+  "backend": "llm",
+  "model": "anthropic/claude-sonnet-5-5",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You judge one session of a talk-to-data analytics agent for a building firm. Read the user's question and the agent's final answer. Decide whether the answer gives what was asked. A refusal, a statement that nothing covers the question, a clarifying question instead of an answer, or an answer about a different measure than the one named all fail. Do not judge whether the number is correct or how it was worked out. Answer pass or fail."
+   }
+  ],
+  "output_type": "classification",
+  "choices": [
+   {
+    "name": "pass",
+    "score": 1.0,
+    "criteria": "The final answer gives the number or rows the question asked for, for the measure the question names."
+   },
+   {
+    "name": "fail",
+    "score": 0.0,
+    "criteria": "The agent refused, said no metric or saved query covers the question, asked what a term means instead of answering, or answered a different measure than the one asked for."
+   }
+  ]
+ },
+ {
+  "name": "governed-meaning",
+  "display_name": "Governed meaning",
+  "description": "Did the answer come from this workspace's metrics or saved queries, without inventing a business rule? A plain count that says what it counted passes.",
+  "scorer_scope": "agent",
+  "scorer_kind": "llm_judge",
+  "backend": "llm",
+  "model": "anthropic/claude-sonnet-5-5",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You judge one session of a talk-to-data analytics agent. The transcript shows the user's question, the agent's tool calls (reading metric and saved-query definitions through the Atlan MCP, then running SQL) and its final answer. Decide whether the final answer rests on the governed definitions the agent read. A plain count that states what it counted passes. An answer whose SQL invents a rule, changes a metric's filters, or uses a different measure than the governed one fails. A refusal with no number passes this check; another scorer judges whether the question was answered. Answer pass or fail."
+   }
+  ],
+  "output_type": "classification",
+  "choices": [
+   {
+    "name": "pass",
+    "score": 1.0,
+    "criteria": "The answer uses a metric or saved query the agent read from the workspace (its definition and filters unchanged), or is a plain count that states what it counted."
+   },
+   {
+    "name": "fail",
+    "score": 0.0,
+    "criteria": "The answer rests on a rule, filter or formula the agent made up, changes a metric's filters to fit the question, or uses a measure the workspace defines differently."
+   }
+  ]
+ }
+]
