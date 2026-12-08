@@ -3467,6 +3467,19 @@ class _Parser:
         end, args = _call_args(self.t, start)
         if end is None or len(args) not in (1, 2) or self.ctx is None:
             return None
+        if self.ctx.native_role and len(args[0]) == 1 and args[0][0][0] in ("qualified", "quoted_qualified"):
+            token = args[0][0][1]
+            role = _table_ref(token).lower()
+            if role != self.ctx.native_role:
+                from .statements import _selected_native  # noqa: PLC0415
+                if (len(args) != 1 or self.row_level or self.window is not None
+                        or self.row_filter or self.slots is not None):
+                    raise CompileError("SELECTEDVALUE of another native role in a changed context")
+                sql = _selected_native(self.ctx, role, _column_ref(token).lower(), self.dialect)
+                self.i = end + 1
+                self.used.append("engine.dax_disconnected_selectedvalue")
+                # Anchor the scalar in the aggregate grain, including an empty fact.
+                return f"CASE WHEN COUNT(*) >= 0 THEN ({sql}) END"
         colarg = self._column_arg(args[0])
         if colarg is None or colarg[1] is None or _bare(colarg[1]) == self.ctx.source:
             return None

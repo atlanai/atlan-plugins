@@ -244,6 +244,248 @@ def _constant_share(m: dict, unit: dict, ctx: "_UnitContext", measures: dict[str
             f"itself, 1 on every row; it has a meaning only where {what} is in the context")
 
 
+_LEADING_KEY_DAX = """
+VAR pick = SELECTEDVALUE(Picker[choice])
+VAR rows = FILTER(Fact, predicate)
+VAR ok = NOT ISBLANK(pick) && CONTAINS(rows, Fact[ident], pick)
+VAR leader = TOPN(1, rows, Fact[score], DESC, Fact[ident], ASC)
+RETURN IF(ok, pick, MAXX(leader, Fact[ident]))
+"""
+_LEADING_LOOKUP_DAX = """
+VAR k = [reference] RETURN IF(NOT ISBLANK(k),
+CALCULATE(SELECTEDVALUE(Fact[attribute]), REMOVEFILTERS(Fact), Fact[ident] = k))
+"""
+_LEADING_VARS = {"pick", "rows", "ok", "leader", "k"}
+_LEADING_TABLES = {"fact", "picker"}
+
+
+def _match_leading_dax(pattern, tokens):
+    """Unify named roles, columns and variables against a complete token sequence."""
+    wanted = tokenize(pattern)
+    if len(wanted) != len(tokens):
+        return None
+    bindings = {}
+
+    def bind(slot, value):
+        return bindings.setdefault(slot, value.lower()) == value.lower()
+
+    for (sk, sv), (kind, val) in zip(wanted, tokens):
+        slot = sv.lower()
+        if sk == "qualified":
+            if kind not in ("qualified", "quoted_qualified") or not (
+                    bind(_table_ref(sv).lower(), _table_ref(val))
+                    and bind(_column_ref(sv).lower(), _column_ref(val))):
+                return None
+        elif sk == "col":
+            if kind != "col" or not bind(_column_ref(sv), _column_ref(val)):
+                return None
+        elif slot in _LEADING_VARS:
+            if kind != "func" or not bind(slot, val):
+                return None
+        elif slot in _LEADING_TABLES:
+            if kind == "str" and val.startswith("'"):
+                val = val[1:-1].replace("''", "'")
+            elif kind != "func":
+                return None
+            if not bind(slot, val):
+                return None
+        elif kind != sk or val.lower() != slot:
+            return None
+    variables = [v for k, v in bindings.items() if k in _LEADING_VARS]
+    return bindings if len(set(variables)) == len(variables) else None
+
+
+def _leading_key(tokens):
+    for i, (kind, word) in enumerate(tokens[:-1]):
+        if (kind, word.upper()) != ("func", "FILTER") or tokens[i + 1][0] != "lparen":
+            continue
+        end, args = _call_args(tokens, i + 1)
+        if end is None or len(args) != 2 or len(args[0]) != 1:
+            return None
+        shape = tokens[:i + 2] + args[0] + [("comma", ","), ("func", "predicate")] + tokens[end:]
+        bound = _match_leading_dax(_LEADING_KEY_DAX, shape)
+        if bound:
+            return bound, args[1]
+    return None
+
+
+def _selected_column(column, compare):
+    """SELECTEDVALUE with its default BLANK, including a BLANK mixed with other values."""
+    return (f"CASE WHEN COUNT(DISTINCT {compare}) = 1 AND COUNT({column}) = COUNT(*) "
+            f"THEN MIN({column}) END")
+
+
+def _selected_native(ctx, role, column, dialect):
+    src = ctx.isolated_native.get(role)
+    if not src or column not in src["columns"] or not ctx.is_text(role, column) or src.get("direct"):
+        raise CompileError("SELECTEDVALUE needs the isolated import role and its text column")
+    val = "p." + _ident(src["columns"][column])
+    key = _Parser._text_key(val)
+    where = []
+    for f in ctx.disconnected_filters:
+        if str(f.get("table") or "").lower() != role:
+            continue
+        if (str(f.get("column") or "").lower() != column or f.get("op") not in ("eq", "in")
+                or f.get("stage") != "dimension" or f.get("negated") or f.get("value_kind")):
+            raise CompileError("unsupported filter on the disconnected SELECTEDVALUE source")
+        values = f.get("value")
+        if not isinstance(values, list):
+            values = [values]
+        if not values or any(not isinstance(v, str) or not v for v in values):
+            raise CompileError("disconnected selector needs nonempty text members")
+        literals = ", ".join(_quote(v.upper(), dialect) for v in values)
+        where.append(f"{key} IN ({literals})")
+    predicate = "\nWHERE " + " AND ".join(where) if where else ""
+    source = src["sql"].strip().rstrip(";")
+    return f"SELECT {_selected_column(val, key)} AS picked\nFROM (\n{source}\n) p{predicate}"
+
+
+def _compile_leading_rows(unit, rules, dialect, measures, types, text_key):
+    """Recognize the key and exact lookup wrapper; other measures retain their normal path."""
+    if (dialect not in ("snowflake", "duckdb") or not text_key or not unit.get("_isolated_native")
+            or any(unit.get(k) for k in ("filters", "sort", "top_n", "parameters", "member_labels",
+                                         "visual_matrix", "join_graph"))
+            or any(m.get("hidden") or m.get("table_calc") or m.get("formula_language") != "dax"
+                   for m in unit["measures"])):
+        return None
+    try:
+        return _leading_statement(unit, rules, dialect, measures or {}, types or {})
+    except CompileError:
+        # The ordinary path still reports exactly which measures have no supported rule.
+        return None
+
+
+def _leading_statement(unit, rules, dialect, measures, types):
+    home = unit["native_source"]["logical"].lower()
+    fields = {k.lower(): v for k, v in unit["native_source"]["columns"].items()}
+    ctx = _UnitContext(home)
+    ctx.types = types
+    ctx.text_key = True
+    ctx.isolated_native = unit["_isolated_native"]
+    ctx.disconnected_filters = unit.get("disconnected_filters") or []
+    feature = None
+    outputs = []
+    for measure in unit["measures"]:
+        tokens = tokenize(measure.get("formula") or "")
+        lookup = _match_leading_dax(_LEADING_LOOKUP_DAX, tokens)
+        parsed = _leading_key(tokenize(measures.get(lookup["reference"], ""))) if lookup else _leading_key(tokens)
+        if parsed:
+            spec, predicate = parsed
+            if feature and feature != parsed:
+                return None
+            feature = parsed
+            if spec["fact"] != home or spec["picker"] == home:
+                return None
+            if lookup and (lookup["fact"] != home or lookup["ident"] != spec["ident"]):
+                return None
+            outputs.append(("attr", lookup["attribute"]) if lookup else ("id", None))
+        else:
+            outputs.append(("count", tokens))
+    if not feature:
+        return None
+    spec, predicate = feature
+    # Only comparison predicates on this fact. An explicit positive score ensures DAX's
+    # ordering of numeric BLANK amongst negative numbers never needs to be inferred.
+    for kind, value in predicate:
+        if kind in ("qualified", "quoted_qualified"):
+            if _table_ref(value).lower() != home or _column_ref(value).lower() not in fields:
+                return None
+        elif kind == "func" and value.upper() != "IN":
+            return None
+        elif kind not in ("func", "op", "num", "str", "brace", "comma"):
+            return None
+        elif kind == "op" and value not in ("&&", ">", ">=", "<", "<=", "=", "==", "<>"):
+            return None
+    conjunctions = [[]]
+    for token in predicate:
+        if token == ("op", "&&"):
+            conjunctions.append([])
+        else:
+            conjunctions[-1].append(token)
+    if not any(len(c) == 3 and c[0][0] in ("qualified", "quoted_qualified")
+               and _column_ref(c[0][1]).lower() == spec["score"]
+               and c[1:] == [("op", ">"), ("num", "0")] for c in conjunctions):
+        return None
+    if (spec["ident"] not in fields or spec["score"] not in fields or not ctx.is_text(home, spec["ident"])
+            or types.get((home, spec["score"]), "").lower() not in
+            {"double", "decimal", "int64", "integer", "currency", "number", "single"}):
+        return None
+    parser = _Parser([], rules, "dax", "t", dialect, colmap=fields)
+    parser.ctx = ctx
+    eligible = parser._row_predicate(predicate)
+    picked = _selected_native(ctx, spec["picker"], spec["choice"], dialect)
+    fold = _Parser._text_key
+    key = "t." + _ident(fields[spec["ident"]])
+    rank = "t." + _ident(fields[spec["score"]])
+    nomination = f"p.picked IS NOT NULL AND {fold(key)} = {fold('p.picked')}"
+    groups = [g.lower() for g in unit.get("group_by") or []]
+    if any(g not in fields or (home, g) not in types for g in groups):
+        return None
+    gp = [f"t.{_ident(fields[g])}" for g in groups]
+    normalized = [fold(v) if ctx.is_text(home, g) else v for g, v in zip(groups, gp)]
+    partition = ("PARTITION BY " + ", ".join(normalized) + " ") if groups else ""
+    order = (f"CASE WHEN {eligible} THEN 0 ELSE 1 END, CASE WHEN {nomination} THEN 0 ELSE 1 END, "
+             f"{rank} DESC NULLS LAST, {fold(key)} ASC NULLS FIRST, {key} ASC NULLS FIRST")
+    source = unit["native_source"]["sql"].strip().rstrip(";")
+    # The native SQL may itself reference an unqualified table or CTE. Never shadow it.
+    if re.search(r"\b(fact_rows|selection|ranked|winners|attributes)\b", source + "\n" + picked, re.I):
+        return None
+    ctes = [f"fact_rows AS (\n{source}\n)", f"selection AS (\n{picked}\n)"]
+    dims = [f"{v} AS g{i}, {n} AS k{i}" for i, (v, n) in enumerate(zip(gp, normalized))]
+    dims += [f"{eligible} AS eligible", f"CASE WHEN {nomination} THEN p.picked ELSE {key} END AS ident",
+             f"ROW_NUMBER() OVER ({partition}ORDER BY {order}) AS pos"]
+    ctes.append("ranked AS (\nSELECT " + ", ".join(dims) + "\nFROM fact_rows t CROSS JOIN selection p\n)")
+    aggregates = [f"MIN(g{i}) AS g{i}" for i in range(len(groups))]
+    aggregates += ["MAX(CASE WHEN pos = 1 AND eligible THEN ident END) AS winner",
+                   "NULLIF(COUNT(*), 0) AS population",
+                   "NULLIF(COUNT(CASE WHEN eligible THEN 1 END), 0) AS qualifying"]
+    group_by = (" GROUP BY " + ", ".join(f"k{i}" for i in range(len(groups)))) if groups else ""
+    ctes.append("winners AS (\nSELECT " + ", ".join(aggregates) + "\nFROM ranked" + group_by + "\n)")
+    select = [f"w.g{i} AS {_ident(fields[g])}" for i, g in enumerate(groups)]
+    visible, attrs = [], []
+    for m, (kind, arg) in zip(unit["measures"], outputs):
+        if kind == "attr":
+            if arg not in fields or (home, arg) not in types:
+                return None
+            val = "t." + _ident(fields[arg])
+            col = f"a{len(attrs)}"
+            attrs.append(_selected_column(val, fold(val) if ctx.is_text(home, arg) else val) + f" AS {col}")
+            out = "a." + col
+        elif kind == "id":
+            out = "w.winner"
+        else:
+            plain = _match_leading_dax("COUNTROWS(Fact)", arg)
+            if plain and plain["fact"] == home:
+                out = "w.population"
+            elif (len(arg) >= 4 and arg[0][1].upper() == "COUNTROWS"
+                  and arg[1][0] == "lparen" and arg[-1][0] == "rparen"):
+                inner = arg[2:-1]
+                if len(inner) < 5 or inner[0][1].upper() != "FILTER" or inner[1][0] != "lparen":
+                    return None
+                end, parts = _call_args(inner, 1)
+                if (end != len(inner) - 1 or len(parts) != 2
+                        or _match_leading_dax("Fact", parts[0]) != {"fact": home} or parts[1] != predicate):
+                    return None
+                out = "w.qualifying"
+            else:
+                return None
+        visible.append(out)
+        select.append(f"{out} AS {_measure_alias(m['name'])}")
+    join = ""
+    if attrs:
+        # REMOVEFILTERS reads *all* fact rows for the identity, even ones in other groups.
+        # The DAX = filter treats BLANK as the empty text. A BLANK winner skips the lookup.
+        lk = f"COALESCE({fold(key)}, '')"
+        ctes.append("attributes AS (\nSELECT " + lk + " AS ident, " + ", ".join(attrs)
+                    + "\nFROM fact_rows t GROUP BY " + lk + "\n)")
+        join = f" LEFT JOIN attributes a ON {fold('w.winner')} = a.ident"
+    where = ""
+    if groups and unit.get("blank_rows") == "hidden":
+        where = "\nWHERE " + " OR ".join(v + " IS NOT NULL" for v in visible)
+    sql = "WITH " + ",\n".join(ctes) + "\nSELECT " + ", ".join(select) + "\nFROM winners w" + join + where
+    return Result(sql=sql, coverage="translated", rules_used=["engine.dax_selected_or_leading", *parser.used])
+
+
 def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                  columns: dict[str, set[str]] | None = None,
                  measures: dict[str, str] | None = None,
@@ -341,6 +583,9 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                           f"query behind {native.get('logical')!r}, and a join across two "
                           f"native queries is not planned")
             return res
+        featured = _compile_leading_rows(unit, rules, dialect, measures, types, text_key)
+        if featured is not None:
+            return featured
         source = "(\n" + native["sql"].strip().rstrip(";") + "\n)"
         joins, plan = [], _JoinPlan(alias)
         graph, userel = [], set()
@@ -687,6 +932,9 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
         select.append(f"{expr} AS {_measure_alias(g)}" if g.lower() in calc_names else expr)
 
     ctx = _UnitContext(tables[0])
+    ctx.native_role = (native or {}).get("logical", "").lower()
+    ctx.isolated_native = unit.get("_isolated_native") or {}
+    ctx.disconnected_filters = unit.get("disconnected_filters") or []
     ctx.lods = lod_reg
     ctx.plan = plan if not native else None
     ctx.unplaced = plan.unplaced

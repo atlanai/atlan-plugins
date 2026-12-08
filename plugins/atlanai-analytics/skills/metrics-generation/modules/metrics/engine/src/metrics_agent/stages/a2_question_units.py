@@ -488,12 +488,14 @@ def body(ctx: stage.Ctx) -> None:
             # only one of them is related to the filter's table.
             own = ({str(t).lower() for t in u.get("column_tables") or [] if t}
                    | {logical_home_of.get(m.lower()) for m in u["measures"]}) - {None, ""}
+            disconnected = []
             if facts.get("vendor") == "powerbi" and own:
                 kept = []
                 for f in u["filters"]:
                     ft = str(f.get("table") or "").lower()
                     if ft and _wh_table(f.get("table")) and ft not in own and not _related(
                             ft, own, facts["relationships"]):
+                        disconnected.append(f)
                         ctx.say(f"a2: {u['title']!r}: the filter on {f.get('column')!r} "
                                 f"({f.get('table')}) does not reach this visual: no "
                                 f"relationship joins that table to the visual's")
@@ -726,6 +728,7 @@ def body(ctx: stage.Ctx) -> None:
                 **({"expression_language": u["expression_language"]}
                    if u.get("expression_language") else {}),
                 "native_source": native,
+                **({"disconnected_filters": disconnected} if disconnected else {}),
                 # Deterministic: the workbook/report name, verbatim. No clustering, no LLM.
                 "domain": domain,
                 "status": status,

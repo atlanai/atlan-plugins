@@ -353,7 +353,22 @@ class FormulaCompiler:
         # off its rows per unit (`fixedtables`).
         from metrics_agent.plugs.readers import fixedtables as _fixed  # noqa: PLC0415
         fixed = _fixed.index(facts, facts.get("relationships") or [])
-        return {"columns": cols_of, "measures": measure_formulas, "params": tp,
+        # A scalar may read a different model role even when both queries name one warehouse
+        # object. Only fully isolated roles can be evaluated independently of every group.
+        linked = {str(r.get(k) or "").lower() for r in facts.get("relationships") or []
+                  for k in ("from_table", "to_table")}
+        isolated = {}
+        for table in facts["tables"]:
+            name = str(table.get("logical_name") or "").lower()
+            lin = table.get("source_lineage") or {}
+            if name and name not in linked and lin.get("native_sql") and not lin.get("refusal"):
+                isolated[name] = {"sql": lin["native_sql"], "columns": {
+                    c["name"].lower(): c["column"] for c in lin.get("native_columns") or []},
+                    "direct": table.get("storage_mode") == "directquery"}
+        group_roles = {u["unit_id"]: {str(t or "").lower() for t in u.get("column_tables") or []}
+                       for u in facts.get("usage") or []}
+        return {"isolated_native": isolated, "group_roles": group_roles,
+                "columns": cols_of, "measures": measure_formulas, "params": tp,
                 "calc_groups": calc_groups, "fixed": fixed, "interactions": interactions,
                 "labels": labels,
                 "table_of": table_of, "declared": declared, "graph": graph,
@@ -393,6 +408,10 @@ class FormulaCompiler:
         unit = {**unit, "measures": [{**m, "formula": tp.fix(m.get("formula"))}
                                      for m in unit["measures"]],
                 "filters": [fixed(f) for f in unit.get("filters") or []]}
+        if unit.get("native_source"):
+            home = unit["native_source"]["logical"].lower()
+            if not unit.get("group_by") or model.get("group_roles", {}).get(unit["unit_id"]) == {home}:
+                unit["_isolated_native"] = model.get("isolated_native", {})
         labels = model.get("labels") or {}
         if labels:
             gbt = list(unit.get("group_by_tables") or [])
