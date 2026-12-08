@@ -440,7 +440,8 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                         unit, m, ranks[m["name"]], rules, dialect, again)))
                 elif m["name"] in treatas:
                     parts.append((dict(unit, measures=[m]), _treatas_statement(
-                        unit, m, treatas[m["name"]], again)))
+                        unit, m, treatas[m["name"]], again, renames=renames,
+                        types=types, text_key=text_key, rules=rules, dialect=dialect)))
             return _joined_statements(unit, parts, rules, dialect)
         homes = _measure_homes(unit, source, measures, table_of)
         rowless_names = set()
@@ -1917,6 +1918,58 @@ def _statement_form(formula: str, measures: dict[str, str], table_of: dict[str, 
                 or _treatas_form(formula, measures, table_of, graph))
 
 
+def captured_key_sum(toks: list) -> tuple[str, str, str] | None:
+    """A single VALUES variable used to intersect the related one-side key for a SUM."""
+    toks = [(k, v.upper() if k == "func" else v) for k, v in toks]
+    if len(toks) < 11 or toks[0] != ("func", "VAR") or toks[1][0] != "func" \
+            or toks[2] != ("op", "=") or toks[3:5] != [("func", "VALUES"), ("lparen", "(")] \
+            or toks[5][0] not in ("qualified", "quoted_qualified") \
+            or toks[6:8] != [("rparen", ")"), ("func", "RETURN")]:
+        return None
+    head, body = _call_head(toks[8:])
+    args = _split_top(body)
+    if head != "CALCULATE" or len(args) != 2:
+        return None
+    agg, amount = _call_head(args[0])
+    keep, inner = _call_head(args[1])
+    treat, keys = _call_head(inner)
+    pair = _split_top(keys)
+    qualified = ("qualified", "quoted_qualified")
+    if agg != "SUM" or len(amount) != 1 or amount[0][0] not in qualified \
+            or keep != "KEEPFILTERS" or treat != "TREATAS" or len(pair) != 2 \
+            or len(pair[0]) != 1 or pair[0][0][0] != "func" \
+            or pair[0][0][1].lower() != toks[1][1].lower() \
+            or len(pair[1]) != 1 or pair[1][0][0] not in qualified:
+        return None
+    fk, pk = toks[5][1], pair[1][0][1]
+    if str(_table_ref(amount[0][1])).lower() != str(_table_ref(pk)).lower():
+        return None
+    return fk, pk, _text_of(args[0])
+
+
+def _captured_related_keys(toks: list, table_of: dict, graph: list) -> dict | None:
+    capture = captured_key_sum(toks)
+    if capture is None:
+        return None
+    fk, pk, formula = capture
+    detail = table_of.get(str(_table_ref(fk)).lower())
+    parent = table_of.get(str(_table_ref(pk)).lower())
+    if not detail or not parent or detail == parent:
+        return None
+    # A filter of the one side already restricts VALUES on the many side. With this
+    # isolated relationship, intersecting its keys is the distinct join of the two sides.
+    edges = [e for e in graph if {e.get("from_table"), e.get("to_table")} & {detail, parent}]
+    if not edges or not all(e.get("from_table") == detail and e.get("to_table") == parent
+                            and _card_ends(e.get("cardinality")) == ("many", "one")
+                            and str(e.get("cross_filter") or "single").lower() == "single"
+                            and e.get("is_active", True) and not e.get("columns")
+                            and e.get("kind", "relationship") == "relationship" for e in edges):
+        return None
+    return {"capture": (fk, pk), "edge_keys": {(str(e["from_column"]).lower(),
+                                                str(e["to_column"]).lower()) for e in edges},
+            "formula": formula, "detail": detail, "parent": parent}
+
+
 def _treatas_form(formula: str, measures: dict[str, str], table_of: dict[str, str],
                   graph: list[dict], depth: int = 0) -> dict | None:
     """`CALCULATE(e, TREATAS(VALUES(T[c]), F[x]), ...)` where T is a table no relationship of
@@ -1935,6 +1988,8 @@ def _treatas_form(formula: str, measures: dict[str, str], table_of: dict[str, st
         if key in measures:
             return _treatas_form(measures[key], measures, table_of, graph, depth + 1)
         return None
+    if toks and toks[0][0] == "func" and toks[0][1].upper() == "VAR":
+        return _captured_related_keys(toks, table_of, graph)
     head, inner = _call_head(toks)
     if head != "CALCULATE":
         return None
@@ -1977,10 +2032,102 @@ def _treatas_form(formula: str, measures: dict[str, str], table_of: dict[str, st
     return {"formula": _text_of(body), "edges": edges, "members": members, "over": over}
 
 
-def _treatas_statement(unit: dict, m: dict, tr: dict, again) -> Result:
+def _captured_key_statement(unit, measure, form, again, renames, types, text_key, rules,
+                            dialect) -> Result:
+    """Sum one-side amounts after joining the visible key sets at each visual group."""
+    res = Result()
+    detail, parent = form["detail"], form["parent"]
+    keys = {}
+    model = {}
+    for table, token in zip((detail, parent), form["capture"]):
+        model[table] = str(_table_ref(token)).lower()
+        col = _column_ref(token).lower()
+        keys[table] = renames.get((_bare(table), col), col)
+    if form["edge_keys"] != {(keys[detail].lower(), keys[parent].lower())}:
+        res.reason = "the captured and target columns are not this relationship's keys"
+        return res
+
+    # Separate each table's own grouping columns and filters before the join. A group
+    # containing a detail key several times contributes one parent amount for that key.
+    groups = list(unit.get("group_by") or [])
+    homes = list(unit.get("group_by_tables") or [])
+    filters = list(unit.get("filters") or [])
+    if groups and unit.get("blank_rows") == "shown":
+        res.reason = "showing empty groups of a captured key set requires the group's full domain"
+        return res
+    if len(groups) != len(homes) or any(t not in keys for t in homes) or any(
+            f.get("table") not in keys or not f.get("column")
+            or isinstance(f.get("value"), dict) or f.get("stage", "dimension") != "dimension" for f in filters):
+        res.reason = "a grouping or filter of the captured key set has no single table"
+        return res
+    eq = rules.operator("null_safe_eq", dialect)
+    if not eq:
+        res.reason = f"no blank-safe comparison for a captured key in {dialect}"
+        return res
+    template = eq["emit"].get("dialect_templates", {}).get(dialect) or eq["emit"]["template"]
+
+    def folded(table, col):
+        return text_key and re.match(r"(?i)^(string|text|varchar|char|nvarchar|nchar)\b",
+                                     types.get((model[table], col.lower())) or "")
+
+    def key_expr(table, expr, col):
+        return _Parser._text_key(expr) if folded(table, col) else expr
+
+    sides, join_keys, names = {}, {}, {}
+    for table, alias in ((detail, "k"), (parent, "v")):
+        original = [g for g, t in zip(groups, homes) if t == table]
+        key = keys[table]
+        local = list(dict.fromkeys([*original, key]))
+        values = [] if table == detail else [{**measure, "formula": form["formula"]}]
+        sub = dict(unit, group_by=local, group_by_tables=[table] * len(local),
+                   measures=values, filters=[f for f in filters if f["table"] == table],
+                   warehouse_tables=[table], totals=[], top_n=None, sort=None)
+        r = again(sub)
+        if not r.sql or r.coverage != TRANSLATED:
+            res.reason = r.reason or "the complete captured key population could not be compiled"
+            return res
+        res.rules_used += r.rules_used
+        res.gotchas += r.gotchas
+        group_cols, value_cols = _leaf_names(r, sub)
+        out = dict(zip(local, group_cols))
+        key_col = _legal(out[key])
+        key_model = _column_ref(form["capture"][0 if table == detail else 1])
+        join_keys[table] = key_expr(table, f"{alias}.{key_col}", key_model)
+        for g in original:
+            names[table, g] = _legal(out[g])
+        sides[table] = r.sql
+        if table == parent:
+            if len(value_cols) != 1:
+                res.reason = "the related amount did not compile"
+                return res
+            amount = f"v.{value_cols[0]}"
+    output, group_keys = [], []
+    for g, table in zip(groups, homes):
+        col = names[table, g]
+        expr = ("k." if table == detail else "v.") + col
+        group_keys.append(key_expr(table, expr, g))
+        output.append((f"MIN({expr})" if folded(table, g) else expr) + f" AS {col}")
+    output.append(f"SUM({amount}) AS {_measure_alias(measure['name'])}")
+    on = template.format(join_keys[detail], join_keys[parent])
+    res.sql = ("SELECT " + ", ".join(output) + "\nFROM (\n" + sides[detail] + "\n) k"
+               + "\nINNER JOIN (\n" + sides[parent] + "\n) v ON " + on)
+    if groups:
+        res.sql += "\nGROUP BY " + ", ".join(group_keys)
+        if unit.get("blank_rows") == "hidden":
+            res.sql += f"\nHAVING SUM({amount}) IS NOT NULL"
+    res.coverage = TRANSLATED
+    res.rules_used.append("engine.dax_treatas_table")
+    return res
+
+
+def _treatas_statement(unit: dict, m: dict, tr: dict, again, *, renames=None,
+                       types=None, text_key=False, rules=None, dialect=None) -> Result:
     """One measure of `_treatas_form` as a statement: the unit with the measure's virtual
     relationships added to its graph, the target tables' members always joined (inner, a
     blank matching a blank), and the visual's filters on the replaced columns taken off."""
+    if tr.get("capture"):
+        return _captured_key_statement(unit, m, tr, again, renames or {}, types or {},
+                                       text_key, rules, dialect)
     if len({_bare(t) for _c, t in tr["members"]}) < len(tr["members"]):
         res = Result()
         res.reason = (f"measure {m['name']!r}: two TREATAS of one table's columns in one "
