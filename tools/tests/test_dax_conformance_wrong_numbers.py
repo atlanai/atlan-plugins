@@ -195,6 +195,17 @@ class DaxConformanceWrongNumbersTest(unittest.TestCase):
         self.assertNotIn('HAVING', sql)
         self.assertRegex(sql, r'\) b_\nWHERE  \(b_\.\w+ IS NOT NULL\)$')
 
+    @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
+    def test_growth_uses_the_guarded_window_on_each_row_and_is_blank_at_the_total(self):
+        formulas = {'prior': 'IF(ISINSCOPE(Orders[order_id]), CALCULATE([Amount], '
+                             'OFFSET(-1, ALL(Orders[order_id]), ORDERBY(Orders[order_id], ASC))))',
+                    'growth': 'DIVIDE([Amount] - [Prior], [Prior])'}
+        with mock.patch.dict(MEASURES, formulas):
+            sql = self.sql(['Amount', 'Growth'], group=('orders', 'order_id'))
+            self.assertEqual(self.rows(sql), [(1, 30, None), (2, 10, -2 / 3),
+                                              (3, 40, 3), (4, 70, 0.75)])
+            self.assertEqual(self.rows(self.sql(['Amount', 'Growth'])), [(150, None)])
+
     # -- tests of the visual's context
     @unittest.skipUnless(DUCKDB, 'duckdb is not installed')
     def test_context_tests_read_the_grouping_whatever_table_is_first(self):
