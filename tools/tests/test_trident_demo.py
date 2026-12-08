@@ -34,6 +34,13 @@ class TridentDemo(unittest.TestCase):
         with self.assertRaises(FlowError):
             trident.execute(self.folder, 'ship')
 
+    def test_signed_in_result_puts_status_in_the_workspace_card(self):
+        with patch.object(trident, 'request', return_value='state authenticated'):
+            result = trident.execute(self.folder, 'status')
+        self.assertEqual(result['show_first'], 'Signed in.')
+        card = questions.get_question(self.folder, 'demo.improve.workspace')
+        self.assertTrue(card['ask_native']['question'].startswith('Signed in.'))
+
     def test_workspace_reuses_name_or_id_and_creates_private(self):
         w = {'id': 'workspace_example', 'name': 'fixit-agent-demo', 'display_name': 'Fixit agent (demo)'}
         with patch.object(trident, 'request', return_value={'items': [w]}) as remote:
@@ -230,6 +237,8 @@ class TridentDemo(unittest.TestCase):
         self.assertEqual(picked['next'], resumed['next'])
         self.assertEqual(picked['next']['run'], 'accuracy-check')
         self.assertEqual(picked['next']['check']['context_files'], j['improve']['check']['context_files'])
+        self.assertEqual(picked['show_first'], picked['next']['check']['progress_shown'])
+        self.assertIn('starting context', picked['show_first'])
         commands = picked['next']['check']['commands']
         self.assertEqual(len(commands['todo']), 2)
         self.assertIn('--variant baseline', commands['todo'][0])
@@ -241,7 +250,9 @@ class TridentDemo(unittest.TestCase):
         j['improve_before'] = True
         self.assertEqual(job.reply(self.folder, j, {})['next']['run'], 'trident check apply')
         j.update(improve_apply_picked=False, improve_applied=True)
-        after = job.reply(self.folder, j, {})['next']
+        after_result = job.reply(self.folder, j, {})
+        self.assertIn('change applied', after_result['show_first'])
+        after = after_result['next']
         self.assertIn('variant v1 only', after['say'])
         self.assertEqual(len(after['check']['commands']['todo']), 1)
         self.assertIn('--variant v1', after['check']['commands']['todo'][0])
@@ -253,7 +264,10 @@ class TridentDemo(unittest.TestCase):
         done = job.reply(self.folder, j, {})
         self.assertEqual(done['next']['run'], 'demo.improve.done')
         self.assertIn('question tool', done['relay'])
-        self.assertIn('ask_native', questions.get_question(self.folder, 'demo.improve.done'))
+        card = questions.get_question(self.folder, 'demo.improve.done')
+        self.assertIn('ask_native', card)
+        self.assertIn('no message before or after the tool', card['relay'])
+        self.assertIn('end silently', card['relay'])
 
     def test_local_snapshot_handoff_names_readable_definitions(self):
         j = job.load_job(self.folder)

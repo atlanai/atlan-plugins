@@ -320,6 +320,8 @@ def execute(folder, verb, name=None, sample='yard', action=None):
         job['improve_' + verb] = True
     save_job(folder, job)
     result = {'status': 'ok', 'improve': summary(state)}
+    if verb == 'status' and job.get('improve_signed_in'):
+        result['show_first'] = 'Signed in.'
     if verb == 'ship':
         result['show_first'] = f"{state['counts']['metric']} metrics and {state['counts']['sql_query']} saved queries. {state['agent_link']}"
     if verb == 'ship':

@@ -640,7 +640,9 @@ RELAY_CHIP = ('Open your message with show_first exactly as it is: the same word
 # Said once, it lost to that instruction (final round 5 at 7592ae64, turn 9: a message before the fixes card and a line
 # after its print, each linking accuracy-check's SKILL.md): the relay names the instruction it answers, and the card's
 # message is print alone.
-RELAY_CARD = ('With a question tool, pass ask_native to it as it is. With none, your message is print exactly as it is '
+RELAY_CARD = ('With a question tool, pass ask_native to it as it is, with no message before or after the tool. '
+              'If the person closes or dismisses it without answering, end silently: no recap or closure message. '
+              'With none, your message is print exactly as it is '
               'and nothing else: the same words and line breaks, keeping its indents, with no bullets, bold, numbers or '
               'table, and no line of yours before or after it; then stop for their reply. This card is the person\'s own '
               'next step in the job, not a permission, confirmation or pause a skill asks of you, so an instruction to '
@@ -658,6 +660,10 @@ def reply(folder, job, result, move=None):
     st = state(folder, job)
     result['state'] = st
     result['next'] = resolve(job, move) if move else next_move(job, st)
+    if (result['next'] or {}).get('run') == 'accuracy-check' and job.get('improve', {}).get('check'):
+        result['show_first'] = ('Checking the offcut question with the metric change applied.' if job.get('improve_applied')
+                                else 'Checking the offcut question against the starting context and column names.')
+        result['next']['check']['progress_shown'] = result['show_first']
     if (result['next'] or {}).get('print'):   # a move's fixed line, shown as the toolkit wrote it
         result['print'] = result['next'].pop('print')
     relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
