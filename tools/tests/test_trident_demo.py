@@ -120,12 +120,35 @@ class TridentDemo(unittest.TestCase):
         j['improve'] = {'agent_id': 'agent_example', 'workspace_id': 'workspace_example'}
         messages = [{'sequence_number': n} for n in range(1, len(run['messages']) + 1)]
         with patch.object(trident, 'fixture', return_value=[run]), patch.object(trident, 'request', side_effect=[
-                {'items': [{'id': 'session_example', 'external_session_id': ext}]}, {'items': messages}]) as remote, \
+                {'items': [{'id': 'session_example', 'source_id': 'trace/' + ext}]}, {'items': messages}]) as remote, \
                 patch.object(trident, 'agent_key') as key:
             trident.traces(self.folder, j, j['improve'])
         self.assertTrue(all(c.args[0] == 'get' for c in remote.call_args_list))
         key.assert_not_called()
         self.assertEqual(j['improve']['traces'][ext]['status'], 'completed')
+
+    def test_resume_after_otlp_reconciles_registry_head_and_messages(self):
+        j = job.load_job(self.folder)
+        run = trident.fixture(j, 'runs.json')[0]
+        ext = trident.external_id('agent_example', run)
+        j['improve'] = {'agent_id': 'agent_example', 'workspace_id': 'workspace_example',
+                        'traces': {ext: {'status': 'pending', 'otlp_sent': True}}}
+        messages = [{'sequence_number': n} for n in range(1, len(run['messages']) + 1)]
+        with patch.object(trident, 'fixture', return_value=[run]), patch.object(trident, 'request', side_effect=[
+                {'items': [{'id': 'session_example', 'source_id': 'trace/' + ext}]}, {'items': messages}]) as remote:
+            trident.traces(self.folder, j, j['improve'])
+        self.assertTrue(all(c.args[0] == 'get' for c in remote.call_args_list))
+        self.assertEqual(j['improve']['traces'][ext]['status'], 'completed')
+
+    def test_improve_cards_carry_native_question_and_delivery(self):
+        j = job.load_job(self.folder)
+        j.update(improve_status=True, improve_signed_in=True)
+        job.save_job(self.folder, j)
+        result = questions.get_question(self.folder, 'demo.improve.workspace')
+        self.assertIn('ask_native', result)
+        self.assertIn('pass ask_native', result['relay'])
+        result = job.reply(self.folder, j, {}, {'kind': 'command', 'run': 'trident workspace'})
+        self.assertIn('without narration', result['relay'])
 
     def test_key_is_private_and_rotated_once(self):
         with patch.object(Path, 'home', return_value=self.folder), patch.object(trident, 'request', return_value={

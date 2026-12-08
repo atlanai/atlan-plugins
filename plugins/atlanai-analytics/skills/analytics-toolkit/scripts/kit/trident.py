@@ -63,6 +63,11 @@ def listing(path):
     return items(request('get', path))
 
 
+def session_matches(row, ext):
+    """Session lists return registry heads; the stable identity there is source_id."""
+    return row.get('source_id') == 'trace/' + ext or row.get('external_session_id') == ext
+
+
 def fixture(job, name, sample='yard'):
     if sample != 'yard':
         raise FlowError('The improve demo uses the yard sample.')
@@ -184,10 +189,10 @@ def traces(folder, job, state):
         rec = sent.setdefault(ext, {'question': run['question'], 'status': 'pending'})
         if rec['status'] == 'completed':
             continue
-        if not rec.get('session_id') and not rec.get('otlp_sent'):
+        if not rec.get('session_id'):
             if existing is None:
                 existing = listing(f'agent:/agents/{agent}/sessions')
-            prior = next((s for s in existing if s.get('external_session_id') == ext), None)
+            prior = next((s for s in existing if session_matches(s, ext)), None)
             if prior:
                 messages = listing(f"agent:/sessions/{prior['id']}/messages")
                 sequences = {m.get('sequence_number') for m in messages}
@@ -213,9 +218,9 @@ def traces(folder, job, state):
                 if error.status != 409:
                     raise
                 session = next((s for s in listing(f'agent:/agents/{agent}/sessions')
-                                if s.get('external_session_id') == ext), None)
+                                if session_matches(s, ext)), None)
                 if not session:
-                    raise FlowError('The trace session exists but is not on the first page; resume from its saved job.') from None
+                    raise FlowError('The trace identity conflicts but no matching session is visible. Check access to this agent before resuming.') from None
             rec['session_id'] = session['id']
             save_job(folder, job)
         for n, message in enumerate(run['messages'], 1):
