@@ -147,6 +147,10 @@
               "minLength": 1
             }
           },
+          "disconnected_filters": {
+            "$ref": "#/properties/units/items/properties/filters",
+            "description": "Filters on disconnected model roles, with their logical table names. They constrain scalar reads of those roles without filtering the visual’s fact rows."
+          },
           "group_by_tables": {
             "type": "array",
             "items": {

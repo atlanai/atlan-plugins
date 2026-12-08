@@ -75,6 +75,53 @@ class DaxCompilerGapsTest(unittest.TestCase):
                 self.assertEqual(result.coverage, 'translated', result.reason)
                 self.assertEqual(db.execute(result.sql).fetchone(), (expected,))
 
+    @unittest.skipUnless(importlib.util.find_spec('duckdb'), 'needs DuckDB')
+    def test_selected_or_leading_record(self):
+        import duckdb
+        db = duckdb.connect()
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE parts(code VARCHAR, points INTEGER, category VARCHAR, area VARCHAR)')
+        db.execute("INSERT INTO parts VALUES ('a', 4, 'A', 'X'), ('B', 4, 'B', 'X'), "
+                   "('C', 2, 'C', 'X'), ('D', 3, 'D', 'Y'), ('Z', 0, 'Z', 'Z')")
+        db.execute('CREATE TABLE panel(chosen VARCHAR)')
+        db.execute("INSERT INTO panel VALUES ('c'), ('M')")
+        key = ('VAR p = SELECTEDVALUE(Chooser[chosen]) '
+               'VAR good = FILTER(Parts, Parts[points] > 0) '
+               'VAR ok = NOT ISBLANK(p) && CONTAINS(good, Parts[code], p) '
+               'VAR best = TOPN(1, good, Parts[points], DESC, Parts[code], ASC) '
+               'RETURN IF(ok, p, MAXX(best, Parts[code]))')
+        lookup = ('VAR k = [Priority] RETURN IF(NOT ISBLANK(k), '
+                  'CALCULATE(SELECTEDVALUE(Parts[category]), REMOVEFILTERS(Parts), Parts[code] = k))')
+        unit = {'unit_id': 'u', 'warehouse_tables': ['parts'], 'group_by': ['area'],
+                'measures': [measure(key, 'Priority'), measure(lookup, 'Category'),
+                             measure('COUNTROWS(Parts)', 'Count')],
+                'filters': [], 'blank_rows': 'hidden', 'join_graph': [],
+                'native_source': {'logical': 'Parts', 'sql': 'SELECT * FROM parts',
+                                  'columns': {v: v for v in ('code', 'points', 'category', 'area')}},
+                '_isolated_native': {'chooser': {'sql': 'SELECT chosen FROM panel',
+                                                 'columns': {'chosen': 'chosen'}}}}
+        types = {('parts', c): 'string' for c in ('code', 'category', 'area')}
+        types.update({('parts', 'points'): 'int64', ('chooser', 'chosen'): 'string'})
+        def rows():
+            res = bicompile.compile_unit(unit, RULES, 'duckdb', measures={'priority': key},
+                                         types=types, text_key=True)
+            self.assertEqual(res.coverage, 'translated', res.reason)
+            return sorted(db.execute(res.sql).fetchall())
+
+        self.assertEqual(rows(), [('X', 'a', 'A', 3), ('Y', 'D', 'D', 1), ('Z', None, None, 1)])
+        unit['disconnected_filters'] = [{'table': 'Chooser', 'column': 'chosen',
+                                         'op': 'in', 'value': 'c', 'stage': 'dimension'}]
+        self.assertEqual(rows(), [('X', 'c', 'C', 3), ('Y', 'D', 'D', 1), ('Z', None, None, 1)])
+        # REMOVEFILTERS also sees a duplicate ID outside the winner's visual group.
+        db.execute("INSERT INTO parts VALUES ('C', -1, NULL, 'Y')")
+        self.assertEqual(rows()[0], ('X', 'c', None, 3))
+        unit['disconnected_filters'][0]['value'] = 'missing'
+        self.assertEqual(rows()[0], ('X', 'a', 'A', 3))
+        unit['measures'] = [measure('COUNTROWS(Parts) + IF(ISBLANK(SELECTEDVALUE(Chooser[chosen])),0,1)')]
+        unit['group_by'] = []
+        unit['disconnected_filters'][0]['value'] = 'c'
+        self.assertEqual(rows(), [(7,)])
+
     # -- comments -------------------------------------------------------------------------
     def test_dax_line_and_block_comments_are_dropped(self):
         toks = bicompile.tokenize('-- DISTINCTCOUNT(T[a])\nCOUNTROWS(VALUES(T[a])) /* old */ + 1 // n')
