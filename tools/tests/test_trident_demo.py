@@ -182,7 +182,9 @@ class TridentDemo(unittest.TestCase):
         head = {'description': fix['rule_proposed'], 'metadata': {'definition': {'examples': fix['changes'][1]['value']}},
                 'version_id': 'two', 'version_ordinal': 2, 'current_releases': {'latest': {'version_id': 'ver_two'}}}
         with patch.object(metrics, 'fix_in_place', return_value=True), patch.object(trident_check, 'request', return_value=head):
-            trident_check.check(self.folder, j, 'applied')
+            with patch.object(trident_check, 'apply_fix', return_value={'show_first': 'Standalone edit chip'}):
+                result = trident_check.check(self.folder, j, 'apply')
+        self.assertNotIn('show_first', result)
         self.assertTrue(j['improve_applied'])
         head['metadata']['definition']['examples'] = []
         with patch.object(metrics, 'fix_in_place', return_value=True), patch.object(trident_check, 'request', return_value=head), \
@@ -227,13 +229,23 @@ class TridentDemo(unittest.TestCase):
         resumed = job.reply(self.folder, j, {})
         self.assertEqual(picked['next'], resumed['next'])
         self.assertEqual(picked['next']['run'], 'accuracy-check')
-        self.assertEqual(picked['next']['check'], j['improve']['check'])
+        self.assertEqual(picked['next']['check']['context_files'], j['improve']['check']['context_files'])
+        commands = picked['next']['check']['commands']
+        self.assertEqual(len(commands['todo']), 2)
+        self.assertIn('--variant baseline', commands['todo'][0])
+        self.assertIn('--variant raw', commands['todo'][1])
+        self.assertTrue(commands['return'].endswith('trident check before'))
+        self.assertIn('--folder', commands['return'])
         self.assertIn(str(self.folder / 'evals'), picked['next']['say'])
         self.assertIn('without narration', picked['relay'])
         j['improve_before'] = True
         self.assertEqual(job.reply(self.folder, j, {})['next']['run'], 'trident check apply')
         j.update(improve_apply_picked=False, improve_applied=True)
-        self.assertIn('variant v1 only', job.reply(self.folder, j, {})['next']['say'])
+        after = job.reply(self.folder, j, {})['next']
+        self.assertIn('variant v1 only', after['say'])
+        self.assertEqual(len(after['check']['commands']['todo']), 1)
+        self.assertIn('--variant v1', after['check']['commands']['todo'][0])
+        self.assertTrue(after['check']['commands']['return'].endswith('trident check after'))
         j['improve_after'] = True
         self.assertEqual(job.reply(self.folder, j, {})['next']['run'], 'trident check save')
         j['improve_scenario'] = True

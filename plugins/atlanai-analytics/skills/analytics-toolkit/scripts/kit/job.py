@@ -510,8 +510,18 @@ def resolve(job, m):
         ev = (job.get('improve') or {}).get('evals') or check_folder(job)
         m['say'] = m['say'].replace('{evals}', str(ev) if ev else "<the check's eval folder>")
     if m.get('run') == 'accuracy-check' and job.get('improve', {}).get('check'):
-        m['check'] = job['improve']['check']
-        m['say'] += ' Pass this whole move, including check, as the skill invocation arguments.'
+        import shlex
+        check = dict(job['improve']['check'])
+        ev = shlex.quote(job['improve']['evals'])
+        runner = f'python3 {shlex.quote(str(BUILD / "analytics_eval.py"))}'
+        variants = ['v1'] if job.get('improve_applied') else ['baseline', 'raw']
+        check['commands'] = {
+            'todo': [f'{runner} todo --dir {ev} --variant {v} --reps 1' for v in variants],
+            'collect': f'{runner} collect --dir {ev} --run {shlex.quote(job["run_dir"])} --via local --wait 240',
+            'return': f'{TOOLKIT} --folder {shlex.quote(str(job["_folder"]))} trident check ' +
+                      ('after' if job.get('improve_applied') else 'before')}
+        m['check'] = check
+        m['say'] += ' Pass this whole move, including check, as the skill invocation arguments. Run check.commands.todo separately as written. Append the agent and judge transcript arguments to check.commands.collect. When done, run check.commands.return; it measures the score. No ACC result, why file, shell variables, filters or extra shell checks. Keep the tracker updated; write no transition or progress of your own.'
     if isinstance(m.get('then'), dict):
         m['then'] = resolve(job, m['then'])
     return m

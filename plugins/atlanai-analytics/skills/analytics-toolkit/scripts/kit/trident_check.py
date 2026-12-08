@@ -183,5 +183,5 @@ def check(folder, job, action):
                              'relationship': 'evaluates'}
         job['improve_scenario'] = True
     save_job(folder, job)
-    return reply(folder, job, {'status': 'ok', 'improve': improve_summary(state), 'check': state.get('check', {}),
-                              **({'show_first': edited['show_first']} if edited and edited.get('show_first') else {})})
+    # The improve journey owns its fix and done cards; the editor's standalone chip is internal.
+    return reply(folder, job, {'status': 'ok', 'improve': improve_summary(state), 'check': state.get('check', {})})
