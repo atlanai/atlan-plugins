@@ -77,6 +77,33 @@ class CompilerUnitFallbackTest(unittest.TestCase):
         with mock.patch.object(evidence, 'sources', lambda: (*languages, *evidence.CORE_SOURCES)):
             RULES = R.load(bicompile.RULES)
 
+    @unittest.skipUnless(importlib.util.find_spec('duckdb'), 'requires duckdb')
+    def test_shifted_calendar_joins_fact_on_spaced_key(self):
+        import duckdb
+        graph = [edge(FACT, DATES, 'Booked On', 'Day Stamp')]
+        report = unit(measure('Prior', "CALCULATE([Sales], SAMEPERIODLASTYEAR('Date'[Day Stamp]))"),
+                      tables=(FACT, DATES), group_by=['retail_year'], group_by_tables=[DATES])
+        report['join_graph'] = graph
+        columns = {FACT: {'Booked On', 'amount'}, DATES: {'Day Stamp', 'retail_year'}}
+        types = {('date', 'day stamp'): 'dateTime'}
+        db = duckdb.connect()
+        self.addCleanup(db.close)
+        db.execute('CREATE SCHEMA retail')
+        db.execute('CREATE TABLE retail.dim_date ("Day Stamp" DATE, retail_year INTEGER)')
+        db.execute("INSERT INTO retail.dim_date VALUES ('2024-01-04', 2024), ('2025-01-04', 2025)")
+        db.execute('CREATE TABLE retail.fct_sales ("Booked On" DATE, amount INTEGER)')
+        db.execute("INSERT INTO retail.fct_sales VALUES ('2024-01-04', 17), ('2025-01-04', 31)")
+        for dialect, quote in [('duckdb', '"'), ('databricks', '`')]:
+            with self.subTest(dialect=dialect):
+                result = bicompile.compile_unit(report, RULES, dialect, columns=columns,
+                                                table_of=TABLE_OF, measures=MEASURES,
+                                                model_graph=graph, types=types)
+                self.assertTrue(result.sql, result.reason)
+                self.assertIn(f't.{quote}Booked On{quote}', result.sql)
+                self.assertIn(f'd.{quote}Day Stamp{quote}', result.sql)
+                if dialect == 'duckdb':
+                    self.assertEqual(db.execute(result.sql).fetchall(), [(2025, 17)])
+
     # -- 1. a refused unit keeps the measures that compile -------------------------------------
     def folder(self):
         return unit(measure('Sales', 'SUM(Sales[amount])'),
