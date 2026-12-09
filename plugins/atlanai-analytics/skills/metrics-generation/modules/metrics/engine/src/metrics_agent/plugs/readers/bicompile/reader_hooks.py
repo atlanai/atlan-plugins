@@ -652,6 +652,8 @@ def _range_inventory(unit, model, rules, dialect, capture, *, total=False):
         day, band, due, base, predicate = _range_range_plan(involved[iterator_names[0]], bind, home, rules)
         _range_require(base in formulas)
         fact_id, eligible = _range_stock_plan(formulas[base], bind, home, day, capture)
+        populations = {'population': _range_distinct('item_id')}
+
         def result_expr(name, trail=()):
             _range_require(name not in trail)
             if name == base:
@@ -662,6 +664,20 @@ def _range_inventory(unit, model, rules, dialect, capture, *, total=False):
             kind, body=_call_head(t)
             args = _split_top(body)
             _range_require(kind in ('COALESCE', 'DIVIDE') and len(args) == 2)
+            if kind == 'COALESCE' and _call_head(args[0])[0] == 'CALCULATE':
+                _range_require(args[1] == [('num', '0')])
+                stock, flt = _range_call(args[0], 'CALCULATE', 2)
+                _range_require(_column_ref(_range_one(stock, ('col',))).casefold() == base)
+                keep = _range_call(flt, 'KEEPFILTERS', 1)[0]
+                field = _range_field(_range_call(keep, 'ISBLANK', 1)[0])
+                _range_require(field == due and f'{home}[{due[1]}]' not in model['row_formulas']
+                               and base not in model['row_formulas'])
+                # Count distinct keys in the eligible inventory before joining ranges.
+                # A real blank key contributes once, including in a group with no band hits.
+                populations['missing_date'] = (
+                    'COUNT(DISTINCT CASE WHEN due_at IS NULL THEN item_id END) + '
+                    'MAX(CASE WHEN due_at IS NULL AND item_id IS NULL THEN 1 ELSE 0 END)')
+                return 'COALESCE(den.missing_date, 0)'
             left = result_expr(_column_ref(_range_one(args[0], ('col',))).casefold(), trail+(name,))
             if kind == 'COALESCE':
                 _range_require(args[1] == [('num', '0')])
@@ -718,9 +734,10 @@ def _range_inventory(unit, model, rules, dialect, capture, *, total=False):
         cols = [f'g.label AS {_ident(unit["group_by"][0])}'] if axis else []
         cols.extend(f'{v} AS {aliases.get(m["name"], _measure_alias(m["name"]))}' for v, m in zip(measures, repo))
         denkey = key if axis != band else '0'
+        population_columns = ', '.join(f'{value} AS {alias}' for alias, value in populations.items())
         sql = (f'WITH __bi_rng_calendar AS ({calendar}), __bi_rng_facts AS ({source(home)}), __bi_rng_bands AS ({bands}), '
              f'__bi_rng_inventory AS ({inventory}), __bi_rng_per_range AS ({counts}), __bi_rng_hits AS (SELECT {key} AS grp, SUM(counted) AS hits '
-             f'FROM __bi_rng_per_range GROUP BY 1), __bi_rng_den AS (SELECT {denkey} AS grp, {_range_distinct("item_id")} AS population '
+             f'FROM __bi_rng_per_range GROUP BY 1), __bi_rng_den AS (SELECT {denkey} AS grp, {population_columns} '
              f'FROM __bi_rng_inventory GROUP BY 1) SELECT {", ".join(cols)} FROM ({domain}) g '
              'LEFT JOIN __bi_rng_hits n ON g.grp IS NOT DISTINCT FROM n.grp '
              f'LEFT JOIN __bi_rng_den den ON {"TRUE" if axis == band else "g.grp IS NOT DISTINCT FROM den.grp"}')
