@@ -7,6 +7,7 @@ Power BI's own answer:
   (`SUMX(Customers, SUM(Orders[Amount]))`) adds the visual's whole total once per member; it
   is refused by name rather than compiled as if CALCULATE were there.
 """
+from decimal import Decimal
 import importlib.util
 from pathlib import Path
 import sqlite3
@@ -126,6 +127,35 @@ class DaxConformanceTest(unittest.TestCase):
         self.assertIn('POWER((-2), 2)', self.sql('Paren Power'))
         self.assertIn('POWER(2, -1)', self.sql('Signed Exponent'))
         self.assertIn('POWER(2, 2)', self.sql('Minus Power'))
+
+    @unittest.skipUnless(importlib.util.find_spec("duckdb"), "duckdb is not installed")
+    def test_directional_rounding_of_numeric_literals(self):
+        import duckdb
+
+        cases = {
+            'ROUNDDOWN(1.06, 2)': '1.06',
+            'ROUNDUP(-3.07, 2)': '-3.07',
+            'ROUNDDOWN(-3.879, 1)': '-3.8',
+            'ROUNDUP(-3.879, 1)': '-3.9',
+            'ROUNDUP(7.001, 0)': '8',
+            'ROUNDDOWN(176, -1)': '170',
+            'ROUNDUP(-176, -1)': '-180',
+            'TRUNC(-7.89)': '-7',
+            'TRUNC(24.691, 2)': '24.69',
+        }
+        with duckdb.connect() as db:
+            for formula, value in cases.items():
+                with self.subTest(formula=formula):
+                    sql, _ = bicompile.compile_expression(formula, 'dax', self.rules, 't', 'duckdb')
+                    actual = db.execute(f"SELECT {sql}").fetchone()[0]
+                    self.assertEqual(Decimal(str(actual)), Decimal(value))
+
+    def test_directional_rounding_requires_known_numeric_precision(self):
+        for formula in ('ROUNDUP(SUM([Amount]), 1)', 'TRUNC(1.0000000000000099, 2)',
+                        'ROUNDDOWN(3, 0.5)', 'ROUNDUP(1.2)', 'TRUNC(1, 2, 3)'):
+            with self.subTest(formula=formula):
+                with self.assertRaises(bicompile.CompileError):
+                    bicompile.compile_expression(formula, 'dax', self.rules, 't', 'duckdb')
 
     # -- DATE's year
     def test_two_digit_year_is_windowed(self):

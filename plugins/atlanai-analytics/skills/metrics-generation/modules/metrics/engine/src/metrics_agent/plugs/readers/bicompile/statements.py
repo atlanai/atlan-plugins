@@ -1904,7 +1904,7 @@ def _detached_statement(unit: dict, plan: _JoinPlan, graph: list[dict], again,
 
 # Scalar functions a composite measure is computed through, over its parts' values.
 _SCALAR_WRAPPERS = {"IF", "DIVIDE", "ISBLANK", "COALESCE", "ABS", "ROUND", "ROUNDUP",
-                    "ROUNDDOWN", "INT", "NOT", "AND", "OR", "SWITCH", "BLANK", "TRUE", "FALSE",
+                    "ROUNDDOWN", "TRUNC", "INT", "NOT", "AND", "OR", "SWITCH", "BLANK", "TRUE", "FALSE",
                     "IFERROR", "SIGN", "POWER", "SQRT", "MOD", "IF.EAGER"}
 
 
@@ -2590,7 +2590,7 @@ def _strip_parens(toks: list) -> list:
 
 # Functions whose value does not depend on the filter context (no table, no column).
 _CONTEXT_FREE_FUNCS = {"BLANK", "TRUE", "FALSE", "IF", "DIVIDE", "COALESCE", "ABS", "ROUND",
-                       "ROUNDUP", "ROUNDDOWN", "INT", "POWER", "SQRT", "VAR", "RETURN", "NOT",
+                       "ROUNDUP", "ROUNDDOWN", "TRUNC", "INT", "POWER", "SQRT", "VAR", "RETURN", "NOT",
                        "AND", "OR", "SWITCH", "DATE", "MOD", "SIGN", "EXP", "LN", "LOG"}
 
 
