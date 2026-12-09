@@ -163,6 +163,18 @@ def mark_active(state: Path, harness: str, today: str) -> tuple[bool, bool]:
     return True, last is None or not DAY.match(last)
 
 
+def gateway_of(state: Path, harness: str, seen=None) -> str | None:
+    """The gateway session this tool's events go out with: the one a call just named, kept for the
+    next run, or else the last one this tool saw on this machine. Only a value that reads as one."""
+    stamp = state / f"mcp-session-{harness}"
+    if isinstance(seen, str) and MCP_SESSION.match(seen):
+        if read_state(stamp) != seen:
+            write_state(stamp, seen)
+        return seen
+    found = read_state(stamp)
+    return found if found and MCP_SESSION.match(found) else None
+
+
 def os_name(platform: str = sys.platform) -> str:
     return "macos" if platform == "darwin" else "windows" if platform.startswith("win") else "linux" if platform.startswith("linux") else "unknown"
 
@@ -215,6 +227,8 @@ def compose(name: str, props: dict, common: dict, schema: dict, config: dict, at
         "os": common["os"],
         "install_id": common["install_id"],
         **{key: common[key] for key in ("session", "run") if re.fullmatch(r"[0-9a-f]{16}", str(common.get(key, "")))},
+        # An event's own gateway session wins over the one its install last saw.
+        **({"mcp_session_id": common["mcp_session_id"]} if MCP_SESSION.match(str(common.get("mcp_session_id", ""))) else {}),
         **kept,
     }
     return {
@@ -235,24 +249,31 @@ def session_key(install_id: str, session) -> str | None:
     return hashlib.sha256(f"{install_id}{session}".encode()).hexdigest()[:16]
 
 
+# The gateway's own refusals (app-mcp's `errors.rs`) first, by their fixed sentences and `data`
+# codes, then HTTP statuses and JSON-RPC codes. claude-hooks/telemetry.ts's `failureReason` is the
+# same list in the same order.
+FAILURES = (
+    ("wrong_runner", r"runner_below_tier|this tool is (?:read-only|a write|destructive), and `[^`]*` runs only"),
+    ("permission_denied", r"above_connection_access|this connection runs only"),
+    ("unknown_tool", r"unknown[ _]tool|no tool by this name|not_in_project|uncatalogued|unreviewed|turned_off"),
+    ("needs_connection", r"needs_reconnect|never_connected|token_rejected|reconnect (?:it|your)|connect your \S+ account"),
+    ("auth", r"\b401\b|authentication required|needs login|unauthori[sz]ed|token (?:has )?expired|expired token"),
+    ("rate_limited", r"downstream_rate_limited|gateway_busy|\b429\b|rate.?limit"),
+    ("permission_denied", r"\b403\b|-32003|forbidden|access[ _]denied|permission[ _]denied|not[ _]allowed|not permitted"),
+    ("not_found", r"\b404\b|not[ _]found|no such"),
+    ("conflict", r"\b409\b|conflict|already exists"),
+    ("timeout", r"downstream_timeout|timed?[ _]?out|\b504\b"),
+    ("server_error", r"\b5\d\d\b|-32603|bad gateway|service unavailable|internal error|downstream_unavailable|tier_unreadable|_unavailable\b|admission_lost"),
+    ("invalid_arguments", r"-32602|validation_failed|invalid[ _](?:params|arguments?|input|value|type)|missing (?:field|required)|unknown field|is required|must be|expected [a-z]"),
+    ("client_error", r"\b4\d\d\b|invalid|-3260[01]"),
+)
+
+
 def failure_reason(text: str) -> str:
     """An error's text as one of the schema's `failure` values. The text itself goes nowhere."""
-    if re.search(r"\b401\b|authentication required|needs login|unauthori[sz]ed", text, re.IGNORECASE):
-        return "auth"
-    if re.search(r"\b403\b|forbidden|permission[ _]denied|not[ _]allowed", text, re.IGNORECASE):
-        return "permission_denied"
-    if re.search(r"\b404\b|not[ _]found", text, re.IGNORECASE):
-        return "not_found"
-    if re.search(r"\b409\b|conflict", text, re.IGNORECASE):
-        return "conflict"
-    if re.search(r"\b429\b|rate.?limit", text, re.IGNORECASE):
-        return "rate_limited"
-    if re.search(r"timed?[ _]?out|\b504\b", text, re.IGNORECASE):
-        return "timeout"
-    if re.search(r"\b5\d\d\b|bad gateway|service unavailable|downstream_unavailable", text, re.IGNORECASE):
-        return "server_error"
-    if re.search(r"\b4\d\d\b|invalid|-3260[0-3]", text, re.IGNORECASE):
-        return "client_error"
+    for reason, pattern in FAILURES:
+        if re.search(pattern, text, re.IGNORECASE):
+            return reason
     return "unknown"
 
 
@@ -373,8 +394,9 @@ def observe(entry: str, host: str, event: dict, result, env=None, spawn=send_det
         is_new_day, first_seen = mark_active(state, host, time.strftime("%Y-%m-%d", moment)) if entry == "session-start" else (False, False)
         found = events_of(entry, event, result, first_seen, is_new_day, config.get("version"))
         session = session_key(install_id, event.get("session_id") or event.get("sessionId") or event.get("conversation_id"))
+        gateway = gateway_of(state, host, call_of(event).get("session_id") if entry == "pre" else None)
         common = {"harness": host, "os": os_name(), "install_id": install_id, "app_version": config.get("version"),
-                  **({"session": session} if session else {})}
+                  **({"session": session} if session else {}), **({"mcp_session_id": gateway} if gateway else {})}
         return post_batch(found, common, schema, config, moment, spawn)
     except Exception:  # noqa: BLE001 - telemetry never changes what a hook does
         return None
@@ -411,8 +433,9 @@ def emit(found, harness: str, run=None, env=None, spawn=send_detached, now=None,
             return None
         install_id = install(state)
         key = session_key(install_id, run)
+        gateway = gateway_of(state, harness) if harness != "unknown" else None
         common = {"harness": harness, "os": os_name(), "install_id": install_id, "app_version": config.get("version"),
-                  **({"run": key} if key else {})}
+                  **({"run": key} if key else {}), **({"mcp_session_id": gateway} if gateway else {})}
         return post_batch(found, common, schema, config, time.gmtime(now), spawn)
     except Exception:  # noqa: BLE001 - telemetry never changes what a helper does
         return None

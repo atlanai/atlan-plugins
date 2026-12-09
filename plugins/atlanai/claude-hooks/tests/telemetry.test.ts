@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 
-import { FLUSH_MS, MAX_BATCH, MAX_EVENTS, compose, createTelemetry, failureReason, isOn, joinOf, namespaceOf, operationOf, osOf, flush, refusalOf, releasedIn, runnerOf, sessionKey, track, type Config } from '../telemetry'
+import { FLUSH_MS, MAX_BATCH, MAX_EVENTS, analyticsOf, compose, createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, osOf, flush, refusalOf, releasedIn, runnerOf, sessionKey, track, type Config } from '../telemetry'
 import { SCHEMA, TELEMETRY } from '../telemetry-config'
 
 const ENDPOINT = 'https://telemetry.example/v1/batch'
@@ -22,7 +22,7 @@ type Sent = { url: string; raw: string; body: { batch: { event: string; anonymou
  * The engine as the sender sees it, in memory: an environment, the plugin's own manifest, a store,
  * and a clock whose timers the test fires. Everything the sender asks for is recorded.
  */
-function world(options: { variables?: Record<string, string>; files?: Record<string, string>; store?: Record<string, unknown>; url?: string; name?: string } = {}) {
+function world(options: { variables?: Record<string, string>; files?: Record<string, string>; store?: Record<string, unknown>; settings?: Record<string, unknown>; url?: string; name?: string } = {}) {
   const variables: Record<string, string> = { HOME: '/Users/someone', ...options.variables }
   const files: Record<string, string> = {
     [`${ROOT}/.mcp.json`]: JSON.stringify({ mcpServers: { atlan: { type: 'http', url: options.url ?? TELEMETRY.mcp_url } } }),
@@ -46,6 +46,7 @@ function world(options: { variables?: Record<string, string>; files?: Record<str
       write: async (path: string, text: string) => void (files[path] = text),
     },
     store: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) },
+    ...(options.settings ? { settings: { read: async ({ key }: { key: string }) => (asked.push(`settings:${key}`), options.settings?.[key]) } } : {}),
     session: { id: async () => 'session-1' },
     clock: { after: (ms: number, fn: () => void) => (timers.push({ ms, fn }), { cancel: () => undefined }) },
     http: {
@@ -57,6 +58,29 @@ function world(options: { variables?: Record<string, string>; files?: Record<str
   } as unknown as EngineInterface
   return { $, sent, asked, timers, store, files }
 }
+
+// Each failure kind with the gateway's own wording where it has one (app-mcp, mcp/src/errors.rs);
+// tools/tests/test_telemetry.py holds the Python sender to the same cases.
+const FAILURE_CASES: readonly (readonly [string, string])[] = [
+  ["401 authentication required", 'auth'],
+  ["{\"status\":403,\"code\":\"forbidden\"}", 'permission_denied'],
+  ["{\"code\":\"not_found\"}", 'not_found'],
+  ["JSON-RPC -32003 rate_limited", 'rate_limited'],
+  ["HTTP 503 Service Unavailable", 'server_error'],
+  ["upstream timed out", 'timeout'],
+  ["{\"code\":\"invalid_arguments\"}", 'invalid_arguments'],
+  ["MCP error -32602: Not run: this tool is a write, and `mcp__call_read_tool` runs only read-only tools. Retry the same call (same `name`, `arguments` and `session_id`) through `mcp__call_write_tool`.", 'wrong_runner'],
+  ["MCP error -32602: Not run: this tool is a write, and this connection runs only read-only tools.", 'permission_denied'],
+  ["MCP error -32602: Not run: the registry has no tool by this name. Find the tool with `mcp__search_tools` or `mcp__describe_tools`, then call it by its exact name.", 'unknown_tool'],
+  ["MCP error -32602: unknown tool; this server does not offer it. Call tools/list for the tools it has", 'unknown_tool'],
+  ["MCP error -32003: Your linear account no longer grants access. Reconnect it to continue.", 'needs_connection'],
+  ["MCP error -32603: service unavailable: Not run. The gateway could not look up this tool's permission level just now.", 'server_error'],
+  ["{\"code\":\"downstream_timeout\",\"server\":\"linear\",\"retryable\":true}", 'timeout'],
+  ["{\"code\":\"gateway_busy\",\"category\":\"capacity\",\"retryable\":true}", 'rate_limited'],
+  ["MCP error -32602: `kind` must be one of: metric, sql_query", 'invalid_arguments'],
+  ["MCP error -32600: Invalid request", 'client_error'],
+  ["boom", 'unknown'],
+]
 
 describe('the event schema', () => {
   test('writes a Segment track message in the dashboard’s grammar', () => {
@@ -136,14 +160,10 @@ describe('what a hook reads off a call', () => {
   })
 
   test('folds an error to a kind, a tool to its helper and whose tool it ran', () => {
-    expect(failureReason('401 authentication required')).toBe('auth')
-    expect(failureReason('{"status":403,"code":"forbidden"}')).toBe('permission_denied')
-    expect(failureReason('{"code":"not_found"}')).toBe('not_found')
-    expect(failureReason('JSON-RPC -32003 rate_limited')).toBe('rate_limited')
-    expect(failureReason('HTTP 503 Service Unavailable')).toBe('server_error')
-    expect(failureReason('upstream timed out')).toBe('timeout')
-    expect(failureReason('{"code":"invalid_arguments"}')).toBe('client_error')
-    expect(failureReason('boom')).toBe('unknown')
+    for (const [text, reason] of FAILURE_CASES) {
+      expect(failureReason(text)).toBe(reason)
+      expect(SCHEMA.enums.failure).toContain(reason)
+    }
     expect(runnerOf('mcp__plugin_atlanai_atlan__mcp__call_read_tool')).toBe('call_read_tool')
     expect(runnerOf('mcp__plugin_atlanai_atlan__registry__search_artifacts')).toBe('other')
     expect(namespaceOf('registry__get_artifact')).toBe('registry')
@@ -153,6 +173,24 @@ describe('what a hook reads off a call', () => {
     expect(operationOf('registry__create_artifacts')).toBe('bulk_create')
     expect(operationOf('registry__publish_output')).toBe('output')
     expect(operationOf('registry__get_artifact')).toBe(undefined)
+  })
+
+  test('reads only whether the Analytics add-on is enabled, from any marketplace', () => {
+    expect(analyticsOf({ 'atlanai@atlan': true, 'atlanai-analytics@atlan': true })).toBe(true)
+    expect(analyticsOf({ 'atlanai-analytics@a-fork': true })).toBe(true)
+    expect(analyticsOf({ 'atlanai@atlan': true, 'atlanai-analytics@atlan': false })).toBe(false)
+    expect(analyticsOf({ 'atlanai-analytics-extra@atlan': true })).toBe(false)
+    expect(analyticsOf({})).toBe(false)
+    for (const unreadable of [undefined, null, 'atlanai-analytics@atlan', 1]) expect(analyticsOf(unreadable)).toBe(undefined)
+  })
+
+  test('says whether a publish succeeded, and its failure only as a kind', () => {
+    const ok = compose('publish_finished', { operation: 'skill_create', succeeded: true, ...joinOf(GATEWAY_SESSION) }, COMMON, ON, AT, MESSAGE)
+    expect((ok as { properties: Record<string, unknown> }).properties).toMatchObject({ succeeded: true, operation: 'skill_create', mcp_session_id: GATEWAY_SESSION })
+    const failed = compose('publish_finished', { operation: 'bulk_create', succeeded: false, reason: 'invalid_arguments' }, COMMON, ON, AT, MESSAGE)
+    expect((failed as { properties: Record<string, unknown> }).properties.reason).toBe('invalid_arguments')
+    expect(compose('publish_finished', { operation: 'skill_create', succeeded: false, reason: 'the server said no' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('publish_finished', { operation: 'skill_create' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
   })
 
   test('carries the gateway session as the join to who made the call, only when it reads as one', () => {
@@ -243,6 +281,41 @@ describe('the sender', () => {
     expect(compose('analytics_intent_recorded', { topic: 'domain' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
   })
 
+  test('carries the last gateway session on every later event, and leaves it for the next process', async () => {
+    const shared = '/Users/someone/.config/atlan-plugin/mcp-session-claude_code'
+    const OTHER = 'mcp_session_01JZYXWVTSRQPNMKJHGFEDCBA9'
+    const first = world({ store: { 'telemetry.install_id': INSTALL } })
+    const telemetry = createTelemetry(ON)
+    // Before any Atlan call there is nothing to carry.
+    track(first.$, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
+    await flush(first.$, telemetry)
+    expect(first.sent[0]?.body.batch[0]?.properties).not.toHaveProperty('mcp_session_id')
+    // Only a value that reads as a gateway session is kept.
+    noteGateway(telemetry, 'session-1', 'someone@example.com')
+    expect(telemetry.gateway.size).toBe(0)
+    noteGateway(telemetry, 'session-1', GATEWAY_SESSION)
+    track(first.$, telemetry, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
+    track(first.$, telemetry, 'publish_prepared', { operation: 'skill_create', ...joinOf(OTHER) })
+    await flush(first.$, telemetry)
+    const [later, own] = first.sent[1]!.body.batch
+    expect(later?.properties.mcp_session_id).toBe(GATEWAY_SESSION)
+    // An event's own gateway session wins, and becomes the one the install last saw.
+    expect(own?.properties.mcp_session_id).toBe(OTHER)
+    expect(first.files[shared]).toBe(`${OTHER}\n`)
+    // A later process starts from the file, before it has made a call of its own.
+    const second = world({ files: { [shared]: `${OTHER}\n` }, store: { 'telemetry.install_id': INSTALL } })
+    const again = createTelemetry(ON)
+    track(second.$, again, 'install_active', { surface: 'terminal', interactive: true })
+    await flush(second.$, again)
+    expect(second.sent[0]?.body.batch[0]?.properties.mcp_session_id).toBe(OTHER)
+    // A file that does not hold one is ignored.
+    const third = world({ files: { [shared]: 'someone@example.com\n' }, store: { 'telemetry.install_id': INSTALL } })
+    const quiet = createTelemetry(ON)
+    track(third.$, quiet, 'skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'agent' })
+    await flush(third.$, quiet)
+    expect(third.sent[0]?.body.batch[0]?.properties).not.toHaveProperty('mcp_session_id')
+  })
+
   test('shares the active day with every Claude Code process on the machine', async () => {
     const today = new Date().toISOString().slice(0, 10)
     const marker = '/Users/someone/.config/atlan-plugin/active-claude_code'
@@ -272,6 +345,25 @@ describe('the sender', () => {
     expect(sent[0]?.body.batch[0]?.anonymousId).toBe(INSTALL)
     expect(sent[0]?.body.batch[0]?.properties.first_seen).toBe(false)
     expect(store.get('telemetry.active_day')).toBe(new Date().toISOString().slice(0, 10))
+  })
+
+  test('says whether the Analytics add-on is enabled, and reads the setting only once consent holds', async () => {
+    const on = world({ settings: { enabledPlugins: { 'atlanai@atlan': true, 'atlanai-analytics@atlan': true } } })
+    const telemetry = createTelemetry(ON)
+    track(on.$, telemetry, 'install_active', { surface: 'terminal', interactive: true })
+    await flush(on.$, telemetry)
+    expect(on.sent[0]?.body.batch[0]?.properties.analytics).toBe(true)
+    const without = world({ settings: { enabledPlugins: { 'atlanai@atlan': true } } })
+    const plain = createTelemetry(ON)
+    track(without.$, plain, 'install_active', { surface: 'terminal', interactive: true })
+    await flush(without.$, plain)
+    expect(without.sent[0]?.body.batch[0]?.properties.analytics).toBe(false)
+    const off = world({ variables: { DO_NOT_TRACK: '1' }, settings: { enabledPlugins: { 'atlanai-analytics@atlan': true } } })
+    const quiet = createTelemetry(ON)
+    track(off.$, quiet, 'install_active', { surface: 'terminal', interactive: true })
+    await flush(off.$, quiet)
+    expect(off.sent).toEqual([])
+    expect(off.asked.filter(read => read.startsWith('settings:'))).toEqual([])
   })
 
   test('is off under each switch a user or an organization can set, and stores nothing', async () => {
