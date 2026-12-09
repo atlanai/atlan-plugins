@@ -146,6 +146,24 @@ rules:
     evidence: dax
     note: DAX ROUND always takes the digit count; half away from zero in both DAX and Snowflake.
 
+  - id: dax.roundup
+    match: {language: dax, function: ROUNDUP}
+    emit: {template: "{0}", round_numeric_literal: true}
+    tier: stable
+    evidence: dax
+
+  - id: dax.rounddown
+    match: {language: dax, function: ROUNDDOWN}
+    emit: {template: "{0}", round_numeric_literal: true}
+    tier: stable
+    evidence: dax
+
+  - id: dax.trunc
+    match: {language: dax, function: TRUNC}
+    emit: {template: "{0}", round_numeric_literal: true}
+    tier: stable
+    evidence: dax
+
   - id: dax.average
     match: {language: dax, function: AVERAGE}
     emit: {template: "AVG({0})", window: {ratio: ["SUM({0})", "COUNT({0})"]}}

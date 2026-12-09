@@ -3,6 +3,7 @@
 """Formula text to tokens, and the parser that turns a DAX or Tableau calculation into a SQL expression. Part of bicompile; see __init__.py."""
 from __future__ import annotations
 
+from decimal import Decimal, ROUND_DOWN, ROUND_UP
 import re
 from typing import Any
 
@@ -1696,6 +1697,28 @@ class _Parser:
             return f"({items[0]})"
         return _apply(_emit_for({"emit": emit}, self.dialect), [_scalar_list(items)], name)
 
+    def _round_numeric_literal(self, name: str) -> str:
+        """Round a literal in decimal space before the warehouse chooses a numeric type."""
+        args, _ = self._args()
+        if name == "TRUNC" and len(args) == 1:
+            args.append("0")
+        if len(args) != 2:
+            raise CompileError(f"{name} takes a number and " + ("an optional digit count"
+                               if name == "TRUNC" else "a required digit count"))
+        number, digits = args
+        # DAX floating point has 15 significant decimal digits. A model expression's
+        # precision and type are unknown here, as is its position relative to a boundary.
+        if (not self._NUM.fullmatch(number) or len(number.lstrip("-").replace(".", "")) > 15
+                or not re.fullmatch(r"-?\d{1,2}", digits) or abs(int(digits)) > 15):
+            raise CompileError(f"{name} requires a numeric literal of at most 15 digits "
+                               "and a whole literal digit count between -15 and 15")
+        value = Decimal(number)
+        places = int(digits)
+        if places < -value.as_tuple().exponent:
+            unit = Decimal(1).scaleb(-places)
+            value = value.quantize(unit, rounding=ROUND_UP if name == "ROUNDUP" else ROUND_DOWN)
+        return format(value, "f")
+
     def _switch(self) -> str:
         """DAX `SWITCH(expr, value, result, …[, else])` as a SQL CASE, exactly: with `TRUE()` as
         the expression each value is a condition (`CASE WHEN cond THEN …`), otherwise it is
@@ -2327,6 +2350,8 @@ class _Parser:
             # own template aggregates (COUNT(*) included) has no argument that covers it.
             raise CompileError(f"{up} aggregates inside its own rule, where the "
                                f"CALCULATE filter cannot gate it")
+        if self._dax and emit.get("round_numeric_literal"):
+            return self._round_numeric_literal(up)
         if emit.get("scalar_list"):
             return self._scalar_iterator(name, emit)
         if gated and self.row_level:
