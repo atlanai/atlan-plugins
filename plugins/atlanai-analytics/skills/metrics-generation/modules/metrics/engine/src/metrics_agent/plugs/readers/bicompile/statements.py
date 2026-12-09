@@ -244,6 +244,165 @@ def _constant_share(m: dict, unit: dict, ctx: "_UnitContext", measures: dict[str
             f"itself, 1 on every row; it has a meaning only where {what} is in the context")
 
 
+_COHORT_NEW = """VAR cutoff = MIN(Calendar[day])
+VAR members = FILTER(VALUES(Fact[member]), NOT ISBLANK(Fact[member]))
+RETURN COUNTROWS(FILTER(members, [earliest] >= cutoff))"""
+_COHORT_FIRST = "CALCULATE(MIN(Fact[observed]), ALLEXCEPT(Fact, Fact[member]))"
+_COHORT_ACTIVE = "DISTINCTCOUNTNOBLANK(Fact[member])"
+
+
+def _cohort_bindings(pattern, formula):
+    """Bind identifiers positionally, requiring repeated identifiers to match."""
+    expected, actual = tokenize(pattern), tokenize(formula)
+    if len(expected) != len(actual):
+        return None
+    slots = {}
+    for (p, v), (k, s) in zip(expected, actual):
+        if p == "qualified" and k in ("qualified", "quoted_qualified"):
+            pairs = [(_table_ref(v), _table_ref(s)), (_column_ref(v), _column_ref(s))]
+        elif p == k == "col":
+            pairs = [(_column_ref(v), _column_ref(s))]
+        elif v.lower() in ("cutoff", "members") and k == "func":
+            pairs = [(v, s)]
+        elif v.lower() == "fact" and k in ("func", "str"):
+            pairs = [(v, s.strip("'").replace("''", "'"))]
+        elif p == k and v.casefold() == s.casefold():
+            continue
+        else:
+            return None
+        for key, value in pairs:
+            if slots.setdefault(key.lower(), value.lower()) != value.lower():
+                return None
+    return slots
+
+
+def _cohort_shape(formula, measures, depth=0):
+    if depth > 4:
+        return None
+    fresh = _cohort_bindings(_COHORT_NEW, formula)
+    if fresh and fresh["cutoff"] != fresh["members"]:
+        first = _cohort_bindings(_COHORT_FIRST, measures.get(fresh["earliest"], ""))
+        if first and all(first[k] == fresh[k] for k in ("fact", "member")):
+            return "fresh", fresh | first
+    active = _cohort_bindings(_COHORT_ACTIVE, formula)
+    if active:
+        return "active", active
+    for pattern, a, b, result in [("[a]-[b]", "active", "fresh", "returning"),
+                                  ("DIVIDE([a],[b])", "returning", "active", "share")]:
+        refs = _cohort_bindings(pattern, formula)
+        if refs:
+            left = _cohort_shape(measures.get(refs["a"], ""), measures, depth + 1)
+            right = _cohort_shape(measures.get(refs["b"], ""), measures, depth + 1)
+            if left and right and (left[0], right[0]) == (a, b):
+                if all(left[1][k] == right[1][k] for k in left[1].keys() & right[1].keys()):
+                    return result, left[1] | right[1]
+    return None
+
+
+def _first_activity(unit, dialect, measures, table_of, graph, columns, renames, types,
+                   text_key, ident, alias):
+    """The visible calendar defines the boundary independently of the current fact slice.
+    The member's minimum date uses *all* fact rows, including other dates and surfaces."""
+    ms = unit.get("measures") or []
+    if not any("ALLEXCEPT" in (f or "").upper() for f in (measures or {}).values()):
+        return None
+    if (unit.get("blank_rows") not in (None, "hidden") or dialect not in ("snowflake", "duckdb") or text_key is not True or not measures
+            or len(graph or []) != 1 or len(unit.get("warehouse_tables") or []) != 2
+            or any(unit.get(k) for k in ("sort","top_n","native_source","member_labels",
+                                         "visual_matrix","parameters"))
+            or not ms or any(m.get("formula_language") != "dax" or m.get("hidden")
+                             or m.get("table_calc") for m in ms)):
+        return None
+    try:
+        outputs = [_cohort_shape(m.get("formula") or "", measures) for m in ms]
+    except CompileError:
+        return None
+    if not all(outputs) or all(k == "active" for k, _ in outputs):
+        return None
+    bindings = {}
+    for _, mapping in outputs:
+        for key, value in mapping.items():
+            if bindings.setdefault(key,value) != value:
+                return None
+    fact = table_of.get(bindings["fact"])
+    cal = table_of.get(bindings["calendar"])
+    edge = graph[0]
+    if (not fact or not cal or fact == cal or set(unit["warehouse_tables"]) != {fact,cal}
+            or edge.get("from_table") != fact or edge.get("to_table") != cal
+            or edge.get("cardinality") != "M:1" or edge.get("cross_filter") != "single"
+            or not edge.get("is_active") or edge.get("kind") != "relationship"):
+        return None
+
+    def physical(table, binding):
+        name = bindings[binding]
+        return (renames or {}).get((table.rsplit(".",1)[-1],name),name)
+
+    member, day, lookup = physical(fact,"member"),physical(fact,"observed"),physical(cal,"day")
+    if (day != edge["from_column"] or lookup != edge["to_column"]
+            or (types or {}).get((fact,member),"").lower() not in ("string","text")
+            or any((types or {}).get((t,c),"").lower() not in ("date","datetime")
+                   for t,c in [(fact,day),(cal,lookup)])):
+        return None
+    def key(value):
+        return f"UPPER(RTRIM({value}))"
+    predicates = {fact: [], cal: []}
+    for f in unit.get("filters") or []:
+        table, col = f.get("table"), f.get("column")
+        vals = f.get("value")
+        vals = vals if isinstance(vals,list) else [vals]
+        if (table not in predicates or col not in columns.get(table,set()) or
+                (types or {}).get((table,col),"").lower() not in ("string","text")
+                or f.get("op") not in ("eq","in") or f.get("negated") or f.get("value_kind")
+                or f.get("stage") != "dimension" or not vals
+                or any(not isinstance(v,str) or not v.rstrip() for v in vals)):
+            return None
+        literals = ", ".join(key(_quote(v,dialect)) for v in vals)
+        side = "f" if table == fact else "c"
+        predicates[table].append(f"{key(side+'.'+ident(col))} IN ({literals})")
+    # A nonblank calendar selection excludes its unknown relationship member.
+    if not predicates[cal]:
+        return None
+    groups = unit.get("group_by") or []
+    owners = unit.get("group_by_tables") or []
+    if len(owners) != len(groups) or len(groups)>1:
+        return None
+    label = group = ""
+    if groups:
+        col,table = groups[0],owners[0]
+        if table not in predicates or col not in columns.get(table,set()) or types.get((table,col),"").lower() not in ("string","text"):
+            return None
+        label = ("c." if table==cal else "f.") + ident(col)
+        group = key(label)
+    period = f"PARTITION BY {group}" if groups and owners[0]==cal else ""
+    cal_where = " AND ".join(predicates[cal])
+    member_key = key("f."+ident(member))
+    fact_where = " AND ".join([f"f.{ident(member)} IS NOT NULL", *predicates[fact]])
+    group_select = f"MIN(RTRIM({label})) AS display_value, " if groups else ""
+    group_clause = f" GROUP BY {group}" if groups else ""
+    active = f"NULLIF(COUNT(DISTINCT {member_key}),0)"
+    fresh = f"NULLIF(COUNT(DISTINCT CASE WHEN h.first_date >= c.window_start THEN {member_key} END),0)"
+    # The boundary alias must be distinct from the physical calendar columns.
+    if "window_start" in columns.get(cal, set()):
+        return None
+    calendar = (f"SELECT c.*, MIN(c.{ident(lookup)}) OVER ({period}) AS window_start "
+                f"FROM {cal} c WHERE {cal_where}")
+    history = (f"SELECT {member_key} AS member_id, MIN(f.{ident(day)}) AS first_date "
+               f"FROM {fact} f GROUP BY {member_key}")
+    counts = (f"SELECT {group_select}{active} AS n_active, {fresh} AS n_fresh "
+              f"FROM {fact} f JOIN (\n{calendar}\n) c ON c.{ident(lookup)} = f.{ident(day)} "
+              f"JOIN (\n{history}\n) h ON h.member_id = {member_key} WHERE {fact_where}{group_clause}")
+    returning = "(n_active - COALESCE(n_fresh,0))"
+    expr = {"active":"n_active","fresh":"n_fresh","returning":returning,
+            "share":f"({returning} * 1.0 / NULLIF(n_active,0))"}
+    visible = [expr[shape] for shape,_ in outputs]
+    select = ([f"display_value AS {ident(groups[0])}"] if groups else [])
+    select += [f"{value} AS {alias(m['name'])}" for m,value in zip(ms,visible)]
+    sql = "SELECT " + ", ".join(select) + " FROM (\n" + counts + "\n) counts"
+    if groups:
+        sql += " WHERE "+" OR ".join(f"{v} IS NOT NULL" for v in visible)
+    return Result(sql=sql,coverage="translated")
+
+
 def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                  columns: dict[str, set[str]] | None = None,
                  measures: dict[str, str] | None = None,
@@ -316,6 +475,10 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
     # actually read. Sorting alphabetically here would pick a dimension table and compute the
     # measure against the wrong grain.
     source = tables[0]
+    cohort = _first_activity(unit, dialect, measures, table_of or {}, model_graph, columns,
+                            renames, types, text_key_in, _ident, _measure_alias)
+    if cohort is not None:
+        return cohort
 
     # -- a NATIVE-QUERY table is the query's RESULT SET, not the physical table in its FROM.
     # Its columns are the query's own output (often derived: `period`, `weeks`, a CASE tier),
