@@ -33,20 +33,28 @@ WAREHOUSES = {'snowflake': 'Snowflake', 'databricks': 'Databricks', 'bigquery': 
               'athena': 'Athena', 'synapse': 'Synapse', 'teradata': 'Teradata', 'clickhouse': 'ClickHouse'}
 
 
-DEMOS = Path(__file__).resolve().parents[2] / 'analytics-demo' / 'references'
+# A demo run's copy of the facts it was last given with `--data`.
+DEMO_FACTS = 'demo-facts.json'
+
+
+def keep_demo_facts(run, data):
+    """Keep the facts a demo run is given with `--data` in the run itself, for the readers no flag reaches (the side
+    page, the resume line, the agent's name). Only a run the journey records as a demo keeps any."""
+    run = Path(run)
+    if read_json(run / 'interaction.json', dict, {}).get('flow') != 'demo':
+        return
+    facts = {k: v for item in data or [] if isinstance(item, dict) for k, v in item.items()}
+    if facts and read_json(run / DEMO_FACTS, dict, {}) != facts:
+        (run / DEMO_FACTS).write_text(json.dumps(facts, ensure_ascii=False, indent=1), encoding='utf-8')
 
 
 def demo_facts(run):
-    """A demo's facts file (its firm, title, agent and tour), found from the demo's own working folder, so a call that
-    left out `--data` still names the demo. Only a run the journey records as a demo has one."""
+    """A demo's facts (its firm, title, agent and tour), as the run kept them from the last `--data` it was given, so a
+    call without the flag still names the demo. Only a run the journey records as a demo has them."""
     run = Path(run)
     if read_json(run / 'interaction.json', dict, {}).get('flow') != 'demo':
         return {}
-    root = read_json(run / 'run.json', dict, {}).get('source_root')
-    demo = Path(str(root)).name if root else ''
-    if not re.fullmatch(r'[a-z][a-z-]{1,30}', demo):
-        return {}
-    return read_json(DEMOS / (demo + '.json'), dict, {})
+    return read_json(run / DEMO_FACTS, dict, {})
 
 
 def engine_folder(run):
@@ -633,6 +641,24 @@ class RunFacts:
         """The unit of the context's metric with this name, or None when the context has no such metric."""
         m = self._metric(name)
         return (self.unit_of(m) or None) if m else None
+
+    def query_measure(self, name):
+        """The column a saved query answers with, from its verified-query record: the last column its check returned
+        that it does not group by. None when no saved query has this name or its record says nothing."""
+        key = lambda c: re.sub(r'[^a-z0-9]', '', str(c).lower())  # noqa: E731
+        query = next((q for q in self.file('context', 'queries.json', kind=list) if isinstance(q, dict)
+                      and key(name) in (key(q.get('name')), key(q.get('display_name')))), None)
+        d = (query or {}).get('definition') if isinstance((query or {}).get('definition'), dict) else {}
+        vq_id = ((d.get('extensions') or {}).get('metrics_agent') or {}).get('vq_id')
+        if not vq_id:
+            return None
+        for file in ('verified_queries.bi.json', 'verified_queries.history.json', 'verified_queries.json'):
+            for o in self.engine_file(file).get('objects') or []:
+                if isinstance(o, dict) and o.get('vq_id') == vq_id:
+                    grouped = {key(g) for g in o.get('group_by') or []}
+                    columns = [c for c in (o.get('witness') or {}).get('columns') or [] if key(c) not in grouped]
+                    return columns[-1] if columns else None
+        return None
 
     def adds_up(self, name):
         """Whether the context's metric with this name is a sum or a count, so a breakdown's rows add up to it. A rate,

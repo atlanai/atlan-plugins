@@ -10,7 +10,7 @@ Two entries use this file:
 
 The plugin owns the interview and publication. Every generation run uses the isolated metrics
 module; the standard-library helpers retain validation and publication only. Below:
-- `CONTEXT` means `python3 "<build-dir>/scripts/context_contracts.py"`. `<build-dir>` is the
+- `CONTEXT` means `python3 "<build-dir>/scripts/context_contracts.py"`. Run each command as written, the whole command in the call itself, never kept in a shell variable. `<build-dir>` is the
   `analytics-build` skill's directory (`${CLAUDE_PLUGIN_ROOT}/skills/analytics-build` in Claude
   Code), which holds the shared helpers; `<metrics-dir>` is this skill's directory beside it.
 - `<context-dir>` is `.atlan-analytics/<slug>/context`.

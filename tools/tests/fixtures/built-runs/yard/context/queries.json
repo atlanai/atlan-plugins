@@ -1,0 +1,656 @@
+[
+ {
+  "name": "gross-margin",
+  "definition": {
+   "sql": "SELECT SUM(t.amount_gbp) AS gross_margin\nFROM   (\nSELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name\n) t",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Gross margin"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "gross-margin-by-job",
+  "definition": {
+   "sql": "SELECT t.project_name,\n       SUM(t.amount_gbp) AS gross_margin\nFROM   (\nSELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name\n) t\nGROUP BY t.project_name\nHAVING (SUM(t.amount_gbp) IS NOT NULL)",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Gross margin by job"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "late-jobs",
+  "definition": {
+   "sql": "SELECT (NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0)) AS late_jobs\nFROM   (\nSELECT p.project_id, p.project_name, p.project_type, p.actual_end_date,        CASE WHEN CAST(julianday(p.actual_end_date) - julianday(p.planned_end_date) AS INTEGER) > 7 THEN 'late' ELSE 'on_time' END AS delivery FROM site.projects p WHERE p.status = 'complete'\n) t",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Late jobs"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "material-waste",
+  "definition": {
+   "sql": "SELECT SUM(t.wasted_value_gbp) AS material_waste\nFROM   (\nSELECT o.order_id, o.project_id, o.material, o.supplier, o.order_date,        o.quantity * o.unit_cost_gbp AS delivered_value_gbp, o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp FROM site.material_orders o WHERE o.order_status = 'delivered'\n) t",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Material waste"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "rework-cost",
+  "definition": {
+   "sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost\nFROM   (\nSELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours,        w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\n) t",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Rework cost"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "rework-cost-by-crew-member",
+  "definition": {
+   "sql": "SELECT t.crew_name,\n       (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost\nFROM   (\nSELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours,        w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\n) t\nGROUP BY t.crew_name\nHAVING ((SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) IS NOT NULL)",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Rework cost by crew member"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "jobs-in-buttercup-vale",
+  "definition": {
+   "sql": "SELECT project_name, status, contract_value_gbp FROM site.projects WHERE site_town = 'Buttercup Vale'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-0a48a3a610de13a1",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 4,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "gross-margin-by-job-lowest-first",
+  "definition": {
+   "sql": "WITH labour AS (SELECT w.project_id, SUM(w.hours * c.hourly_rate_gbp) AS labour_cost\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\nWHERE w.project_id IS NOT NULL GROUP BY w.project_id), mats AS (SELECT project_id, SUM(quantity * unit_cost_gbp) AS materials_cost\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id)\nSELECT p.project_name, p.contract_value_gbp - COALESCE(l.labour_cost, 0) - COALESCE(m.materials_cost, 0) AS gross_margin_gbp\nFROM site.projects p LEFT JOIN labour l ON l.project_id = p.project_id LEFT JOIN mats m ON m.project_id = p.project_id\nWHERE p.status <> 'cancelled'\nORDER BY gross_margin_gbp",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-0aeadbd12a450cac",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 34,
+        "n_distinct_users": 5
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "on-time-delivery-rate",
+  "definition": {
+   "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-15d6fde7c50d356a",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 36,
+        "n_distinct_users": 5
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "billable-utilisation-in-august-2026",
+  "definition": {
+   "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-08' GROUP BY 1",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-1615df7b69e02dea",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 5,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "on-time-delivery-rate-in-october-2026",
+  "definition": {
+   "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete' AND substr(CAST(actual_end_date AS TEXT), 1, 7) = '2026-10'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-2c41e678da90d37f",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 3,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "material-waste-rate-by-material",
+  "definition": {
+   "sql": "SELECT material, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY material ORDER BY waste_pct DESC",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-37281a2c85de58d7",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 12,
+        "n_distinct_users": 2
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "rework-cost-for-one-job",
+  "definition": {
+   "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.task_type = 'rework' AND w.project_id = 'P01'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-4d633208962222bb",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 3,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "count-of-jobs",
+  "definition": {
+   "sql": "SELECT COUNT(*) FROM site.projects",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-5107156577d54258",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 2,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "on-time-delivery-rate-by-project-type",
+  "definition": {
+   "sql": "SELECT project_type, COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete' GROUP BY project_type",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-54cb227c7220746a",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 14,
+        "n_distinct_users": 3
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "billable-utilisation-for-one-crew-member",
+  "definition": {
+   "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.crew_id = 'C01' GROUP BY 1",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-5e0c33b561b6fef7",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 2,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "material-waste-rate-for-one-job",
+  "definition": {
+   "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' AND project_id = 'P03'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-6e9b1bc29c865504",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 3,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "material-waste-rate-for-hammerton-builders-merchant",
+  "definition": {
+   "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' AND supplier = 'Hammerton Builders'' Merchant'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-7115f24866871dd5",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 2,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "billable-utilisation-by-crew-member",
+  "definition": {
+   "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id GROUP BY 1 ORDER BY 2",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-8ea7a02e0a3ec04b",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 20,
+        "n_distinct_users": 3
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "material-waste-rate-for-timber",
+  "definition": {
+   "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' AND material = 'timber'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-988107f6a0ca60d3",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 3,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "count-of-material-orders",
+  "definition": {
+   "sql": "SELECT COUNT(*) FROM site.material_orders",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-abd8105f473cf0ec",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 2,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "rework-cost-in-september-2026",
+  "definition": {
+   "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\nWHERE w.task_type = 'rework' AND substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-09'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-b396fc0b34ad86f7",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 6,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "material-waste-rate",
+  "definition": {
+   "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-b73517d1ad26b2b4",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 11,
+        "n_distinct_users": 2
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "on-time-delivery-rate-for-civic-jobs",
+  "definition": {
+   "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete' AND project_type = 'civic'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-bac529f758e53dad",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 5,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "material-waste-rate-by-job",
+  "definition": {
+   "sql": "SELECT project_id, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-cdaec82f77996c11",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 10,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "count-of-work-logs",
+  "definition": {
+   "sql": "SELECT COUNT(*) FROM site.work_logs",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-d493107e5b0a0424",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 2,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "rework-cost-by-job",
+  "definition": {
+   "sql": "SELECT p.project_name, SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id\nWHERE w.task_type = 'rework' GROUP BY 1 ORDER BY 2 DESC",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-d90e003a24ac335d",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 20,
+        "n_distinct_users": 4
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "rework-cost-for-one-crew-member-in-october-2026",
+  "definition": {
+   "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.task_type = 'rework' AND w.crew_id = 'C02' AND substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-10'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-de102a1a918de687",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 3,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "material-waste-rate-in-july-2026",
+  "definition": {
+   "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' AND substr(CAST(order_date AS TEXT), 1, 7) = '2026-07'",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-ed04f9e0940f481f",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 3,
+        "n_distinct_users": 1
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "late-jobs-list",
+  "definition": {
+   "sql": "SELECT project_name, planned_end_date, actual_end_date, CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) AS days_late\nFROM site.projects WHERE status = 'complete' AND CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) > 7 ORDER BY days_late DESC",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "h-f98c9e1f29059edb",
+     "evidence": {
+      "provenance": {
+       "lane": "history",
+       "bi": null,
+       "history": {
+        "n_exec": 10,
+        "n_distinct_users": 2
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+]

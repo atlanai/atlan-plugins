@@ -12,6 +12,7 @@ Standard library only.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 ROOT = '.atlan-analytics'
@@ -24,6 +25,18 @@ RESERVED = (RUNTIME, EVALS, DEMO)
 EARLIER = (('.atlan-metrics', ''), ('.atlan-evals', EVALS), ('atlan-analytics-demo', DEMO))
 TEXT = ('.json', '.jsonl', '.yml', '.yaml', '.md', '.txt', '.sql', '.csv', '.toml')
 MAX_REWRITE = 20_000_000
+
+
+def linked(path) -> bool:
+    """Whether a path passes through a symbolic link, the system's own aliases at the top aside: macOS links /tmp, /var
+    and /etc to /private/..., so a working folder under /tmp or the temp folder is an ordinary one (Codex final round 4,
+    PR 270 at 66e6706a, demo-off-script turn 9: `execute /tmp/ticketfuddle-dashboard/2.json` refused, "Use an ordinary
+    local path without symlinks.")."""
+    path = Path(path)
+    for p in (path, *path.parents):
+        if p.is_symlink() and not (p.parent == Path(p.anchor) and os.readlink(p).strip('/') == f'private/{p.name}'):
+            return True
+    return False
 
 
 def root(project) -> Path:

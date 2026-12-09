@@ -251,6 +251,11 @@ any Atlan tool is called, which keeps a description change from widening what a 
 both scores, so a case the plugin does not improve shows up; under the baseline, graders on
 the `Skill` tool count as a plugin-fired indicator rather than score.
 
+`evals/atlan-analytics/scenarios/` holds the analytics plugin's end-to-end scenarios: a journey run in
+headless Claude Code or Codex (`run.py --host claude|codex`) and graded in code, to show a change keeps the journey and its outcome. Its
+README says how to run a before and after and read the result; the design rules are in
+`docs/analytics-plugin-design.md`.
+
 `tools/tests/fixtures/journeys.json` holds the golden journeys: the route each use case should
 take, cold (a new session) and warm (later in the same session), as the calls it makes and its
 budget. `tools/tests/test_journeys.py` runs in `make check` and checks those routes against the

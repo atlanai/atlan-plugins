@@ -1433,7 +1433,7 @@ class DirectoryLimitsTest(unittest.TestCase):
             self.assertIn("big.csv", errors[0])
             self.assertIn("model.pbit", errors[1])
             many = [root / "ok.md"] * (lint.DIRECTORY_MAX_FILES + 1)
-            self.assertIn("513 files", lint.lint_directory_limits(root, many)[-1])
+            self.assertIn("601 files", lint.lint_directory_limits(root, many)[-1])
 
     def test_every_plugin_in_this_repository_is_inside_the_limits(self) -> None:
         for root in lint.plugin_roots():

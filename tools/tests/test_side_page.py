@@ -190,6 +190,21 @@ class Page(unittest.TestCase):
         self.assertEqual(again['url'], first['url'])
         self.assertFalse(again['started'], 'the page already serving is found, not started twice')
 
+    def test_a_live_page_of_another_runs_folder_is_not_this_runs(self):
+        # Validation of PR 270 at bfa8f098 (2026-12-03): a copied folder's server record named the original's live server;
+        # its page answered, so it was taken for this run's and served the other run's files.
+        run, other = make_run(self.root), make_run(Path(tempfile.mkdtemp()).resolve())
+        with mock.patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': ''}):
+            first = side_page.open_page(other)
+        try:
+            served = json.loads((other / 'view' / 'server.json').read_text())
+            (run / 'view').mkdir(parents=True, exist_ok=True)
+            (run / 'view' / 'server.json').write_text(json.dumps(served))
+            self.assertEqual(side_page.running(other), first['url'])
+            self.assertIsNone(side_page.running(run), "another run's server is not this run's page")
+        finally:
+            side_page.stop(other)
+
     def test_a_page_that_cannot_start_is_not_retried_on_every_call(self):
         run = make_run(self.root)
         with mock.patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': ''}), \
@@ -433,12 +448,17 @@ class Questions(unittest.TestCase):
         self.assertLess(text.index('For example'), text.index('Where do you want to store your context?'),
                         'the question comes last')
 
-    def test_the_save_question_carries_the_page_address_only_in_a_terminal(self):
+    def test_the_save_question_carries_the_page_address_only_in_plain_chat(self):
         # In the desktop app a link in the question opens an outside browser, never the page beside the chat.
         run = make_run(self.root, saved=False)
         (run / 'view').mkdir(exist_ok=True)
         (run / 'view' / 'server.json').write_text(json.dumps({'url': 'http://127.0.0.1:5/key/'}), encoding='utf-8')
-        self.assertIn('http://127.0.0.1:5/key/#m=', questions.save(run)['question'])
+        # Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): a question tool shows the address as raw text, so only the
+        # card's plain-chat form, where a link opens, carries it; the question says where the page is.
+        asked = questions.save(run)
+        self.assertIn('http://127.0.0.1:5/key/#m=', asked['plain'])
+        self.assertNotIn('http', asked['question'])
+        self.assertIn('From 1 tile and 1 past query.', asked['question'])
         desktop = questions.save(run, widget=True)['question']
         self.assertNotIn('http', desktop)
         self.assertIn('From 1 tile and 1 past query.', desktop)
@@ -763,6 +783,7 @@ class Questions(unittest.TestCase):
             self.assertNotIn(row, text)
         self.assertNotIn('Tour the demo data', text, 'own data has no tour')
         self.assertTrue(text.endswith('What would you like to ask? Pick one, or type your own in Other.'))
+        self.assertEqual(asked['plain'], text[:-len(' in Other.')] + '.', 'plain chat has no Other entry to name')
         self.assertEqual([o['label'] for o in asked['options']], ['What is the gross margin in pounds?', 'How much did rework cost?',
                                                                   'Build a dashboard', "I'm done"],
                          "each a question the build wrote for a metric that passed its check, the dashboard's wording first; "
@@ -789,6 +810,12 @@ class Questions(unittest.TestCase):
         self.assertEqual([o['label'] for o in asked['options']], ['What is the gross margin in pounds?', 'Check how accurate it is',
                                                                   'Build a dashboard', "I'm done"])
         self.assertEqual(len(questions.ready(make_run(self.root / 'atlan'), accuracy=True)['options']), 4)
+
+    def test_the_suggested_questions_come_together_before_the_check(self):
+        # Desktop session, PR 270 at 1d64d777 (2026-12-03): the ready card put the check between its two questions
+        labels = [o['label'] for o in questions.ready(make_run(self.root / 'atlan'), accuracy=True)['options']]
+        after = [i for i, l in enumerate(labels) if l in ('Check how accurate it is', 'Build a dashboard', "I'm done")]
+        self.assertTrue(after and all(i >= len(labels) - len(after) for i in after), labels)
 
     def test_a_demo_ready_question_names_its_tour_and_its_agent_on_a_recap(self):
         demo = dict(facts(), ready={'agent': 'job profit agent', 'answers': 'Questions about job margin', 'tour': 'https://example.com/tour/'})
@@ -831,19 +858,31 @@ class Questions(unittest.TestCase):
         self.assertIn('- Accuracy: 80% on 10 test questions.', said['text'])
         self.assertIn('Ask no question', said['next'])
 
-    def test_a_demo_that_left_out_its_facts_still_names_its_firm(self):
-        # A live desktop run called `visual connect` without `--data`; the demo's working folder names the demo.
+    def test_a_demo_keeps_the_facts_it_is_given_and_reads_no_file_beside_it(self):
+        # A live desktop run called `visual connect` without `--data`. Review of #270 (finding 13): the run read the
+        # toolkit's `<demo>-facts.json` beside it by name, a contract no flag showed. Now the toolkit passes `--data` and
+        # the demo run keeps that copy, so a later call without the flag still names the firm; a file beside it is
+        # never read.
+        import subprocess
+        from analytics_run import SCRIPTS
+        given = self.root / 'given-facts.json'
+        given.write_text(json.dumps(facts()), encoding='utf-8')
         for name, demo in (('demo', True), ('own', False)):
             run = make_run(self.root / name, saved=False, demo=demo)
             meta = json.loads((run / 'run.json').read_text(encoding='utf-8'))
             meta['source_root'] = str(self.root / name / 'atlan-analytics-demo' / 'yard')
             (run / 'run.json').write_text(json.dumps(meta), encoding='utf-8')
+            (run.parent / 'yard-facts.json').write_text(json.dumps(facts()), encoding='utf-8')
+            self.assertNotIn('Fixit', questions.save(run)['question'], 'a facts file beside the run is not read')
+            out = subprocess.run([sys.executable, str(SCRIPTS / 'project.py'), '--run-dir', str(run), 'question', 'save',
+                                  '--data', str(given)], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
             text = questions.save(run)['question'] + json.dumps(side_page.snapshot(run))
             if demo:
                 self.assertIn("on Fixit's data", text)
                 self.assertEqual(side_page.snapshot(run)['title'], 'Job profit agent for Fixit & Co.')
             else:
-                self.assertNotIn('Fixit', text, 'a folder named like a demo never makes own data a demo')
+                self.assertNotIn('Fixit', text, 'facts passed to an own-data run are never kept')
 
     def test_the_ready_question_always_has_two_options(self):
         run = make_run(self.root, local=True)
@@ -856,6 +895,7 @@ class Questions(unittest.TestCase):
         self.assertEqual([o['label'] for o in asked['options']], ['Build a dashboard', "I'm done"],
                          'no question passed: own data still offers the dashboard')
         self.assertTrue(asked['question'].endswith("What would you like to ask? Type it in Other, or pick what's next."))
+        self.assertTrue(asked['plain'].endswith("What would you like to ask? Type it, or pick what's next."))
         self.assertEqual([o['label'] for o in questions.ready(run, accuracy=True)['options']],
                          ['Check how accurate it is', 'Build a dashboard', "I'm done"])
         interaction = run / 'interaction.json'

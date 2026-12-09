@@ -819,7 +819,8 @@ def parse_transcript(path) -> dict:
                 if (str(inp.get("kind", "")).lower() in EVAL_KINDS if isinstance(inp, dict) else False) \
                         or _EVAL_ID.search(scan) or _EVAL_PATH.search(scan):
                     hits.append(f"{name}: {blob[:160]}")
-                elif (_WRITE_TOOL.search(name) and not _SESSION_UI.match(name)) or name in ("unsupported_codex_execution", "exec_command", "shell", "shell_command", "apply_patch", "read_file", "view_image"):
+                # A Codex shell call reads like Bash: a local check's helper runs its SQL through the query runner in one.
+                elif (_WRITE_TOOL.search(name) and not _SESSION_UI.match(name)) or name in ("unsupported_codex_execution", "apply_patch", "read_file", "view_image"):
                     hits.append(f"{name}: a write tool")
                 turns.append({"role": "tool_call", "name": name, "content": blob, "id": b.get("id"),
                               "message_id": mid})
@@ -876,8 +877,20 @@ def _done(res_path) -> set:
             if r.get("class") not in RETRYABLE or tries[(r["prompt_id"], int(r["rep"]))] >= MAX_ATTEMPTS}
 
 
+def asked_first(pr: "Proj") -> None:
+    """A set accuracy-check loaded (`work/selection.json`) runs only once the person said yes to it (`work/confirmed.json`,
+    `check.py confirm`), unless it already has a score. Written questions ran with their question never asked (Desktop
+    session, PR 270 at 102baf7b, 2026-12-03)."""
+    if pr.p("work", "selection.json").is_file() and not pr.p("work", "confirmed.json").is_file() and \
+            not any(pr.p("hillclimb").glob("*/results.jsonl")):
+        raise Blocked("The person has not said yes to these questions yet, so nothing runs.",
+                      "Ask the set's question first (check.py show's ask, through the caller's card when it has one). "
+                      "On Test, run check.py confirm --evals <this folder>, then this command again.")
+
+
 def cmd_todo(a) -> dict:
     pr = Proj(a.dir)
+    asked_first(pr)
     cases = {c["case_id"]: c for c in pr.cases()}
     if a.ids == "all":  # every case but the holdout, which runs only with --ids holdout
         ids = sorted(set(cases) - set(split_sets(pr.split())[2]) if pr.p("eval", "split.json").exists() else cases)
@@ -904,8 +917,30 @@ def cmd_todo(a) -> dict:
             for i in ids for k in range(a.reps) if (i, k) not in done]
     unresolved = sorted(f"{i}_rep{k}" for (i, k), r in latest.items()
                         if r.get("class") in RETRYABLE and (i, k) in done)
+    other = {"baseline": "raw", "raw": "baseline"}.get(a.variant)
     return {"status": "ok", "variant": a.variant, "remaining": len(todo), "done": len(done), "todo": todo,
-            "retries": sum(1 for t in todo if "retry" in t), "unresolved": unresolved}
+            "retries": sum(1 for t in todo if "retry" in t), "unresolved": unresolved,
+            **({"next": todo_next(other), "relay": FINISH_NOTICE.format(wait="EVAL collect")} if todo else {})}
+
+
+# On Desktop every helper is launched in the background, whatever the call asks ("Async agent launched" for all 115 Agent
+# calls of 5 sessions), and each one's finish woke the model for a line of its own ("Raw mined-17 is in. Still waiting on
+# the other 5 answers.": Desktop session, PR 270 at b2624d3c, 2026-12-03). The move comes with the list, every time.
+COLLECT_WAIT_S = 240
+
+
+# Said last, as its own relay line, in every result that hands over helper work: inside `next` it did not hold on Desktop,
+# where each helper's finish woke the model for a line ("Drafting helper is done (nothing to act on). Continuing: load the
+# set.", "Prompts are identical apart from the file path. Launching the 9 judges.": PR 270 at 2c94a2a9, 2026-12-04).
+FINISH_NOTICE = "A helper's finish notice is not a turn: run {wait} again and write nothing."
+
+
+def todo_next(other) -> str:
+    both = f" and every one EVAL todo --variant {other} lists (the other pass, when this check runs it)" if other else ""
+    return (f"Start one helper per entry in `todo`{both}, all in ONE message. Then, in the same turn, run EVAL collect "
+            f"--wait {COLLECT_WAIT_S} with every helper started (--agent <variant>:<case>=<its output_file>; {NAMED}), and run it "
+            "again, at once, while it returns `waiting`. A helper's finish notice is no reason to write anything: write "
+            "nothing, run collect again.")
 
 
 def _read_answer(path) -> dict:
@@ -1257,6 +1292,9 @@ def cmd_agent_result(a) -> dict:
 # A check's helpers report back in the background, and each report woke the session for a message of its own (the
 # joint run of 2026-11-25: 19 lines in 13 minutes). Waiting here in the foreground, their reports queue inside one turn.
 COLLECT_POLL_S = 2
+# The longest `collect --wait`: under a host's ten-minute tool limit, so it waits in the foreground and no session
+# improvises a `sleep` (the harness blocks it: Desktop session, PR 270 at 102baf7b, 2026-12-03).
+COLLECT_MAX_WAIT_S = 540
 
 
 def _finished(path) -> bool:
@@ -1309,6 +1347,32 @@ def _run_local(run, sql: str, where) -> dict:
         return {"error": (p.stderr or p.stdout or "the query runner returned nothing").strip()[-500:]}
 
 
+# On Codex the agent tool hands back no transcript path: a session there searched Codex's own session folder for its
+# helpers' files, read them and named them to collect (improve loop at aa79bcd8, turn 8). A helper is named by the name
+# it was spawned with instead, and collect finds its transcript itself.
+NAMED = ("on Codex, whose agent tool returns none, the name you spawned it with (baseline:<case>=<that name>): collect "
+         "finds its transcript. Never search the host's own session or config folders for one")
+
+
+def host_transcript(name: str) -> str:
+    """A helper's transcript: the path as given, or for a helper named by the name it was spawned with (Codex), the
+    newest transcript Codex's session store holds for that name. The name itself until that exists."""
+    if not name or "/" in name or "\\" in name or name.endswith(".jsonl") or pathlib.Path(name).exists():
+        return name
+    store = pathlib.Path(os.environ.get("CODEX_HOME") or pathlib.Path.home() / ".codex") / "sessions"
+    for f in sorted(store.rglob("rollout-*.jsonl"), key=lambda f: f.name, reverse=True) if store.is_dir() else []:
+        try:
+            with f.open() as fh:
+                first = json.loads(fh.readline())
+        except (OSError, ValueError):
+            continue
+        source = (first.get("payload") or {}).get("source") if isinstance(first, dict) else None
+        spawn = (source.get("subagent") or {}).get("thread_spawn") if isinstance(source, dict) else None
+        if isinstance(spawn, dict) and str(spawn.get("agent_path") or "").rsplit("/", 1)[-1] == name:
+            return str(f)
+    return name
+
+
 def _helpers(items) -> list:
     """`variant:case=output_file` pairs, as the session names each helper it started."""
     out = []
@@ -1329,13 +1393,15 @@ def cmd_collect(a) -> dict:
     after `wait` seconds, saying which are still answering."""
     import time
     pr = Proj(a.dir)
+    asked_first(pr)
     answers, judges = _helpers(a.agent), {(v, c): p for v, c, p in _helpers(a.judge)}
-    deadline = time.monotonic() + max(0, int(a.wait or 0))
+    deadline = time.monotonic() + min(max(0, int(a.wait or 0)), COLLECT_MAX_WAIT_S)
     out = {"recorded": [], "judge": [], "no_json": [], "replay": [], "refused": []}
     open_ = list(answers)
     while True:
         waiting = []
         for variant, case, transcript in open_:
+            transcript = host_transcript(transcript)
             tag = f"{variant}:{case}"
             vd = pr.vdir(variant)
             if (case, 0) in _done(vd / "results.jsonl"):
@@ -1365,10 +1431,11 @@ def cmd_collect(a) -> dict:
             if (variant, case) in judges:
                 judge_file = vd / "judge" / f"{case}_rep0.verdict.json"
                 if not judge_file.exists():
-                    if not _finished(judges[(variant, case)]):
+                    judge = host_transcript(judges[(variant, case)])
+                    if not _finished(judge):
                         waiting.append((variant, case, transcript))
                         continue
-                    ruled = _last_json(judges[(variant, case)], lambda o: o.get("pass") in (0, 1, True, False))
+                    ruled = _last_json(judge, lambda o: o.get("pass") in (0, 1, True, False))
                     if ruled is None:
                         out["no_json"].append(f"judge {tag}")
                         continue
@@ -1395,16 +1462,21 @@ def cmd_collect(a) -> dict:
         time.sleep(COLLECT_POLL_S)
     out["pending"] = [f"{v}:{c}" for v, c, _ in open_]
     if out["pending"]:
+        # The wait is said with the move: told only to run "this same command", a Codex run kept its own --wait 20 or 30
+        # and ran collect 10 times in one turn (improve loop at aa79bcd8, turn 8).
         out["status"], out["next"] = "waiting", (
-            "Run this same command again now, in this turn, and write nothing: the helpers named in `pending` are "
-            "still answering, and each one is scored the moment it finishes.")
+            f"Run EVAL collect --wait {COLLECT_WAIT_S} again now, in this turn, with the same --agent and --judge flags, "
+            "and write nothing: it waits for the helpers named in `pending` itself, and scores each the moment it "
+            "finishes. Never sleep instead. A helper's finish notice is no reason to write anything: run collect again.")
     elif out["judge"]:
         out["status"], out["next"] = "judge", (
             "Start one subagent per entry in `judge`, all in one message, each on its `model` with its `prompt` as the "
-            "whole prompt. Then run this command again with --judge variant:case=<that judge's output_file> added "
-            "for each, and write nothing.")
+            "whole prompt. Then run this command again at once with --judge variant:case=<that judge's output_file> "
+            f"added for each and --wait {COLLECT_WAIT_S}, and write nothing: it waits for the judges itself, so never sleep.")
     else:
         out["status"], out["next"] = "done", "Every helper is scored. Go on to the summary."
+    if out["status"] in ("waiting", "judge"):   # the result's last line
+        out["relay"] = FINISH_NOTICE.format(wait="EVAL collect")
     return {k: v for k, v in out.items() if v or k in ("status", "recorded", "pending")}
 
 
@@ -1643,10 +1715,12 @@ def cmd_before_after(a) -> dict:
     # where markdown tables break. One block per question (scaled to 20 past that), right filled.
     width = min(n, 20)
     bar = lambda k: ("\u2588" * round(k / n * width)).ljust(width, "\u2591")  # noqa: E731
-    lines = [f"Your agent got {kb} of {n} right, against {ka} of {n} from column names only.", ""]
-    for label, k, c in (("With column names only", ka, ca), ("With metrics", kb, cb)):
+    lines = [*compared_lines(kb, ka, n), ""]
+    rows_ = (("With column names only", ka, ca), ("With metrics", kb, cb))
+    pad = max(len(label) for label, _, _ in rows_)   # the bars start in one column (walk at 75db274a: padded to 18)
+    for label, k, c in rows_:
         t = secs(c)
-        lines.append(f"  {label:<18} {bar(k)}  {k:>{len(str(n))}} of {n}  {str(whole_percent(k, n)) + '%':>4}" + (f"   {t}" if t else ""))
+        lines.append(f"  {label:<{pad}} {bar(k)}  {k:>{len(str(n))}} of {n}  {str(whole_percent(k, n)) + '%':>4}" + (f"   {t}" if t else ""))
     # Every line stays under 76 characters, so an 80-column terminal never wraps one mid-sentence.
     lines += ["", f"  Right with metrics, wrong with column names only: {len(only_after)}."]
     if only_before:
@@ -1797,8 +1871,8 @@ def _before_after_widget(ids, number, text, ma, mb, right, times, only_after, on
     body = (WIDGET_CSS + (OPENED_CSS if opened else '')
             + '<div class="mh">%s<b>Accuracy: with metrics against column names only</b></div><div class="ba">%s</div>%s%s%s'
             % (k.icon('check-circle'), ba, strip, opened, listed))
-    return k.card(body, 'Your agent got %d of %d right, against %d of %d from column names only.'
-                  % (right[1], n, right[0], n)) + (OPEN_IN_CARD if opened else '')
+    return k.card(body, ' '.join(compared_lines(right[1], right[0], n))) + (OPEN_IN_CARD if opened else '')
+
 
 
 # ====================================================================== publishing (registry MCP)
@@ -2281,13 +2355,17 @@ def _apply(pr: Proj, pub: Publication, V: str, step: str, got: dict) -> None:
 
 
 # ====================================================================== the run report
+DEMO_SET_NAME = "demo-check"   # the set a demo's sample ships (accuracy-check's DEMO_SET, without .jsonl)
 # One report shape for every run of a check, first or tenth, so a later run never reads thinner
 # than the first: the score, every run on this set, which run it is compared with and where that
 # run lives, what flipped, and the misses grouped by cause. Read-only, outside the harness span.
-REPORT_WHYS = ("Different rule", "Different filter", "No definition", "Query failed", "Question asks the opposite")
+REPORT_WHYS = ("Different rule", "Different filter", "Unknown term", "No definition", "Query failed", "Question asks the opposite")
 _CLASS_WHY = {"no_sql": "Query failed", "agent_sql_error": "Query failed"}
 # The words the report prints for each cause. The keys stay the values why.json carries.
-_WHY_SHOWN = {"Different rule": "Different definition", "No definition": "No metric fit", "Query failed": "Its SQL failed"}
+# "Unknown term": the question says it in the team's own words, and no metric says those words, though one answers it
+# (Desktop session on 6f8b1df9, 2026-12-07: "offcut" shown as "No metric fit", which pointed the fix at a new metric).
+_WHY_SHOWN = {"Different rule": "Different definition", "Unknown term": "Term it didn't know", "No definition": "No metric fit",
+              "Query failed": "Its SQL failed"}
 
 
 def _report_runs(pr: Proj, skip=()) -> list:
@@ -2297,9 +2375,22 @@ def _report_runs(pr: Proj, skip=()) -> list:
     return (["baseline"] if "baseline" in found else []) + later + sorted(set(found) - {"baseline"} - set(later))
 
 
+def _side(result, first=None) -> str:
+    """One side of a miss as a person reads it: a single value as it is; a list as its size and its first row, never
+    its column names, which can name the metric a question tests (Desktop session on 6f8b1df9, 2026-12-07: "Expected
+    Buttercup Vale Bus Shelter, 8,512. Got P01, 0.0429." read as two unrelated values)."""
+    rows = [r for r in (normalize_result(result).get("rows") or []) if isinstance(r, list)] if result else []
+    first = first if first is not None else (rows[0] if rows else [])
+    if len(rows) <= 1:
+        return _short(first)
+    return f"{len(rows)} rows, the first {_short(first)}" if first else f"{len(rows)} rows"
+
+
 def _short(cells, width: int = 60) -> str:
-    """A result's first row as a person reads it: a few values, never a table."""
-    text = ", ".join("none" if c is None else str(c) for c in list(cells or [])[:4])
+    """A result's first row as a person reads it: a few values, never a table, each as the answer card reads it (a miss
+    printed "Got 0.7142857142857143", validation of PR 270 at bfa8f098, 2026-12-03)."""
+    from eval_runs import cell
+    text = ", ".join(cell(c) for c in list(cells or [])[:4])
     return text if len(text) <= width else text[:width - 1].rstrip() + "…"
 
 
@@ -2338,6 +2429,7 @@ def cmd_report(a) -> dict:
     scored = lambda v: [i for i, r in rows[v].items() if r.get("class") not in UNSCORED]  # noqa: E731
     summ = summarize(pr, last, False)
     name = (load_json(pr.p("work", "spec.json"), {}) or {}).get("name") or pr.dir.name
+    demo = name == DEMO_SET_NAME
     lines = [f"Accuracy on {name}: test {runs.index(last) + 1} of {len(runs)}", summ.get("score_line") or "No question was scored."]
 
     table = [("Test", "When", "Right", "Accuracy")]
@@ -2377,12 +2469,14 @@ def cmd_report(a) -> dict:
             missed.append(f"{_WHY_SHOWN.get(why, why)} ({len(groups[why])})")
             for i, detail in groups[why]:
                 got = load_json(pr.vdir(last) / "results" / f"{i}_rep0.agent.json", {}) or {}
-                got_row = ((normalize_result(got).get("rows") or [[]]) or [[]])[0] if got else []
-                tests = (picked.get(i) or {}).get("metric")
+                gold = load_json(pr.vdir(last) / "results" / f"{i}_rep0.gold.json", {}) or {}
+                # A demo's set never names the metric a question tests: its hard questions use the team's own words, and
+                # the name gives their meaning away (owner, 2026-12-07).
+                tests = None if demo else (picked.get(i) or {}).get("metric")
                 missed.append(f"  {number.get(i, '?')}. {question.get(i, i)}")
                 missed.append("     " + (f"Tests {tests}. " if tests else "") +
-                              f"Expected {_short((picked.get(i) or {}).get('expected')) or 'not recorded'}. "
-                              f"Got {_short(got_row) or 'no result'}.")
+                              f"Expected {_side(gold, (picked.get(i) or {}).get('expected')) or 'not recorded'}. "
+                              f"Got {_side(got) or 'no result'}.")
                 if detail:
                     missed.append(f"     Why: {detail}")
         lines += [""] + missed
@@ -2401,6 +2495,15 @@ def cmd_report(a) -> dict:
 
 def _questions(n: int) -> str:
     return f"{n} question" if n == 1 else f"{n} questions"
+
+
+# Outside the grading span: its wording decides no score.
+def compared_lines(after: int, before: int, n: int) -> list:
+    """The score and its comparison, said so the comparison never reads as the score: "against 0 of 8 from column names
+    only" was read as the agent failing (the owner's Desktop session, PR 270 at 1c3b8ac1, 2026-12-04). Each line stays
+    under 76 characters."""
+    return [f"Your agent got {after} of {n} right with your metrics.",
+            f"For comparison, an agent with column names only, no metrics, got {before} of {n}."]
 
 
 SMALL_SET = 5  # under this many questions, the result says how few it rests on
@@ -2425,7 +2528,8 @@ def result_facts(pr: Proj, ba: dict) -> dict:
                        for p in ba.get("per_question") or [] if p["after"] != "right"],
             # The number lines, worded once here so no one rounds or recounts them.
             "lines": {"accuracy": f"Accuracy: {pct(after)}%.",
-                      "before_after": f"With column names only: {pct(before)}%. With metrics: {pct(after)}%.",
+                      "before_after": f"With your metrics: {pct(after)}%. For comparison, column names only, no metrics: "
+                                      f"{pct(before)}%.",
                       "small_set": (f"Based on {_questions(n)}. Add more for a sharper score." if n < SMALL_SET else "")}}
 
 
@@ -3057,8 +3161,9 @@ def _selftest_inputs(ok) -> None:
            "0 of 2" in ba["report"] and "1 of 2" in ba["report"] and "50%" in ba["report"] and "10 s" in ba["report"])
         card = ba["report"].splitlines()
         ok("the card leads with both scores and draws a block per question",
-           card[0] == "Your agent got 1 of 2 right, against 0 of 2 from column names only."
-           and "░░" in card[2] and "█░" in card[3] and "| " not in ba["report"])
+           card[:2] == ["Your agent got 1 of 2 right with your metrics.",
+                        "For comparison, an agent with column names only, no metrics, got 0 of 2."]
+           and "░░" in card[3] and "█░" in card[4] and "| " not in ba["report"])
         ok("the change table names the question the context turned around, under its number",
            ba["changes"].startswith("**1 question wrong with column names only, right with metrics**")
            and any(row.startswith("| ") and row.split("|")[1].strip().isdigit() for row in ba["changes"].splitlines()))
@@ -3068,7 +3173,7 @@ def _selftest_inputs(ok) -> None:
         ok("the result's numbers are percentages first, with the lift, the outcome and the misses by number",
            (res["accuracy"], res["baseline"], res["lift"], res["outcome"], res["questions"]) == (50, 0, 50, "ahead", 2)
            and res["lines"]["accuracy"] == "Accuracy: 50%."
-           and res["lines"]["before_after"] == "With column names only: 0%. With metrics: 50%."
+           and res["lines"]["before_after"] == "With your metrics: 50%. For comparison, column names only, no metrics: 0%."
            and res["lines"]["small_set"] == "Based on 2 questions. Add more for a sharper score."
            and [m["number"] for m in res["misses"]] == [3] and res["turned_around"] == [2])
         w = ba.get("widget") or ""
@@ -3305,10 +3410,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="execution.via from CHECK start: local runs each answer's SQL here; host reads it from the "
                         "helper's own run")
     c.add_argument("--agent", action="append", default=[], metavar="VARIANT:CASE=OUTPUT_FILE",
-                   help="one answering helper, by its variant, its case and the Agent tool's output_file")
+                   help="one answering helper, by its variant, its case and the Agent tool's output_file; " + NAMED)
     c.add_argument("--judge", action="append", default=[], metavar="VARIANT:CASE=OUTPUT_FILE",
                    help="one judge, by the answer it rules on and its output_file")
-    c.add_argument("--wait", type=int, default=90, help="seconds to wait before returning what is still answering")
+    c.add_argument("--wait", type=int, default=COLLECT_WAIT_S,
+                   help=f"seconds to wait in the foreground before returning what is still answering (default "
+                        f"{COLLECT_WAIT_S}, at most {COLLECT_MAX_WAIT_S}); never sleep instead")
     c.set_defaults(func=cmd_collect)
 
     c = s.add_parser("todo", help="(case, rep) pairs still to run, with the question only")
@@ -3436,7 +3543,8 @@ def main(argv=None) -> int:
     except Exception as e:  # noqa: BLE001
         print(json.dumps({"status": "ERROR", "error": f"{type(e).__name__}: {e}"}, indent=1))
         return 1
-    print(json.dumps(out, indent=1, default=str))
+    import side_view
+    print(json.dumps(side_view.lifted(out), indent=1, default=str))
     return 1 if out.get("status") == "ERROR" else (2 if out.get("status") == "BLOCKED" else 0)
 
 
