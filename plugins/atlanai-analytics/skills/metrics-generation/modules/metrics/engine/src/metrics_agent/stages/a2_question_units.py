@@ -396,6 +396,13 @@ def body(ctx: stage.Ctx) -> None:
         n_variants: dict[str, int] = {}
         fixed_tables = {str(n).lower() for t in facts["tables"] if t.get("fixed_rows")
                         for n in (t.get("name"), t.get("logical_name")) if n}
+        linked_tables = {str(edge[key]).lower() for edge in facts.get("relationships", [])
+                         for key in ("from_table", "to_table") if edge.get(key)}
+        parameter_tables = set()
+        for table in facts["tables"]:
+            names = {str(n).lower() for n in (table.get("logical_name"), table.get("name")) if n}
+            if table.get("fixed_rows") and not names.intersection(linked_tables):
+                parameter_tables.update(names)
         for u in facts["usage"]:
             uid = u["unit_id"]
             aggs = (side.get(uid) or {}).get("aggregations", {})
@@ -492,7 +499,8 @@ def body(ctx: stage.Ctx) -> None:
                 kept = []
                 for f in u["filters"]:
                     ft = str(f.get("table") or "").lower()
-                    if ft and _wh_table(f.get("table")) and ft not in own and not _related(
+                    # Parameter selections are consumed by the fixed-table evaluator before SQL.
+                    if ft and ft not in parameter_tables and _wh_table(f.get("table")) and ft not in own and not _related(
                             ft, own, facts["relationships"]):
                         ctx.say(f"a2: {u['title']!r}: the filter on {f.get('column')!r} "
                                 f"({f.get('table')}) does not reach this visual: no "
