@@ -3,6 +3,7 @@
 """Formula text to tokens, and the parser that turns a DAX or Tableau calculation into a SQL expression. Part of bicompile; see __init__.py."""
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Any
 
@@ -625,11 +626,73 @@ class _Parser:
                     raise CompileError(f"VAR needs a name, found {name!r}")
                 if self.take() != ("op", "="):
                     raise CompileError(f"VAR {name} needs `=`")
-                scope[name.lower()] = f"({self.expr()})"
+                fixed = None
+                if self.dialect in ("duckdb", "snowflake"):
+                    end = next((j for j in range(self.i, len(self.t))
+                                if self.t[j][0] == "func" and self.t[j][1].upper() in ("VAR", "RETURN")),
+                               len(self.t))
+                    fixed = self._constant_date_expression(self.t[self.i:end])
+                if isinstance(fixed, dt.date):
+                    self.i = end
+                    sql = f"DATE '{fixed.isoformat()}'"
+                else:
+                    sql = self.expr()
+                scope[name.lower()] = f"({sql})"
             self._expect_kw("RETURN")
             return self.expr()
         finally:
             self.vars.pop()
+
+    def _constant_date_expression(self, tokens, depth=0, local=True):
+        """Evaluate only a literal calendar date plus or minus literal integer day offsets."""
+        if not tokens or depth > 12:
+            return None
+        def evaluate(part):
+            return self._constant_date_expression(part, depth + 1, local)
+        if len(tokens) == 1:
+            kind, value = tokens[0]
+            if kind == "num" and re.fullmatch(r"[0-9]{1,9}", value):
+                return int(value)
+            if kind == "col":
+                formula = self.measures.get(_column_ref(value).lower())
+                if formula:
+                    return self._constant_date_expression(_tokens(formula, self.language), depth + 1, False)
+            if local and kind == "func":
+                bound = self._variable(value) or ""
+                m = re.fullmatch(r"\(DATE '(\d{4}-\d{2}-\d{2})'\)", bound)
+                if m:
+                    return dt.date.fromisoformat(m[1])
+            return None
+        if tokens[0][0] == "lparen" and _call_args(tokens, 0)[0] == len(tokens) - 1:
+            return evaluate(tokens[1:-1])
+        head, args = _call_head(tokens)
+        if head == "DATE":
+            fields = _split_top(args)
+            if len(fields) == 3 and all(len(f) == 1 and f[0][0] == "num"
+                                        and re.fullmatch(r"[0-9]{1,4}", f[0][1]) for f in fields):
+                year, month, day = (int(f[0][1]) for f in fields)
+                if year >= 1900:
+                    try:
+                        return dt.date(year, month, day)
+                    except ValueError:
+                        pass
+            return None
+        nesting = 0
+        for i in reversed(range(len(tokens))):
+            kind, op = tokens[i]
+            if kind == "rparen":
+                nesting += 1
+            elif kind == "lparen":
+                nesting -= 1
+            elif not nesting and kind == "op" and op in ("+", "-"):
+                date, days = evaluate(tokens[:i]), evaluate(tokens[i+1:])
+                if isinstance(date, dt.date) and isinstance(days, int):
+                    try:
+                        return date + dt.timedelta(days=days if op == "+" else -days)
+                    except OverflowError:
+                        pass
+                return None
+        return None
 
     def _variable(self, name: str) -> str | None:
         for scope in reversed(self.vars):
@@ -1365,7 +1428,7 @@ class _Parser:
         # DirectQuery: the statement's own comparison, case and spaces kept).
         fold = self.ctx is None or not self.ctx.source_compared
 
-        def literal() -> tuple[str, Any]:
+        def literal(date_column=False) -> tuple[str, Any]:
             k, v = take()
             if k == "str" and v.startswith('"'):
                 # Text is compared as the model holds it (`_text_key`), so the literal is
@@ -1389,6 +1452,10 @@ class _Parser:
                 text = (var or "").strip()
                 while text.startswith("(") and text.endswith(")") and _balanced(text[1:-1]):
                     text = text[1:-1].strip()
+                date = re.fullmatch(r"DATE '(\d{4}-\d{2}-\d{2})'", text)
+                if var is not None and date and date_column:
+                    serial = (dt.date.fromisoformat(date[1]) - dt.date(1899, 12, 30)).days
+                    return text, serial
                 if var is not None and re.fullmatch(r"-?\d+(\.\d+)?", text):
                     self.used.append("engine.dax_constant_variable")
                     return text, float(text)
@@ -1433,6 +1500,7 @@ class _Parser:
                 return isblank(negate=False)
             if kw("CONTAINSSTRING"):
                 return contains()
+            col_token = peek()
             col = column()
             if kw("IN"):
                 take()
@@ -1455,7 +1523,12 @@ class _Parser:
                 bound_of = take()
                 want("rparen")
                 return self._context_bound(col, op[1], agg, bound_of)
-            lit, value = literal()
+            date_column = False
+            if self.ctx and col_token[0] in ("qualified", "quoted_qualified"):
+                name = col_token[1]
+                dtype = self.ctx.types.get((_table_ref(name).lower(), _column_ref(name).lower()), "")
+                date_column = dtype.lower() in ("date", "datetime")
+            lit, value = literal(date_column=date_column)
             if fold and isinstance(value, str):
                 self.used.append("engine.dax_text_key")
                 pred = f"{self._text_key(col)} {op[1]} {lit}"

@@ -926,6 +926,28 @@ def qualified(lineage: dict) -> str | None:
     return ".".join([*(p.lower() for p in parts), obj]) if parts else obj
 
 
+def _literal_integer_rows(sql, columns):
+    """Read a one-column parameter defined solely by literal SELECTs and UNION ALL."""
+    if len(columns) != 1 or columns[0].get("data_type") != "int64" or columns[0].get("is_calculated"):
+        return None
+    source = columns[0].get("source_column") or columns[0]["name"]
+    members = re.split(r"\s+UNION\s+ALL\s+", sql.strip(), flags=re.I | re.ASCII)
+    rows = []
+    for member in members:
+        literal = re.fullmatch(r'SELECT\s+(-?[0-9]{1,19})\s+AS\s+(?:"([^"]+)"|([a-z_][a-z0-9_]*))',
+                               member, flags=re.I | re.ASCII)
+        if not literal:
+            return None
+        value, quoted, unquoted = literal.groups()
+        name = quoted or unquoted
+        if name.casefold() != source.casefold() or not -(2 ** 63) <= int(value) < 2 ** 63:
+            return None
+        if not rows:
+            first_name = name
+        rows.append([int(value)])
+    return {"columns": [first_name], "rows": rows}
+
+
 def attach_native_statements(tables: list[dict]) -> list[dict]:
     """Say, in the common format, which tables are a SQL statement — so no stage reads M.
 
@@ -954,6 +976,10 @@ def attach_native_statements(tables: list[dict]) -> list[dict]:
             continue
         quoted = {q.lower(): q for q in re.findall(r'"([^"]+)"', sql)}
         lin["native_sql"] = sql
+        if kind == "native-sql":
+            domain = _literal_integer_rows(sql, t.get("columns") or [])
+            if domain and sum(other.get("name") == t.get("name") for other in tables) == 1:
+                t["fixed_rows"] = domain
         lin["native_columns"] = [
             {"name": c["name"],
              "column": quoted.get((c.get("source_column") or c["name"]).lower(),
