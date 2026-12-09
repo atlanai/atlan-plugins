@@ -240,7 +240,30 @@ def _disconnected_calendars(facts):
     return roles, {u["unit_id"]: u for u in facts.get("usage", []) if u.get("unit_id")}
 
 
-def _captured(formula, home, bounds, types, row_markers):
+def _snapshot_blank_filter(args, home, model):
+    """Read a zero-filled snapshot with one intersecting filter on a stored fact date."""
+    if len(args) != 2 or args[1] != [("num", "0")]:
+        return None
+    calc, inner = _call_head(args[0])
+    parts = _split_top(inner)
+    if calc != "CALCULATE" or len(parts) != 2 or len(parts[0]) != 1 or parts[0][0][0] != "col":
+        return None
+    keep, inner = _call_head(parts[1])
+    blank, col = _call_head(inner)
+    if keep != "KEEPFILTERS" or blank != "ISBLANK" or len(col) != 1 or col[0][0] not in (
+            "qualified", "quoted_qualified"):
+        return None
+    column = col[0][1]
+    role, name = _table_ref(column).casefold(), _column_ref(column).casefold()
+    ref = _column_ref(parts[0][0][1]).casefold()
+    if (role != home.casefold() or model["types"].get((role, name), "").casefold() not in ("date", "datetime")
+            or f"{role}[{name}]" in model["row_formulas"] or ref in model["row_formulas"]):
+        return None
+    formula = model["measures"].get(ref)
+    return (formula, column) if formula else None
+
+
+def _captured(formula, home, bounds, types, row_markers, blank_column=None):
     """Only row predicates over the event table; another CALCULATE could recapture a variable."""
     toks = tokenize(formula)
     i = 0
@@ -308,6 +331,11 @@ def _captured(formula, home, bounds, types, row_markers):
     if seen != variables:
         return None
     predicate = _text_of(body)
+    if blank_column:
+        # The inner FILTER iterates the already restricted fact table. Intersect
+        # per row so all-dated groups survive and the outer COALESCE returns zero.
+        predicate = f"ISBLANK({blank_column}) && ({predicate})"
+        zero = True
     if zero:
         # A left join can supply an empty fact population for a real calendar day.
         # Exclude its placeholder before DISTINCTCOUNT, which counts a real blank key.
@@ -541,7 +569,13 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
                     return False
             formulas[name] = formula
         else:
-            transformed = _captured(formula, home, bounds, model["types"], row_markers)
+            blank_column = None
+            if kind == "COALESCE":
+                filtered = _snapshot_blank_filter(_split_top(inner), home, model)
+                if filtered is None:
+                    return False
+                formula, blank_column = filtered
+            transformed = _captured(formula, home, bounds, model["types"], row_markers, blank_column)
             if not transformed:
                 return False
             formulas[name] = transformed
