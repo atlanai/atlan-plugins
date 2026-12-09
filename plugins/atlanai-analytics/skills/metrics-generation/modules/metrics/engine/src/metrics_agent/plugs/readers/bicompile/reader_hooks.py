@@ -2,6 +2,7 @@
 # Copyright 2026 Atlan Pte. Ltd.
 """What the tableau and powerbi readers call: FormulaCompiler, calculation items and formats. Part of bicompile; see __init__.py."""
 from __future__ import annotations
+import re
 
 from typing import Any
 from metrics_agent.lib import bi_models as _bi_models
@@ -420,6 +421,316 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
     return new_unit, {**model, "measures": {**model["measures"], **formulas}, "disconnected_bounds": None}
 
 
+class _UnsupportedRange(Exception):
+    pass
+
+
+def _range_require(condition):
+    if not condition:
+        raise _UnsupportedRange
+
+
+def _range_call(tokens, name, arity):
+    kind, inner = _call_head(tokens)
+    args = _split_top(inner)
+    _range_require(kind == name and len(args) == arity)
+    return args
+
+
+def _range_one(tokens, kinds):
+    _range_require(len(tokens) == 1 and tokens[0][0] in kinds)
+    return tokens[0][1]
+
+
+def _range_role(tokens):
+    value = _range_one(tokens, ('str', 'func'))
+    _range_require(not value.startswith('"'))
+    return value.strip("'").replace("''", "'").casefold()
+
+
+def _range_field(tokens):
+    t = _range_one(tokens, ('qualified', 'quoted_qualified'))
+    return _table_ref(t).casefold(), _column_ref(t).casefold()
+
+
+def _range_var_block(tokens):
+    declarations = {}
+    i = 0
+    while i < len(tokens) and tokens[i][1].upper() == 'VAR':
+        _range_require(i + 3 < len(tokens) and tokens[i + 1][0] == 'func' and tokens[i + 2][1] == '=')
+        name = tokens[i + 1][1].casefold()
+        depth = 0
+        j = i + 3
+        while j < len(tokens):
+            k, v = tokens[j]
+            if not depth and k == 'func' and v.upper() in ('VAR', 'RETURN'):
+                break
+            depth += (k == 'lparen') - (k == 'rparen')
+            j += 1
+        _range_require(name not in declarations and depth == 0 and j > i + 3)
+        declarations[name] = tokens[i + 3:j]
+        i = j
+    if declarations:
+        _range_require(i < len(tokens) and tokens[i][1].upper() == 'RETURN')
+        i += 1
+    return declarations, tokens[i:]
+
+
+def _range_distinct(expr):
+    # DISTINCTCOUNT includes a real blank member and returns BLANK on an empty set.
+    return f'COUNT(DISTINCT {expr}) + MAX(CASE WHEN {expr} IS NULL THEN 1 ELSE 0 END)'
+
+
+class _RangeBindings:
+    def __init__(self, roles, model, dialect):
+        self.roles, self.types, self.dialect = roles, model['types'], dialect
+
+    def column(self, ref, alias, allowed):
+        table, name = ref
+        _range_require(table in self.roles and self.types.get(ref, '').casefold() in allowed)
+        cols = self.roles[table]['source_lineage']['native_columns']
+        physical = [c['column'] for c in cols if c['name'].casefold() == name]
+        _range_require(len(physical) == 1)
+        return alias + '.' + _ident(physical[0])
+
+    def source(self, name):
+        return self.roles[name]['source_lineage']['native_sql'].strip().rstrip(';')
+
+
+_RANGE_DATE = ('datetime', 'date')
+_RANGE_NUMBER = ('int64', 'integer', 'double', 'decimal')
+_RANGE_TEXT = ('string', 'text')
+
+
+def _range_scalar(tokens, names, rules, dialect):
+    # Row-only Boolean condition; never admit an implicit aggregation/context transition.
+    for kind, value in tokens:
+        if kind == 'func':
+            _range_require(value.casefold() in names or value.upper() in ('IF', 'ISBLANK', 'NOT'))
+        else:
+            _range_require(kind in ('op', 'lparen', 'rparen', 'comma', 'num', 'str'))
+            if kind == 'op':
+                _range_require(value in ('=', '==', '<>', '>=', '<=', '>', '<', '&&', '||'))
+    p = _Parser(tokens, rules, 'dax', 'row_data', dialect)
+    p.vars = [names]
+    return p.parse()
+
+
+def _range_age_sql(end, start):
+    # INT rounds a negative fractional day down. Count midnight boundaries, then
+    # discount a crossing when the ending time of day is earlier.
+    origin = "CAST('1899-12-30' AS TIMESTAMP)"
+    a = f'COALESCE({start}, {origin})'
+    b = f'COALESCE({end}, {origin})'
+    return (f"(DATEDIFF('day', {a}, {b}) - CASE WHEN CAST(CAST({b} AS TIMESTAMP) AS TIME) "
+            f"< CAST(CAST({a} AS TIMESTAMP) AS TIME) THEN 1 ELSE 0 END)")
+
+
+def _range_range_plan(tokens, bind, home, rules):
+    captured, outer = _range_var_block(tokens)
+    _range_require(len(captured) == 1)
+    dayvar, capture = next(iter(captured.items()))
+    day = _range_field(_range_call(capture, 'MAX', 1)[0])
+    _range_require(day[0] != home)
+    bind.column(day, 'd', _RANGE_DATE)
+    member, iterator = _range_call(outer, 'SUMX', 2)
+    band = _range_role(member)
+    _range_require(band in bind.roles and band not in (home, day[0]))
+    variables, body = _range_var_block(iterator)
+    base, filterarg = _range_call(body, 'CALCULATE', 2)
+    measure = _column_ref(_range_one(base, ('col',))).casefold()
+    members, condition = _range_call(filterarg, 'FILTER', 2)
+    due = _range_field(_range_call(members, 'VALUES', 1)[0])
+    _range_require(due[0] == home)
+    bindings = {dayvar: 'i.close_at'}
+    for name, value in variables.items():
+        _range_require(name not in bindings)
+        if len(value) == 1:
+            ref = _range_field(value)
+            _range_require(ref[0] == band)
+            bindings[name] = bind.column(ref, 'b', _RANGE_NUMBER)
+        else:
+            _range_require(len(value) == 3 and value[1] == ('op', '=') and value[2][0] == 'str'
+                    and value[2][1].startswith('"'))
+            ref = _range_field(value[:1])
+            _range_require(ref[0] == band)
+            label = bind.column(ref, 'b', _RANGE_TEXT)
+            literal = _quote(value[2][1][1:-1].replace('""', '"'), bind.dialect)
+            bindings[name] = f"(LOWER(RTRIM(COALESCE({label}, ''))) = LOWER(RTRIM({literal})))"
+    detailvars, predicate = _range_var_block(condition)
+    due_vars = set()
+    for name, expr in detailvars.items():
+        _range_require(name not in bindings)
+        if len(expr) == 1:
+            _range_require(_range_field(expr) == due)
+            bindings[name] = 'i.due_at'
+            due_vars.add(name)
+        else:
+            delta = _range_call(expr, 'INT', 1)[0]
+            _range_require(len(delta) == 3 and delta[0][1].casefold() == dayvar
+                    and delta[1] == ('op', '-') and delta[2][1].casefold() in due_vars)
+            bindings[name] = _range_age_sql('i.close_at', 'i.due_at')
+    return day, band, due, measure, _range_scalar(predicate, bindings, rules, bind.dialect)
+
+
+def _range_stock_plan(formula, bind, home, day, capture_predicate):
+    bounds = {}
+    # Reuse the period compiler's grammar and date/blank checks. Its predicate
+    # operates on a fact row plus an already captured calendar bound.
+    transformed = capture_predicate(formula, home, bounds, bind.types)
+    _range_require(transformed and len(bounds) == 1)
+    (date_role, date_col, agg, nextday), alias = next(iter(bounds.items()))
+    _range_require((date_role, date_col) == day and agg == 'MAX')
+    bindings, expr = _range_var_block(tokenize(transformed))
+    _range_require(len(bindings) == 1)
+    variable, arg = next(iter(bindings.items()))
+    _range_require(_column_ref(_range_one(arg, ('col',))).casefold() == alias.casefold())
+    count, flt = _range_call(expr, 'CALCULATE', 2)
+    key = _range_field(_range_call(count, 'DISTINCTCOUNT', 1)[0])
+    _range_require(key[0] == home)
+    rows, cond = _range_call(flt, 'FILTER', 2)
+    _range_require(_range_role(rows) == home)
+    # _captured emits only parenthesized comparisons, ISBLANK and two-argument
+    # COALESCE with the model's day zero. Bind each leaf without interpolating DAX.
+    values = []
+    for k, v in cond:
+        if k in ('quoted_qualified', 'qualified'):
+            ref = _range_field([(k, v)])
+            _range_require(ref[0] == home)
+            values.append(bind.column(ref, 'f', _RANGE_DATE))
+        elif k == 'func' and v.casefold() == variable:
+            values.append("(COALESCE(c.close_at, DATE '1899-12-30') + INTERVAL '1 day')" if nextday else 'c.close_at')
+        elif k == 'col' and _column_ref(v) == '__period_zero_date':
+            values.append("DATE '1899-12-30'")
+        elif k == 'func' and v.upper() in ('ISBLANK', 'COALESCE'):
+            values.append('isblank' if v.upper() == 'ISBLANK' else 'COALESCE')
+        else:
+            _range_require(v in ('(', ')', ',', '&&', '||', '<', '<=', '>', '>='))
+            values.append({'&&':'AND', '||':'OR'}.get(v, v))
+    sql = re.sub(r'isblank \( (f\.(?:"(?:[^"]|"")*"|\w+)) \)', r'(\1 IS NULL)', ' '.join(values))
+    _range_require('isblank' not in sql)
+    return bind.column(key, 'f', _RANGE_NUMBER + _RANGE_DATE), sql
+
+
+def _range_inventory(unit, model, rules, dialect, capture, *, total=False):
+    """Plan a range iterator at one visual grain, or decline unsupported contexts."""
+    idx = model.get('disconnected_bounds')
+    native = unit.get('native_source')
+    if not idx or not native or dialect not in ('snowflake', 'duckdb'):
+        return None
+    roles, usages = idx
+    usage = usages.get(unit.get('unit_id'))
+    if not usage or any(unit.get(k) for k in ('sort', 'top_n', 'visual_matrix', 'variant_of', 'parameters')):
+        return None
+    home = native['logical'].casefold()
+    formulas = model['measures']
+    if home not in roles or native.get('sql', '').strip() != roles[home]['source_lineage']['native_sql'].strip() or not any('sumx' in f.casefold() for f in formulas.values()):
+        return None
+    bind = _RangeBindings(roles, model, dialect)
+    if any('__bi_rng_' in bind.source(name).casefold() for name in roles):
+        return None
+    try:
+        repo = unit['measures']
+        _range_require(all(m.get('formula_language') == 'dax' and m.get('formula') == formulas.get(m['name'].casefold()) for m in repo))
+        # Discover the iterator first so all denominator references can be checked.
+        involved = {}
+        def collect(name, path):
+            _range_require(name in formulas and name not in path)
+            if name in involved:
+                return
+            toks = tokenize(formulas[name])
+            kind, inner = _call_head(toks)
+            involved[name] = toks
+            if kind in ('COALESCE', 'DIVIDE'):
+                for a in _split_top(inner):
+                    if len(a) == 1 and a[0][0] == 'col':
+                        collect(_column_ref(a[0][1]).casefold(), path | {name})
+        for m in repo:
+            collect(m['name'].casefold(), set())
+        iterator_names = [n for n, t in involved.items() if any(v.upper() == 'SUMX' for _, v in t)]
+        _range_require(len(iterator_names) == 1)
+        day, band, due, base, predicate = _range_range_plan(involved[iterator_names[0]], bind, home, rules)
+        _range_require(base in formulas)
+        fact_id, eligible = _range_stock_plan(formulas[base], bind, home, day, capture)
+        def result_expr(name, trail=()):
+            _range_require(name not in trail)
+            if name == base:
+                return 'den.population'
+            if name == iterator_names[0]:
+                return 'n.hits'
+            t = involved[name]
+            kind, body=_call_head(t)
+            args = _split_top(body)
+            _range_require(kind in ('COALESCE', 'DIVIDE') and len(args) == 2)
+            left = result_expr(_column_ref(_range_one(args[0], ('col',))).casefold(), trail+(name,))
+            if kind == 'COALESCE':
+                _range_require(args[1] == [('num', '0')])
+                return f'COALESCE({left}, 0)'
+            right = result_expr(_column_ref(_range_one(args[1], ('col',))).casefold(), trail+(name,))
+            return f'({left} / NULLIF({right}, 0))'
+        measures = [result_expr(m['name'].casefold()) for m in repo]
+        groups = [] if total else usage.get('columns', [])
+        owners = [] if total else usage.get('column_tables', [])
+        _range_require(len(groups) == len(owners) == len(unit.get('group_by') or []) <= 1)
+        axis = str(owners[0]).casefold() if groups else None
+        _range_require(not groups or axis in (band, day[0], home))
+        # Only filters with known logical ownership may be pushed into each source.
+        filters = {name:[] for name in (day[0], band, home)}
+        allowed = set()
+        for f in usage.get('filters', []):
+            owner = str(f.get('table', '')).casefold()
+            _range_require(owner in filters and f.get('stage') == 'dimension' and f.get('op') == 'in')
+            name = f['column'].casefold()
+            source = bind.column((owner, name), 's', _RANGE_TEXT)
+            choices = f['value'] if isinstance(f['value'], list) else [f['value']]
+            _range_require(choices and all(isinstance(v, str) and v.rstrip() for v in choices))
+            values = ', '.join(f'LOWER(RTRIM({_quote(v, dialect)}))' for v in choices)
+            filters[owner].append(f'LOWER(RTRIM({source})) IN ({values})')
+            allowed.add((name, 'in', repr(f['value'])))
+        _range_require(all((str(f.get('column')).casefold(), f.get('op'), repr(f.get('value'))) in allowed
+                    for f in (unit.get('filters') or [])+(unit.get('disconnected_filters') or [])))
+        _range_require(all(t.get('kind') == 'grand_total' and not t.get('group_by') for t in unit.get('totals') or []))
+        def source(_range_role):
+            sql = f'SELECT s.* FROM (\n{bind.source(_range_role)}\n) s'
+            return sql+(' WHERE '+' AND '.join(filters[_range_role]) if filters[_range_role] else '')
+        axis_ref = (axis, groups[0].casefold()) if groups else None
+        def group(_range_role, alias):
+            return 'LOWER(RTRIM('+bind.column(axis_ref, alias, _RANGE_TEXT)+'))' if _range_role == axis and groups else '0'
+        date = bind.column(day, 'd', _RANGE_DATE)
+        calendar = f'SELECT {group(day[0], "d")} AS cg, MAX({date}) AS close_at FROM ({source(day[0])}) d'
+        if axis == day[0]:
+            calendar+=' GROUP BY 1'
+        bands = f'SELECT src.*, ROW_NUMBER() OVER (ORDER BY NULL) AS "_bi_band_row" FROM ({source(band)}) src'
+        _range_require(all(c['column'].casefold() != '_bi_band_row' for c in roles[band]['source_lineage']['native_columns']))
+        due_at = bind.column(due, 'f', _RANGE_DATE)
+        inventory = (f'SELECT c.cg, c.close_at, {group(home, "f")} AS fg, {fact_id} AS item_id, {due_at} AS due_at '
+                   f'FROM __bi_rng_calendar c CROSS JOIN __bi_rng_facts f WHERE {eligible}')
+        bucket = group(band, 'b')
+        counts = (f'SELECT i.cg, i.fg, {bucket} AS bg, b."_bi_band_row", {_range_distinct("i.item_id")} AS counted '
+                f'FROM __bi_rng_inventory i JOIN __bi_rng_bands b ON {predicate} GROUP BY 1,2,3,4')
+        if axis:
+            label = bind.column(axis_ref, 's', _RANGE_TEXT)
+            domain = f'SELECT LOWER(RTRIM({label})) AS grp, MIN({label}) AS label FROM ({source(axis)}) s GROUP BY 1'
+        else:
+            domain = 'SELECT 0 AS grp'
+        key = {day[0]:'cg', home:'fg', band:'bg', None:'cg'}[axis]
+        aliases = _unique_aliases(unit)
+        cols = [f'g.label AS {_ident(unit["group_by"][0])}'] if axis else []
+        cols.extend(f'{v} AS {aliases.get(m["name"], _measure_alias(m["name"]))}' for v, m in zip(measures, repo))
+        denkey = key if axis != band else '0'
+        sql = (f'WITH __bi_rng_calendar AS ({calendar}), __bi_rng_facts AS ({source(home)}), __bi_rng_bands AS ({bands}), '
+             f'__bi_rng_inventory AS ({inventory}), __bi_rng_per_range AS ({counts}), __bi_rng_hits AS (SELECT {key} AS grp, SUM(counted) AS hits '
+             f'FROM __bi_rng_per_range GROUP BY 1), __bi_rng_den AS (SELECT {denkey} AS grp, {_range_distinct("item_id")} AS population '
+             f'FROM __bi_rng_inventory GROUP BY 1) SELECT {", ".join(cols)} FROM ({domain}) g '
+             'LEFT JOIN __bi_rng_hits n ON g.grp IS NOT DISTINCT FROM n.grp '
+             f'LEFT JOIN __bi_rng_den den ON {"TRUE" if axis == band else "g.grp IS NOT DISTINCT FROM den.grp"}')
+        if axis and unit.get('blank_rows') == 'hidden':
+            sql+=' WHERE '+' OR '.join(f'({v}) IS NOT NULL' for v in measures)
+        return Result(sql=sql, coverage=TRANSLATED)
+    except (CompileError, _UnsupportedRange):
+        return None
+
+
 class FormulaCompiler:
     """The compile part of the reader socket (`sockets.BIReader`), shared by the built-in
     readers. A reader mixes it in and declares its `languages`; A3 calls `prepare` once per
@@ -565,6 +876,16 @@ class FormulaCompiler:
         if model is None:
             return compile_unit(unit, rules, dialect, columns=columns, logical=logical,
                                 table_of=table_of, types=types)
+        ranged = _range_inventory(unit, model, rules, dialect, _captured)
+        if ranged is not None:
+            if unit.get("totals"):
+                whole = dict(unit, group_by=[], group_by_tables=[], totals=[])
+                total = _range_inventory(whole, model, rules, dialect, _captured, total=True)
+                if total is None:
+                    return compile_unit(unit, rules, dialect, columns=columns, logical=logical,
+                                        table_of=table_of, types=types)
+                ranged.totals = [{"kind":"grand_total", "group_by":[], "sql":total.sql, "reason":None}]
+            return ranged
         captured = _with_calendar_bounds(unit, model, dialect)
         if captured is not None:
             def compile_bounds(pair):
@@ -681,6 +1002,7 @@ class FormulaCompiler:
 # The sibling modules' names, imported after this module's own definitions: the modules
 # call each other, and a name is looked up only when a function runs.
 from .parser import (  # noqa: E402
+    _Parser,
     _column_ref,
     _sql_string,
     _quote,
@@ -693,6 +1015,7 @@ from .expressions import (  # noqa: E402
     _split_top,
 )
 from .statements import (  # noqa: E402
+    _unique_aliases,
     _ident,
     _leaf_names,
     _measure_alias,
