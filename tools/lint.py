@@ -63,6 +63,7 @@ MAX_SKILL_BYTES = 9 * 1024
 # Backticked `atlan-…` words that are not skills in this plugin.
 NOT_SKILLS = {
     "atlan-plugins",  # this repository's marketplace name
+    "analytics-agent",  # the Analytics add-on's plugin name, not a skill
 }
 # This repository is public and production's: another environment's hosts and plugin names are
 # written on top by that environment's gateway when it serves the pinned plugin (AGENTS.md,
@@ -408,7 +409,7 @@ def claude_only_addons() -> set[str]:
     if not (ROOT / "plugin.toml").is_file():
         return set()
     with (ROOT / "plugin.toml").open("rb") as handle:
-        return {addon["name"] for addon in tomllib.load(handle).get("addons", []) if addon.get("claude_only")}
+        return {addon.get("dir", addon["name"]) for addon in tomllib.load(handle).get("addons", []) if addon.get("claude_only")}
 
 
 def lint_mod(root: Path) -> list[str]:

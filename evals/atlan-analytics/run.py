@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the `atlanai-analytics` plugin's evals against the gateway emulator.
+"""Run the `analytics-agent` plugin's evals against the gateway emulator.
 
     python3 evals/atlan-analytics/run.py [--plugin plugins/atlanai-analytics] [-- <claude plugin eval options>]
 
@@ -35,7 +35,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 EMULATOR = ROOT / "evals" / "atlan" / "emulator" / "atlan_emulator.py"
-PLUGIN = "atlanai-analytics"
+PLUGIN = "analytics-agent"  # the plugin name: its tools are mcp__plugin_<name>_<server>__*
+FOLDER = "atlanai-analytics"  # its folder under plugins/
 SERVER = "atlan"
 TOOLS = f"mcp__plugin_{PLUGIN}_{SERVER}__*"
 
@@ -59,7 +60,7 @@ def no_registry(case: Path) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--plugin", default=str(ROOT / "plugins" / PLUGIN), help="the plugin folder to evaluate")
+    parser.add_argument("--plugin", default=str(ROOT / "plugins" / FOLDER), help="the plugin folder to evaluate")
     parser.add_argument("--label", default="", help="a name for this run's results folder")
     parser.add_argument("extra", nargs="*", help="options passed to `claude plugin eval`, after --")
     args = parser.parse_args()

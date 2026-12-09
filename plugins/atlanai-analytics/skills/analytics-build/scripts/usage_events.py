@@ -9,7 +9,7 @@ and the same switches hold here.
 An event is a name and a few typed values from telemetry_events.json: a stage, a status, a flow,
 counts. Never a business area or purpose as the person worded it, a metric's name, a question, a
 SQL statement, a path or a result. Nothing is sent while the build carries no write key, under
-any opt-out, or from a copy of these scripts that is not the installed atlanai-analytics plugin
+any opt-out, or from a copy of these scripts that is not the installed analytics-agent plugin
 (a skill served from Atlan Trident carries no plugin.json, so it stays silent).
 
 Every function here returns None on any fault: a usage event never fails or delays a step.

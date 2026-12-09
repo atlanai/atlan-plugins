@@ -62,6 +62,6 @@ EVAL_ARGS ?= --runs 2 -j 4
 eval:
 	$(PYTHON) evals/atlan/run.py -- $(EVAL_ARGS)
 
-# The same for the atlanai-analytics plugin: routing, isolation, publishing and propose behaviour.
+# The same for the analytics-agent plugin: routing, isolation, publishing and propose behaviour.
 eval-analytics:
 	$(PYTHON) evals/atlan-analytics/run.py -- $(EVAL_ARGS)

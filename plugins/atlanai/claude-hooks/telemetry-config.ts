@@ -5,7 +5,7 @@ export const TELEMETRY = {
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai",
-  "version": "0.5.68",
+  "version": "0.5.69",
   "mcp_url": "https://api.atlan.com/mcp",
   "skills": [
     "atlanai:atlan-author-agents",
@@ -21,14 +21,14 @@ export const TELEMETRY = {
     "atlanai:atlan-troubleshoot",
     "atlanai:atlan-use-mcp-servers",
     "atlanai:atlan-use-skill",
-    "atlanai-analytics:accuracy-check",
-    "atlanai-analytics:analytics-ask",
-    "atlanai-analytics:analytics-build",
-    "atlanai-analytics:analytics-demo",
-    "atlanai-analytics:analytics-toolkit",
-    "atlanai-analytics:eval-generation",
-    "atlanai-analytics:metrics-generation",
-    "atlanai-analytics:source-survey",
+    "analytics-agent:accuracy-check",
+    "analytics-agent:analytics-ask",
+    "analytics-agent:analytics-build",
+    "analytics-agent:analytics-demo",
+    "analytics-agent:analytics-toolkit",
+    "analytics-agent:eval-generation",
+    "analytics-agent:metrics-generation",
+    "analytics-agent:source-survey",
     "atlanai-cowork-skill-sync:cowork-skill-sync-run",
     "atlanai-cowork-skill-sync:cowork-skill-sync-setup"
   ],
@@ -196,7 +196,7 @@ export const SCHEMA = {
         "analytics": {
           "type": "boolean",
           "optional": true,
-          "about": "Whether the Analytics add-on (atlanai-analytics) is enabled in Claude Code's settings for this session."
+          "about": "Whether the Analytics add-on (analytics-agent, or atlanai-analytics before 1.2.0) is enabled in Claude Code's settings for this session."
         }
       }
     },

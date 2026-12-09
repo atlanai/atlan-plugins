@@ -88,7 +88,7 @@ class AnalyticsUxEvalContractsTest(unittest.TestCase):
 
     def test_checkpoint_cases_prohibit_calls_on_every_available_runner(self) -> None:
         expected = {"Bash"} | {
-            "mcp__plugin_atlanai-analytics_atlan__mcp__" + runner
+            "mcp__plugin_analytics-agent_atlan__mcp__" + runner
             for runner in ("call_read_tool", "call_write_tool", "call_tool")
         }
         for name in sorted(CASE_NAMES - set(SAVED_RUN_CASES)):
@@ -99,7 +99,7 @@ class AnalyticsUxEvalContractsTest(unittest.TestCase):
             self.assertEqual(self.forbidden(name), expected, name)
 
     def test_saved_run_cases_read_the_project_their_scaffold_saves_and_write_nothing_to_atlan(self) -> None:
-        writes = {"mcp__plugin_atlanai-analytics_atlan__mcp__" + runner for runner in ("call_write_tool", "call_tool")}
+        writes = {"mcp__plugin_analytics-agent_atlan__mcp__" + runner for runner in ("call_write_tool", "call_tool")}
         for name, variant in sorted(SAVED_RUN_CASES.items()):
             text = (CASES / name / "case.yaml").read_text(encoding="utf-8")
             self.assertIn("  scaffold_script: scaffold.sh\n", text, name)

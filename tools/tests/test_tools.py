@@ -66,23 +66,25 @@ class BuildTest(unittest.TestCase):
         documents = build.outputs(self.source)
         roots = {path for path in documents if not path.startswith("plugins/")}
         self.assertEqual(roots, {".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", ".cursor-plugin/marketplace.json"})
-        names = [self.source["plugin"]["name"], *(addon["name"] for addon in self.source["addons"])]
-        portable = [self.source["plugin"]["name"], *(addon["name"] for addon in build.portable_addons(self.source))]
+        # A plugin's folder: an add-on's may differ from its name (`dir`).
+        names = [build.core_dir(self.source), *(build.addon_dir(addon) for addon in self.source["addons"])]
+        portable = [build.core_dir(self.source), *(build.addon_dir(addon) for addon in build.portable_addons(self.source))]
         claude = documents[".claude-plugin/marketplace.json"]["plugins"]
         cursor = documents[".cursor-plugin/marketplace.json"]["plugins"]
         codex = documents[".agents/plugins/marketplace.json"]["plugins"]
         for index, name in enumerate(names):
-            self.assertEqual(claude[index]["source"], f"./plugins/{name}")
+            self.assertEqual(claude[index]["source"], f"./{name}")
         # A `claude_only` add-on is listed by Claude alone.
         for index, name in enumerate(portable):
-            self.assertEqual(cursor[index]["source"], f"./plugins/{name}")
-            self.assertEqual(codex[index]["source"], {"source": "local", "path": f"./plugins/{name}"})
+            self.assertEqual(cursor[index]["source"], f"./{name}")
+            self.assertEqual(codex[index]["source"], {"source": "local", "path": f"./{name}"})
 
     def test_every_plugin_folder_carries_the_logo_license_and_a_readme(self) -> None:
         mods = [mod["name"] for mod in self.source.get("mods", [])]
-        for name in [self.source["plugin"]["name"], *(addon["name"] for addon in self.source["addons"]), *mods]:
+        folders = [build.core_dir(self.source), *(build.addon_dir(a) for a in self.source["addons"]), *(f"plugins/{m}" for m in mods)]
+        for name in folders:
             for relative in ("assets/logo.svg", "LICENSE", "README.md"):
-                self.assertTrue((ROOT / "plugins" / name / relative).is_file(), f"{name}/{relative}")
+                self.assertTrue((ROOT / name / relative).is_file(), f"{name}/{relative}")
 
     def test_render_is_deterministic(self) -> None:
         first = {k: build.render(v) for k, v in build.outputs(self.source).items()}
@@ -166,6 +168,11 @@ class AddonTest(unittest.TestCase):
     def test_refuses_an_addon_without_the_core_prefix_or_declared_twice(self) -> None:
         broken = copy.deepcopy(self.source)
         broken["addons"][0]["name"] = "analytics"
+        broken["addons"][0].pop("dir", None)
+        with self.assertRaises(SystemExit):
+            build.validate(broken)
+        broken = copy.deepcopy(self.source)
+        broken["addons"][0]["dir"] = "analytics"
         with self.assertRaises(SystemExit):
             build.validate(broken)
         broken = copy.deepcopy(self.source)
@@ -664,7 +671,7 @@ class MetricsStudioPromptTest(unittest.TestCase):
     SKILL = "analytics-build"
 
     def setUp(self) -> None:
-        self.addon = ROOT / "plugins" / build.load()["addons"][0]["name"]
+        self.addon = ROOT / build.addon_dir(build.load()["addons"][0])
 
     def test_the_skill_keeps_its_name_and_metrics_mode(self) -> None:
         text = (self.addon / "skills" / self.SKILL / "SKILL.md").read_text(encoding="utf-8")

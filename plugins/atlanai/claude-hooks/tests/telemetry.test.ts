@@ -113,7 +113,7 @@ describe('the event schema', () => {
     expect(compose('skill_invoked', { skill: 'atlanai-copy:atlan-continue', trigger: 'agent' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('command_run', { command: 'compact' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     // A skill typed as a slash command is that skill, loaded by the person; any other trigger is dropped.
-    expect(compose('skill_invoked', { skill: 'atlanai-analytics:analytics-demo', trigger: 'user' }, COMMON, ON, AT, MESSAGE)?.properties.trigger).toBe('user')
+    expect(compose('skill_invoked', { skill: 'analytics-agent:analytics-demo', trigger: 'user' }, COMMON, ON, AT, MESSAGE)?.properties.trigger).toBe('user')
     expect(compose('skill_invoked', { skill: 'atlanai:atlan-continue', trigger: 'slash' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('skill_invoked', { skill: 'atlanai:atlan-continue' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     expect(compose('command_run', { command: 'atlanai:continue' }, COMMON, ON, AT, MESSAGE)?.event).toBe('plugin_command_run')
@@ -178,6 +178,8 @@ describe('what a hook reads off a call', () => {
   test('reads only whether the Analytics add-on is enabled, from any marketplace', () => {
     expect(analyticsOf({ 'atlanai@atlan': true, 'atlanai-analytics@atlan': true })).toBe(true)
     expect(analyticsOf({ 'atlanai-analytics@a-fork': true })).toBe(true)
+    expect(analyticsOf({ 'atlanai@atlan': true, 'analytics-agent@atlan': true })).toBe(true)
+    expect(analyticsOf({ 'analytics-agent-extra@atlan': true })).toBe(false)
     expect(analyticsOf({ 'atlanai@atlan': true, 'atlanai-analytics@atlan': false })).toBe(false)
     expect(analyticsOf({ 'atlanai-analytics-extra@atlan': true })).toBe(false)
     expect(analyticsOf({})).toBe(false)
