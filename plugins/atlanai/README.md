@@ -150,12 +150,13 @@ From this plugin's hook:
 
 | Event | Sent when | Properties |
 |---|---|---|
-| `plugin_install_active` | The plugin loads in a session, at most once per UTC day | `first_seen`, and in Claude Code `surface` and `interactive` |
+| `plugin_install_active` | The plugin loads in a session, at most once per UTC day | `first_seen`, and in Claude Code `surface`, `interactive` and `analytics`: whether Claude Code's `enabledPlugins` setting turns on the Analytics add-on (only that entry is looked at) |
 | `plugin_skill_invoked` | The agent loads one of this marketplace's own skills, or a person types one as a slash command (Claude Code) | `skill`, and `trigger`: `agent` or `user` |
 | `plugin_command_run` | You run one of its own slash commands (Claude Code) | `command` |
 | `plugin_publish_prepared` | The publish helper checked a folder or batch and sent the call on | `operation`, `mcp_session_id` |
 | `plugin_publish_refused` | The publish helper held a call back | `operation`, `mcp_session_id`, and `reason`: the name of the check that failed |
-| `plugin_tool_call_failed` | An Atlan tool call came back as an error (Claude Code) | `runner`, `namespace`, `mcp_session_id`, and `reason`: a kind such as `auth` or `timeout` |
+| `plugin_publish_finished` | A publish call the gateway ran came back (Claude Code) | `operation`, `succeeded`, `mcp_session_id`, and on a failure `reason`: its kind, as below |
+| `plugin_tool_call_failed` | An Atlan tool call came back as an error (Claude Code) | `runner`, `namespace`, `mcp_session_id`, and `reason`: a kind such as `wrong_runner`, `unknown_tool`, `invalid_arguments`, `needs_connection`, `auth` or `timeout` |
 | `plugin_update_prompted` | The agent was told a newer release is out | `from_version`, `to_version`, `forced` |
 | `plugin_feedback_offered` | The agent was asked to offer a feedback draft (Claude Code) | `trigger` |
 
@@ -180,9 +181,11 @@ install id. A hook's event adds a session key: 16 characters of a hash of that i
 session id. An Analytics event adds a run key: the same kind of hash of the run folder's path.
 
 The hooks never see who you are, so no event carries your name, email, user or organization.
-Three events carry `mcp_session_id`, the id Atlan's gateway gave the session a call ran in. Atlan
-keeps that id with the call's user and organization, as it does for every call it records, so
-Atlan can tell whose call an event was about.
+Once a tool has made an Atlan call on this machine, every event it sends carries `mcp_session_id`,
+the id Atlan's gateway gave the session that call ran in: the event's own call where it has one,
+or else the last one that tool made here. Atlan keeps that id with the call's user and
+organization, as it does for every call it records, so Atlan can tell whose work an event was
+about. The id is kept in `~/.config/atlan-plugin/` beside the install id, one file per tool.
 
 Never sent: a prompt or a reply; a file's name, path or contents; a tool's arguments or results;
 an error's text; the name of any skill, command or tool that is not this repository's own; a

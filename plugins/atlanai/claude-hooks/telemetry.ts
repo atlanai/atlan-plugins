@@ -35,7 +35,7 @@ export type Config = {
 export type Props = Readonly<Record<string, unknown>>
 type Spec = { readonly type: string; readonly of?: string; readonly optional?: boolean }
 type EventSpec = { readonly hosts: readonly string[]; readonly props: Readonly<Record<string, Spec>> }
-type Common = { harness: string; os: string; install_id: string; app_version: string; session?: string }
+type Common = { harness: string; os: string; install_id: string; app_version: string; session?: string; mcp_session_id?: string }
 type Message = Record<string, unknown>
 
 export const HARNESS = 'claude_code'
@@ -49,6 +49,8 @@ const MAX_BODY_BYTES = 32 * 1024
 const STORE_INSTALL = 'telemetry.install_id'
 const STATE_FOLDER = 'atlan-plugin'
 const STORE_DAY = 'telemetry.active_day'
+/** The last gateway session this tool saw on this machine, kept per tool as the command hooks keep theirs. */
+const GATEWAY_FILE = `mcp-session-${HARNESS}`
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const VERSION = /^\d+\.\d+\.\d+$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -58,6 +60,7 @@ const WRITE_KEY = /^[A-Za-z0-9]{8,64}$/
 const RELEASED = /is at (\d+\.\d+\.\d+) and (\d+\.\d+\.\d+) is released/
 const RULE = /(?:^|:\s)([a-z]+(?:-[a-z]+)*):\s/g
 const OUTPUT = /^registry__publish_output$|^extension__[a-z0-9_]+__publish_output$/
+const ANALYTICS_ADDON = 'atlanai-analytics'
 
 const ENUMS: Readonly<Record<string, readonly string[]>> = SCHEMA.enums
 const EVENTS: Readonly<Record<string, EventSpec>> = SCHEMA.events
@@ -130,6 +133,8 @@ export function compose(name: string, props: Props, common: Common, config: Conf
       os: common.os,
       install_id: common.install_id,
       ...(common.session && SESSION.test(common.session) ? { session: common.session } : {}),
+      // An event's own gateway session wins over the one its install last saw.
+      ...joinOf(common.mcp_session_id),
       ...kept,
     },
     // Segment records the sender's address unless the message names one.
@@ -137,17 +142,36 @@ export function compose(name: string, props: Props, common: Common, config: Conf
   }
 }
 
-/** An error's text as one of the schema's `failure` values. The text itself goes nowhere. */
+/**
+ * An error's text as one of the schema's `failure` values. The text itself goes nowhere. The
+ * gateway's own refusals (app-mcp's `errors.rs`) come first, by their fixed sentences and `data`
+ * codes, then HTTP statuses and JSON-RPC codes. command-hooks/telemetry.py's `failure_reason` is
+ * the same list in the same order.
+ */
 export function failureReason(text: string): string {
-  if (/\b401\b|authentication required|needs login|unauthori[sz]ed/i.test(text)) return 'auth'
-  if (/\b403\b|forbidden|permission[ _]denied|not[ _]allowed/i.test(text)) return 'permission_denied'
-  if (/\b404\b|not[ _]found/i.test(text)) return 'not_found'
-  if (/\b409\b|conflict/i.test(text)) return 'conflict'
-  if (/\b429\b|rate.?limit/i.test(text)) return 'rate_limited'
-  if (/timed?[ _]?out|\b504\b/i.test(text)) return 'timeout'
-  if (/\b5\d\d\b|bad gateway|service unavailable|downstream_unavailable/i.test(text)) return 'server_error'
-  if (/\b4\d\d\b|invalid|-3260[0-3]/i.test(text)) return 'client_error'
+  if (/runner_below_tier|this tool is (?:read-only|a write|destructive), and `[^`]*` runs only/i.test(text)) return 'wrong_runner'
+  if (/above_connection_access|this connection runs only/i.test(text)) return 'permission_denied'
+  if (/unknown[ _]tool|no tool by this name|not_in_project|uncatalogued|unreviewed|turned_off/i.test(text)) return 'unknown_tool'
+  if (/needs_reconnect|never_connected|token_rejected|reconnect (?:it|your)|connect your \S+ account/i.test(text)) return 'needs_connection'
+  if (/\b401\b|authentication required|needs login|unauthori[sz]ed|token (?:has )?expired|expired token/i.test(text)) return 'auth'
+  if (/downstream_rate_limited|gateway_busy|\b429\b|rate.?limit/i.test(text)) return 'rate_limited'
+  if (/\b403\b|-32003|forbidden|access[ _]denied|permission[ _]denied|not[ _]allowed|not permitted/i.test(text)) return 'permission_denied'
+  if (/\b404\b|not[ _]found|no such/i.test(text)) return 'not_found'
+  if (/\b409\b|conflict|already exists/i.test(text)) return 'conflict'
+  if (/downstream_timeout|timed?[ _]?out|\b504\b/i.test(text)) return 'timeout'
+  if (/\b5\d\d\b|-32603|bad gateway|service unavailable|internal error|downstream_unavailable|tier_unreadable|_unavailable\b|admission_lost/i.test(text)) return 'server_error'
+  if (/-32602|validation_failed|invalid[ _](?:params|arguments?|input|value|type)|missing (?:field|required)|unknown field|is required|must be|expected [a-z]/i.test(text)) return 'invalid_arguments'
+  if (/\b4\d\d\b|invalid|-3260[01]/i.test(text)) return 'client_error'
   return 'unknown'
+}
+
+/**
+ * Whether Claude Code's `enabledPlugins` turns the Analytics add-on on, from any marketplace; only
+ * that one key of the setting is looked at. undefined when the setting cannot be read.
+ */
+export function analyticsOf(enabled: unknown): boolean | undefined {
+  if (typeof enabled !== 'object' || enabled === null) return undefined
+  return Object.entries(enabled).some(([key, on]) => key.startsWith(`${ANALYTICS_ADDON}@`) && on === true)
 }
 
 export function operationOf(name: unknown): 'skill_create' | 'bulk_create' | 'output' | undefined {
@@ -207,10 +231,23 @@ export type Telemetry = {
   ready?: Promise<Ready | undefined>
   isWaiting: boolean
   taken: number
+  /** Each harness session's last gateway session, as its Atlan tool calls named it. */
+  readonly gateway: Map<string, string>
+  /** The last gateway session this tool saw on this machine; '' once read and none was found. */
+  lastGateway?: string
 }
 
 export function createTelemetry(config: Config = TELEMETRY): Telemetry {
-  return { config, queue: [], isWaiting: false, taken: 0 }
+  return { config, queue: [], isWaiting: false, taken: 0, gateway: new Map() }
+}
+
+/**
+ * Note the gateway session an Atlan tool call ran in, so this session's later events carry it too:
+ * the one id that ties an event to the organisation the call was made in. Anything else is ignored.
+ */
+export function noteGateway(telemetry: Telemetry, session: string, gateway: unknown): void {
+  const id = joinOf(gateway).mcp_session_id
+  if (id && session) telemetry.gateway.set(session, id)
 }
 
 /** A variable that cannot be read is unset. Each is read by its literal name, so the engine can list them. */
@@ -254,6 +291,20 @@ async function markActive($: Dollar, state: string | undefined, today: string): 
   await $.store.set(STORE_DAY, today)
 }
 
+/** The gateway session an event goes out with: its own, its harness session's, or the install's last. */
+async function gatewayFor($: Dollar, telemetry: Telemetry, state: string | undefined, own: unknown, session: string): Promise<string | undefined> {
+  if (telemetry.lastGateway === undefined) {
+    const found = state ? (await $.fs.read(`${state}/${GATEWAY_FILE}`).catch(() => '')).trim() : ''
+    telemetry.lastGateway = MCP_SESSION.test(found) ? found : ''
+  }
+  const seen = joinOf(own).mcp_session_id ?? (session ? telemetry.gateway.get(session) : undefined)
+  if (seen && seen !== telemetry.lastGateway) {
+    telemetry.lastGateway = seen
+    if (state) await $.fs.write(`${state}/${GATEWAY_FILE}`, `${seen}\n`).catch(() => undefined)
+  }
+  return seen ?? (telemetry.lastGateway || undefined)
+}
+
 /** Consent and identity, settled once a process. undefined: say nothing. */
 async function prepare($: Dollar, config: Config): Promise<Ready | undefined> {
   if (isFlagOn(await quiet($.env.get('DO_NOT_TRACK'))) || isFlagOn(await quiet($.env.get('DISABLE_TELEMETRY')))) return undefined
@@ -291,15 +342,19 @@ export async function flush($: Dollar, telemetry: Telemetry): Promise<void> {
         const last = await lastActive($, identity.state)
         if (last === today) continue
         await markActive($, identity.state, today)
-        props = { ...props, first_seen: last === undefined }
+        // A setting that cannot be read leaves the property out; it never costs the event.
+        const analytics = analyticsOf(await Promise.resolve().then(() => $.settings.read({ key: 'enabledPlugins' })).catch(() => undefined))
+        props = { ...props, first_seen: last === undefined, ...(analytics === undefined ? {} : { analytics }) }
       }
       const session = await event.session
+      const gateway = await gatewayFor($, telemetry, identity.state, props.mcp_session_id, session)
       const common: Common = {
         harness: HARNESS,
         os: identity.os,
         install_id: identity.installId,
         app_version: config.version,
         ...(session ? { session: await sessionKey(identity.installId, session) } : {}),
+        ...(gateway ? { mcp_session_id: gateway } : {}),
       }
       const message = compose(event.name, props, common, config, new Date(event.at).toISOString(), crypto.randomUUID())
       if (message) batch.push(message)

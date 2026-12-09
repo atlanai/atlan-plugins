@@ -5,7 +5,7 @@ export const TELEMETRY = {
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai",
-  "version": "0.5.67",
+  "version": "0.5.68",
   "mcp_url": "https://api.atlan.com/mcp",
   "skills": [
     "atlanai:atlan-author-agents",
@@ -112,6 +112,10 @@ export const SCHEMA = {
       "client_error",
       "server_error",
       "timeout",
+      "wrong_runner",
+      "unknown_tool",
+      "invalid_arguments",
+      "needs_connection",
       "unknown"
     ],
     "feedback_trigger": [
@@ -188,6 +192,11 @@ export const SCHEMA = {
           "type": "boolean",
           "optional": true,
           "about": "Whether a person is at the prompt."
+        },
+        "analytics": {
+          "type": "boolean",
+          "optional": true,
+          "about": "Whether the Analytics add-on (atlanai-analytics) is enabled in Claude Code's settings for this session."
         }
       }
     },
@@ -259,6 +268,33 @@ export const SCHEMA = {
           "type": "enum",
           "of": "refusal",
           "about": "The first check that failed, by its rule name."
+        },
+        "mcp_session_id": {
+          "type": "mcp_session",
+          "optional": true,
+          "about": "The Atlan session the call was made in, as the gateway named it. The gateway keeps the same id with the call's user and organization, so this is the join to them; the hooks never see either."
+        }
+      }
+    },
+    "publish_finished": {
+      "about": "A publish call the gateway ran came back: whether it succeeded, and if not, the kind of failure. Its arguments and result are never sent.",
+      "hosts": [
+        "claude_code"
+      ],
+      "props": {
+        "operation": {
+          "type": "enum",
+          "of": "operation"
+        },
+        "succeeded": {
+          "type": "boolean",
+          "about": "True when the gateway answered without an error."
+        },
+        "reason": {
+          "type": "enum",
+          "of": "failure",
+          "optional": true,
+          "about": "On a failure only: its kind, as tool_call_failed names it."
         },
         "mcp_session_id": {
           "type": "mcp_session",
