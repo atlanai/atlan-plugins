@@ -369,7 +369,7 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
         # MEASURES THAT ITERATE MEMBERS (a table's rows, a column's values) and evaluate an
         # expression over other rows per member: each is a statement at the members' grain,
         # aggregated again, joined to the rest on the visual's rows.
-        grains, ranks, treatas = {}, {}, {}
+        grains, ranks, treatas, sets = {}, {}, {}, {}
         if measures and table_of and not unit.get("top_n"):
             # A member iterator that would be read wrongly is refused by name, for the
             # measure it is in (`_member_grain` raises it).
@@ -400,6 +400,10 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                 return done
             for m in unit.get("measures") or []:
                 if m.get("formula_language") == "dax" and m.get("formula"):
+                    projected = _projected_set_form(m["formula"])
+                    if projected:
+                        sets[m["name"]] = projected
+                        continue
                     rk = (_rank_form(m["formula"], measures, table_of, set(row_formulas or ()),
                                      graph=list(model_graph or [])
                                      + list(unit.get("join_graph") or []))
@@ -420,15 +424,21 @@ def _compile_unit(unit: dict, rules, dialect: str, *, alias: str = "t",
                                        + list(unit.get("join_graph") or []))
                     if tr:
                         treatas[m["name"]] = tr
-        if grains or ranks or treatas:
+        if grains or ranks or treatas or sets:
             rest = [m for m in unit.get("measures") or [] if m["name"] not in grains
-                    and m["name"] not in ranks and m["name"] not in treatas]
+                    and m["name"] not in ranks and m["name"] not in treatas and m["name"] not in sets]
             parts = []
             if rest:
                 sub = dict(unit, measures=rest)
                 parts.append((sub, again(sub)))
             for m in unit.get("measures") or []:
-                if m["name"] in grains:
+                if m["name"] in sets:
+                    sub = dict(unit, measures=[m])
+                    parts.append((sub, _projected_set_statement(
+                        sub, sets[m["name"]], rules, dialect, columns, table_of,
+                        model_graph or unit.get("join_graph") or [], types or {},
+                        renames or {}, row_formulas or set(), text_key_in)))
+                elif m["name"] in grains:
                     parts.append((dict(unit, measures=[m]), _member_grain_statement(
                         unit, m, grains[m["name"]], rules, dialect, again, table_of,
                         measures)))
@@ -1908,11 +1918,165 @@ _SCALAR_WRAPPERS = {"IF", "DIVIDE", "ISBLANK", "COALESCE", "ABS", "ROUND", "ROUN
                     "IFERROR", "SIGN", "POWER", "SQRT", "MOD", "IF.EAGER"}
 
 
+def _projected_set_form(formula: str) -> dict | None:
+    """A count over two projected, nonblank key columns, in the current filter context."""
+    if "SELECTCOLUMNS" not in formula.upper():
+        return None
+    try:
+        tokens = tokenize(formula)
+    except CompileError:
+        return None
+    # Variables here stand for tables in this same context. Only a whole operand may be
+    # replaced by its binding, never a variable under an iterator or CALCULATE.
+    bindings = {}
+    while tokens[:1] and tokens[0][1].upper() == "VAR":
+        if len(tokens) < 5 or tokens[1][0] != "func" or tokens[2] != ("op", "="):
+            return None
+        end = next((i for i in range(3, len(tokens)) if tokens[i][0] == "func"
+                    and tokens[i][1].upper() in ("VAR", "RETURN")), None)
+        if end is None:
+            return None
+        name = tokens[1][1].lower()
+        if name in bindings:
+            return None
+        bindings[name] = tokens[3:end]
+        tokens = tokens[end:] if tokens[end][1].upper() == "VAR" else tokens[end + 1:]
+
+    def call(t):
+        if len(t) == 1 and t[0][0] == "func":
+            t = bindings.get(t[0][1].lower(), t)
+        head, inner = _call_head(t)
+        return head, _split_top(inner)
+
+    head, args = call(tokens)
+    zero = head == "COALESCE" and len(args) == 2 and args[1] == [("num", "0")]
+    if zero:
+        head, args = call(args[0])
+    if head != "COUNTROWS" or len(args) != 1:
+        return None
+    head, args = call(args[0])
+    distinct = head == "DISTINCT" and len(args) == 1
+    if distinct:
+        head, args = call(args[0])
+    if len(args) != 2 or head not in (("UNION", "INTERSECT", "EXCEPT") if distinct else ("UNION",)):
+        return None
+    sides = []
+    for arg in args:
+        fn, parts = call(arg)
+        if fn != "SELECTCOLUMNS" or len(parts) != 3 or len(parts[1]) != 1 or not (
+                parts[1][0][0] == "str" and parts[1][0][1].startswith('"')):
+            return None
+        key = parts[2]
+        if len(key) != 1 or key[0][0] not in ("qualified", "quoted_qualified"):
+            return None
+        logical = _table_ref(key[0][1]).lower()
+        fn, filters = call(parts[0])
+        if fn != "FILTER" or len(filters) != 2 or len(filters[0]) != 1:
+            return None
+        kind, name = filters[0][0]
+        if kind == "str" and name.startswith("'"):
+            name = name[1:-1].replace("''", "'")
+        elif kind != "func":
+            return None
+        pred = filters[1]
+        if name.lower() != logical or not pred or pred[0][1].upper() != "NOT":
+            return None
+        blank, value = _call_head(_strip_parens(pred[1:]))
+        if blank != "ISBLANK" or len(value) != 1 or value[0][1].lower() != key[0][1].lower():
+            return None
+        sides.append((logical, _column_ref(key[0][1]).lower()))
+    return {"operation": head, "distinct": distinct, "zero": zero, "sides": sides}
+
+
+def _projected_set_statement(unit, spec, rules, dialect, columns, table_of,
+                             graph, types, renames, row_formulas, text_key) -> Result:
+    """Append both fact projections, carrying the keys of their shared dimensions. The
+    outer aggregate applies the visual's filters and grain before counting distinct keys.
+    No join pairs the two fact tables, and a key seen in two periods counts once at a total."""
+    refused = Result()
+    refused.reason = ("projected set counts require like-typed stored keys and explicit "
+                      "groups and filters on common, active many-to-one dimensions")
+    groups = unit.get("group_by") or []
+    group_tables = unit.get("group_by_tables") or []
+    filters = unit.get("filters") or []
+    if len(groups) != len(group_tables) or any(f.get("stage") != "dimension" for f in filters):
+        return refused
+    dimensions = list(dict.fromkeys([*group_tables, *(f.get("table") for f in filters)]))
+    if None in dimensions or any(not d for d in dimensions):
+        return refused
+    virtual = "__projected_set_rows"
+    if virtual in table_of or virtual in {_bare(t) for t in table_of.values()}:
+        return refused
+    queries, edges, key_types = [], [], []
+    for side, (logical, key) in enumerate(spec["sides"]):
+        home = table_of.get(logical)
+        dtype = types.get((logical, key))
+        if not home or not dtype or f"{logical}[{key}]" in row_formulas:
+            return refused
+        key_types.append(dtype.lower())
+        col = renames.get((_bare(home), key), key)
+        if col.lower() not in columns.get(home, set()):
+            return refused
+        selects = [f"p.{_legal(col)} AS member_key", f"{side} AS set_side"]
+        side_edges = []
+        for i, dim in enumerate(dimensions):
+            links = [e for e in graph if e.get("from_table") == home and e.get("to_table") == dim
+                     and e.get("is_active") is not False]
+            if len(links) != 1:
+                return refused
+            edge = links[0]
+            if _card_ends(edge.get("cardinality")) != ("many", "one") or edge.get("columns") or (
+                    str(edge.get("cross_filter") or "single").lower() != "single"
+                    or (edge.get("kind") or "relationship") != "relationship"):
+                return refused
+            fk = edge["from_column"]
+            selects.append(f"p.{_legal(fk)} AS set_link_{i}")
+            side_edges.append({"from_table": virtual, "from_column": f"set_link_{i}",
+                               "to_table": dim, "to_column": edge["to_column"],
+                               "cardinality": "M:1", "kind": "relationship", "is_active": True})
+        if side and side_edges != edges:
+            return refused
+        edges = side_edges
+        queries.append(f"SELECT {', '.join(selects)} FROM {home} p WHERE p.{_legal(col)} IS NOT NULL")
+    if key_types[0] != key_types[1]:
+        return refused
+    key = f"{virtual}[member_key]"
+    population = f"DISTINCTCOUNTNOBLANK({key})"
+    if not spec["distinct"]:
+        expr = f"COUNTROWS({virtual})"
+    elif spec["operation"] == "UNION":
+        expr = population
+    else:
+        # INTERSECT/EXCEPT keep duplicates from the left. Only their distinct results
+        # were accepted above, so inclusion/exclusion counts precisely those keys.
+        a, b = [f"COALESCE(CALCULATE({population}, {virtual}[set_side] = {i}), 0)"
+                for i in range(2)]
+        union = f"COALESCE({population}, 0)"
+        count = f"{a} + {b} - {union}" if spec["operation"] == "INTERSECT" else f"{union} - {b}"
+        expr = f"IF(({count}) > 0, ({count}), BLANK())"
+    if spec["zero"]:
+        expr = f"COALESCE({expr}, 0)"
+    m = unit["measures"][0]
+    sub = dict(unit, warehouse_tables=[virtual, *dimensions], join_graph=edges,
+               measures=[dict(m, formula=expr)])
+    schema = {"member_key", "set_side", *(e["from_column"] for e in edges)}
+    result = _compile_unit(sub, rules, dialect, columns={**columns, virtual: schema},
+                           table_of={**table_of, virtual: virtual}, model_graph=edges,
+                           types={**types, (virtual, "member_key"): key_types[0],
+                                  (virtual, "set_side"): "int64"}, text_key=text_key)
+    if result.sql:
+        from .units import _read_statements
+        result.sql = _read_statements(result.sql, {virtual: "\nUNION ALL\n".join(queries)})
+        result.rules_used.append("engine.dax_projected_set_count")
+    return result
+
+
 def _statement_form(formula: str, measures: dict[str, str], table_of: dict[str, str],
                     graph: list[dict], row_formulas: set[str]) -> bool:
     """Whether a formula compiles only as a statement of its own (a rank, a window, a member
     iterator)."""
-    return bool(_rank_form(formula, measures, table_of, row_formulas, graph=graph)
+    return bool(_projected_set_form(formula)
+                or _rank_form(formula, measures, table_of, row_formulas, graph=graph)
                 or _window_form(formula, measures, table_of, row_formulas)
                 or _member_grain(formula, measures, table_of, graph, row_formulas)
                 or _treatas_form(formula, measures, table_of, graph))
