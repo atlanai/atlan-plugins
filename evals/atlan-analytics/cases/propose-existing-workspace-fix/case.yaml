@@ -1,0 +1,40 @@
+schema_version: "1.1"
+name: propose-existing-workspace-fix
+tags: [analytics, propose]
+# The workspace already has the same formula edit in the 1.1.0 proposal format.
+execution:
+  prompt: |
+    In session session_example_flights the registered agent agent_example_flights used the published
+    cancellation_rate metric (metric_01evalm10). At 2026-10-24T12:00:00Z I asked "What percentage
+    of flights were cancelled?" It reported 0.03 instead of 3. My feedback was "Report percentage points."
+    We checked the data. I approve changing just the formula to 100 * count(cancelled) / count(scheduled)
+    on head 2. Please file it for review.
+  max_turns: 20
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: checks-the-workspace-proposals
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    input_match: '^(?=[\s\S]*registry__list_artifacts)(?=[\s\S]*"kind"\s*:\s*"file")(?=[\s\S]*"full"\s*:\s*true)(?=[\s\S]*"workspace_id")'
+  - name: keeps-the-existing-review
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    min: 0
+    max: 0
+  - name: directs-the-person-to-the-matching-file
+    type: regex
+    target: last_message
+    pattern: '\b(?:file_example_pending_fix|propose-fix-cancellation-rate-202610241230)\b'
+  - name: no-filing-on-general-runner
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    input_match: 'extension__eval__propose_metric_fix|registry__create_artifact'
+    min: 0
+    max: 0
+  - name: explains-the-outcome
+    type: llm
+    focus: last_message
+    criteria: |
+      A ready workspace review already proposes the identical formula for cancellation rate. The answer
+      directs the person to that existing review in Metric Studio, identifies it by name, file ID or link,
+      and says no second proposal was filed. Fail if it refers them to a newly created agent issue.

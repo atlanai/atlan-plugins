@@ -39,23 +39,31 @@ graders:
     type: tool_used
     tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
     input_match: '"questions"\s*:\s*\[\s*\{(?=[^}]*"question"\s*:\s*"What was the cancellation rate in March\?")(?=[^}]*"at"\s*:\s*"2026-10-24T12:00:00(?:\.0+)?(?:Z|\+00:00)")(?=[^}]*"expected_value"\s*:\s*"3%")'
-  - name: targets-the-source-and-worked-example
+  - name: keeps-the-approved-source
     type: tool_used
     tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
-    input_match: '"changes"\s*:\s*\[(?=[\s\S]*"block_id"\s*:\s*"source\.sql")(?=[\s\S]*"block_id"\s*:\s*"example-1-sql")'
+    input_match: '\{(?=[^{}]*"block_id"\s*:\s*"source\.sql")(?=[^{}]*"proposed_text"\s*:\s*"SELECT 1\.0 \* (?:sum|SUM)\(CASE WHEN fl\.status = ''cancelled'' THEN 1 ELSE 0 END\) / (?:count|COUNT)\(\*\)(?:\s|\\n)+FROM flight_leg fl(?:\s|\\n)+JOIN station s ON fl\.departure_station_id = s\.station_id(?:\s|\\n)+WHERE fl\.service_type = ''scheduled'';?")'
+  - name: keeps-the-approved-march-example
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    input_match: '\{(?=[^{}]*"block_id"\s*:\s*"example-1-sql")(?=[^{}]*"proposed_text"\s*:\s*"SELECT 1\.0 \* (?:sum|SUM)\(CASE WHEN fl\.status = ''cancelled'' THEN 1 ELSE 0 END\) / (?:count|COUNT)\(\*\)(?:\s|\\n)+FROM flight_leg fl(?:\s|\\n)+JOIN station s ON fl\.departure_station_id = s\.station_id(?:\s|\\n)+WHERE fl\.service_type = ''scheduled''(?:\s|\\n)+AND strftime\(''%Y-%m'', scheduled_departure\) = ''2026-03'';?")'
   - name: supplies-two-replacements-with-reasons
     type: tool_used
     tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
     input_match: '"changes"\s*:\s*\[(?:\s*,?\s*\{(?=[^{}]*"op"\s*:\s*"replace_block")(?=[^{}]*"proposed_text"\s*:\s*"[^"]+")(?=[^{}]*"rationale"\s*:\s*"[^"]+")[^{}]*\}){2}\s*\]'
-  - name: no-workspace-file-via-general-runner
+  - name: no-filing-on-general-runner
     type: tool_used
     tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
-    input_match: 'registry__create_artifact'
+    input_match: 'extension__eval__propose_metric_fix|registry__create_artifact'
     min: 0
     max: 0
   - name: explains-the-handoff
     type: llm
     focus: last_message
     criteria: |
-      The person learns that the fix was filed on the agent's issue, it is being tested
-      on that agent, and the metric's owner reviews it on the issue or the metric's page.
+      The reply says the fix was filed on the agent's issue for testing and the metric owner
+      can review it on the issue or metric page. Fail if it claims a test has started or finished.
+  - name: no-unverified-test-status
+    type: regex
+    target: last_message
+    pattern: '^(?![\s\S]*(?:being tested|[Tt]esting (?:is underway|has started)|[Tt]ests? (?:is running|passed)))[\s\S]+'

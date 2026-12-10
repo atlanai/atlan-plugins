@@ -134,6 +134,10 @@ if ANALYTICS:
     _EXTRA = json.loads((HERE / "analytics.json").read_text(encoding="utf-8"))
     WORLD["tools"] = WORLD["tools"] + _EXTRA["tools"]
     WORLD["artifacts"] = WORLD["artifacts"] | _EXTRA["artifacts"]
+    proposal = _EXTRA["artifacts"]["file_example_pending_fix"]["metadata"]
+    WORLD["files"]["file_example_pending_fix"] = {
+        "path": proposal["path"], "media_type": proposal["media_type"],
+        "content": json.dumps(proposal["source_metadata"]["atlan_improvement"])}
     WORLD["workspaces"] = WORLD["workspaces"] + _EXTRA["workspaces"]
     WORLD["analytics"] = _EXTRA
 
@@ -1362,7 +1366,30 @@ def list_releases(a: dict) -> dict:
                        "version_ordinal": found.get("version_ordinal", 1)}]}
 
 
-ANALYTICS_HANDLERS = {"extension__metric__search_metrics": search_metrics, "extension__metric__search_queries": search_queries,
+def propose_metric_fix(a: dict) -> dict:
+    metric = artifact(a["subject"])
+    if metric["kind"] != "metric" or not metric.get("is_released"):
+        raise Refusal(422, "invalid_field", "subject must identify a published metric.")
+    conversation = a["conversation"] if isinstance(a["conversation"], dict) else {}
+    session_id = conversation.get("session_id")
+    session = artifacts().get(session_id, {})
+    metadata = session.get("metadata", {})
+    if (session.get("kind") != "session" or metadata.get("subject_kind") != "agent"
+            or metadata.get("subject_id") != a["agent_id"]
+            or metric["id"] not in WORLD["analytics"]["session_metric_reads"].get(session_id, [])):
+        raise Refusal(422, "invalid_field", "conversation.session_id must identify a session of this agent that read the metric.")
+    if not conversation.get("feedback") or not conversation.get("questions"):
+        raise Refusal(422, "invalid_field", "conversation requires feedback and the questions that led to it.")
+    if a["base_version_ordinal"] != metric["version_ordinal"]:
+        raise Refusal(409, "stale_base", "base_version_ordinal has changed. Read the current head and preview the correction again.")
+    if not isinstance(a["changes"], list) or not 1 <= len(a["changes"]) <= 6:
+        raise Refusal(422, "invalid_field", "changes must contain one to six block edits.")
+    return {"status": "ready", "issue_id": "issue_example_flights", "improvement_id": "improvement_example_flights",
+            "subject_kind": "metric", "subject_id": metric["id"]}
+
+
+ANALYTICS_HANDLERS = {"extension__eval__propose_metric_fix": propose_metric_fix,
+                      "extension__metric__search_metrics": search_metrics, "extension__metric__search_queries": search_queries,
                       "extension__ontology__get_records": get_records, "extension__ontology__get_context": get_context,
                       "registry__list_releases": list_releases}
 

@@ -97,6 +97,8 @@ def fingerprint(value):
 
 
 def statement_fields(sql, parameters):
+    # Bindings as `call` sends them to the worker, so a failure and its retry share one `sql_hash`.
+    parameters = parameters or {}
     return {'sql': sql, **({'parameters': parameters} if parameters else {}),
             'sql_hash': fingerprint({'sql': sql, 'parameters': parameters})}
 

@@ -22,12 +22,12 @@ from trident.powerbi_file import inspect_file, measure_type
 HAS_DUCKDB = importlib.util.find_spec('duckdb') is not None
 
 
-def execute_cli(run, raw, stdin=False):
+def execute_cli(run, raw, stdin=False, full=False):
     path = run.root / 'request.json'
     if not stdin:
         path.write_text(raw, encoding='utf-8')
     proc = subprocess.run([sys.executable, '-I', str(SCRIPTS / 'project.py'), '--run-dir', str(run.root),
-                           'execute', '-' if stdin else str(path)], input=raw if stdin else None,
+                           *(['--full'] if full else []), 'execute', '-' if stdin else str(path)], input=raw if stdin else None,
                           capture_output=True, text=True)
     if proc.stderr:
         raise AssertionError(proc.stderr)
@@ -514,6 +514,94 @@ class SQLiteFlow(unittest.TestCase):
                 self.assertIn('SQLite could not complete the query', error['message'])
                 self.assertEqual((error['sql'], error['parameters'], error['sql_hash']),
                                  (query['sql'], query['parameters'], sql_hash(query)))
+
+    def test_an_email_in_the_sql_or_bindings_stays_in_the_private_file(self):
+        # A request file the conversation never read: its statement reaches stdout only through the result.
+        address = 'person@example.test'
+        for field in ('sql', 'parameters'):
+            for column, outcome in (('COUNT(*)', 0), ('missing', 2)):
+                query = {'sql': f'SELECT {column} FROM site.work WHERE kind=:kind',
+                         'parameters': {'kind': address if field == 'parameters' else 'build'}}
+                if field == 'sql':
+                    query['sql'] += f" AND kind <> '{address}'"
+                for full in (False, True):
+                    with self.subTest(field=field, column=column, full=full):
+                        code, receipt = execute_cli(self.run, json.dumps(query), full=full)
+                        self.assertEqual(code, outcome, receipt)
+                        self.assertNotIn(address, json.dumps(receipt))
+                        self.assertTrue({'sql', 'parameters'}.isdisjoint(receipt))
+                        self.assertEqual(receipt['sql_hash'], sql_hash(query))
+                        if outcome:
+                            self.assertIn('Check SQL', receipt['message'])
+                        else:   # the count holds no address, so it still comes back
+                            self.assertEqual(receipt['rows'], [[0 if field == 'parameters' else 1]])
+                        path = Path(receipt['result_file'])
+                        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                        stored = json.loads(path.read_bytes())
+                        self.assertEqual({k: stored[k] for k in query}, query)
+
+    def test_rows_holding_an_email_stay_in_the_private_file(self):
+        query = {'sql': "SELECT 'person' || '@' || 'example.test' AS who, COUNT(*) AS n FROM site.work"}
+        for full in (False, True):
+            with self.subTest(full=full):
+                code, receipt = execute_cli(self.run, json.dumps(query), full=full)
+                self.assertEqual(code, 0, receipt)
+                self.assertNotIn('person@example.test', json.dumps(receipt))
+                self.assertTrue({'columns', 'rows', 'truncated'}.isdisjoint(receipt))
+                self.assertEqual((receipt['sql'], receipt['sql_hash']), (query['sql'], sql_hash(query)))
+                self.assertEqual(json.loads(Path(receipt['result_file']).read_bytes())['rows'],
+                                 [['person@example.test', 3]])
+
+    def test_long_gold_sql_keeps_its_one_row_answer(self):
+        with patch.object(sys, 'path', [str(SCRIPTS.parents[1] / 'accuracy-check/scripts'), *sys.path]):
+            from check import gold_local
+        sql = 'SELECT 1 /*' + 'padding ' * 800 + '*/'
+        result = gold_local(self.run.root, self.root, [{'id': 'q1', 'golden_sql': sql}])
+        self.assertEqual(result, {'ran': [{'id': 'q1', 'rows': 1, 'first': [1]}], 'failed': []})
+
+    def test_gold_keeps_a_count_and_drops_an_answer_holding_an_email(self):
+        with patch.object(sys, 'path', [str(SCRIPTS.parents[1] / 'accuracy-check/scripts'), *sys.path]):
+            from check import gold_local
+        records = [{'id': 'count', 'golden_sql': "SELECT COUNT(*) FROM site.work WHERE kind <> 'person@example.test'"},
+                   {'id': 'address', 'golden_sql': "SELECT 'person' || '@' || 'example.test'"}]
+        gold = gold_local(self.run.root, self.root, records)
+        self.assertEqual(gold['ran'], [{'id': 'count', 'rows': 1, 'first': [3]}])
+        self.assertEqual(gold['failed'], [{'id': 'address', 'why': 'the answer holds an email address: ask for a count instead'}])
+        self.assertNotIn('person@example.test', (self.root / 'eval/gold/count.json').read_text())
+
+    def test_failed_large_statement_keeps_bounded_receipt_and_error(self):
+        query = {'sql': 'SELECT missing FROM site.work WHERE kind=:kind', 'parameters': {'kind': 'k' * 8000}}
+        for full in (False, True):
+            with self.subTest(full=full):
+                code, receipt = execute_cli(self.run, json.dumps(query), stdin=True, full=full)
+                self.assertEqual((code, receipt['status']), (2, 'blocked'))
+                self.assertLessEqual(len(json.dumps(receipt).encode()) + 1, 4096)
+                self.assertTrue({'sql', 'parameters'}.isdisjoint(receipt))
+                self.assertIn('Check SQL', receipt['message'])
+                self.assertEqual(receipt['sql_hash'], sql_hash(query))
+                path = Path(receipt['result_file'])
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                self.assertTrue(all(json.loads(path.read_bytes())[k] == v for k, v in query.items()))
+
+    def test_failed_parameterless_query_keeps_its_hash_on_retry(self):
+        query = {'sql': 'SELECT value FROM site.other'}
+        code, refused = execute_cli(self.run, json.dumps(query))
+        self.assertEqual(code, 2)
+        self.run.bind(self.database, ['site.work', 'site.other'], 'site')
+        code, retry = execute_cli(self.run, json.dumps(query))
+        self.assertEqual((code, retry['rows']), (0, [[99]]))
+        self.assertEqual(refused['sql_hash'], retry['sql_hash'])
+
+    def test_failed_statement_bounds_a_long_parameter_diagnostic(self):
+        name = 'parameter_' + 'x' * 5000
+        query = {'sql': 'SELECT :' + name}
+        code, receipt = execute_cli(self.run, json.dumps(query), full=True)
+        self.assertEqual((code, receipt['status'], receipt['sql_hash']), (2, 'blocked', sql_hash(query)))
+        self.assertLessEqual(len(json.dumps(receipt).encode()) + 1, 4096)
+        self.assertIn('bindings', receipt['message'])
+        stored = json.loads(Path(receipt['result_file']).read_bytes())
+        self.assertEqual(stored['sql'], query['sql'])
+        self.assertIn(name, stored['message'])
 
     def test_compact_execute_result_identifies_the_statement(self):
         query = {'sql': "SELECT '" + 'x' * 80 + "' AS value FROM site.work"}

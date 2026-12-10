@@ -311,13 +311,6 @@
      "changes"
     ],
     "type": "object"
-   },
-   "result": {
-    "status": "ready",
-    "issue_id": "issue_example_flights",
-    "improvement_id": "improvement_example_flights",
-    "subject_kind": "metric",
-    "subject_id": "metric_01evalm10"
    }
   }
  ],
@@ -1729,6 +1722,68 @@
     "subject_kind": "agent",
     "subject_id": "agent_example_flights"
    }
+  },
+  "file_example_pending_fix": {
+   "id": "file_example_pending_fix",
+   "kind": "file",
+   "name": "propose-fix-cancellation-rate-202610241230",
+   "workspace_id": "workspace_01evalindigo",
+   "artifact_status": "active",
+   "version_ordinal": 1,
+   "etag": "\"pending-fix-1\"",
+   "metadata": {
+    "path": "improvements/metric/fix-cancellation-rate-202610241230.json",
+    "media_type": "application/vnd.atlan.improvement+json",
+    "source_metadata": {
+     "atlan_improvement": {
+      "subject_kind": "metric",
+      "subject_id": "metric_01evalm10",
+      "subject_name": "cancellation_rate",
+      "base_version_ordinal": 2,
+      "base_content_hash": "36a832a9fc4fe40d10fb86fa13247c5590f5b776569a905044cb8f1e1a3d10ee",
+      "improvement_status": "ready",
+      "requested_by": "Atlan",
+      "summary": "Express cancellation rate as a percentage.",
+      "evidence": {
+       "runs": [
+        {
+         "agent": "example-flights-agent",
+         "trace_id": "trace_example_flights",
+         "question": "What percentage of flights were cancelled?",
+         "asked_by": "unknown",
+         "at": "2026-10-24T12:00:00Z"
+        }
+       ]
+      },
+      "changes": [
+       {
+        "id": "chg_1",
+        "op": {
+         "op": "replace_field",
+         "path": "formula",
+         "value": "100 * count(cancelled) / count(scheduled)"
+        },
+        "rationale": "Report percentage points.",
+        "evidence": {
+         "run_count": 1
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  "session_example_unverified": {
+   "id": "session_example_unverified",
+   "kind": "session",
+   "name": "example-other-session",
+   "workspace_id": "workspace_01evalindigo",
+   "artifact_status": "active",
+   "version_ordinal": 1,
+   "metadata": {
+    "subject_kind": "agent",
+    "subject_id": "agent_example_flights"
+   }
   }
  },
  "rankings": [
@@ -1837,6 +1892,11 @@
     "target": "Station",
     "cardinality": "many_to_one"
    }
+  ]
+ },
+ "session_metric_reads": {
+  "session_example_flights": [
+   "metric_01evalm10"
   ]
  }
 }

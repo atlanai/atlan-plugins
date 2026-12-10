@@ -29,8 +29,11 @@ Use the Atlan Trident session and tool runners from the shared conventions.
    for formulas and SQL, a JSON array for filters, joins or source parameters, and one line
    per exclusion. Keep unaffected entries. Explain each change in your own words. Keep the
    person's wording in the conversation evidence.
-3. Preview the metric, the agent's issue as the destination, the conversation evidence and the
-   block changes. After approval, find `extension__eval__propose_metric_fix` on the Atlan
+3. Before filing, [check the workspace's existing proposals](propose-record.md#check-for-a-duplicate-first).
+   If a ready proposal already covers this metric and the same edits, direct the person to
+   that review in Metric Studio and stop. Otherwise preview the metric, the agent's issue as
+   the destination, the conversation evidence and the block changes. After approval, find
+   `extension__eval__propose_metric_fix` on the Atlan
    server. In search mode, pass that name and these `arguments` to its write runner
    (`mcp__call_write_tool`). Put the MCP session ID and rationale beside `name` and `arguments`.
 
@@ -43,12 +46,14 @@ Use the Atlan Trident session and tool runners from the shared conventions.
    | `changes` | One entry per affected block, such as `{"op":"replace_block","block_id":"formula","proposed_text":"COUNT(DISTINCT order_id)","rationale":"Count each order once across its line items.","evidence":[]}` |
 
 4. On `ready`, use the returned issue to tell the person where it was filed. For a calculation
-   change, say "I filed the fix on the agent's issue. It's being tested on that agent.
+   change, say "I filed the fix on the agent's issue for testing.
    The metric's owner can review it on the issue or the metric's page." A supplied expected
    value is a test case. For a wording-only change, report the owner review.
    - `refused`: explain the named field and rule in plain words. Revise that block and
      preview the correction again.
-   - `409 stale_base`: say the metric changed. Read the current head, redraft and preview it.
+   - `409 stale_base`: read the current head, explain what changed and preview the revised
+     blocks. Wait for approval of that revision before filing. Do the same if a head read
+     shows the approved draft is already stale.
    - `422 invalid_field`: use the field and detail. For an unverified read, say the service
      could not verify that this conversation read the metric. Ask the person to propose it
      from the agent session that did. For a missing agent, harness or mismatched session, use

@@ -42,7 +42,7 @@ from local_data import safe_path, file_hash
 import journey
 import local_prepare
 import context_contracts as mine
-from analytics_eval import filter_querylog, set_reviewed_values
+from analytics_eval import contains_protected_value, filter_querylog, set_reviewed_values
 
 # Local engines the helper executes itself; SQLite needs only the standard library.
 def _load_engine_helper(name):
@@ -959,6 +959,63 @@ def _answer_card(run, given, result, sql=None):
     return side_view.handed(side_view.show_card(run, 'answer', data)) if data else {}
 
 
+def _keep_result(project, command, result):
+    # A file per call: the accuracy check runs its answers at once, and one file per command let a large
+    # result overwrite another, so an answer read another question's rows. A day's results are kept.
+    kept = project.root / 'results'
+    for old in kept.glob('*.json') if kept.is_dir() else []:
+        if time.time() - old.stat().st_mtime > 86400:
+            old.unlink(missing_ok=True)
+    target = kept / ('%s-%s.json' % (command, uuid.uuid4().hex[:12]))
+    project.write(target, result)
+    return target
+
+
+def _result_size(result):
+    # A moment handed over rides along whatever its size: only the result's own fields move it to a file.
+    own = {k: v for k, v in result.items() if k not in ('show_first', 'visual', 'side_view')}
+    return len(json.dumps(own, allow_nan=False).encode())
+
+
+# A query result's fields that print or stay private together: the statement with its bindings, the rows with their columns.
+TOGETHER = (('sql', 'parameters'), ('columns', 'rows', 'truncated'))
+
+
+def _query_receipt(project, command, result, full):
+    """What a query prints: the whole result when it fits a compact reply, or when `--full` asks for a successful one.
+    Otherwise the whole result goes to a private file in the run, which the reply names beside the statement's
+    `sql_hash`. A field holding an email address stays in that file even with `--full`, the SQL with its bindings and
+    the rows with their columns each as one; the fields that hold none still print."""
+    groups = [*TOGETHER, *((k,) for k in result if not any(k in g for g in TOGETHER))]
+    held = [k for g in groups if contains_protected_value({k: result[k] for k in g if k in result})
+            for k in g if k in result]
+    blocked = result['status'] == 'blocked'
+    if not held and (_result_size(result) < 4096 or full and not blocked):
+        return result
+    try:
+        target = _keep_result(project, command, result)
+    except (ValueError, OSError):
+        return {'status': 'blocked', 'sql_hash': result['sql_hash'],
+                'message': 'Could not save the private result. Check the run directory and local artifact size.'}
+    shown = {k: v for k, v in result.items() if k not in held}
+    shown['result_file'] = str(target)
+    shown['next'] = ('Fields holding an email address stay in this private file: %s. Never read it into the '
+                     'conversation.' % ', '.join(held) if held
+                     else 'Read the relevant fields from this private result artifact.')
+    if blocked and 'message' not in shown:
+        shown['message'] = 'Check SQL and bindings against the selected data.'
+    if _result_size(shown) < 4096 or full and not blocked:
+        return shown
+    receipt = {k: shown[k] for k in ('side_page', 'visual', 'show_first', 'status', 'sql_hash', 'message',
+                                     'result_file', 'next') if k in shown}
+    if blocked and _result_size(receipt) >= 4096:
+        receipt['message'] = 'Check SQL and bindings. The full error is in the private result file.'
+    statement = {k: shown[k] for k in TOGETHER[0] if k in shown}
+    if len(json.dumps({**receipt, **statement}).encode()) < 4096:
+        receipt.update(statement)
+    return receipt
+
+
 def _keep_rows(run, command, result):
     """Every query's rows, kept in the run as they came back (`results/queries.jsonl`): a number on a page the session
     built is checked against them wherever the query ran. A session's own script ran `execute` for a dashboard, and its
@@ -1544,7 +1601,10 @@ def main():
                 request = json.loads(raw.decode('utf-8'))
             else:
                 request = project.read(safe_path(args.request))
-            result = _with_answer_card(project.root, request, getattr(project, args.command)(request))
+            result = getattr(project, args.command)(request)
+            # The card shows the question, its SQL and its rows: one holding an email address draws none.
+            if not contains_protected_value([result, request.get('answer')]):
+                result = _with_answer_card(project.root, request, result)
             _keep_rows(project.root, args.command, result)
         elif args.command == 'dashboard-page':
             import dashboard_page
@@ -1577,19 +1637,13 @@ def main():
         else:
             import side_view
             result = side_view.lifted(result)
+            if 'sql_hash' in result:
+                receipt = _query_receipt(project, args.command, result, args.full)
+                print(json.dumps(receipt))
+                return 2 if receipt['status'] == 'blocked' else 0
             output = json.dumps(result, allow_nan=False)
-            # A moment handed over rides along whatever its size: only the result's own fields move it to a file.
-            own = json.dumps({k: v for k, v in result.items() if k not in ('show_first', 'visual', 'side_view')}, allow_nan=False)
-            compact_limit = 4096
-            if len(own.encode()) > compact_limit and not args.full:
-                # A file per call: the accuracy check runs its answers at once, and one file per command let a large
-                # result overwrite another, so an answer read another question's rows. A day's results are kept.
-                kept = project.root / 'results'
-                for old in kept.glob('*.json') if kept.is_dir() else []:
-                    if time.time() - old.stat().st_mtime > 86400:
-                        old.unlink(missing_ok=True)
-                target = kept / ('%s-%s.json' % (args.command, uuid.uuid4().hex[:12]))
-                project.write(target, result)
+            if _result_size(result) > 4096 and not args.full:
+                target = _keep_result(project, args.command, result)
                 compact = {**{k: result[k] for k in ('side_page', 'visual', 'show_first') if k in result},
                            'status': result.get('status', 'ok'), 'result_file': str(target),
                            'next': 'Read the relevant fields from this private result artifact.'}
@@ -1611,11 +1665,6 @@ def main():
                         compact['sample'] = ({k: sample[k] for k in ('id', 'name', 'status', 'status_label')}
                                              if sample else None)
                     compact['next'] = 'Display the concise experience summary in chat; retain details in this artifact.'
-                if 'sql_hash' in result:
-                    compact['sql_hash'] = result['sql_hash']
-                    statement = {k: result[k] for k in ('sql', 'parameters') if k in result}
-                    if len(json.dumps({**compact, **statement}).encode()) < compact_limit:
-                        compact.update(statement)
                 output = json.dumps(compact)
             print(output)
         return 0
@@ -1643,12 +1692,15 @@ def main():
             missing_run = bool(args.run_dir) and Path(args.run_dir).is_dir() and not (Path(args.run_dir) / 'run.json').is_file()
         except (OSError, AttributeError):
             missing_run = False
-        print(json.dumps({'status': 'blocked', **getattr(exc, 'statement', {}),
-                          'message': str(exc) if isinstance(exc, (ProjectError, local_data.DataError, retrieval.RetrievalError, mine.Blocked,
-                                                                                journey.JourneyError))
-                          else 'This run has no record yet: run `PROJECT survey` on the working folder first, which creates it.'
-                          if missing_run else
-                          'Project step could not complete. Check the selected files, source state and request fields.'}))
+        error = {'status': 'blocked', **getattr(exc, 'statement', {}),
+                 'message': str(exc) if isinstance(exc, (ProjectError, local_data.DataError, retrieval.RetrievalError,
+                                                    mine.Blocked, journey.JourneyError))
+                 else 'This run has no record yet: run `PROJECT survey` on the working folder first, which creates it.'
+                 if missing_run else
+                 'Project step could not complete. Check the selected files, source state and request fields.'}
+        if 'sql_hash' in error:
+            error = _query_receipt(project, args.command, error, args.full)
+        print(json.dumps(error))
         return 2
 
 

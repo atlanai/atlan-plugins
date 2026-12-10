@@ -141,9 +141,10 @@ Run `PROJECT check` for provisional local schema checks before a workspace is se
 Run `CONTEXT check` against the actual workspace schemas and existing definitions before publishing.
 For local execution checks, send a JSON request with `sql`, separate `parameters` and optional `limit`
 (1 to 1000) to `PROJECT execute -` using a heredoc. For an existing file, use `PROJECT execute "<request.json>"`.
-The local result includes the submitted `sql`, its bindings and their `sql_hash`, including when the query fails.
-If the statement and bindings do not fit in a compact reply, use its `sql_hash` to identify the
-statement and read the full result from its private `result_file`.
+The result names the statement and its bindings by `sql_hash`, the same on success and failure,
+and includes them when they fit. A larger result or failure points to its private `result_file`.
+SQL and bindings, rows or any other field holding an email address stay in that file, even with
+`--full`, and the rest of the result still prints. Never read that file into the conversation.
 Use schema-qualified base tables and native `$name` (DuckDB) or `:name` (SQLite)
 bindings. Convert Trident `{{name}}` placeholders outside SQL literals to native bindings,
 never interpolate values. Check the exact SQL/formula and mandatory filters being published.

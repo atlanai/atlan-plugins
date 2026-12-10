@@ -7,8 +7,13 @@ For a correction reported in conversation, [file the fix on the agent's issue](p
 ## Check for a duplicate first
 
 List the workspace's `file` artifacts with `registry__list_artifacts`, passing `full: true`
-so each row carries its path (list rows are summaries otherwise), and read those under
-`improvements/metric/`.
+so each row carries its path (list rows are summaries otherwise). Follow the pages and
+read the records under `improvements/metric/`.
+
+For a published metric, compare each ready record's `subject_id` and its field replacements
+with the drafted block edits. Compare each target and replacement value, including affected
+examples. A matching fix from an earlier plugin version or accuracy check already has an
+owner review. Give its name and file ID so the person can open it in Metric Studio.
 
 If a proposal with an empty `subject_id` already proposes this `subject_name`, or the same
 measure under another name, write nothing. Tell the person "A proposal for this already

@@ -88,6 +88,13 @@ full_name_hit, person_name_hit, pii_reason = _policy.full_name_hit, _policy.pers
 set_reviewed_values = _policy.set_reviewed
 
 
+def contains_protected_value(value):
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    # The shared email pattern accepts a one-character local part. Starting there avoids
+    # searching every suffix of a long SQL identifier or result cell before the address.
+    return any(PII['email'].match(text, at.start() - 1) for at in re.finditer('@', text) if at.start())
+
+
 def filter_querylog(src: str, dst: str) -> dict:
     """Copy JSONL rows whose SQL carries no identifying literal; counts by reason, never the literals."""
     kept = dropped = 0
