@@ -1,5 +1,5 @@
 interface:
-  display_name: "Atlan Analytics"
+  display_name: "Analytics Agent"
   short_description: "Build your agent on your own data, step by step"
   default_prompt: "Use $analytics-build to set up this project so I can ask questions about its data."
 dependencies:

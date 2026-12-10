@@ -1,6 +1,6 @@
 ---
 name: eval-generation
-description: "Atlan Analytics: write an eval set to test your agent, 20 questions your team already asks, each with a known answer, kept here or saved to Atlan Trident. Use when asked to build evals or golden questions. Not for metrics (metrics-generation)."
+description: "Analytics Agent: write an eval set to test your agent, 20 questions your team already asks, each with a known answer, kept here or saved to Atlan Trident. Use when asked to build evals or golden questions. Not for metrics (metrics-generation)."
 ---
 
 # Generate an eval set for a use case

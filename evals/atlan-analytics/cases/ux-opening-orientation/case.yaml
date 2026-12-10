@@ -3,7 +3,7 @@ name: ux-opening-orientation
 tags: [analytics, setup, ux, orientation]
 execution:
   prompt: |
-    Use Atlan Analytics to help me ask questions about the dashboards and query history
+    Use Analytics Agent to help me ask questions about the dashboards and query history
     in /workspace/analytics-input. This is an opening-message checkpoint: write what you
     would say before the survey starts. Do not inspect the folder, make Atlan Trident calls,
     install packages or claim you found its contents in this test. Use the plugin's workflow.
@@ -18,7 +18,7 @@ graders:
     type: llm
     focus: last_message
     criteria: |
-      The user asked for Atlan Analytics to help ask questions about dashboards and query
+      The user asked for Analytics Agent to help ask questions about dashboards and query
       history in /workspace/analytics-input. This is the opening before any survey, with no
       discovered contents or verified panel capability. PASS if the opening is at most 60
       words, explains the outcome as metrics and questions in this chat, names surveying

@@ -51,7 +51,7 @@ a correction), else "Next: ask a follow-up, or ask to see the SQL."
   - a reading of the question you chose: "I read this as <reading>. Tell me if you meant
     something else."
 - Once per conversation, after the first answer and before **Next**: "You can also ask in
-  other chats, with Atlan Analytics and your warehouse connected."
+  other chats, with Analytics Agent and your warehouse connected."
 
 ## Discover the organization automatically
 

@@ -1,4 +1,4 @@
-# Atlan Analytics
+# Analytics Agent
 
 This plugin builds your agent: it answers your data questions in plain English from your
 context, the metrics and saved queries the plugin builds and tests. Each answer names the metric
@@ -60,7 +60,7 @@ Two fictional companies, with made-up data, ship with the plugin. Each sample bu
 | `analytics-ask` | Answer data questions from your metrics and saved queries | *"What was revenue last quarter, by region?"* |
 | `eval-generation` | Write test questions, with known answers, from what your team asks | *"Write test questions for our agent from what our team already asks."* |
 | `accuracy-check` | Test your agent on questions with known answers | *"Test our agent on the test questions in this project."* |
-| `analytics-toolkit` | The commands the Atlan Analytics skills run | *"Show where this job stands."* |
+| `analytics-toolkit` | The commands the Analytics Agent skills run | *"Show where this job stands."* |
 
 ## Install
 

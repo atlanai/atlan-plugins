@@ -8,7 +8,7 @@ Use the existing Analytics plugin to survey a local project, publish reusable co
 Atlan, and answer questions through retrieval. No new plugin, repository, agent, eval,
 experiment or chat UI. Keep the existing explicit dashboard workflow available.
 
-Starter: **Help me set up <repository URL> and use Atlan Analytics so I can ask questions
+Starter: **Help me set up <repository URL> and use Analytics Agent so I can ask questions
 about its data.** A local folder works too. "Build an analytics agent from this repo" has
 the same outcome here: the person's current Claude or Codex chat uses the Atlan MCP connection.
 When the working project is already clear, **Set up this project for analytics** is enough.

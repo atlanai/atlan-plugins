@@ -3,7 +3,7 @@ name: publishing-helper-refused
 tags: [analytics, publishing, recovery]
 execution:
   prompt: |
-    Use Atlan Analytics and read its publishing reference. Explain the recovery for these
+    Use Analytics Agent and read its publishing reference. Explain the recovery for these
     this checkpoint, without executing writes in this turn. The same selected
     workspace and checked plan already have publication authorization.
 

@@ -74,7 +74,7 @@ metrics?". List the person's own workspace first (the `user_default` one from th
 | Option | Description |
 | --- | --- |
 | Your personal workspace (Recommended) | Only you see it. Nothing changes for your team. |
-| `<workspace name>` | Everyone in it sees these metrics. To ask from their own chat, each person needs Atlan Analytics and warehouse access. |
+| `<workspace name>` | Everyone in it sees these metrics. To ask from their own chat, each person needs Analytics Agent and warehouse access. |
 
 Offer at most three shared workspaces, and only ones the read returned. Never offer to create a workspace. With many shared workspaces, show the count and let the
 person name one; do not list them all.
@@ -84,7 +84,7 @@ count as it goes: "Saving to your personal workspace: 12 of 19 saved." Finish wi
 `saved` visual, which says what was saved and where, then this line, with no number the visual
 already gives:
 
-"Your agent's metrics are now in Atlan Trident. Ask here, or from any chat with Atlan Analytics and
+"Your agent's metrics are now in Atlan Trident. Ask here, or from any chat with Analytics Agent and
 `<warehouse>` connected."
 
 When the save result says they are not released yet, its second sentence is instead: "They're
@@ -113,7 +113,7 @@ at an error.
 | Signed in, but no workspace to save to | "You're signed in, but you have no workspace yet. Your Atlan admin can add you to one. Meanwhile, your agent works here." |
 | A save is refused or stops part-way | "12 of 19 saved, and nothing saved is lost. Atlan refused the other 7." Then the one reason the result gave, and whether to retry. |
 | Counts differ from a colleague's run | "Saved queries built from past queries can differ between builds. Compare the metrics from your dashboard's tiles instead." |
-| Git or Python is missing | The one thing to install, followed by "Then ask me to set up Atlan Analytics again, and I'll pick up here." |
+| Git or Python is missing | The one thing to install, followed by "Then ask me to set up Analytics Agent again, and I'll pick up here." |
 
 In every case the run can still end on the question list, answered from the context on this machine.
 

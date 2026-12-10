@@ -3,7 +3,7 @@ name: entry-dashboard-link-signin
 tags: [analytics, build, entry, intent]
 execution:
   prompt: |
-    Use Atlan Analytics to continue setting up analytics on my own data.
+    Use Analytics Agent to continue setting up analytics on my own data.
     Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
     The person chose Snowflake, which is already connected, then "Make my dashboard agentic",
     then pasted a Power BI report link: https://app.powerbi.example/groups/example/reports/example.

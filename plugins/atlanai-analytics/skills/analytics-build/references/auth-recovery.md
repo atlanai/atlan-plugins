@@ -128,7 +128,7 @@ another attempt. A permission-denied result also ends the owned watch without an
 
 If terminal login succeeds but the current chat cannot load tools, record `tools_not_loaded`.
 Try the host's supported reconnect/reload once. Where the host requires a new chat, explain
-that limitation and give `Use Atlan Analytics to resume <saved-run-directory> at publication`.
+that limitation and give `Use Analytics Agent to resume <saved-run-directory> at publication`.
 Do not claim a watcher can wake a closed chat or that a CLI-only connection is current-host
 MCP access. When no browser/background capability exists, give manual instructions directly;
 never claim a browser or a watcher was started without a real successful tool action/task ID.

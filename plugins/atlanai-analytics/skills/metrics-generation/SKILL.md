@@ -1,6 +1,6 @@
 ---
 name: metrics-generation
-description: "Atlan Analytics: build, test, change or save metrics and saved queries from dashboards, BI files, models or past queries (query history). Use when asked to refresh, fix, propose or publish a metric. Not for answering a data question (analytics-ask)."
+description: "Analytics Agent: build, test, change or save metrics and saved queries from dashboards, BI files, models or past queries (query history). Use when asked to refresh, fix, propose or publish a metric. Not for answering a data question (analytics-ask)."
 ---
 
 # Generate, check, edit and save metrics
