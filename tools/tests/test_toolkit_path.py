@@ -1,5 +1,6 @@
 """Every toolkit result names the exact command that runs the toolkit, so a new turn never rebuilds the path."""
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,28 @@ class ToolkitPathTest(unittest.TestCase):
             out = subprocess.run([sys.executable, str(TOOLKIT), '--folder', folder, 'job', 'state'],
                                  capture_output=True, text=True)
         result = json.loads(out.stdout)
-        self.assertEqual(result['toolkit'], f'python3 "{TOOLKIT.resolve()}"')
+        self.assertEqual(shlex.split(result['toolkit']), ['python3', str(TOOLKIT.resolve()), '--folder', str(Path(folder).resolve())])
+
+    def test_failures_supply_a_stop_print_or_a_flow_move(self):
+        sys.path.insert(0, str(TOOLKIT.parent))
+        import toolkit
+        from kit.flow import FlowError
+        from kit.account import APIError
+        for error in (APIError(403, 'registry:/artifacts/metric/private'),):
+            got = toolkit.failure_reply(error, 'refused')
+            self.assertEqual(got['next'], {'kind': 'stop'})
+            self.assertEqual(got['print'], str(error))
+            self.assertIn('Never compose options', got['relay'])
+            self.assertNotIn('registry:', got['print'])
+        for error in (FlowError('Choose a firm first.'), ValueError('Unreadable input.')):
+            got = toolkit.failure_reply(error, 'refused')
+            self.assertNotIn('print', got)
+            self.assertEqual(got['next'], {'kind':'command','run':'job state'})
+            self.assertIn('retry silently', got['relay'])
+        move = {'kind': 'question', 'run': 'demo.improve.sign_in'}
+        got = toolkit.failure_reply(FlowError('Sign in first.', move), 'refused')
+        self.assertEqual(got['next'], move)
+        self.assertNotIn('print', got)
 
     def test_folder_is_taken_before_the_noun_or_after_the_verb(self):
         # Desktop session, PR 270 at 2c94a2a9 (2026-12-04 19:48:09): `toolkit.py job state --folder .` failed
@@ -39,7 +61,10 @@ class ToolkitPathTest(unittest.TestCase):
             got = [json.loads(subprocess.run(argv, capture_output=True, text=True).stdout) for argv in runs]
         self.assertEqual([g['status'] for g in got], ['blocked', 'error'])
         for g in got:
-            self.assertEqual(g['toolkit'], f'python3 "{TOOLKIT.resolve()}"')
+            expected = ['python3', str(TOOLKIT.resolve())]
+            if g['status'] == 'error':
+                expected += ['--folder', str(Path(folder).resolve())]
+            self.assertEqual(shlex.split(g['toolkit']), expected)
 
 
 class CheckResultsNameTheToolkit(unittest.TestCase):
@@ -57,7 +82,7 @@ class CheckResultsNameTheToolkit(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             kit.job.save_job(folder, {'name': 'demo', 'flow': 'f.json'})
             job = json.loads(next((Path(folder) / '.atlan-analytics').glob('*-job.json')).read_text())
-        self.assertEqual(job['toolkit'], f'python3 "{TOOLKIT.resolve()}"')
+        self.assertEqual(__import__('shlex').split(job['toolkit']), ['python3', str(TOOLKIT.resolve()), '--folder', str(Path(folder).resolve())])
         for module, argv, func in ((accuracy, ['result', '--evals', 'ev'], 'cmd_result'),
                                    (accuracy, ['fixes', '--evals', 'ev', '--file', 'f'], 'cmd_fixes')):
             for found, named in ((job, True), (None, False)):

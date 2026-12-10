@@ -16,7 +16,7 @@ class FlowError(Exception):
 
 
 CONDITIONS = ('step', 'picked', 'job')
-EFFECTS = ('storage.keep_local', 'job.flag', 'check.yes', 'check.skip')   # job.flag: sets the job flag the option names in `flag`;
+EFFECTS = ('storage.keep_local', 'job.flag', 'check.yes', 'check.skip', 'improvement.pick')   # job.flag: sets the job flag the option names in `flag`;
 # check.yes: the person's yes to the set a check shows, kept as the job's `check_picked` until the next pick;
 # check.skip: the set is left for now, marked in its folder so a resumed job does not ask it again
 OPTION_SOURCES = ('samples', 'given')   # given: composed by a skill's own command, passed in with --options
@@ -25,7 +25,7 @@ OPTION_SOURCES = ('samples', 'given')   # given: composed by a skill's own comma
 # names in `then` where the flow goes once the reply comes: the way back is the flow's, never the model's memory
 # (demo-off-script, 2026-12-03: a wait whose way back lived in another option's say was not followed back).
 NEXT_KINDS = ('command', 'question', 'skill', 'reference', 'wait', 'stop')
-COMMANDS = ('job start', 'job state', 'job tasks', 'question get', 'question choose', 'question aside', 'source samples', 'source add',
+COMMANDS = ('account check', 'account login', 'account access', 'improvement check', 'workspace check', 'agent check', 'agent prepare', 'improvement apply', 'improvement revise', 'improvement undo', 'improvement publish', 'improvement unpublished', 'issue skip', 'issue reopen', 'issue keep', 'check start', 'check collect', 'check explain', 'regress start', 'regress collect', 'regress explain', 'regress skip', 'job start', 'job state', 'job tasks', 'question get', 'question choose', 'question aside', 'source samples', 'source add',
             'metrics configure', 'metrics step', 'metrics edit', 'milestone show', 'answer record')
 # Other skills' commands whose results move a flow's task list (each result carries `tasks`), by skill: what a task's
 # `done_by: skill:<skill> <COMMAND>` may name.
@@ -38,7 +38,7 @@ def load_flow(path):
         flow = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
         raise FlowError(f'Cannot read the flow {path}: {error}') from None
-    problems = check_flow(flow)
+    problems = check_flow(flow, path.parent / 'assets')
     if problems:
         raise FlowError(f'{path.name} is not a valid flow: ' + '; '.join(problems))
     flow['_dir'] = str(path.parent)
@@ -84,9 +84,25 @@ def outside_skill(path):
     return path.startswith('skills/') or Path(path).is_absolute()
 
 
-def check_flow(flow):
+def offered_samples(samples):
+    """How many samples a card with options_from samples offers: those with a picker. None when the flow has no
+    sample folder beside it."""
+    if samples is None or not Path(samples).is_dir():
+        return None
+    count = 0
+    for path in Path(samples).glob('*/demo.json'):
+        try:
+            d = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if 'picker' in d:
+            count += 1
+    return count
+
+
+def check_flow(flow, samples=None):
     """Every condition, question, move, effect and source a flow names must be one the toolkit knows. A same_as move
-    is resolved here first, in place."""
+    is resolved here first, in place. `samples`, the flow's sample folder, counts the options a samples card offers."""
     problems = []
     for key in ('job', 'stages', 'questions'):
         if key not in flow:
@@ -97,6 +113,18 @@ def check_flow(flow):
     questions = {k: q for k, q in flow['questions'].items() if not k.startswith('_')}
 
     def cond(c, where):
+        if isinstance(c, list):
+            if not c:
+                problems.append(f'{where}: a condition list cannot be empty')
+            for part in c:
+                if isinstance(part, list):
+                    problems.append(f'{where}: conditions cannot contain nested lists')
+                else:
+                    cond(part, where)
+            return
+        if not isinstance(c, str) or not re.fullmatch(r'!?[a-z]+:[^:]+', c):
+            problems.append(f'{where}: invalid condition {c!r}')
+            return
         kind = c.lstrip('!').partition(':')[0]
         if kind not in CONDITIONS:
             problems.append(f'{where}: unknown condition {c!r} (kinds: {", ".join(CONDITIONS)})')
@@ -104,6 +132,17 @@ def check_flow(flow):
     def move(m, where):
         if m is None:
             return
+        if isinstance(m, list):
+            if not m:
+                problems.append(f'{where}: a move list cannot be empty')
+            for item in m:
+                if not isinstance(item, dict):
+                    problems.append(f'{where}: a move list contains only moves')
+                else:
+                    move(item, where)
+            return
+        if isinstance(m, dict) and 'when' in m:
+            cond(m['when'], where)
         if not isinstance(m, dict) or m.get('kind') not in NEXT_KINDS:
             problems.append(f'{where}: a move is {{"kind": {"|".join(NEXT_KINDS)}, "run", "say"}}')
         elif m['kind'] == 'question' and m.get('run') not in questions:
@@ -120,20 +159,68 @@ def check_flow(flow):
         # at aa79bcd8, turn 11).
         if isinstance(m, dict) and m.get('kind') == 'wait' and not m.get('print'):
             problems.append(f'{where}: a wait move asks its question in print, the words to show')
+        if isinstance(m, dict) and 'requires' in m:
+            requirements(m['requires'], where)
         if isinstance(m, dict) and 'then' in m:
             for t in m['then'] if isinstance(m['then'], list) else [m['then']]:
                 if isinstance(t, dict) and t.get('when'):
                     cond(t['when'], f'{where} then')
                 move(t, f'{where} then')
 
-    for stage in flow['stages'].get('stages', []):
+    picked_facts = {'job:dataset' for q in questions.values() if q.get('sets') == 'sample'}
+    picked_facts.update('job:' + o['flag'] for q in questions.values() for o in options_of(q)
+                        if o.get('effect') == 'job.flag' and isinstance(o.get('flag'), str))
+
+    def requirements(reqs, where):
+        if not isinstance(reqs, list):
+            problems.append(f'{where}: prerequisites must be an ordered list')
+            return
+        for req in reqs:
+            if not isinstance(req, dict) or not isinstance(req.get('fact'), str):
+                problems.append(f'{where}: prerequisite needs a fact')
+                continue
+            fact = req.get('fact', '')
+            cond(fact, where)
+            if not fact.startswith('job:') or (any(x in fact for x in (' ', '_checked', '_completed')) or bool(set(fact.removeprefix('job:').split('_')) & {'check','prepare','apply','register','find','create','save'})):
+                problems.append(f'{where}: prerequisite must name a fact, not an action')
+            if not req.get('else') or (not req.get('check') and fact not in picked_facts):
+                problems.append(f'{where}: prerequisite needs check and else (only a pick-held fact omits check)')
+            if isinstance(req.get('else'), list) and req['else'] and (not isinstance(req['else'][-1], dict) or 'when' in req['else'][-1]):
+                problems.append(f'{where}: an else list ends on a move without when, so a repair always applies')
+            if req.get('check'):
+                move({'kind': 'command', 'run': req['check']}, where)
+            move(req.get('else'), where)
+
+    groups = [v for k, v in flow['stages'].items() if isinstance(v, dict) and 'stages' in v]
+    for group in groups:
+        cond(group.get('enters_when'), 'stage group')
+        requirements(group.get('requires', []), 'stage group')
+    all_stages = flow['stages'].get('stages', []) + [s for g in groups for s in g['stages']]
+    for stage in all_stages:
         where = f'stage {stage.get("id")}'
         for c in stage.get('done_when', []) + entry(stage):
             cond(c, where)
-        for qid in stage.get('questions', []):
-            if qid not in questions:
+        for item in stage.get('questions', []):
+            qid = item.get('id') if isinstance(item, dict) else item
+            if isinstance(item, dict):
+                if set(item) != {'id', 'when'}:
+                    problems.append(f'{where}: a conditional question has id and when')
+                cond(item.get('when'), where)
+                when = item.get('when')
+                conditions = when if isinstance(when, list) else [when]
+                if conditions and all(isinstance(c, str) and (c.lstrip('!').startswith('step:') or c.endswith(('_checked', '_completed')) or any(c.lstrip('!') in other.get('done_when', []) for other in all_stages if other is not stage)) for c in conditions):
+                    problems.append(f'{where}: question order belongs in structure, not another step completion flag')
+            if not isinstance(qid, str) or qid not in questions:
                 problems.append(f'{where}: no question {qid}')
-        move(stage.get('next'), where)
+        if 'next' in stage:
+            problems.append(f'{where}: stage work is does, not next')
+        move(stage.get('does'), where)
+        reason = stage.get('reason')
+        if reason:
+            if not isinstance(reason, dict) or set(reason) != {'record', 'ask'} or not all(isinstance(v, str) and v for v in reason.values()):
+                problems.append(f'{where}: reason needs record and ask')
+            else:
+                move({'kind': 'command', 'run': reason['record']}, where)
         move(stage.get('after'), f'{where} after')
     for command, c in flow['stages'].get('requires', {}).items():
         cond(c, f'requires {command}')
@@ -158,13 +245,27 @@ def check_flow(flow):
     for qid, q in questions.items():
         if q.get('options_from') and q['options_from'] not in OPTION_SOURCES:
             problems.append(f'{qid}: unknown options_from {q["options_from"]!r}')
+        if 'retry_text' in q and (not isinstance(q['retry_text'], str) or not q['retry_text'] or 'composed_by' in q
+                                  or q.get('options_from') == 'given'
+                                  or not any((o.get('leads_to') or {}).get('kind') == 'command' for o in options_of(q))):
+            problems.append(f'{qid}: retry_text is a fixed line for a card with an option that runs a command')
         if 'composed_by' in q and not isinstance(q['composed_by'], dict):
             problems.append(f'{qid}: composed_by names a helper as {{"helper", "kind"}}')
+        # A card asked of the person offers at least two options, counting only those always shown: with one, the
+        # question tool is dropped and the card is only printed (demo.improve.pick_agent, manual test 2026-12-09).
+        # Composed options are counted when the card is asked; a card with none is printed (a score, a closing).
+        if 'composed_by' not in q and q.get('options_from') != 'given':
+            fixed = sum(1 for o in options_of(q) if not o.get('hidden') and not o.get('show_when'))
+            offered = offered_samples(samples) if q.get('options_from') == 'samples' else 0
+            if (fixed or q.get('options_from')) and offered is not None and fixed + offered < 2:
+                problems.append(f'{qid}: a card asked of the person needs at least 2 options; it offers {fixed + offered}')
         move(q.get('leads_to'), qid)
         move(q.get('typed'), f'{qid} typed')
         for o in options_of(q):
             if o.get('effect') and o['effect'] not in EFFECTS:
                 problems.append(f'{qid}.{o["id"]}: unknown effect {o["effect"]!r}')
+            elif o.get('effect') == 'improvement.pick' and o['id'] not in ('apply','change','skip','retry','undo','keep'):
+                problems.append(f'{qid}.{o["id"]}: an improvement.pick option is named for its action (apply, skip, retry, undo, keep)')
             elif o.get('effect') == 'job.flag' and not o.get('flag'):
                 problems.append(f'{qid}.{o["id"]}: a job.flag effect names its flag')
             if o.get('show_when'):
@@ -177,6 +278,8 @@ def completer(done_by, questions):
     """Why a task's `done_by` names nothing that completes it, or None: a question of the flow, a toolkit command, or a
     command of another skill the toolkit knows."""
     kind, _, what = str(done_by or '').partition(':')
+    if kind == 'job' and re.fullmatch(r'[a-z][a-z0-9_]*', what):
+        return None
     if kind == 'question' and what in questions:
         return None
     if kind == 'command' and what in COMMANDS:
@@ -211,12 +314,17 @@ def options_of(q):
 
 
 def holds(cond, job, done):
+    if isinstance(cond, list):
+        return all(holds(c, job, done) for c in cond)
     negate = cond.startswith('!')
     kind, _, name = cond.lstrip('!').partition(':')
     if kind == 'step':
         result = done.get(name) == 'completed'
     elif kind == 'job':
-        result = bool(job.get(name))
+        value = job
+        for part in name.split('.'):
+            value = value.get(part) if isinstance(value, dict) else None
+        result = bool(value)
     elif kind == 'picked':
         qid, _, opt = name.rpartition('.') if name.count('.') > 2 else (name, '', '')
         result = job['picks'].get(qid) == opt if opt else name in job['picks']
@@ -231,7 +339,10 @@ def fill(text, ctx, sample=None):
     def value(m):
         key = m.group(1)
         if not key.startswith('sample.'):
-            return str(ctx.get(key, m.group(0)))
+            value = ctx
+            for part in key.split('.'):
+                value = value.get(part) if isinstance(value, dict) else None
+            return str(value) if value is not None else m.group(0)
         if sample is None:
             raise FlowError('Pick a sample first, then ask this.')
         found = sample
@@ -241,3 +352,51 @@ def fill(text, ctx, sample=None):
             raise FlowError(f"The picked sample's demo.json has no {key[len('sample.'):]}, which {m.group(0)} reads.")
         return '\n'.join(str(x) for x in found) if isinstance(found, list) else str(found)
     return re.sub(r'\{(\w+(?:\.\w+)*)\}', value, text)
+
+
+def due_questions(stage, job, done):
+    """Conditional questions are due only while true and unpicked; legacy repeat cards stay repeatable."""
+    due = []
+    for item in stage.get('questions', []):
+        if isinstance(item, dict):
+            if holds(item['when'], job, done):
+                due.append(item['id'])
+        elif item not in job['picks'] or stage.get('repeat'):
+            due.append(item)
+    return due
+
+
+def active_group(job, done):
+    return next((g for g in job['_flow']['stages'].values() if isinstance(g, dict) and 'stages' in g
+                 and holds(g['enters_when'], job, done)), None)
+
+
+def prerequisite_move(requirements, job, done):
+    """First unmeasured fact, otherwise its repair, recursively resolving that repair's prerequisites."""
+    for req in requirements:
+        fact = req['fact']
+        if req.get('check') and fact not in job.get('measured', {}):
+            return {'kind': 'command', 'run': req['check']}
+        if not holds(fact, job, done):
+            # An else written as a list of moves takes the first whose `when` holds, as a move's `then` does: the agent
+            # card, or the sample's card once "Set up a new demo agent" was picked on it.
+            repair = then_of({'then': req['else']}, job, done) if isinstance(req['else'], list) else req['else']
+            if repair is None:
+                raise FlowError(f'No repair of {fact} applies: give its else list a last move without when.')
+            return prerequisite_move(repair.get('requires', []), job, done) or {k:v for k,v in repair.items() if k != 'requires'}
+    return None
+
+
+def pending_prerequisite(job, done):
+    group = active_group(job, done)
+    return prerequisite_move(group.get('requires', []), job, done) if group else None
+
+
+def measure(job, fact, value):
+    job[fact.removeprefix('job:')] = value
+    job.setdefault('measured', {})[fact] = True
+
+
+def invalidate(job):
+    job.pop('measured', None)
+    job.pop('expect', None)

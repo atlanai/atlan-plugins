@@ -314,6 +314,7 @@ class DemoFlow(unittest.TestCase):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         job = kit.job.load_job(self.folder)
         job['expect'] = 'demo.wrap.close'
+        job['last_card'] = 'demo.wrap.close'  # fixture: closing print was already returned
         kit.job.save_job(self.folder, job)
         for pick in ('x', '1'):
             with self.assertRaisesRegex(kit.flow.FlowError, 'offers no options'):
@@ -322,6 +323,7 @@ class DemoFlow(unittest.TestCase):
 
     def test_a_pick_the_question_does_not_offer_is_refused(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         with self.assertRaisesRegex(kit.flow.FlowError, "has no option 'nope'"):
             kit.questions.choose(self.folder, 'demo.setup.pick_demo.nope')
         picked = kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
@@ -357,6 +359,7 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual([o['label'] for o in card['ask_native']['options']], [line.split(':')[0] for line in card['print'].split('\n')[-3:]])
         picked = kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         self.assertEqual(picked['next'], {'kind': 'question', 'run': 'demo.setup.ready_to_build'})
+        kit.questions.get_question(self.folder, 'demo.setup.ready_to_build')
         started = kit.questions.choose(self.folder, 'demo.setup.ready_to_build.start')
         self.assertEqual(started['next'], {'kind': 'command', 'run': 'source add --sample yard'})
         self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
@@ -365,13 +368,14 @@ class DemoFlow(unittest.TestCase):
         # PR 270 design review #6: the toolkit named the welcome as a text source of its own; the text is the sample's.
         sample = json.loads((SKILL / 'assets/yard/demo.json').read_text())
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         card = kit.questions.get_question(self.folder, 'demo.setup.ready_to_build')
         self.assertTrue(card['print'].startswith('\n'.join(sample['welcome']).strip() + '\n'), card['print'][:80])
         stopped = kit.questions.choose(self.folder, 'demo.setup.ready_to_build.not_now')
         self.assertEqual(stopped['print'], 'See the firm any time: ' + sample['facts']['ready']['tour'])
         self.assertEqual(stopped['next'], {'kind': 'stop'})
-        self.assertIn('End your message with print exactly', stopped['relay'])
+        self.assertIn('Your entire message is print verbatim', stopped['relay'])
         with self.assertRaisesRegex(kit.flow.FlowError, 'has no facts.nope'):
             kit.flow.fill('{sample.facts.nope}', {}, sample)
         with self.assertRaisesRegex(kit.flow.FlowError, 'Pick a sample first'):
@@ -380,6 +384,7 @@ class DemoFlow(unittest.TestCase):
     def test_a_cards_sample_facts_are_read_by_field_and_the_toolkit_names_none(self):
         sample = json.loads((SKILL / 'assets/box-office/demo.json').read_text())
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         kit.questions.choose(self.folder, 'demo.setup.pick_demo.box-office')
         job = kit.job.load_job(self.folder)
         job['expect'] = 'demo.scope.build_from'
@@ -397,6 +402,7 @@ class DemoFlow(unittest.TestCase):
         kit.job.save_job(self.folder, job)
         calls = []
         with mock.patch.object(kit.questions, 'project', side_effect=lambda *a, **k: calls.append(a) or {}):
+            kit.questions.get_question(self.folder, 'demo.ask.after_answer', free_text='The result is ready.')
             kit.questions.choose(self.folder, 'demo.ask.after_answer.dashboard_built')
         self.assertTrue(kit.job.load_job(self.folder)['dashboard_built'])
         self.assertEqual(calls, [(str(self.folder / 'run'), 'journey', 'dashboard', '--answer', 'built')])
@@ -408,12 +414,15 @@ class DemoFlow(unittest.TestCase):
 
     def test_a_typed_reply_is_recorded_where_the_question_takes_one(self):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         with self.assertRaisesRegex(kit.flow.FlowError, 'takes no typed reply'):
             kit.questions.choose(self.folder, 'demo.setup.pick_demo', typed='the fast one')
         job = kit.job.load_job(self.folder)
         job['picks'].update({'demo.setup.pick_demo': 'yard'})
         job['expect'] = 'demo.ask.ready'
         kit.job.save_job(self.folder, job)
+        with mock.patch.object(kit.questions, 'project', return_value={'question': 'Ask a question.', 'options': []}):
+            kit.questions.get_question(self.folder, 'demo.ask.ready')
         typed = kit.questions.choose(self.folder, 'demo.ask.ready', typed='Which job lost the most?')
         self.assertEqual(typed['next']['kind'], 'skill')
         self.assertIn("answer record --question - with it on stdin (<<'EOF')", typed['next']['say'])
@@ -501,6 +510,7 @@ class DemoFlow(unittest.TestCase):
         # Codex final round, PR 270 at 1d64d777, 2026-12-03: `source add` handed over its chip with the next question,
         # and the model wrote its own sentence and the card, without the chip.
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         job = kit.job.load_job(self.folder)
         added = kit.job.reply(self.folder, job, {'status': 'ok', 'show_first': '▤ 10 tables'},
@@ -516,6 +526,7 @@ class DemoFlow(unittest.TestCase):
         # Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: the desktop app draws the chip with show_widget, so `source
         # add` returned it as HTML, and the native question "What should I build your agent from?" began with its CSS.
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         job = kit.job.load_job(self.folder)
         widget = ('<style>.a{color-scheme:light dark}</style><div class="a oc" role="note" '
@@ -670,6 +681,9 @@ class DemoFlow(unittest.TestCase):
         job = kit.job.load_job(self.folder)
         job['expect'] = 'demo.check.after_score'
         kit.job.save_job(self.folder, job)
+        result = self.folder / 'score.json'
+        result.write_text(json.dumps({'text': 'Accuracy: 100%.', 'question': 'What next?', 'options': []}))
+        kit.questions.get_question(self.folder, 'demo.check.after_score', options=str(result), free_text='The result is ready.')
         done = kit.questions.choose(self.folder, 'demo.check.after_score.done')
         self.assertEqual(done['next'], {'kind': 'question', 'run': 'demo.wrap.close'})
         with mock.patch.object(kit.questions, 'project', return_value={'text': 'Your agent is built and ready.'}):
@@ -1023,7 +1037,7 @@ class DemoFlow(unittest.TestCase):
                 mock.patch.object(kit.metrics, 'engine', return_value=(0, 'chip', {'status': 'complete'}, '')):
             configured = kit.metrics.configure_metrics(self.folder, 'dashboard')
             stepped = kit.metrics.step_metrics(self.folder, 'm')
-        self.assertEqual(configured['next'], stage['next'])
+        self.assertEqual(configured['next'], stage['does'])
         self.assertEqual(stepped['next']['say'], 'after')
         self.assertNotIn("'build'", (TOOLKIT / 'scripts/kit/metrics.py').read_text())
 
@@ -1085,6 +1099,8 @@ class DemoFlow(unittest.TestCase):
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
         job = kit.job.load_job(self.folder)
         job['picks'].update(picks)
+        if picks.get('demo.setup.pick_demo'):
+            job['dataset'] = picks['demo.setup.pick_demo']
         kit.job.save_job(self.folder, job)
         listed = ({k: 'completed' for k in done}, {})
         for module in (kit.job, kit.questions):
@@ -1124,6 +1140,8 @@ class DemoFlow(unittest.TestCase):
                 job = kit.job.load_job(self.folder)
                 job['run_dir'] = str(self.folder / 'no-run-yet')   # a job flag is set once there is a run
                 kit.job.save_job(self.folder, job)
+                job['last_card'] = qid  # fixture isolates the option's routing from card composition
+                kit.job.save_job(self.folder, job)
                 kit.questions.choose(self.folder, f'{qid}.{oid}')
                 for card in named:
                     try:
@@ -1141,6 +1159,7 @@ class DemoFlow(unittest.TestCase):
         job = kit.job.load_job(self.folder)
         job.update(run_dir=str(self.folder / 'no-run-yet'), dataset='yard')
         kit.job.save_job(self.folder, job)
+        kit.questions.get_question(self.folder, 'demo.ask.after_answer', free_text='The result is ready.')
         kit.questions.choose(self.folder, 'demo.ask.after_answer.check')
         ask = self.folder / 'set.json'
         ask.write_text(json.dumps({'question': 'Test your agent on these 8 questions?', 'options': [
@@ -1166,6 +1185,7 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(kit.job.load_job(self.folder)['check_picked'], 'demo.check.run_set.test')
         job = kit.job.load_job(self.folder)
         job['given']['demo.check.pick_fixes'] = ['1', 'keep']
+        job['last_card'] = 'demo.check.pick_fixes'  # fixture: this composed card has been returned
         kit.job.save_job(self.folder, job)
         kit.questions.choose(self.folder, 'demo.check.pick_fixes.keep')
         self.assertNotIn('check_picked', kit.job.load_job(self.folder))
@@ -1242,6 +1262,7 @@ class DemoFlow(unittest.TestCase):
         job = kit.job.load_job(self.folder)
         job['run_dir'] = str(self.folder / 'no-run-yet')
         kit.job.save_job(self.folder, job)
+        kit.questions.get_question(self.folder, 'demo.ask.after_answer', free_text='The result is ready.')
         kit.questions.choose(self.folder, 'demo.ask.after_answer.check')
         ask = self.folder / 'ask.json'
         ask.write_text(json.dumps({**({'question': question} if question else {}), 'text': '1. Net revenue: a rule.', 'options': [
@@ -1284,10 +1305,11 @@ class DemoFlow(unittest.TestCase):
         self.assertIn('demo.rule.pick_change.own: a wait move asks its question in print, the words to show',
                       kit.flow.check_flow(flow))
         self.at(['sources', 'test', 'save', 'ask'], **{'demo.setup.pick_demo': 'yard', 'demo.save.where_to_keep': 'local'})
+        kit.questions.get_question(self.folder, 'demo.rule.pick_change', free_text='The result is ready.')
         own = kit.questions.choose(self.folder, 'demo.rule.pick_change.own')
         self.assertEqual(own['print'], 'Which metric should I change, and what should it count instead?')
         self.assertNotIn('print', own['next'])
-        self.assertIn('End your message with print exactly as it is', own['relay'])
+        self.assertIn('Your entire message is print verbatim', own['relay'])
 
     def test_an_off_script_reply_at_the_save_card_is_answered_then_the_card_again(self):
         # demo-off-script (2026-12-03), turn 5: a data question at the save card; the card was never asked again.
@@ -1339,6 +1361,7 @@ class DemoFlow(unittest.TestCase):
         job = kit.job.load_job(self.folder)
         job['expect'] = 'demo.ask.after_answer'
         kit.job.save_job(self.folder, job)
+        kit.questions.get_question(self.folder, 'demo.ask.after_answer', free_text='The result is ready.')
         typed = kit.questions.choose(self.folder, 'demo.ask.after_answer', typed='How does that split by month?')
         self.assertEqual(typed['next']['kind'], 'skill', 'their question at a card that takes it is its typed reply')
         self.assertIn("answer record --question - with it on stdin (<<'EOF')", typed['next']['say'])
@@ -1408,6 +1431,7 @@ class DemoFlow(unittest.TestCase):
     def test_a_rule_change_in_their_words_ends_on_the_next_question(self):
         # demo-off-script (2026-12-03), turn 11: the edits' string `next` ended the turn on the model's own summary.
         self.at(['sources', 'test', 'save', 'ask'], **{'demo.setup.pick_demo': 'yard', 'demo.save.where_to_keep': 'local'})
+        kit.questions.get_question(self.folder, 'demo.rule.pick_change', free_text='The result is ready.')
         own = kit.questions.choose(self.folder, 'demo.rule.pick_change.own')
         self.assertEqual(own['next']['kind'], 'wait')
         self.assertEqual(own['next']['then']['then'], {'kind': 'question', 'run': 'demo.ask.after_answer'})
@@ -1417,6 +1441,7 @@ class DemoFlow(unittest.TestCase):
         job = kit.job.load_job(self.folder)
         job['picks'].update({'demo.save.where_to_keep': 'atlan', 'demo.ask.after_answer': 'change_rule'})
         kit.job.save_job(self.folder, job)
+        kit.questions.get_question(self.folder, 'demo.rule.pick_change', free_text='The result is ready.')
         kit.questions.choose(self.folder, 'demo.rule.pick_change.proposed')
         self.assertEqual(self.edited()['next']['run'], 'demo.rule.save_to_trident', 'saved to Atlan Trident: its own card')
 
@@ -1829,6 +1854,7 @@ class DemoFlow(unittest.TestCase):
         kit.job.save_job(self.folder, job)
         with mock.patch.object(kit.job, 'project', return_value={}), \
                 mock.patch.object(kit.questions, 'project', return_value={}):
+            kit.questions.get_question(self.folder, 'demo.ask.after_answer', free_text='The result is ready.')
             say = kit.questions.choose(self.folder, 'demo.ask.after_answer.check')['next']['say']
         folder = str(self.folder.resolve())
         self.assertIn(f'CHECK start --project "{folder}" --run "{run}" --questions 8', say)
@@ -1851,6 +1877,7 @@ class DemoFlow(unittest.TestCase):
             st = kit.job.state(self.folder)
             self.assertEqual(st['phase'], 'build')
             self.assertEqual([t['id'] for t in st['tracker']], build)
+            kit.questions.get_question(self.folder, 'demo.ask.after_answer', free_text='The result is ready.')
             picked = kit.questions.choose(self.folder, 'demo.ask.after_answer.check')
             st = picked['state']
             check_items = ['check_questions', 'check_run', 'check_score']
@@ -1859,7 +1886,7 @@ class DemoFlow(unittest.TestCase):
             self.assertIn('now holds only the tracker\'s items', st['tasks'])
             self.assertIn('remove every other item', st['tasks'])
             self.assertIn(kit.job.TRACKER_ONLY, st['tasks'])
-            self.assertTrue(picked['relay'].startswith('Before anything else: The task list now holds only'))
+            self.assertTrue(picked['relay'].startswith('Tool calls only until the next card. Do not quote these instructions: The task list now holds only'))
             # Back at the demo's cards after the check: the build's items are never handed over again.
             back = kit.job.state(self.folder)
             self.assertEqual((back['phase'], [x['id'] for x in back['tracker']]), ('check', check_items))
@@ -1868,7 +1895,7 @@ class DemoFlow(unittest.TestCase):
         flow['tasks']['demo.task.ask']['phase'] = 'wrap'
         del flow['tasks']['demo.task.save']['phase']
         problems = ' '.join(kit.flow.check_flow(flow))
-        self.assertIn("demo.task.ask: phase 'wrap' is not one of stages.phases (build, check)", problems)
+        self.assertIn("demo.task.ask: phase 'wrap' is not one of stages.phases (build, check, improve)", problems)
         self.assertIn('demo.task.save: phase None', problems)
         flow['stages']['phases']['check'] = 'checked:yes'
         self.assertIn("phase check: unknown condition 'checked:yes'", ' '.join(kit.flow.check_flow(flow)))
@@ -1946,7 +1973,7 @@ class DataFormats(unittest.TestCase):
 
     def test_the_flow_schema_and_the_toolkit_know_the_same_names(self):
         d = self.schema('flow')['$defs']
-        kinds = re.search(r'\(([^)]*)\)', d['condition']['pattern']).group(1).split('|')
+        kinds = re.search(r'\(([^)]*)\)', d['single_condition']['pattern']).group(1).split('|')
         self.assertEqual(tuple(kinds), kit.flow.CONDITIONS)
         self.assertEqual(tuple(d['move']['properties']['kind']['enum']), kit.flow.NEXT_KINDS)
         self.assertEqual(tuple(d['option']['properties']['effect']['enum']), kit.flow.EFFECTS)

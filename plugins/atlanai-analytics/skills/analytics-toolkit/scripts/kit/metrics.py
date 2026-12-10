@@ -37,7 +37,7 @@ def configure_metrics(folder, sources):
     job.pop('engine_prepared', None)
     save_job(folder, job)
     return reply(folder, job, {'status': 'ok', 'config': cfg.get('config'), 'engine_run': cfg.get('engine_run'),
-                               'runtime': job.get('runtime')}, stage.get('next'))
+                               'runtime': job.get('runtime')}, stage.get('does'))
 
 
 def engine_dir(job):

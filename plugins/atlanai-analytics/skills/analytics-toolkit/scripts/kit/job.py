@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from kit.flow import FlowError, entry, holds, fill, load_flow
+from kit.flow import FlowError, entry, holds, fill, load_flow, then_of, due_questions, active_group, pending_prerequisite, invalidate
 
 # A call into another skill: the run's files are still read and written through analytics-build's helpers
 # (project.py and the modules beside it) until PR #275 moves the skills onto the toolkit and removes it.
@@ -34,6 +34,10 @@ def run(cmd, python=sys.executable):
     out = proc.stdout.strip()
     if proc.returncode != 0:
         raise FlowError((proc.stderr or out).strip()[-600:] or f'{cmd[0]} failed')
+    try:
+        return json.loads(out) if out else {}
+    except json.JSONDecodeError:
+        pass
     try:
         return json.loads(out.splitlines()[-1]) if out else {}
     except (json.JSONDecodeError, IndexError):
@@ -67,10 +71,19 @@ def job_path(folder, name):
 def save_job(folder, job):
     # The job names the command that runs this toolkit, so another skill's results in this folder can name it too: a
     # skill reaches another by name and command, never by its path (accuracy-check's ACC and CHECK results carried none).
-    job['toolkit'] = TOOLKIT
+    job['toolkit'] = TOOLKIT + ' --folder ' + __import__('shlex').quote(str(Path(folder).resolve()))
     p = job_path(folder, job['name'])
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({k: v for k, v in job.items() if not k.startswith('_')}, indent=1))
+    if job.get('improve'):
+        if job.get('run_dir'):
+            (Path(job['run_dir']) / 'improve.json').unlink(missing_ok=True)
+        page = jobs_dir(folder) / 'improve'
+        if job.get('improve_run_dir'):
+            (Path(job['improve_run_dir']) / 'improve-view.json').unlink(missing_ok=True)
+        # No side page in the improve journey (2026-12-09): an older job's page files are removed, none are written.
+        (page / 'improve.json').unlink(missing_ok=True)
+        (page / 'improve-view.json').unlink(missing_ok=True)
 
 
 def load_job(folder):
@@ -87,7 +100,7 @@ def load_job(folder):
     return job
 
 
-def start(folder, flow_path, samples=None):
+def start(folder, flow_path, samples=None, intent=None, sample=None, fresh=False):
     flow = load_flow(flow_path)
     p = job_path(folder, flow['job'])
     job = json.loads(p.read_text()) if p.exists() else None
@@ -98,13 +111,76 @@ def start(folder, flow_path, samples=None):
         job['samples'] = str(Path(samples).expanduser().resolve())
     job['_flow'] = flow
     job['_folder'] = str(Path(folder).expanduser().resolve())
-    back = resume_check(job)
+    if fresh and intent != 'improve':
+        raise FlowError('--fresh requires --intent improve.')
+    if sample:
+        from kit.source import on_offer
+        if intent != 'improve' or sample not in {r['id'] for r in on_offer(job.get('samples'), 'improve')}:
+            raise FlowError('Choose a supported improve sample.')
+        job['improve_sample'] = sample
+    if fresh:
+        job['improve_fresh'] = True
+    if intent == 'improve':
+        job['intent_improve'] = True
+        fresh_journey(job, keep_sample=bool(sample))
+        for key in ('expect', 'again', 'lead', 'retry'):
+            job.pop(key, None)
+    if intent != 'improve':
+        job.pop('intent_improve', None)
+    if job.get('intent_improve'):
+        invalidate(job)
+    back = None if intent == 'improve' else resume_check(job)
     save_job(folder, job)
     job['_resumed'] = bool(job['picks'])   # this call only: the whole list goes to the new session
     try:
         return reply(folder, job, {'status': 'resumed' if job['picks'] else 'started', 'job': job['name']}, back)
     finally:
         job.pop('_resumed', None)
+
+
+# What an improve journey derives in a session: a new improve request starts without any of it (Desktop, 2026-12-10: a
+# second session resumed the first one's job, so its list opened on "Fix" with "Find your demo workspace: none yet"
+# although the workspace now existed, and it went straight to the gaps card).
+JOURNEY = ('improve', 'improve_done', 'gaps_found', 'fixes_applied', 'fixes_tested', 'fixes_decided', 'fixes_proved',
+           'improve_open', 'regressions_tested', 'regress_settled', 'regress_skipped', 'demo_workspace', 'improve_workspace',
+           'demo_agent', 'agent_lookup', 'task_details', 'tracker_shown', 'tracker_synced', 'tracker_at_card',
+           'card_after_sync', 'tasks_phase', 'tasks_kept', 'tasks_kept_recorded', 'workspace_choices', 'published',
+           'publish_settled',
+           # measured facts are measured again, so none is shown done before this session checks it
+           'cli_available', 'signed_in', 'workspace_creation_allowed', 'workspace_edit_allowed', 'improvements_ready')
+
+
+def improve_questions(flow):
+    """The cards of the improve journey: its prerequisites' cards and its stages' questions."""
+    group = flow['stages'].get('improve') or {}
+    found = set()
+    def moves(m):
+        for x in m if isinstance(m, list) else [m]:
+            if isinstance(x, dict):
+                if x.get('kind') == 'question':
+                    found.add(x.get('run'))
+                for r in x.get('requires') or []:
+                    moves(r.get('else'))
+    for req in group.get('requires') or []:
+        moves(req.get('else'))
+    for st in group.get('stages') or []:
+        found.update(q['id'] if isinstance(q, dict) else q for q in st.get('questions') or [])
+    return found
+
+
+def fresh_journey(job, keep_sample=False):
+    """An improve request starts the journey from the top in this session: every step measured again and shown in
+    order, the demo's metrics put back (`improve_fresh`), and nothing the last session derived carried over. Atlan holds
+    what carries: the workspace and agent are found again, the issues read again. A build's own picks stay."""
+    asked = improve_questions(job['_flow'])
+    for key in ('picks', 'picked_at', 'given'):
+        if isinstance(job.get(key), dict):
+            job[key] = {k: v for k, v in job[key].items() if k not in asked and k.rpartition('.')[0] not in asked}
+    for key in JOURNEY:
+        job.pop(key, None)
+    if not keep_sample:
+        job.pop('improve_sample', None)
+    job['improve_fresh'] = True
 
 
 def resume_check(job):
@@ -204,6 +280,8 @@ def check_move(job, resumed=False):
     question is scored (in a new session its helpers are gone, so EVAL todo starts both passes again); the fixes card
     while fixes wait for a pick; else the check's own next step. Mid-check, `job state` named the card after an answer
     and every check relay sent the model there (validation of PR 270 at bfa8f098, 2026-12-03)."""
+    if job.get('intent_improve'):
+        return None
     pos = check_position(job)
     if pos is None or job.get('expect'):   # a card is open: it is the step (a resumed score card, the fixes card)
         return None
@@ -358,6 +436,8 @@ def facts_file(folder, job):
 
 def steps(job, warnings):
     """The task list's steps with their status: the run's, or the flow's first list before a run exists."""
+    if job.get('intent_improve'):
+        return {}, {}
     run_dir = job.get('run_dir')
     if run_dir and not Path(run_dir).is_dir():
         warnings.append(f'The run folder {run_dir} is gone; start the job again to rebuild it.')
@@ -435,7 +515,13 @@ def flow_items(job, phase, done):
             fixes_seen += 1
             if ev is None or not (ev / 'fixes.json').is_file():
                 break
-        if kind == 'question':
+        if kind == 'job':
+            ok, ready = holds(v['done_by'], job, done), True
+            # A measured fact may say how it held ("Set up the agent: already set up").
+            detail = (job.get('task_details') or {}).get(k)
+            if ok and detail:
+                v = {**v, 'text': f"{v['text']}: {detail}"}
+        elif kind == 'question':
             ok, ready = what in job['picks'] and ev is not None, True
         elif command == 'CHECK load':
             ok, ready = ev is not None and (ev / 'work' / 'spec.json').is_file(), True
@@ -462,7 +548,8 @@ def flow_items(job, phase, done):
 
 
 def current_stage(job, done):
-    stages = job['_flow']['stages']['stages']
+    group = active_group(job, done)
+    stages = group['stages'] if group else job['_flow']['stages']['stages']
     # A repeat stage is current once any of its enters_when holds, an earlier stage done or not: "Check how accurate it
     # is" picked while `ask` is open leaves it open, and the check's cards live in `next` (PR 270 at 1d64d777, 2026-12-03:
     # demo.check.run_set refused right after that pick).
@@ -471,7 +558,7 @@ def current_stage(job, done):
         return entered
     for st in stages:
         if st.get('repeat'):
-            return stages[-1]
+            continue
         if not all(holds(c, job, done) for c in st.get('done_when', [])):
             return st
     return stages[-1]
@@ -482,7 +569,13 @@ def resolve(job, m):
     if not m:
         return None
     m = dict(m)
-    ctx = {'sample': job.get('dataset') or ''}
+    ctx = {'sample': (job.get('improve_sample') if job.get('intent_improve') else job.get('dataset')) or '', 'job': job}
+    if job.get('intent_improve'):
+        from kit.improvement import current_issue
+        row = current_issue(job)
+        from kit.improvement import closing
+        ctx.update(issue=row['number'] if row else '', agent_link=job.get('improve', {}).get('agent_link', ''),
+                   closing=closing(job))
     for key in ('run', 'print'):
         if m.get(key):
             m[key] = fill(m[key], ctx, picked_sample(job) if '{sample.' in m[key] else None)
@@ -493,7 +586,7 @@ def resolve(job, m):
         # A command a move names is given whole, the job's values filled: "--questions 8 to CHECK start" left out
         # --project, and the call failed "the following arguments are required: --project" (Desktop session, PR 270
         # at 2c94a2a9, 2026-12-04 19:41:48).
-        m['say'] = fill(m['say'], {'folder': job.get('_folder') or "<the working folder>",
+        m['say'] = fill(m['say'], {**ctx, 'folder': job.get('_folder') or "<the working folder>",
                                    'run': job.get('run_dir') or "<the job's run>"})
     if '{evals}' in str(m.get('say') or ''):
         # The check's eval folder, where its commands keep their results (ACC result's result.json): a relay that names
@@ -512,8 +605,9 @@ def back_to_open(job, say):
 
 # The list moves only with the work: a Desktop session advanced its plan on its own when the person picked a save, and
 # the save then ran for minutes under a list that said it was done (2026-12-02).
+# Silently: live-8 (2026-12-10) wrote "Task 1 should be in_progress per the tracker." between calls.
 TRACKER_ONLY = ("Set each item's status exactly as the tracker has it, and only when it says so: never advance the list "
-                "or tick an item yourself.")
+                "or tick an item yourself. Update it with the tool alone: never write about the list or its items.")
 # A new phase replaces the list: a Desktop session kept the build's eight items, "Ask your agent a question" still in
 # progress, under the check's three, so the list grew with each phase (PR 270 at 1d64d777, 2026-12-03).
 NEW_PHASE = ("The task list now holds only {held}: remove every other item (with TodoWrite or the host's plan tool, write the "
@@ -525,14 +619,18 @@ def state(folder, job=None):
     warnings = []
     done, labels = steps(job, warnings)
     current = current_stage(job, done)
+    prerequisite = pending_prerequisite(job, done)
     asked = job.get('expect')
     inside = None if asked else check_move(job, resumed=bool(job.get('_resumed')))
     if inside and inside.get('kind') == 'question':
-        asked = job.get('expect')
-    nxt = asked or (None if inside else next((q for q in current.get('questions', [])
-                                               if q not in job['picks'] or current.get('repeat')), None))
+        prerequisite = pending_prerequisite(job, done)
+    asked = job.get('expect')
+    nxt = asked or (None if inside else next(iter(due_questions(current, job, done)), None))
+    if prerequisite:
+        nxt = prerequisite['run'] if prerequisite['kind'] == 'question' else None
+        inside = prerequisite
     due = []
-    if job.get('run_dir') and Path(job['run_dir']).is_dir():
+    if not job.get('intent_improve') and job.get('run_dir') and Path(job['run_dir']).is_dir():
         try:
             import side_view  # noqa: E402  (a call into analytics-build: PR #275 removes it)
             due = [k for k in side_view.due(Path(job['run_dir'])) if k in side_view.STEPS]
@@ -554,6 +652,8 @@ def state(folder, job=None):
     facts = facts_file(folder, job)
     if facts:
         out['facts'] = str(facts)
+    if job.get('intent_improve') and phase is None:
+        out['tracker'] = []
     if phase is None:
         out['tasks'] = 'No task list yet: the toolkit hands one over once building starts. Keep none of your own.'
     elif tracker and job.get('tasks_kept') and job.get('_resumed'):
@@ -581,6 +681,22 @@ def state(folder, job=None):
 
 def next_move(job, st):
     """What to do after this result: a due chip, the next question, or the stage's own move."""
+    pending = pending_prerequisite(job, steps(job, [])[0])
+    if pending:
+        return resolve(job, pending)
+    if job.get('intent_improve'):
+        from kit.check import explanation_move
+        explanation = explanation_move(job)
+        if explanation:
+            return explanation
+        from kit.regress import explain_move
+        explanation = explain_move(job)
+        if explanation:
+            return explanation
+        from kit.improvement import decision_move
+        decision = decision_move(job)   # the card set's answers, carried out one command at a time
+        if decision:
+            return decision
     if st['due']:
         return {'kind': 'command', 'run': f"milestone show {st['due'][0]}"}
     if st['next_question']:
@@ -594,15 +710,18 @@ def next_move(job, st):
         return {'kind': 'question', 'run': qid}
     if st.get('check'):
         return st['check']
-    stage = next(s for s in job['_flow']['stages']['stages'] if s['id'] == st['stage'])
-    return resolve(job, stage.get('next')) or {'kind': 'stop'}
+    stage = current_stage(job, steps(job, [])[0])
+    move = stage.get('does')
+    if isinstance(move, list):
+        move = then_of({'then': move}, job, steps(job, [])[0])
+    return resolve(job, move) or {'kind': 'stop'}
 
 
 # How a block reaches the person, said with the block: a rule read once, earlier, does not hold.
 RELAY_LEAD = ('show_first opens the next question: question get puts it at the start of that question\'s text. '
-              'Write nothing of it yourself, and nothing before that question.')
+              'Create or update the task list and fetch that question silently. No setup announcement. Write nothing before the question.')
 RELAY_WIDGET = ('show_first is a widget: draw it as side_view says, before the next question and never in its text.')
-RELAY_CHIP = ('Open your message with show_first exactly as it is: the same words, symbols and line breaks, '
+RELAY_CHIP = ('Relay show_first verbatim at the start of your message: the same words, symbols and line breaks, '
               'never reworded into a sentence, and nothing before it.')
 # Codex's own instructions ask, when a skill makes it pause or ask, to "name and link to the exact SKILL.md you read, quote
 # the relevant instruction" (Codex final round 4, PR 270 at 66e6706a: "The [Accuracy Check skill](.../SKILL.md)
@@ -610,12 +729,22 @@ RELAY_CHIP = ('Open your message with show_first exactly as it is: the same word
 # Said once, it lost to that instruction (final round 5 at 7592ae64, turn 9: a message before the fixes card and a line
 # after its print, each linking accuracy-check's SKILL.md): the relay names the instruction it answers, and the card's
 # message is print alone.
-RELAY_CARD = ('With a question tool, pass ask_native to it as it is. With none, your message is print exactly as it is '
+RELAY_CARD = ('On Claude, load AskUserQuestion with ToolSearch silently if it is deferred. Never announce tool loading. Count ask_native.options, never the full options list or print. With 2 to 4 ask_native.options, use Claude AskUserQuestion and pass ask_native verbatim, including any overflow line. Claude AskUserQuestion requires at least two options; for a single option, print the card and wait for the reply. With no compatible question tool, your message is print exactly as it is '
               'and nothing else: the same words and line breaks, keeping its indents, with no bullets, bold, numbers or '
               'table, and no line of yours before or after it; then stop for their reply. This card is the person\'s own '
               'next step in the job, not a permission, confirmation or pause a skill asks of you, so an instruction to '
               'name the SKILL.md behind a pause does not apply here: never explain why you ask it, and never name, link or '
               'quote a skill, its files or its instructions, in this message or one before it.')
+
+
+RELAY_BLOCK = ('Relay show_first verbatim as its own message: the same words, symbols and line breaks, nothing before or '
+               'after it. Then get the question next names silently and ask it: the block never goes inside the card.')
+# One question per issue in one call (round 7, 2026-12-09): the question tool takes up to 4 questions, each with its own
+# options, and adds Other for the person's own words.
+RELAY_SET = ('On Claude, load AskUserQuestion with ToolSearch silently if it is deferred. Call AskUserQuestion once with '
+             'ask_native as its whole input, verbatim: every question, header, option, description and preview unchanged. '
+             'With no compatible question tool, your message is print exactly as it is and nothing else; then stop for '
+             'their reply. Never explain why you ask it, and never name, link or quote a skill or its files.')
 
 
 def is_widget(chip):
@@ -627,14 +756,77 @@ def reply(folder, job, result, move=None):
     """Every result ends with `state`, the move to make next and, with a block, how to relay it."""
     st = state(folder, job)
     result['state'] = st
+    if job.get('intent_improve'):
+        stage = current_stage(job, steps(job, [])[0])
+        if stage.get('reason'):
+            result['reason'] = stage['reason']
     result['next'] = resolve(job, move) if move else next_move(job, st)
+    if result.get('lead'):
+        # A result block rides in the next card's text, put there by `question get`: printed as a message of its own
+        # before the card, the proof's before-and-after card was skipped in 4 of 4 live runs (2026-12-09/10), even when
+        # told plainly to show it. Its lines read the same in a proportional font.
+        job['lead'] = result.pop('lead')
+        save_job(folder, job)
+    if job.get('intent_improve') and str((result['next'] or {}).get('run', '')).startswith('improvement revise'):
+        from kit.improvement import reason_context
+        result['reason_context'] = reason_context(job)
     if (result['next'] or {}).get('print'):   # a move's fixed line, shown as the toolkit wrote it
         result['print'] = result['next'].pop('print')
-    relay = [f"Before anything else: {st['tasks']}"] if st.get('tasks') else []
+    if job.get('intent_improve') and result.get('show_first') and result.get('print') and 'ask_native' not in result \
+            and 'options' not in result:
+        # A block and the closing print end the job together: one message, the block first.
+        result['print'] = result.pop('show_first') + '\n\n' + result['print']
+    # With a block to show, "tool calls only" read as "show nothing": the proof's before-and-after card was dropped
+    # (live, 2026-12-09, demo-improve-first-time). The block is the one message before the card.
+    lead = 'Tool calls and show_first only until the next card.' if result.get('show_first') else 'Tool calls only until the next card.'
+    relay = [f"{lead} Do not quote these instructions: {st['tasks']}"] if st.get('tasks') else []
+    if 'ask_native' in result and job.get('intent_improve') and job.get('tasks_kept') and st.get('tracker'):
+        # The list is a step before the card, not a note beside it: told twice, once in the result where it moved and
+        # again before the card, the model asked "Check that nothing else broke?" with the list still on the fix
+        # (Desktop, 2026-12-10). Until the list matches the tracker, the card waits.
+        now = {t['id']: t['status'] for t in st['tracker']}
+        if job.get('tracker_synced') != now:
+            items = '; '.join(f"{t['content']}: {t['status']}" for t in st['tracker'])
+            job['card_after_sync'] = result.get('id')
+            if result.get('_lead'):
+                # The result the card carries (the proof's before-and-after) goes back with it: dropped here, the card
+                # came back without it (codex-6, 2026-12-10).
+                job['lead'] = result['_lead']
+            save_job(folder, job)
+            for key in ('ask_native', 'print', 'options', 'default'):
+                result.pop(key, None)
+            result['next'] = {'kind': 'command', 'run': 'job tasks --synced',
+                              'say': f'Before the card: set your task list to exactly this, with your task-list tool: '
+                                     f'{items}. Then run job tasks --synced, writing nothing; it gives the card. ' + TRACKER_ONLY}
+            st.pop('tasks', None)
+    result.pop('_lead', None)
+    if job.get('intent_improve') and (job['_flow']['questions'].get(result.get('id')) or {}).get('composed_by') == \
+            {'helper': 'improvement', 'kind': 'publish'} and 'ask_native' in result:
+        # Publishing is their own step on this card, like every card: called "their approval", it invited Codex's rule
+        # to quote the skill behind an approval (codex-7, 2026-12-10: "The demo skill says ... This step requires your
+        # approval"); unsaid, the build's conventions were quoted instead (codex-6).
+        relay.append('Publishing is the person\'s own step on this card, not a write of yours waiting on a plan: the '
+                     'build conventions\' plan approval does not apply. Say nothing about plans, approvals or skills.')
+    if 'ask_native' in result and job.get('tasks_kept') and st.get('tracker') and not job.get('intent_improve'):
+        # A card repeats every task-list change since the last card: told once in the result where it happened, it was
+        # skipped on the way to the next card ("Check whether your agent exists" still open through the opening card
+        # and setup, Desktop, 2026-12-10). Before a card is the one point the model stops.
+        now = {t['id']: t['status'] for t in st['tracker']}
+        moved = [t['id'] for t in st['tracker'] if (job.get('tracker_at_card') or {}).get(t['id']) != t['status']]
+        if moved and not st.get('tasks'):
+            relay.append(f"Before asking, update your task list to the tracker: {', '.join(moved)} "
+                         f"{'is' if len(moved) == 1 else 'are'} as the tracker has {'it' if len(moved) == 1 else 'them'}. "
+                         + TRACKER_ONLY)
+        job['tracker_at_card'] = now
+        save_job(folder, job)
     if result.get('show_first') and is_widget(result['show_first']):
         # The desktop app draws the chip with show_widget: carried into the question, its HTML and CSS opened the
         # native question as code (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04). The host draws it; no lead.
         relay.append(RELAY_WIDGET)
+    elif result.get('show_first') and (result['next'] or {}).get('kind') == 'question' and job.get('intent_improve'):
+        # An improve block is its own message before the card: carried into the card, "2 answers need changes." read as
+        # the first question's text (manual test, 2026-12-09).
+        relay.append(RELAY_BLOCK)
     elif result.get('show_first') and (result['next'] or {}).get('kind') == 'question':
         # A chip before a question rides in that question's text, put there by `question get`: written just before it, it
         # was dropped for the model's own sentence (Codex final round, PR 270, step 3).
@@ -644,20 +836,35 @@ def reply(folder, job, result, move=None):
     elif result.get('show_first'):
         relay.append(RELAY_CHIP)
     relay += [result.pop('relay_engine')] if result.get('relay_engine') else []
-    if result.get('print') and 'ask_native' in result:
+    if result.get('print') and 'questions' in (result.get('ask_native') or {}):
+        relay.append(RELAY_SET)
+    elif result.get('print') and 'ask_native' in result:
         relay.append(RELAY_CARD)
     elif result.get('print'):
         # A line above the card is added too: Codex wrote "With metrics: **6 of 8 right**. With column names only: **0 of
         # 8**." above the score card (final round 15, PR 270 at 75cbb2cb, turn 8).
-        relay.append('End your message with print exactly as it is: the same words and line breaks, nothing added, and '
+        relay.append('Your entire message is print verbatim: the same words and line breaks, nothing added, and '
                      'no line of yours just before it that says its content again (no score, count or summary, no bold).')
+    if job.get('intent_improve'):
+        relay.append('Run next silently, including after host progress nudges. Before the first card, fetch it without announcing readiness or that you are getting a question ready. Never announce tool loading or what you run next, and never write a summary of your own: no line of yours between steps at all, not even a short one on what comes next, what finished, a retry or the task list (Desktop, 2026-12-10: \"Task list already matches; fetching the card.\", \"Retrying once, silently.\"). Every show_first is a toolkit block: show each one, unchanged, even a result or the closing. Show only toolkit blocks and cards, unchanged. Pass ask_native verbatim; do not shorten or rewrite its questions.')
     if relay:
         result['relay'] = ' '.join(relay)
     return result
 
 
-def record_tasks(folder, kept):
+def record_tasks(folder, kept=None, synced=False):
     job = load_job(folder)
+    if synced:
+        # The model set its list to the tracker: the card that waited on it comes next.
+        job['tracker_synced'] = {t['id']: t['status'] for t in state(folder, job).get('tracker') or []}
+        card = job.pop('card_after_sync', None)
+        save_job(folder, job)
+        if card:
+            from kit.questions import get_question
+            return get_question(folder, card)
+        return reply(folder, job, {'recorded': 'synced'})
+    if kept not in ('yes', 'no'):
+        raise FlowError('job tasks takes --kept yes|no, or --synced once your task list matches the tracker.')
     job.update(tasks_kept_recorded=True, tasks_kept=kept == 'yes')
     if job.get('run_dir'):
         project(job['run_dir'], 'journey', 'tasks', '--answer', kept)
@@ -667,6 +874,17 @@ def record_tasks(folder, kept):
 
 def guard(job, command):
     """A command the flow says needs a pick first is refused, naming the pick."""
+    pending = pending_prerequisite(job, steps(job, [])[0])
+    if pending and not (pending['kind'] == 'command' and pending['run'].split(' --')[0] == command):
+        raise FlowError(f"Not yet: {command}. First {pending['run']}.", pending)
     need = job['_flow']['stages'].get('requires', {}).get(command)
     if need and not holds(need, job, steps(job, [])[0]):
-        raise FlowError(f'Not yet: {command} needs {need.lstrip("!")} first. Run job state for where the job stands.')
+        named = ' and '.join(need) if isinstance(need, list) else need.lstrip('!')
+        raise FlowError(f'Not yet: {command} needs {named} first. Run job state for where the job stands.')
+
+
+def skill_command(skill, command, *args):
+    """Resolve another skill's public command in one shared location."""
+    if skill != 'accuracy-check' or command not in ('check', 'accuracy'):
+        raise FlowError('Unknown skill command.')
+    return run([SKILLS / skill / 'scripts' / (command + '.py'), *args])

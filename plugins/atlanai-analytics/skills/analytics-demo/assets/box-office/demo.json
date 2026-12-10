@@ -65,5 +65,10 @@
     "https://atlanai.github.io/analytics-agent-accelerator/box-office-tour/",
     "",
     "Ready to build?"
-  ]
+  ],
+  "improve": {
+    "agent_name": "Ticketfuddle ticket fees agent",
+    "description": "Coming soon. Choose Fixit to try improving an agent today.",
+    "available": false
+  }
 }
