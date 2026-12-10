@@ -2339,6 +2339,14 @@ def _composite_form(formula: str, measures: dict[str, str], table_of: dict[str, 
         w = walk(dist)
         return None if w is None else [("lparen", "(")] + w + [("rparen", ")")]
 
+    # A relationship modifier changes the rows read by the operand enclosing it.
+    # Compare the same typed endpoint/direction specifications as the join planner.
+    tmap = {k.lower(): v for k, v in table_of.items()}
+
+    def relationships(f: str) -> frozenset:
+        return _relationship_spec({"formula_language": "dax", "formula": f},
+                                  measures, tmap, "", []) or frozenset()
+
     def own_statement(f: str) -> bool:
         if _statement_form(f, measures, table_of, graph, row_formulas):
             return True
@@ -2394,6 +2402,25 @@ def _composite_form(formula: str, measures: dict[str, str], table_of: dict[str, 
                 if key not in measures or key in row_formulas:
                     return None
                 ex = expanded([t[i]])
+                if (ex is None and key not in expanding and len(expanding) < 9
+                        and graph and relationships(measures[key])):
+                    # A referenced scalar can itself contain operands with different
+                    # relationships. Walk its expression, keeping aggregates and CALCULATE
+                    # calls intact so their contexts stay local.
+                    try:
+                        inner = _strip_parens(tokenize(measures[key]))
+                    except CompileError:
+                        return None
+                    start = len(parts)
+                    expanding.append(key)
+                    try:
+                        nested = walk(inner)
+                    finally:
+                        expanding.pop()
+                    if nested is None:
+                        del parts[start:]
+                    else:
+                        ex = [("lparen", "(")] + nested + [("rparen", ")")]
                 if ex is not None:
                     out += ex
                     i += 1
@@ -2406,9 +2433,13 @@ def _composite_form(formula: str, measures: dict[str, str], table_of: dict[str, 
             i += 1
         return out
     outer = walk(toks)
-    if outer is None or not any(own_statement(f) for f in parts):
+    if outer is None:
         return None
-    return outer, parts
+    if any(own_statement(f) for f in parts):
+        return outer, parts
+    if graph and len(parts) > 1 and len({relationships(f) for f in parts}) > 1:
+        return outer, parts
+    return None
 
 
 def _composite_statement(unit: dict, measures: dict[str, str], table_of: dict[str, str],
