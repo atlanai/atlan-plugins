@@ -9,7 +9,7 @@ description: "Build or improve a made-up firm's agent. Use when someone asks for
 
 An agent for a made-up firm, built from its dashboard and past queries, kept where the person
 chooses, that has answered their question, with the next step theirs to pick. Asked to improve an
-agent, an agent that answers better, its changes proved and published on the person's yes. The demo
+agent, an agent that answers better, each change tested before it reaches Atlan. The demo
 fixes the intent: never ask what to build.
 
 ## Principles

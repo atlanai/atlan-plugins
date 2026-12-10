@@ -178,7 +178,7 @@
      "next": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Confirmed check on the scenarios of the applied fixes still to test, with the changes staged here. No cards. Run toolkit check start, follow its execution, then toolkit check collect."
+      "say": "Confirmed check on the scenarios of the applied fixes still to test, with the changes staged here. No cards. Run toolkit check start, follow its execution, then toolkit check collect. Write nothing while the answers come in, not even how they stand: the result comes with the next card."
      },
      "done_when": [
       "job:fixes_tested"
@@ -209,7 +209,7 @@
      "next": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Your agent's other scenarios, compared with their previous run. No cards. Run toolkit regress start, follow its execution, then toolkit regress collect."
+      "say": "Your agent's other scenarios, compared with their previous run. No cards. Run toolkit regress start, follow its execution, then toolkit regress collect. Write nothing while the answers come in, not even how they stand: the result comes with the next card."
      },
      "done_when": [
       "job:regress_settled"
