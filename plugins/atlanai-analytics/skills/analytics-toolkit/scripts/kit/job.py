@@ -75,15 +75,6 @@ def save_job(folder, job):
     p = job_path(folder, job['name'])
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({k: v for k, v in job.items() if not k.startswith('_')}, indent=1))
-    if job.get('improve'):
-        if job.get('run_dir'):
-            (Path(job['run_dir']) / 'improve.json').unlink(missing_ok=True)
-        page = jobs_dir(folder) / 'improve'
-        if job.get('improve_run_dir'):
-            (Path(job['improve_run_dir']) / 'improve-view.json').unlink(missing_ok=True)
-        # No side page in the improve journey (2026-12-09): an older job's page files are removed, none are written.
-        (page / 'improve.json').unlink(missing_ok=True)
-        (page / 'improve-view.json').unlink(missing_ok=True)
 
 
 def load_job(folder):

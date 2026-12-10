@@ -395,9 +395,7 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     said_yes = load(pathlib.Path(plan["file"]).with_suffix(".confirmed.json"), {}) or {}
     # In a job's folder its card asks every time, a second check too: a yes given to the set when it was written held
     # for every later check, which then ran with no question (audit #10, 2026-12-03).
-    caller = job_of(ev) or {}
-    picked_yes = caller.get("check_picked") in yes_options(caller)
-    if picked_yes or not generated or (said_yes.get("set_key") == set_key(plan["file"], rows) and not yes_card(caller)):
+    if not generated or (said_yes.get("set_key") == set_key(plan["file"], rows) and not yes_card(job_of(ev) or {})):
         confirm(ev)
     out = {"status": "ok", "run": str(run), "evals": str(ev), "context_saved_to": saved_to(run), "set": name,
            "generated": generated, "execution": plan["execution"],

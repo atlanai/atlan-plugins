@@ -717,9 +717,6 @@ class ScopeTest(unittest.TestCase):
         res = self.load_written()
         self.assertEqual(self.check("confirm", "--evals", res["evals"])["status"], "BLOCKED", "writing new ones is no yes")
         self.job(flow=flow, check_started=True, check_picked="demo.check.pick_set.existing")
-        loaded = self.load_written()
-        self.assertTrue(loaded["confirmed"], "the existing-set choice must not hand over a second confirmation card")
-        self.assertNotIn("CHECK show", loaded["next"])
         self.assertTrue(self.check("confirm", "--evals", res["evals"])["confirmed"])
 
     def test_edit_and_drop_then_the_card_then_test_runs_the_changed_set_and_a_reload_keeps_the_drop(self) -> None:

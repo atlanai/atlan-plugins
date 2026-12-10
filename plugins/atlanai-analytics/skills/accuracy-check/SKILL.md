@@ -30,16 +30,7 @@ command.
 | Choosing a set | whoever called it |
 
 `CHECK`, `EVAL` and `PROJECT` are as [run and score a set](references/run.md) names them. Run each command as written, the whole command in the call itself, never kept in a shell variable.
-`EVAL` is `python3 <analytics-build-skill-dir>/scripts/analytics_eval.py`, never `toolkit.py eval`.
 Every result of `CHECK` and `ACC` names it whole as `check` and `acc`.
-
-## A caller-owned improvement check
-
-For a confirmed toolkit improvement check with no cards, run `check start`. Use its released
-context and execution for this skill's isolated context pass, then `check collect`. Before is
-the recorded issue run: no raw pass, set question, score card or standalone fix loop. Retry a
-could-not-test once as the toolkit says; record its declared judgment with `check explain`.
-Never call missing execution a failed definition change.
 
 ## Run a set
 
@@ -121,5 +112,7 @@ the runs save without one. A skill that called this one asks it instead.
 
 ## What comes back
 
-Use `EVAL report`'s score line and misses, and `EVAL before-after`'s comparison.
-Never call a question checked when its SQL did not run.
+The run report as `EVAL report` prints it: the `score_line`, word for word, every run on the
+set, the run it is compared with, and the misses under their numbers, grouped by cause, with
+`EVAL before-after`'s `result`, the numbers a person's result is written from. The eval folder, for whoever acts
+on the misses. Never call a question checked when its SQL did not run.

@@ -1137,8 +1137,6 @@ def main():
     dash = sub.add_parser('dashboard-page', help="The dashboard: a tile per metric and one breakdown, each number from a query "
                                                "this command runs; the page goes in the working folder")
     dash.add_argument('request', type=Path, help='JSON request file, or - for stdin')
-    finding = sub.add_parser('find', help="The run's saved metrics and queries that a question's words name, each read whole")
-    finding.add_argument('question')
     publication = sub.add_parser('publication')
     publication.add_argument('request', type=Path, help='Readback JSON file, or - for complete inline MCP responses on stdin')
     for name in ('prepare', 'execute', 'retrieved', 'answer', 'scope', 'check-query', 'check-metric', 'acquisition', 'auth', 'engine-config',
@@ -1179,10 +1177,6 @@ def main():
                       and not args.data and not args.engine_dir and not args.run_dir)
         if not args.run_dir and not standalone:
             raise ProjectError('Select a run directory, or use location to choose a permitted one.')
-        if args.command == 'find':
-            import find_context
-            print(json.dumps(find_context.find(safe_path(args.run_dir), args.question), ensure_ascii=False))
-            return 0
         if args.command == 'warehouse':
             # The record every warehouse step reads (connect.md, step 5). It was hand-written JSON that no step wrote,
             # and three test runs and 0.9.76's live run were refused at the tests until a helper wrote it by hand.

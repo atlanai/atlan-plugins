@@ -20,11 +20,7 @@ one pick away. A helper answering for an accuracy check ends with its JSON inste
 ## Explicit local exploration
 
 When the person selected Keep local and asks about that prepared local dataset, answer as
-local exploration. Find the definition first with `PROJECT find "<the question>"`: it reads every
-saved metric and query of the run whole and lists those that name a word of the question. A
-definition whose description or example questions name the question's word is what that word
-means here, even when it usually means something else; never choose by skimming the definition
-files yourself. Then read the selected run's saved definitions, source evidence and execution
+local exploration. Read the selected run's saved definitions, source evidence and execution
 binding. Use its read-only `PROJECT execute -` with a JSON request on stdin (a heredoc, no request
 file) containing `sql`, separate `parameters` and `limit`, and `answer` on the query that answers, as the
 Ask skill's step 4 says. Preserve the local definition's formula and filters, run fresh SQL,
