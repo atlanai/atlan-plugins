@@ -617,6 +617,9 @@ def snapshot(run, engine_dir=None):
     and the dashboard are the chat's."""
     import side_view
     run = Path(run)
+    improve = read_json(run / 'improve-view.json', dict, {})
+    if improve:
+        return {'v': 1, 'updated': _now(), 'title': 'Fixit job profit agent', 'improve': improve}
     f = RunFacts(run, engine_dir)
     flow = f.interaction.get('flow') if f.interaction.get('flow') in ('demo', 'dashboard') else 'build'
     demo = flow == 'demo'
@@ -1089,13 +1092,26 @@ OPENED_LINE = ("A page has opened beside this chat. It lists each metric and sav
                "is left out.")
 
 
+# In the improve journey the page holds the agent's issues, not a build (round 7, 2026-12-09: it opened with the build's
+# line, "lists each metric and saved query as it's found").
+IMPROVE_LINE = ("A page has opened beside this chat. It lists each wrong answer found in your agent's runs, the change "
+                "proposed for it, and its result once tested.")
+
+
+def _improving(run):
+    return run is not None and (Path(run) / 'improve-view.json').is_file()
+
+
 def _built(run):
     import side_view
     return run is not None and 'build' in side_view.seen(run)
 
 
 def opened_line(run=None):
-    """The page's first line: the build as it goes, or, once the build's card closed it, what the page holds."""
+    """The page's first line: the build as it goes, or, once the build's card closed it, what the page holds; in the
+    improve journey, the issues, their changes and results."""
+    if _improving(run):
+        return IMPROVE_LINE
     if not _built(run):
         return OPENED_LINE
     import eval_runs
@@ -1121,7 +1137,7 @@ def instruction(opened, widget=False, run=None):
                 'layout can tell. If the app cannot show it because its window is not on screen, say nothing, and never '
                 'its address: it is there when the person opens the window. %s Once it shows, say once, in one short '
                 'line: "%s" Nothing more about it after that; the cards point to it.%s'
-                % (url, follows, opened_line(run), '' if metrics_only or _built(run) else
+                % (url, follows, opened_line(run), '' if metrics_only or _built(run) or _improving(run) else
                    ' From here the page carries each metric step and the task list carries the build: follow the build '
                    'with `PROJECT drafts --wait` in the foreground, as progress says.'))
     if metrics_only:
