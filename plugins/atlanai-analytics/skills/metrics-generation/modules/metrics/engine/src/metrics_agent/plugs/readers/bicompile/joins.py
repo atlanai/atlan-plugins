@@ -352,7 +352,7 @@ def _blank_member_test(table: str, graph: list[dict], _seen: frozenset = frozens
                 continue
             pairs = _edge_pairs(e)
             pairs = [(b, a) for a, b in pairs] if flip else pairs
-            on = " AND ".join(f"y_.{oc} = x_.{mc}" for mc, oc in pairs)
+            on = " AND ".join(f"y_.{_legal(oc)} = x_.{_legal(mc)}" for mc, oc in pairs)
             tests.append(f"EXISTS (SELECT 1 FROM {many_t} x_ "
                          f"WHERE NOT EXISTS (SELECT 1 FROM {one_t} y_ WHERE {on}))")
             if _bare(many_t) not in _seen:
@@ -1967,6 +1967,7 @@ from .expressions import (  # noqa: E402
 )
 from .statements import (  # noqa: E402
     _ident,
+    _legal,
     _literal,
     _literal_list,
     _out_name,
