@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from kit.flow import FlowError, entry, holds, fill, load_flow, then_of, due_questions, active_group, pending_prerequisite, invalidate
+from kit.flow import FlowError, entry, holds, fill, load_flow, due_questions, active_group, pending_prerequisite, invalidate
 
 # A call into another skill: the run's files are still read and written through analytics-build's helpers
 # (project.py and the modules beside it) until PR #275 moves the skills onto the toolkit and removes it.
@@ -702,10 +702,7 @@ def next_move(job, st):
     if st.get('check'):
         return st['check']
     stage = current_stage(job, steps(job, [])[0])
-    move = stage.get('does')
-    if isinstance(move, list):
-        move = then_of({'then': move}, job, steps(job, [])[0])
-    return resolve(job, move) or {'kind': 'stop'}
+    return resolve(job, stage.get('next')) or {'kind': 'stop'}
 
 
 # How a block reaches the person, said with the block: a rule read once, earlier, does not hold.

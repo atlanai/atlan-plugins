@@ -515,19 +515,9 @@
           "$ref": "#/$defs/move",
           "description": "The move once the stage's long task (the metrics engine's run) completes."
         },
-        "does": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/move"
-            },
-            {
-              "type": "array",
-              "minItems": 1,
-              "items": {
-                "$ref": "#/$defs/move"
-              }
-            }
-          ]
+        "next": {
+          "$ref": "#/$defs/move",
+          "description": "The move once no question is left to ask."
         },
         "reason": {
           "$ref": "#/$defs/reason"

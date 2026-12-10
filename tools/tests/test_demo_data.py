@@ -1037,7 +1037,7 @@ class DemoFlow(unittest.TestCase):
                 mock.patch.object(kit.metrics, 'engine', return_value=(0, 'chip', {'status': 'complete'}, '')):
             configured = kit.metrics.configure_metrics(self.folder, 'dashboard')
             stepped = kit.metrics.step_metrics(self.folder, 'm')
-        self.assertEqual(configured['next'], stage['does'])
+        self.assertEqual(configured['next'], stage['next'])
         self.assertEqual(stepped['next']['say'], 'after')
         self.assertNotIn("'build'", (TOOLKIT / 'scripts/kit/metrics.py').read_text())
 

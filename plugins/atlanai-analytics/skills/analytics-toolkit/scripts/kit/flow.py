@@ -212,9 +212,7 @@ def check_flow(flow, samples=None):
                     problems.append(f'{where}: question order belongs in structure, not another step completion flag')
             if not isinstance(qid, str) or qid not in questions:
                 problems.append(f'{where}: no question {qid}')
-        if 'next' in stage:
-            problems.append(f'{where}: stage work is does, not next')
-        move(stage.get('does'), where)
+        move(stage.get('next'), where)
         reason = stage.get('reason')
         if reason:
             if not isinstance(reason, dict) or set(reason) != {'record', 'ask'} or not all(isinstance(v, str) and v for v in reason.values()):

@@ -69,7 +69,7 @@ def later_work(flow, qid, picked=()):
         item = next((q for q in stage.get('questions', []) if isinstance(q, dict) and q['id'] == qid), None)
         if item:
             # A fact check may lead to the card and be retried from it. It is not work authorized by the pick.
-            measured = move_commands(flow, stage.get('does'))
+            measured = move_commands(flow, stage.get('next'))
             runs = [run for run in runs if run not in measured]
             conditions = item['when'] if isinstance(item['when'], list) else [item['when']]
             runs += [cmd for cmd, condition in flow['stages'].get('requires', {}).items()

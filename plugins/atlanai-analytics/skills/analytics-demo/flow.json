@@ -11,7 +11,7 @@
      "demo.setup.pick_demo",
      "demo.setup.ready_to_build"
     ],
-    "does": {
+    "next": {
      "kind": "command",
      "run": "source add --sample {sample}"
     }
@@ -30,7 +30,7 @@
     "done_when": [
      "step:test"
     ],
-    "does": {
+    "next": {
      "kind": "command",
      "run": "metrics step --model <your model id>",
      "say": "Build the metrics one engine step at a time: each metrics step returns the step to answer, as its instructions say, or the export when the run completes. The source choice authorizes the whole local build: ask nothing until the checks have run."
@@ -175,7 +175,7 @@
     },
     {
      "id": "check",
-     "does": {
+     "next": {
       "kind": "skill",
       "run": "accuracy-check",
       "say": "Confirmed check on the scenarios of the applied fixes still to test, with the changes staged here. No cards. Run toolkit check start, follow its execution, then toolkit check collect."
@@ -206,7 +206,7 @@
     },
     {
      "id": "regress",
-     "does": {
+     "next": {
       "kind": "skill",
       "run": "accuracy-check",
       "say": "Your agent's other scenarios, compared with their previous run. No cards. Run toolkit regress start, follow its execution, then toolkit regress collect."
@@ -240,7 +240,7 @@
        "when": "!job:improve_open"
       }
      ],
-     "does": {
+     "next": {
       "kind": "stop",
       "print": "{closing}"
      }
