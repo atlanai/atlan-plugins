@@ -156,6 +156,14 @@ def codex_between(t, fixed):
     return bad
 
 
+def codex_ending(t, fixed):
+    """On Codex, the model's own lines after the turn's last tool call."""
+    events = t.get('events') or []
+    last_call = max((i for i, (kind, _) in enumerate(events) if kind == 'call'), default=-1)
+    return '\n'.join(line for i, (kind, text) in enumerate(events) if kind != 'call' and i > last_call
+                     for line in text.splitlines() if line.strip() and norm(line) not in fixed)
+
+
 def call_outputs(t):
     """Each shell call's output, in the order of the turn's call events."""
     out = {p.get('tool_use_id'): result_text(p) for p in t.get('results') or []}
@@ -209,11 +217,19 @@ def own_words(r):
     steps = {}
     codex = host(r.path).get('host') == 'codex'
     ids = case_ids(r)
+    improve = any('--intent improve' in c['input'].get('command', '')
+                  for t in r.ts for c in t['calls'] if c['name'] == 'Bash')
     for n, t in enumerate(r.ts, 1):
         between = codex_between(t, fixed) if codex else between_steps(t, fixed)
         if between:
             steps[n] = (False, between[:4])
         own = '\n'.join(line for line in t['shown'].splitlines() if norm(line) not in fixed)
+        # On Codex a line before a tool call is the preamble its host asks for, judged by codex_between above; the
+        # improve journey's own-words rule reads what the turn ends on (codex-2, 2026-12-10: "I'll use the
+        # analytics-demo skill to check the demo setup" before the first call failed the run).
+        ending = codex_ending(t, fixed) if codex else own
+        if improve and ending.strip():
+            steps[n] = (False, ['improve checks: own words outside the tool card or print'])
         found = sorted({w for w in INTERNAL if re.search(r'(?<![\w-])' + re.escape(w) + r'(?![\w-])', own)}) + \
             [m.group(0) for m in VOICE.finditer(own)] + sorted({m.group(0) for m in PROCESS.finditer(own)}) + \
             machinery_words(own, ids)

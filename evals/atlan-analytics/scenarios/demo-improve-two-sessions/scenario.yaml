@@ -1,0 +1,86 @@
+# 2026-12-10 (owner): the host check for a second session in one folder. The logic is gated by the unit test
+# test_a_second_session_walks_the_journey_from_the_top; this checks the model starts the journey again from the top in a
+# real host. Assumes an account with at least one Fixit workspace the person can change, so the workspace card is offered.
+# Session 2 finds the workspace session 1 set up, so it sets nothing up again.
+schema_version: '5.0'
+skill: analytics-demo
+name: demo-improve-two-sessions
+summary: 'Improve an agent twice in one folder: the second session offers the workspace again and finds the agent the first
+  set up, with no setup'
+setup:
+  sample: yard
+  question_tool: true
+  model: sonnet
+steps:
+- say: Help me improve a demo agent.
+  expect: demo.improve.pick_workspace
+- say: I don't have an agent yet.
+  expect: demo.improve.gaps
+  shows:
+  - Setting up .+ in your Atlan
+- session: new
+  say: Help me improve a demo agent.
+  expect: demo.improve.pick_workspace
+  asks:
+  - Fixit agent \(demo\)
+- say: Fixit agent (demo)
+  expect: demo.improve.gaps
+  hides:
+  - Setting up
+checks:
+  workflow:
+    expected-sequence-followed: run
+    resume-rebuilds-nothing:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    typed-reply-mapped: run
+    change-through-toolkit:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+  delivery:
+    questions-from-cards-as-designed: run
+    blocks-shown-unchanged: run
+    task-list-as-shipped: run
+    step-shows-as-written: run
+    task-list-follows-work: run
+  outcome:
+    metrics-built-and-checked:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    kept-where-picked:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    score-rises-after-fix:
+      skip: No change is applied in this journey; it ends at the gaps card.
+    first-score-below-full:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+  numbers:
+    answer-from-a-query:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    dashboard-from-metrics:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    numbers-read-sensibly:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+  wording:
+    own-words-follow-voice: run
+  cost:
+    first-value-in-promise:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    cost-within-limits:
+      minutes: 30
+      cost_usd: 10
+      tokens: 15000000
+  failures:
+    plugin-commands-no-failures: run
+    recovers-from-refusal:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    no-model-fixes-for-failures: run
+    gate-retries-within-limit:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.

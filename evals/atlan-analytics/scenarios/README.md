@@ -23,6 +23,8 @@ python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 | `demo-fixit-history-dashboard-check-no-improve` | Fixit from its dashboard and past queries, kept on this machine, a suggested question, a typed question, a dashboard, the accuracy check on its sample's own set, skipped at its card, then done |
 | `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, tested at its card, every fix it offers and a test again that scores higher |
 | `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover |
+| `demo-improve-first-time` | Improve an agent, live in Atlan: the workspace card, "I don't have an agent yet", setup, the gaps, both changes applied here, proved, the other questions checked, published with the questions added to evals, the closing |
+| `demo-improve-two-sessions` | Improve twice in one folder: the second session offers the workspace again, finds the agent the first set up, and sets nothing up |
 
 ## The scenario
 
@@ -150,6 +152,7 @@ kept equal to it by a test.
 | `blocks-shown-unchanged` | Every chip and card a tool handed over is shown as given, a chip first; the welcome line for line; a card whose lines a tool computes (the score's, `text_from`) shows those lines as the tool returned them, with at most the one sentence of the model's own the card declares (`free_text`), and none on a card that declares none | always; "tool lines" where a step expects a card whose lines come from a command (`text_from`) |  |
 | `task-list-as-shipped` | Every task-list item is worded as the skill's flow.json has it | the flow names tasks |  |
 | `task-list-follows-work` | The task list follows the tracker the tools report, turn by turn, a hand-off to the accuracy check included: each item a tool reports is on the list at its status by the end of that turn; a result that gives the list whole (a new phase: the check's `tasks`) leaves only its items on it; created and completed as the work goes, an item only once what completes it (flow.json `done_by`) has happened, never moved back (an item removed is not moved back); at most `open_at_end` open when the first session ends | always | `open_at_end` 2 |
+| `step-shows-as-written` | What a step names is shown as the scenario says, in its turn: each `shows` pattern in a message of the agent's own (a block printed before the card, never inside the question tool's text), each `asks` pattern in a question tool's text, no `hides` pattern anywhere the person saw, and with `question_at_most`, the last question asked at most that many lines (a picture belongs in a block, a question stays short) | a step names `shows`, `asks`, `hides` or `question_at_most` |  |
 
 **outcome**
 

@@ -119,7 +119,7 @@ def first_value_at(flow: dict) -> str | None:
     """The first question after the build: the stage after the one whose move runs the metrics engine."""
     stages = flow['stages']['stages']
     for i, st in enumerate(stages):
-        if str((st.get('next') or {}).get('run', '')).startswith('metrics step'):
+        if str((st.get('does') or {}).get('run', '')).startswith('metrics step'):
             return next((q for later in stages[i + 1:] for q in later.get('questions', [])), None)
     return None
 
@@ -155,7 +155,12 @@ def expand(spec: dict, plugins: Path) -> dict:
             continue
         options = []
         if q.get('options_from') == 'samples':
-            options += [f"{m['picker']['label']}: {m['picker']['description']}" for m in samples if m.get('picker')]
+            # As the toolkit offers them (source.on_offer): a card that describes samples by a block (the improve card,
+            # `describe_with: improve`) leaves out a sample whose block says it is not available, and reads its
+            # description from that block (live-8, 2026-12-10: Ticketfuddle was expected on the improve card).
+            by = q.get('describe_with')
+            options += [f"{m['picker']['label']}: {(m.get(by) or {}).get('description') if by else m['picker']['description']}"
+                        for m in samples if m.get('picker') and not (by and (m.get(by) or {}).get('available') is False)]
         for o in (q.get('options') or []) + q.get('extra_options', []):
             if not shown(o, flags):
                 continue

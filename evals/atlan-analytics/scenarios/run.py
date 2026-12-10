@@ -217,6 +217,10 @@ def run_claude(scenario: str, plugins: Path, out: Path, model: str | None = None
             if ended is None:
                 (out / 'FAILED').write_text(f'step {n} got no question or end of turn')
                 break
+            why = unrun(out, n, meta, seconds)
+            if why:
+                (out / 'FAILED').write_text(why)
+                break
         else:
             if turn.get('session') == 'new':
                 session = None
@@ -325,6 +329,9 @@ def run_codex(scenario: str, plugins: Path, out: Path, model: str | None = None)
                       'cache_read_input_tokens': usage.get('cached_input_tokens') or 0,
                       'output_tokens': usage.get('output_tokens') or 0}}))
         (out / f'turn{n}.seconds').write_text(str(seconds))
+        why = unrun(out, n, json.loads((out / f'turn{n}.json').read_text()), seconds)
+        if why and not (out / 'FAILED').exists():
+            (out / 'FAILED').write_text(why)
         if thread and thread not in sessions:
             sessions.append(thread)
         if not thread or (out / 'FAILED').exists():
@@ -335,6 +342,19 @@ def run_codex(scenario: str, plugins: Path, out: Path, model: str | None = None)
     return out
 
 
+def unrun(out: Path, n: int, meta: dict, seconds: int) -> str | None:
+    """Why a step's turn is not a run, or None: no tokens at all (a usage limit or a lost sign-in answers every step at
+    once, and its empty turns were graded as a run, 2026-12-09), or far longer than any step takes (the Mac slept mid-run
+    twice, 45 and 52 minutes, 2026-12-09/10)."""
+    used = sum(v for v in (meta.get('usage') or {}).values() if isinstance(v, (int, float)))
+    if not used:
+        return f'step {n} used no tokens: the host did not run it (a usage limit or sign-in)'
+    if seconds > STEP_STALL:
+        return f'step {n} took {seconds}s, past {STEP_STALL}s: the machine likely slept; run it again plugged in'
+    return None
+
+
+STEP_STALL = 1200
 HARNESSES = {'claude': run_claude, 'codex': run_codex}
 
 

@@ -58,6 +58,13 @@ def score_card(lines):
                                                                              {'label': 'Keep this score'}]}]}}]
 
 CASES = [
+    # Live, 2026-12-10 (demo-improve-first-time): the proof's before-and-after card, printed as a message of its own before
+    # the pause card, was skipped in 4 of 4 runs; the card was asked without it.
+    ('step-shows-as-written', 'proof-skipped-before-the-card', {'reconstructed': True, 'scenario': 'demo-improve-first-time', 'turn': 4,
+         'calls': [{'name': 'AskUserQuestion', 'input': {'questions': [{
+             'question': 'Check that nothing else broke?',
+             'options': [{'label': 'Check the others'}, {'label': 'Stop here'}]}]}}]},
+     'turn 4: not in the card: /Before your changes: 0 of 2/'),
     # Fable review of this eval (2026-12-02): a swapped answer passed
     ('answer-from-a-query', 'wrong-answer', {'reconstructed': True, 'turn': 7, 'shown': ['**9,999** · Answer', 'Which venue sold the most tickets?']},
      "not in a query result: ['9999']"),
@@ -1081,6 +1088,32 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         os.environ['CLAUDE_CONFIG_DIR'] = str(into / 'config')
         return {r['id']: r for r in grade.grade(spec, run, ROOT / 'plugins').rows}
 
+    def test_replayed_tool_call_and_answer_do_not_add_a_turn(self):
+        from unittest.mock import patch
+        from grader.runs import turns
+        run=Path(self.tmp.name)
+        (run/'sessions.json').write_text('["fixture"]')
+        (run/'turn1.json').write_text('{"ended_by":"asked"}')
+        call={'type':'tool_use','id':'ask1','name':'AskUserQuestion','input':{'questions':[{'question':'Q?','options':[]}]}}
+        answer={'type':'tool_result','tool_use_id':'ask1','content':'Your questions have been answered: "Q?"="Choice".'}
+        rows=[{'type':'user','message':{'role':'user','content':'Start'}},
+              {'type':'assistant','message':{'id':'m1','role':'assistant','content':[call]}},
+              {'type':'user','message':{'role':'user','content':[answer]}},
+              {'type':'assistant','message':{'role':'assistant','content':[call]}},
+              {'type':'user','message':{'role':'user','content':[answer]}},
+              {'type':'assistant','message':{'id':'m2','role':'assistant','content':[{'type':'text','text':'Done.'}]}}]
+        with patch('grader.runs.transcript',return_value=rows):got=turns(run,['Start','Choice','Choice'])
+        self.assertEqual(len(got),2)
+        self.assertEqual(got[1]['text'],['Done.'])
+        self.assertEqual(got[1]['calls'],[])
+
+    def test_prerequisite_check_is_measurement_but_apply_needs_a_pick(self):
+        from grader.checks.workflow import later_work
+        flow = json.loads((ROOT / 'plugins/atlanai-analytics/skills/analytics-demo/flow.json').read_text())
+        self.assertNotIn('account check', later_work(flow, 'demo.improve.sign_in'))
+        self.assertIn('improvement apply', later_work(flow, 'demo.improve.fix'))
+        self.assertEqual(later_work(flow, 'demo.improve.fix', ['demo.improve.fix.change']), {})
+
     def test_each_case_fails_its_check_for_the_reason_given(self):
         for check, name, evidence, expect in CASES:
             with self.subTest(case=name):
@@ -1272,6 +1305,23 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
 
+    def test_applied_improvements_need_isolated_sql_and_a_release(self):
+        from types import SimpleNamespace
+        from grader.checks.outcome import score_rises
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'project/.atlan-analytics/demo-job.json'
+            path.parent.mkdir(parents=True)
+            run = SimpleNamespace(path=root, spec={'steps':[{'select':'demo.improve.fix.apply'}]})
+            self.assertFalse(score_rises(run).ok)
+            issue = {'status':'held','released_version':2,'after':{'grade':{'pass':1},'isolation':'verified','sql':'SELECT 1'}}
+            path.write_text(json.dumps({'improve':{'issues':[issue]}}))
+            self.assertTrue(score_rises(run).ok)
+            for key in ('sql','isolation'):
+                bad = json.loads(json.dumps(issue)); bad['after'].pop(key)
+                path.write_text(json.dumps({'improve':{'issues':[bad]}}))
+                self.assertFalse(score_rises(run).ok)
+
     def test_a_low_first_score_fixed_to_full_passes(self):
         # Audit #15 (the owner, 2026-12-03): hard questions start the demo near 40%, and the fix loop reaches 100%
         rows = self.rows('low-then-full', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
@@ -1313,7 +1363,8 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertNotIn('between steps', str(row['evidence']))
 
-    def codex_turn_lines(self, *lines):
+    def codex_turn_lines(self, *lines, command='python3 toolkit.py job state', ending='Which demo should I build?',
+                         output='{}'):
         """A Codex run whose second turn writes each line before a command of its own, as Codex's events give them, then
         ends on a card: own-words-follow-voice's row."""
         into = Path(self.tmp.name) / f'codex-{len(lines)}-{abs(hash(lines))}'
@@ -1326,9 +1377,9 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             for i, line in enumerate(said):
                 events += [{'type': 'item.completed', 'item': {'id': f'a{n}{i}', 'type': 'agent_message', 'text': line}},
                            {'type': 'item.completed', 'item': {'id': f'c{n}{i}', 'type': 'command_execution',
-                                                               'command': 'python3 toolkit.py job state', 'exit_code': 0,
-                                                               'aggregated_output': '{}'}}]
-            events.append({'type': 'item.completed', 'item': {'id': f'b{n}', 'type': 'agent_message', 'text': 'Which demo should I build?'}})
+                                                               'command': command, 'exit_code': 0,
+                                                               'aggregated_output': output}}]
+            events.append({'type': 'item.completed', 'item': {'id': f'b{n}', 'type': 'agent_message', 'text': ending}})
             (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
             (run / f'turn{n}.json').write_text('{}')
         return {r['id']: r for r in grade.grade(copy.deepcopy(self.spec), run, ROOT / 'plugins').rows}['own-words-follow-voice']
@@ -1342,6 +1393,19 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                                     'and show you the fixes to choose from.')
         self.assertTrue(row['pass'], row['evidence'])
         self.assertIn('rule "between steps" on Codex: a preamble before tool calls is allowed', row['evidence'])
+
+    def test_on_codex_the_improve_journey_passes_a_preamble_and_fails_a_line_it_ends_on(self):
+        # codex-2 (2026-12-10): the improve rule failed Codex's preamble before the first call ("I'll use the
+        # analytics-demo skill to check the demo setup"); what the turn ends on is still the model's to keep to the card
+        improve = 'python3 toolkit.py job start --intent improve'
+        card = json.dumps({'id': 'demo.improve.pick_sample', 'print': 'Which demo should I build?'})
+        row = self.codex_turn_lines("I'll check the demo setup and find the next improvement.", command=improve,
+                                    output=card)
+        self.assertTrue(row['pass'], row['evidence'])
+        row = self.codex_turn_lines("I'll check the demo setup.", command=improve, output=card,
+                                    ending='Which demo should I build?\nBoth fixes are ready for you to look at.')
+        self.assertFalse(row['pass'])
+        self.assertIn('improve checks: own words outside the tool card or print', row['evidence'])
 
     def test_on_codex_a_line_on_how_the_work_stands_fails(self):
         # Codex improve loop at aa79bcd8 (2026-12-04): turn 8 reported per-question results between steps, turn 10 that
@@ -2052,6 +2116,7 @@ class AcrossRuns(unittest.TestCase):
               'evidence': 'no step selects where to keep it'}
         agg = grade.aggregate(self.sheets(na, na))[0]
         self.assertEqual((agg['status'], agg['evidence']), ('n/a', 'no step selects where to keep it'))
+
 
 if __name__ == '__main__':
     unittest.main()
