@@ -26,7 +26,7 @@ command.
 
 Never edit a metric, a saved query or the run's files from here.
 
-Paths. Pass each command as separate argv entries; zsh does not split a string holding one.
+Paths. Run each command as written, the whole command in the call itself, never kept in a shell variable. Every result of `SCOPE` names it whole as `scope`.
 - `<evals-dir>` is this skill's directory (`${CLAUDE_PLUGIN_ROOT}/skills/eval-generation` in
   Claude Code). `<build-dir>` is `analytics-build` beside it.
 - `<run>` is the analytics run and `<gen>` the drafting folder, both as `SCOPE inputs` returns
@@ -34,23 +34,20 @@ Paths. Pass each command as separate argv entries; zsh does not split a string h
   from the run must never see an answer. Never use `PROJECT location` here: it names a new run.
 - `SCOPE` is `python3 "<evals-dir>/scripts/scope.py"`. `EVAL` is
   `python3 "<build-dir>/scripts/analytics_eval.py" <command> --dir "<gen>"`.
-- `<python>` is the eval engine's own interpreter: before the first `EVALGEN`, run
-  `python3 "<evals-dir>/scripts/setup_runtime.py" --runtime "<runtime>"`, with `<runtime>` as
-  `SCOPE inputs` returns it, and take its `python`. The first time it installs one pinned
-  package into that folder; later it reuses it. When it returns `blocked`, say its `message`
-  and stop.
-- `EVALGEN` is `env PYTHONPATH="<evals-dir>/modules/evals/engine" "<python>" -m eval_builder.cli
-  --work "<gen>/work"`.
+- `EVALGEN` is `python3 "<evals-dir>/scripts/evalgen.py" --work "<gen>/work"` (`SCOPE inputs`
+  returns it as `evalgen`), one command: the first time it sets up the eval engine's own
+  interpreter in the eval folder's `runtime` (one pinned package; later it is reused), then runs
+  the engine on it. When it returns `blocked`, say its `message` and stop.
 
 ## `generate`: use case first, metric aware
 
 A helper result with `show_first` carries a chip the run has reached: show it before any other
-words or call. Between calls, write nothing of your own: no working notes, no line about a card before or after it,
-and never a file path or a step's, gate's or helper's own name.
+words or call. Your own words follow `analytics-toolkit`'s rule: speak at cards, not between steps.
 
 1. **Scope.** `SCOPE inputs --project <project>`. It finds the built run, opens the drafting
    folder, reads the use case and focus metric, and writes the pool: every dashboard tile and
-   analyst query the metrics engine verified, each linked to the metrics it computes. A caller
+   analyst query the metrics engine verified, each linked to the metrics it computes, the past
+   queries the build did not keep, and a split of a kept query by a column its analysts use. A caller
    that knows the run passes `--run <run-dir>`, and `--use-case "<which agent, answering what>"`
    when the run recorded none. It works on a local run and on a warehouse build alike: nothing
    here runs SQL. A blocked reply names what to ask: ask it once and stop until told.
@@ -58,21 +55,26 @@ and never a file path or a step's, gate's or helper's own name.
    `EVALGEN build --from-files "<gen>/src" --dialect <the dialect `SCOPE inputs` returned> --limit 100`. It drops a query
    pinned to one record and withholds personal data. Do not reopen its JSON.
 3. **Pick 20.** `SCOPE pick --gen <gen>`, with `--limit <n>` when the caller names another size
-   (the demo asks for 8): two questions on the focus metric, then one each on
+   (the demo asks for 8). First up to 5 hard questions, at most two per metric: a past query that
+   asks for a built metric's measure on another rule (`contested`), else a metric split by a column
+   it does not group by (`breakdown`), each recorded with the metric it contests and why. Then the
+   rest on the other metrics: two questions on the focus metric, then one each on
    the metrics nearest the use case, round after round, then past queries no metric computes yet (`no_metric`). It leaves out
    (`skipped`) a query that lists records with no total or count, a test query that returns nothing,
    a data test and a freshness check: no person asks them as a question. It picks 4 spares beyond the 20, for a draft
    that finds a question unanswerable, and keeps only those prompts. When it picked
    fewer than 20, say "I found <N> questions your team asks that fit, fewer than 20. The set holds
    those <N>."
-4. **Draft, in a subagent.** Give one subagent, in the foreground, the paths of `work/prompts/` and
+4. **Draft, in a subagent.** Give one subagent the paths of `work/prompts/` and
    `work/answers.json` and this instruction: follow each prompt and fill its key in
    `answers.json` with the JSON it asks for, and ask for what the SQL measures, in its direction:
    SQL that returns a share approved gets a question about the share approved, never one about
    the share rejected. Name what the SQL fixes, in a person's words: the event, program, list
    or tag it filters on, each measure it returns, and its dates when they are fixed ("the first
    week of October", never "recently"). A period the SQL takes from today's date stays
-   relative ("this quarter"). Then reply `done`. It never sees the run.
+   relative ("this quarter"). A prompt that ends by naming the condition that decides it gets a
+   question that says that condition in the analysts' own words. Then reply `done`. It never sees the run. Then run
+   `SCOPE wait --gen <gen>`, as `SCOPE pick`'s `next` says.
 5. **Write the set.** `EVALGEN review --name <slug>`, then `SCOPE emit --gen <gen> --name <slug>`.
    It keeps the first 20 drafted questions in pick order, so a spare fills in for one the draft
    dropped, and writes `<project>/.atlan-analytics/evals/sets/<slug>.jsonl`, one question per line: `{"id",
@@ -102,7 +104,9 @@ was saved to, else the person's personal workspace (`registry__list_workspaces`,
 A result, as [conventions](../analytics-build/references/conventions.md) describes: how many
 questions the set holds, the metrics it covers, where each came from, and where the set lives.
 The questions chip and the side page list each question; only where the chip's lines say no page
-is open, each question in a plain line with the metric it tests. When a person asked for the
-questions themselves, end on one native question, "Test your agent on these <N> questions?"
-(Test them (Recommended), Not now), its text holding the chip's lines in a terminal; on Test them,
-`accuracy-check` runs the set as it is. A skill that called this one asks its own question instead.
+is open, each question in a plain line with the metric it tests. `SCOPE emit` returns the set's
+question in `ask` and how to ask it in `relay`: when a person asked for the questions themselves,
+end on it, its text holding the chip's lines in a terminal; on Test them, `SCOPE confirm --set
+<set>`, and `accuracy-check` runs the set as it is. Its options are accuracy-check's (Test them, Edit
+questions, Skip for now). A skill whose job holds the run (the demo's) asks it on its own card, once:
+then `emit` returns no `ask` and no chip, and its `next` is CHECK load, CHECK show, then that card.

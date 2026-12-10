@@ -20,7 +20,7 @@ records the interpreter for later queries. Prepare missing data as section 2 des
 unreviewed repository code simply because a README recommends it.
 The helper only writes local state; Atlan Trident operations use the existing Atlan MCP connection.
 `PROJECT` is documentation shorthand: pass the interpreter, quoted script path and arguments
-directly to the shell. Do not store a whole command in a string variable; zsh does not split it.
+directly to the shell. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 If the host has no shell, preserve the task and name that prerequisite once. Do not delegate
 to another agent to obtain a capability this host does not provide.
 
@@ -138,9 +138,9 @@ merge, whole-card review and relationships have exactly one implementation in th
 Do not call a standalone dashboard translator or author Trident bodies by hand.
 
 Run `PROJECT check` for provisional local schema checks before a workspace is selected.
-Run `CONTEXT check` against the actual workspace schemas and existing definitions before publishing. For local execution checks,
-pass a JSON request with `sql`, separate `parameters` and optional `limit` (1 to 1000) to
-`PROJECT execute "<request.json>"` or send it on stdin to `PROJECT execute -`.
+Run `CONTEXT check` against the actual workspace schemas and existing definitions before publishing.
+For local execution checks, send a JSON request with `sql`, separate `parameters` and optional `limit`
+(1 to 1000) to `PROJECT execute -` using a heredoc. For an existing file, use `PROJECT execute "<request.json>"`.
 The local result includes the submitted `sql`, its bindings and their `sql_hash`, including when the query fails.
 If the statement and bindings do not fit in a compact reply, use its `sql_hash` to identify the
 statement and read the full result from its private `result_file`.

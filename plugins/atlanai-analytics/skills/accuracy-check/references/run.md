@@ -5,9 +5,8 @@ Read when running a set, showing its score and testing again. `CHECK` is
 `python3 "<build-dir>/scripts/analytics_eval.py" <command> --dir "<evals-run>"` and `PROJECT` is
 `python3 "<build-dir>/scripts/project.py" --run-dir "<run>"` (without `--run-dir` it refuses every
 query), with `<build-dir>` the `analytics-build` skill directory, `<run>` load's `run` and `<evals-run>`
-load's `evals`. `ACC` is `python3 "<demo-dir>/scripts/accuracy.py"`, with `<demo-dir>` the
-`analytics-demo` skill directory: `ACC result --evals <evals-run>` gives the banner and the
-result's numbers on any check. Every case needs its trusted result in `<evals-run>/eval/gold/`, which
+load's `evals`. `ACC` is `python3 "<check-dir>/scripts/accuracy.py"`: `ACC result --evals <evals-run>` gives
+the banner and the result's numbers on any check. Run each command as written, the whole command in the call itself, never kept in a shell variable. Every result of `CHECK` and `ACC` names it whole, as `check` and `acc`. Every case needs its trusted result in `<evals-run>/eval/gold/`, which
 `CHECK load` writes on a local run and `CHECK gold` writes on a warehouse run.
 
 ## Contents
@@ -84,10 +83,12 @@ trusted results come from the warehouse, and no model copies a value:
 ## Run it
 
 1. `EVAL todo --variant baseline --reps 1` lists the questions not yet run. A stopped run
-   resumes here.
-2. Start the helpers 10 at a time, each 10 in one message: 5 questions with the context and the
-   same 5 with column names only ([before and after](#before-and-after)), so both passes finish
-   together. Write nothing between batches or while their answers are scored: the app shows each
+   resumes here. It refuses a set the person has not said yes to (`CHECK confirm`), as `collect` does.
+2. Start every helper at once, in one message, as `todo`'s `next` says: each question with the
+   context and the same question with column names only ([before and after](#before-and-after)), so
+   both passes finish together. On Desktop each helper runs in the background and its finish notice
+   wakes the session: that is no reason to write anything, only to run `collect` again. Write
+   nothing while their answers are scored: the app shows each
    helper by name, and the side page's test list fills as each is scored, as
    [when to talk](../../analytics-build/references/setup/progress.md#when-to-talk) says. For each:
    1. Spawn a subagent on the Haiku model (the Agent tool's `model: haiku`), which keeps a run's
@@ -120,15 +121,15 @@ trusted results come from the warehouse, and no model copies a value:
       Never name the eval folder in the prompt: an agent told to avoid it writes the name into
       its own search filters, and the audit then marks the run contaminated. Keep the Agent
       tool's `output_file`: it is the transcript.
-   2. In the same turn as the batch, run `EVAL collect --run <run> --via <execution.via>` with one
+   2. In the same turn as the helpers, run `EVAL collect --run <run> --via <execution.via> --wait 240` with one
       `--agent <variant>:<id>=<output_file>` per helper started so far (`baseline` with the
       context, `raw` with column names only), in the foreground, and run it again, writing
-      nothing, while it returns `waiting`. The helpers' reports arrive while it waits. It saves
+      nothing, while it returns `waiting`. `--wait` (at most 540 seconds) is how it waits for helpers
+      and judges: never `sleep`. The helpers' reports arrive while it waits. It saves
       each helper's final JSON as its answer, gets the result of its `sql` (run exactly as given
       through the run's runner on this machine; read from the helper's own run on a warehouse,
       or from the last read it ran when it states none) and records the row, so each is scored
-      the moment it finishes. Start the next batch once `pending` no longer names the last one.
-      Never write a script around these commands, and never edit an answer, a SQL statement or
+      the moment it finishes.       Never write a script around these commands, and never edit an answer, a SQL statement or
       a results file: `collect` writes them, and a query that fails as given is `agent_sql_error`.
    3. What `collect` hands back besides `recorded`:
       - `judge`: the exact comparison refused an answer that ran. Start one subagent per entry,
@@ -159,7 +160,7 @@ again, each to a fresh agent with only the source tables' schema and no addition
 `raw`. It shows what the context changed, on the same questions and the same trusted results.
 
 1. `EVAL todo --variant raw --reps 1` lists the questions. Run them as [run it](#run-it) does,
-   in the same batches as the context pass, with three differences:
+   in the same message as the context pass, with three differences:
    - The prompt, filled in, with `<tables>` from `execution.tables` and `<how to run SQL>` as above:
      ```
      <question>
@@ -190,8 +191,8 @@ again, each to a fresh agent with only the source tables' schema and no addition
    every number the person reads: `accuracy` and `baseline` (percentages), `lift` (points),
    `outcome` (`ahead`, `tie` or `behind`), `questions`, `small_set` (under 5), `turned_around`
    and `lost` (question numbers), `misses`, and `lines`, the number lines worded once:
-   `accuracy` ("Accuracy: 100%."), `before_after` ("With column names only: 40%. With
-   metrics: 100%.") and `small_set`. Write the result from these, as [show the
+   `accuracy` ("Accuracy: 100%."), `before_after` (both passes' scores in one line, empty
+   where a card draws them) and `small_set`. Write the result from these, as [show the
    score](#show-the-score) describes. Never work a number out yourself, and never show one pass's
    score without the other. Its `show_first` is the result's card, shown as [show the
    score](#show-the-score) says; its `report` and `bars` are for a reader who asks for detail.
@@ -245,47 +246,50 @@ for a reader who asks.
 - **behind**: stay upbeat and say what to fix. Never explain it away.
 
 Examples, each a whole result as it reads where no card is drawn (with a card, drop the banner and
-the before-and-after line):
+the before-and-after line; `lines.before_after` is then empty, and no line says the scores again):
 
 ```
 Ahead (8 questions):
 Accuracy: 88%. Your agent gets 7 of 8 right.
-With column names only: 25%. With metrics: 88%.
+<lines.before_after, where no card is drawn>
 Net revenue's rule, after refunds, turned five answers around.
 <misses_text>
 
 Tie (5 questions, every one right):
 <banner>
 Accuracy: 100%. Your metrics held up on every question.
-With column names only: 100%. With metrics: 100%.
+<lines.before_after, where no card is drawn>
 Your tables already name these clearly, and your agent answered each from the metric your team uses.
 
 Behind (6 questions):
 Accuracy: 50%. A good base, and the misses show exactly what to fix.
-With column names only: 67%. With metrics: 50%.
+<lines.before_after, where no card is drawn>
 Two answers used an older rule for active accounts. Fixing it should win them back.
 <misses_text>
 
 Small set (2 questions, ahead):
 <banner>
 Accuracy: 100%. Both questions right.
-With column names only: 50%. With metrics: 100%.
+<lines.before_after, where no card is drawn>
 Gross margin came out right because your agent used the dashboard's own rule.
 Based on 2 questions. Add more for a sharper score.
 ```
 
-**Where it goes.** With misses and a fix still to offer (the demo's step 3), the result is a chat
-message that ends the turn on its reply line. At the end of a check it is the text of the
+**Where it goes.** `ACC result`'s `next` names it, by outcome. With misses, the result is a chat message that ends the turn on `ACC
+result`'s `reply_line`, as it is, with no question after it (`score_text` holds the lines, the misses and that
+line, as a caller's card shows them; when a caller's card shows it, that card is the whole result, and none of the
+lines above is yours to write, the scores in other words least of all); "fix" is [improve](improve.md). At the end of a check it is the text of the
 [ask for more](#ask-for-more) question, with the card drawn just before it: plain lines, no
 Markdown, and the banner only where no card is drawn.
 
-On a test again, add `EVAL report`'s `compared_text` after the before and after: it names the run
-this one is compared with, where it lives and the questions that changed.
+On a test again, `ACC result`'s `text` carries `EVAL report`'s `compared_text` after the line
+beside the score: it names the run this one is compared with, where it lives and the questions
+that changed. Add nothing of it yourself.
 
 **Every miss has a number, and keeps it.** A question's number is its place in the set, the
 same in the list the person confirmed, in every run's report and in a fix. Each miss is four
-plain lines under its number: the question; `Tests <metric>`; `Expected <value>. Got <value>.`;
-`Why: <one plain sentence>`. No table: they become a question's text.
+plain lines under its number: the question; `Tests <metric>` (never on a demo's own set);
+`Expected <value>. Got <value>.` (a list as its size and first row); `Why: <one plain sentence>`. No table: they become a question's text.
 
 Before the result, write the why file, `<evals-run>/hillclimb/<variant>/why.json`: for each
 missed question id, `{"why": "<one cause from the table below>", "detail": "<one plain
@@ -299,6 +303,7 @@ Write the `Why` value exactly. The report prints the cause as `Shown`, and so do
 | --- | --- | --- |
 | Different rule | Different definition | It used a metric whose formula differs from the trusted SQL's (another denominator, another status) |
 | Different filter | Different filter | Same formula, another population or window |
+| Unknown term | Term it didn't know | The question says it in the team's own words, no metric says those words, and an existing metric answers it. The fix teaches that metric the term |
 | No definition | No metric fit | No metric covered it, so it wrote its own SQL |
 | Query failed | Its SQL failed | Its SQL did not run |
 | Question asks the opposite | Question asks the opposite | The answer is the trusted result's complement (the share rejected where the SQL counts the share approved), and both rank the same. The question's wording, not the context, is wrong |
@@ -315,10 +320,10 @@ question first. When the caller names a metric version, add one line to
 each answering agent's prompt: "If you use <metric>, read it at version <N>; read every other
 metric at its released version." Never list only the changed metrics: an agent told to read
 those reads nothing else. Show the new result as [show the score](#show-the-score) describes,
-with `EVAL before-after --before raw --after <vN>` and `EVAL report`'s `compared_text`: it names
-the run this one is compared with, when that run was scored and where it lives (on this
-machine, or saved to Atlan Trident once the check is saved), then the questions that changed, by
-number. A comparison whose other run the person cannot find is no comparison. `EVAL compare
+with `EVAL before-after --before raw --after <vN>`, then `ACC result`, whose `text` carries
+`EVAL report`'s `compared_text`: the run this one is compared with, when that run was scored and
+where it lives (on this machine, or saved to Atlan Trident once the check is saved), then the
+questions that changed, by number. A comparison whose other run the person cannot find is no comparison. `EVAL compare
 --a baseline --b v1` gives the same change as numbers when asked. The raw-source pass is not
 run again: the source did not change.
 
@@ -355,14 +360,16 @@ and stop. On each answer:
 | `done` | I'm done | Close. |
 
 Close is the last step: `PROJECT question close`, its message as it prints. A pick that builds
-again hands over to that build, which ends on its own. The demo ends on its own next step
-instead, as its [result](../../analytics-demo/references/accuracy.md#5-the-result) says.
+again hands over to that build, which ends on its own. A caller with its own next step (the
+demo) asks that instead, as its flow says.
 
 ## Save to Atlan Trident
 
 Offered in [ask for more](#ask-for-more) when the set holds 5 questions or more, as "Save this
 score to Atlan Trident", "Save this score to Atlan Trident, so your team can see it." Never explain how the
-SQL is kept. The caller gives the workspace; this skill registers nothing, and no agent is needed. Atlan
+SQL is kept. The caller gives the workspace; with none given, `CHECK workspaces --from -`, with
+`registry__list_workspaces`'s result on stdin, gives the question and its options to ask (through the
+caller's card when it has one), never a question of your own. This skill registers nothing, and no agent is needed. Atlan
 holds a run without a subject: the set, each run and its scored answers are saved, and only the
 per-question sessions, which Atlan ties to an agent, are left out.
 

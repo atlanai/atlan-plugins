@@ -16,6 +16,8 @@ import sys
 import time
 import uuid
 
+import layout
+
 
 class DataError(ValueError):
     pass
@@ -28,7 +30,7 @@ class ParameterError(DataError):
 # Project paths, here so project and local_prepare share them without importing each other.
 def safe_path(path, root=None):
     p = Path(path).expanduser().absolute()
-    if any(x.is_symlink() for x in (p, *p.parents)):
+    if layout.linked(p):
         raise DataError('Use an ordinary local path without symlinks.')
     if root and not p.resolve().is_relative_to(Path(root).resolve()):
         raise DataError('The selected file is outside this project.')
@@ -83,7 +85,7 @@ KINDS = {'.duckdb': 'duckdb', '.sqlite': 'sqlite', '.sqlite3': 'sqlite', '.db': 
 
 def regular_file(path):
     p = Path(path).expanduser().absolute()
-    if any(x.is_symlink() for x in (p, *p.parents)) or not p.is_file():
+    if layout.linked(p) or not p.is_file():
         raise DataError('Select an existing regular database file; no database was created.')
     if p.suffix.lower() not in KINDS:
         raise DataError('Select a .duckdb or .sqlite database file.')

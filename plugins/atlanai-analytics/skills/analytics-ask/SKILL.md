@@ -7,8 +7,7 @@ description: "Atlan Analytics: answer data questions from metrics and saved quer
 
 Read [shared conventions](../analytics-build/references/conventions.md) first; its **Source of
 truth**, read-only SQL and safety rules apply. Answer here without a new project,
-eval, agent or Atlan Trident write. It needs no subagent. Between calls, write nothing of your own: no working notes, no line about a card before or after it,
-no file path.
+eval, agent or Atlan Trident write. It needs no subagent. Your own words follow `analytics-toolkit`'s rule: speak at cards, not between steps.
 
 If a setup run was selected, or this folder holds one kept local, follow
 [setup retrieval](references/retrieval.md) and return. Otherwise continue

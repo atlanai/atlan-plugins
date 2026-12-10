@@ -1,0 +1,11 @@
+interface:
+  display_name: "Analytics Toolkit"
+  short_description: "The commands the Atlan Analytics skills run"
+  default_prompt: "Use $analytics-toolkit to show where this job stands."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "atlan"
+      description: "Atlan's MCP server, signed in with OAuth"
+      transport: "streamable_http"
+      url: "https://api.atlan.com/mcp"

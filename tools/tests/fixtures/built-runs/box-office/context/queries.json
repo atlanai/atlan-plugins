@@ -1,0 +1,128 @@
+[
+ {
+  "name": "ticketfuddle-fee-income-by-type",
+  "definition": {
+   "sql": "SELECT t.fee_type,\n       SUM(t.amount) AS net_fee_revenue\nFROM   (\nSELECT o.order_id, substr(o.order_ts, 1, 10) AS entry_date, o.event_id,\n       CASE WHEN t.ticket_type = 'resale' THEN 'resale_buyer' ELSE 'service' END AS fee_type,\n       t.service_fee AS amount\nFROM tix.tickets t\nJOIN tix.orders o ON o.order_id = t.order_id\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND t.service_fee > 0\nUNION ALL\nSELECT o.order_id, substr(o.order_ts, 1, 10), o.event_id, 'demand', t.demand_fee\nFROM tix.tickets t\nJOIN tix.orders o ON o.order_id = t.order_id\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND t.demand_fee > 0\nUNION ALL\nSELECT o.order_id, substr(o.order_ts, 1, 10), o.event_id, 'resale_seller', t.seller_fee\nFROM tix.tickets t\nJOIN tix.orders o ON o.order_id = t.order_id\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND t.seller_fee > 0\nUNION ALL\nSELECT o.order_id, substr(o.order_ts, 1, 10), o.event_id, 'order_processing', o.order_processing_fee\nFROM tix.orders o\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND o.order_processing_fee > 0\nUNION ALL\nSELECT o.order_id, substr(o.order_ts, 1, 10), o.event_id, 'delivery', o.delivery_fee\nFROM tix.orders o\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND o.delivery_fee > 0\nUNION ALL\nSELECT r.order_id, substr(r.refund_ts, 1, 10), o.event_id, 'refunded',\n       -(r.service_fee_refunded + r.demand_fee_refunded + r.order_fees_refunded)\nFROM tix.refunds r\nJOIN tix.orders o ON o.order_id = r.order_id\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99'\n  AND r.service_fee_refunded + r.demand_fee_refunded + r.order_fees_refunded > 0\n) t\nGROUP BY t.fee_type",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-tableau-fee-income-by-type",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Fee Income by Type"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "ticketfuddle-gross-primary-ticket-sales",
+  "definition": {
+   "sql": "SELECT SUM(t.face_value) + SUM(t.service_fee) + SUM(t.facility_fee) + SUM(t.demand_fee) + SUM(t.order_fees_allocated) AS gross_sales\nFROM   (\nSELECT t.ticket_id, t.order_id, t.event_id, e.event_name, e.event_date, e.status AS event_status,\n       v.venue_name, v.venue_type, o.order_ts, substr(o.order_ts, 1, 10) AS order_date,\n       lower(replace(o.channel, ' ', '_')) AS channel, t.tier, t.is_comp,\n       t.face_value, t.service_fee, t.facility_fee, t.demand_fee,\n       (o.order_processing_fee + o.delivery_fee) * 1.0 / n.tickets_in_order AS order_fees_allocated\nFROM tix.tickets t\nJOIN tix.orders o ON o.order_id = t.order_id\nJOIN tix.events e ON e.event_id = t.event_id\nJOIN tix.venues v ON v.venue_id = e.venue_id\nJOIN (SELECT order_id, COUNT(*) AS tickets_in_order FROM tix.tickets GROUP BY order_id) n\n  ON n.order_id = t.order_id\nWHERE t.ticket_type = 'primary'\n  AND o.status <> 'chargeback'\n  AND v.venue_type <> 'test'\n) t",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-tableau-gross-sales",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Gross Sales"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "ticketfuddle-monthly-gross-sales",
+  "definition": {
+   "sql": "SELECT (date(t.order_date, 'start of month')) AS month_trunc_order_date,\n       SUM(t.face_value) + SUM(t.service_fee) + SUM(t.facility_fee) + SUM(t.demand_fee) + SUM(t.order_fees_allocated) AS gross_sales\nFROM   (\nSELECT t.ticket_id, t.order_id, t.event_id, e.event_name, e.event_date, e.status AS event_status,\n       v.venue_name, v.venue_type, o.order_ts, substr(o.order_ts, 1, 10) AS order_date,\n       lower(replace(o.channel, ' ', '_')) AS channel, t.tier, t.is_comp,\n       t.face_value, t.service_fee, t.facility_fee, t.demand_fee,\n       (o.order_processing_fee + o.delivery_fee) * 1.0 / n.tickets_in_order AS order_fees_allocated\nFROM tix.tickets t\nJOIN tix.orders o ON o.order_id = t.order_id\nJOIN tix.events e ON e.event_id = t.event_id\nJOIN tix.venues v ON v.venue_id = e.venue_id\nJOIN (SELECT order_id, COUNT(*) AS tickets_in_order FROM tix.tickets GROUP BY order_id) n\n  ON n.order_id = t.order_id\nWHERE t.ticket_type = 'primary'\n  AND o.status <> 'chargeback'\n  AND v.venue_type <> 'test'\n) t\nGROUP BY (date(t.order_date, 'start of month'))",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-tableau-gross-sales-by-month",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Gross Sales by Month"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "ticketfuddle-net-fee-revenue",
+  "definition": {
+   "sql": "SELECT SUM(t.amount) AS net_fee_revenue\nFROM   (\nSELECT o.order_id, substr(o.order_ts, 1, 10) AS entry_date, o.event_id,\n       CASE WHEN t.ticket_type = 'resale' THEN 'resale_buyer' ELSE 'service' END AS fee_type,\n       t.service_fee AS amount\nFROM tix.tickets t\nJOIN tix.orders o ON o.order_id = t.order_id\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND t.service_fee > 0\nUNION ALL\nSELECT o.order_id, substr(o.order_ts, 1, 10), o.event_id, 'demand', t.demand_fee\nFROM tix.tickets t\nJOIN tix.orders o ON o.order_id = t.order_id\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND t.demand_fee > 0\nUNION ALL\nSELECT o.order_id, substr(o.order_ts, 1, 10), o.event_id, 'resale_seller', t.seller_fee\nFROM tix.tickets t\nJOIN tix.orders o ON o.order_id = t.order_id\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND t.seller_fee > 0\nUNION ALL\nSELECT o.order_id, substr(o.order_ts, 1, 10), o.event_id, 'order_processing', o.order_processing_fee\nFROM tix.orders o\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND o.order_processing_fee > 0\nUNION ALL\nSELECT o.order_id, substr(o.order_ts, 1, 10), o.event_id, 'delivery', o.delivery_fee\nFROM tix.orders o\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99' AND o.delivery_fee > 0\nUNION ALL\nSELECT r.order_id, substr(r.refund_ts, 1, 10), o.event_id, 'refunded',\n       -(r.service_fee_refunded + r.demand_fee_refunded + r.order_fees_refunded)\nFROM tix.refunds r\nJOIN tix.orders o ON o.order_id = r.order_id\nJOIN tix.events e ON e.event_id = o.event_id\nWHERE e.venue_id <> 'V99'\n  AND r.service_fee_refunded + r.demand_fee_refunded + r.order_fees_refunded > 0\n) t",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-tableau-net-fee-revenue",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Net Fee Revenue"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "ticketfuddle-completed-event-sell-through",
+  "definition": {
+   "sql": "SELECT (CAST(SUM(t.tickets_issued) AS REAL) / NULLIF(SUM(t.capacity), 0)) AS sell_through\nFROM   (\nSELECT e.event_id, e.event_name, e.event_date, e.status, v.venue_name, v.venue_type, e.capacity,\n       COUNT(t.ticket_id) AS tickets_issued, COALESCE(SUM(t.is_comp), 0) AS comps\nFROM tix.events e\nJOIN tix.venues v ON v.venue_id = e.venue_id\nLEFT JOIN tix.orders o ON o.event_id = e.event_id AND o.status <> 'chargeback'\nLEFT JOIN tix.tickets t ON t.order_id = o.order_id AND t.ticket_type = 'primary'\nWHERE v.venue_type <> 'test'\nGROUP BY e.event_id, e.event_name, e.event_date, e.status, v.venue_name, v.venue_type, e.capacity\n) t\nWHERE  t.status IN ('completed')",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-tableau-sell-through",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Sell-Through"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "ticketfuddle-sell-through-by-completed-event",
+  "definition": {
+   "sql": "SELECT t.event_name,\n       (CAST(SUM(t.tickets_issued) AS REAL) / NULLIF(SUM(t.capacity), 0)) AS sell_through\nFROM   (\nSELECT e.event_id, e.event_name, e.event_date, e.status, v.venue_name, v.venue_type, e.capacity,\n       COUNT(t.ticket_id) AS tickets_issued, COALESCE(SUM(t.is_comp), 0) AS comps\nFROM tix.events e\nJOIN tix.venues v ON v.venue_id = e.venue_id\nLEFT JOIN tix.orders o ON o.event_id = e.event_id AND o.status <> 'chargeback'\nLEFT JOIN tix.tickets t ON t.order_id = o.order_id AND t.ticket_type = 'primary'\nWHERE v.venue_type <> 'test'\nGROUP BY e.event_id, e.event_name, e.event_date, e.status, v.venue_name, v.venue_type, e.capacity\n) t\nWHERE  t.status IN ('completed')\nGROUP BY t.event_name",
+   "dialect": "sqlite",
+   "extensions": {
+    "metrics_agent": {
+     "vq_id": "bi-tableau-sell-through-by-event",
+     "evidence": {
+      "provenance": {
+       "lane": "bi",
+       "bi": {
+        "visual": "Sell-Through by Event"
+       },
+       "history": null
+      }
+     }
+    }
+   }
+  }
+ }
+]

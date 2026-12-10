@@ -290,6 +290,13 @@ def batch_progress(run, gate):
     if gate not in BATCHED_GATES or not project.is_file() or not (run.parent / 'run.json').is_file():
         return None
     wait = f'python3 "{project}" --run-dir "{run.parent}" drafts --engine-dir "{run.name}" --wait'
+    # Where the Analytics Toolkit drives the build, its `metrics step` hands over each step's chip: a say naming `visual
+    # next` sent a Codex run to `toolkit.py visual next`, which no toolkit noun takes (validation of PR 270 at bfa8f098).
+    toolkit = os.environ.get('ATLAN_ANALYTICS_DRIVER') == 'toolkit'
+    shown = ("When a step ends, the toolkit's `metrics step` hands over its chip: run no `visual` command. " if toolkit else
+             'When a step ends, run `visual next` first (it is quick) and show what it gives in the same '
+             'message that starts the next step\'s subagent. When something is ready to show, run `visual '
+             'next`. ')
     shares = ({'split': f'python3 "{project}" --run-dir "{run.parent}" split --engine-dir "{run.name}"'}
               if gate == 'x3' else {})
     # Every host waits for the build in one turn (the team, 2026-11-19): a turn that ends without words is sent back for
@@ -303,9 +310,7 @@ def batch_progress(run, gate):
                     'The session that talks to the person stays in one turn while the build runs: it runs `wait` in '
                     'the foreground (a ten-minute timeout, or `--timeout` under a shorter limit), does what each line it '
                     'prints says, and runs it again in the same message. On a batch, set the task list to `task_list`. '
-                    'When a step ends, run `visual next` first (it is quick) and show what it gives in the same '
-                    'message that starts the next step\'s subagent. When something is ready to show, run `visual '
-                    'next`. When every answer is saved or every share is back, advance once: this session is the only '
+                    + shown + 'When every answer is saved or every share is back, advance once: this session is the only '
                     'one that advances. On a quiet spell, check the subagents. It never '
                     'ends the turn between waits (a turn that ends without words '
                     'is sent back for them) and writes nothing of its own between chips, apart from the line a quiet '
@@ -315,8 +320,8 @@ def batch_progress(run, gate):
                     'tooling (scripts, retries, setup). The app shows each command\'s description to the person: '
                     'describe each as what it does for them ("Showing what\'s new", "Building your agent"), never a '
                     'chip, the engine, a gate, a folder or a record. The side page shows each batch as it lands, so no '
-                    'batch goes in the chat. With no background subagent, write the gate in that session and run '
-                    '`visual next` once the gate is accepted.')}
+                    'batch goes in the chat. With no background subagent, write the gate in that session'
+                    + ('.' if toolkit else ' and run `visual next` once the gate is accepted.'))}
 
 
 def last_stage_output(text):

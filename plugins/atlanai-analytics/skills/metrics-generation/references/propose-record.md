@@ -38,7 +38,7 @@ If no warehouse tool could test its SQL, or a table or column is assumed, say so
 
 ## A refused save during an accuracy check
 
-Only the [accuracy check](../../analytics-demo/references/accuracy.md) uses a file for an edit
+Only the `accuracy-check` skill uses a file for an edit
 its user approved but could not save. For that file, keep the metric's `subject_id` and
 `subject_name`, `subject_kind` `metric`, `base_version_ordinal` and the head's
 `definition_sha256` as `base_content_hash`. Include `improvement_status` `ready`,

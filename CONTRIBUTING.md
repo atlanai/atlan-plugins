@@ -67,6 +67,11 @@ The rules that catch people out:
   to use it. Keep `SKILL.md` under 500 lines and move detail into `references/`. Add its
   `[skills.<name>]` entry to `plugin.toml`.
 
+## Analytics plugin design
+
+The analytics plugin follows its own design principles, with examples (its skills and their evals, so far):
+[docs/analytics-plugin-design.md](docs/analytics-plugin-design.md).
+
 ## Pull requests
 
 1. Fork the repository and branch from `main`.

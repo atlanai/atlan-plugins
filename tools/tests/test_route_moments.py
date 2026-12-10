@@ -215,7 +215,9 @@ class RouteMoments(unittest.TestCase):
                     self.assertIn('show_first', out)
                     self.assertIn('Your agent:', out['show_first'])
                     self.assertIn('show_first', out['visual'])
-                    self.assertEqual(out['show_first'].count('side view: '), 1)
+                    # Codex improve loop at aa79bcd8 (2026-12-04): the instruction rides beside the block, never in it
+                    self.assertNotIn('side view: ', out['show_first'])
+                    self.assertIsInstance(out['side_view'], dict)
                     self.assertNotIn('show_first', json.loads(cli(*self.args, *args)))
         with patch.object(side_page, 'reminder', side_effect=lambda run, tab: 'Open the page at #l=' + tab):
             self.assertIn('#l=tests', cli(*self.args, 'visual', 'agent'))
@@ -237,12 +239,23 @@ class RouteMoments(unittest.TestCase):
         shown = project._answer_card(self.run, ANSWER, ANSWER['result'])['show_first']
         self.assertIn('class="a mc"', shown)
 
+    def test_a_printed_result_carries_its_side_view_beside_the_block(self):
+        # Codex improve loop at aa79bcd8 (2026-12-04), turn 8: the before-and-after card's show_first ended on
+        # 'side view: {"next": ...}', inside the block its relay says to show exactly as it is.
+        out = side_view.lifted({'show_first': 'CARD\n  line\n\nside view: {"next": "Show the text above, unchanged."}',
+                                'visual': side_view.SHOW_FIRST})
+        self.assertEqual(out['show_first'], 'CARD\n  line')
+        self.assertEqual(out['side_view'], {'next': 'Show `show_first`, unchanged.'})
+        self.assertIn('`side_view`', out['visual'])
+        self.assertEqual(side_view.lifted({'status': 'ok'}), {'status': 'ok'})
+
     def test_a_resumed_checklist_still_welcomes_when_a_build_chip_is_due(self):
         write(self.state, {'moments': [{'kind': 'build', 'at': OLD}]})
         self.assertIn('context', side_view.due(self.run))
         result = json.loads(cli(*self.args, 'checklist'))
         self.assertIn('Your agent:', result['show_first'])
-        self.assertEqual(result['show_first'].count('side view: '), 1)
+        self.assertNotIn('side view: ', result['show_first'])
+        self.assertIsInstance(result['side_view'], dict)
         self.assertIn('show_first', result['visual'])
         self.assertIn('context', side_view.due(self.run))
 
@@ -314,7 +327,7 @@ class AccuracyMoment(unittest.TestCase):
                 self.assertEqual(side_view.seen(check.run), ['agent', 'accuracy'])
                 self.assertIn('show_first', out['visual'])
                 write(check.ev / 'eval' / 'split.json', {'test_ids': ['a', 'b', 'c']})
-                demo = subprocess.run([sys.executable, str(SCRIPTS.parents[1] / 'analytics-demo/scripts/accuracy.py'),
+                demo = subprocess.run([sys.executable, str(SCRIPTS.parents[1] / 'accuracy-check/scripts/accuracy.py'),
                                        'result', '--evals', str(check.ev), '--widget'], capture_output=True, text=True)
                 self.assertEqual(demo.returncode, 0, demo.stdout + demo.stderr)
                 got = json.loads(demo.stdout)
@@ -328,8 +341,8 @@ class SavedQueryRoutes(unittest.TestCase):
         from test_local_project import SQLiteFlow
         SQLiteFlow.setUp(self)
         self.addCleanup(stop_pages, self.root)
-        sys.path.insert(0, str(SCRIPTS.parents[1] / 'analytics-demo/scripts'))
-        self.addCleanup(sys.path.remove, str(SCRIPTS.parents[1] / 'analytics-demo/scripts'))
+        sys.path.insert(0, str(SCRIPTS.parents[1] / 'analytics-toolkit/scripts'))
+        self.addCleanup(sys.path.remove, str(SCRIPTS.parents[1] / 'analytics-toolkit/scripts'))
         self.query = {'name': 'work-total', 'display_name': 'Work total', 'description': 'Total cost.',
                       'definition': {'spec_version': '1.0-draft.1', 'question': 'What did the work cost?',
                                      'sql': 'SELECT SUM(cost) FROM site.work', 'dialect': 'sqlite',
@@ -356,12 +369,12 @@ class SavedQueryRoutes(unittest.TestCase):
         self.assertNotIn('show_first', load('older'))
 
     def test_edit_checks_the_saved_query_and_mirrors_its_engine_copy(self):
-        import edit_metric
+        from kit import metrics
         export = self.run.root / 'engine-export' / 'queries.json'
         layer = self.run.root / 'engine' / 'verified_queries.json'
         write(export, [self.query])
         write(layer, {'objects': [{'vq_id': 'h-work', 'sql': self.query['definition']['sql']}]})
-        done = edit_metric.edit_metric(self.run, self.change)
+        done = metrics.edit_metric(self.run, self.change)
         # The rule change's reply named the old version's file (2026-11-27): the result says to keep it out.
         self.assertIn('never its file', done['next'])
         self.assertEqual(done['status'], 'ok')
@@ -376,26 +389,26 @@ class SavedQueryRoutes(unittest.TestCase):
         self.assertEqual(self.run.read(export)[0]['definition'], edited)
         self.assertEqual(self.run.read(layer)['objects'][0]['sql'], edited['sql'])
         with self.assertRaisesRegex(project.ProjectError, 'old rule stays'):
-            edit_metric.edit_metric(self.run, {'name': 'work-total', 'changes': [{'path': 'sql', 'value': 'SELECT missing'}]})
+            metrics.edit_metric(self.run, {'name': 'work-total', 'changes': [{'path': 'sql', 'value': 'SELECT missing'}]})
         self.assertEqual(self.run.read(self.run.context / 'queries.json')[0]['definition'], edited)
         self.assertEqual(self.run.read(export)[0]['definition'], edited)
 
     def test_a_saved_query_warehouse_edit_waits_for_checked_rows_and_rolls_back_on_failure(self):
-        import edit_metric
+        from kit import metrics
         self.query['definition']['dialect'] = 'snowflake'
         write(self.run.context / 'queries.json', [self.query])
         self.run.bind_warehouse('snowflake', 'example_read_query')
         name = self.query['name']
         self.run.check_query({'name': name, 'result': {'rows': [[35]]}})
-        plan = edit_metric.edit_metric(self.run, self.change)
+        plan = metrics.edit_metric(self.run, self.change)
         self.assertEqual((plan['status'], plan['sql']), ('run_on_warehouse', self.change['changes'][0]['value']))
         self.assertNotIn('show_first', plan)
-        out = edit_metric.edit_metric(self.run, {'name': name, 'result': {'rows': [[20]]}})
+        out = metrics.edit_metric(self.run, {'name': name, 'result': {'rows': [[20]]}})
         self.assertIn('35 → 20', out['show_first'])
         before = self.run.read(self.run.context / 'queries.json')
-        edit_metric.edit_metric(self.run, {'name': name, 'changes': [{'path': 'sql', 'value': 'SELECT 2'}]})
+        metrics.edit_metric(self.run, {'name': name, 'changes': [{'path': 'sql', 'value': 'SELECT 2'}]})
         with self.assertRaisesRegex(project.ProjectError, 'old rule stays'):
-            edit_metric.edit_metric(self.run, {'name': name, 'result': {'error': 'Query failed'}})
+            metrics.edit_metric(self.run, {'name': name, 'result': {'error': 'Query failed'}})
         self.assertEqual(self.run.read(self.run.context / 'queries.json'), before)
         self.assertEqual(list(self.run.root.glob('edit-pending*.json')), [])
         self.assertEqual(self.run.read(self.run.context / 'candidate-checks.json')['sql_query:' + name]['checked_value'], 20)

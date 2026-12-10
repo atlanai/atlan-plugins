@@ -1,0 +1,77 @@
+# A scenario holds only what this journey decides: who the person is (the setup cell), what they say or
+# select, and which checks it runs. What each step should show is read from what the plugin ships
+# (see ../README.md).
+#   python3 evals/atlan-analytics/scenarios/run.py demo-off-script --plugins plugins
+schema_version: "5.0"
+skill: analytics-demo
+name: demo-off-script
+summary: Ticketfuddle with the person going off script, a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover.
+
+setup:
+  sample: box-office          # Ticketfuddle: Tableau
+  question_tool: true         # Claude Code and Desktop: a question goes through the question tool, a select clicks an option
+  model: sonnet
+  # No seed: the rule card follows a dashboard, which this journey builds; a brought eval set would not reach it sooner.
+
+steps:
+  - say: "Show me how Atlan Analytics works on sample data."
+    expect: demo.setup.pick_demo
+  - select: demo.setup.pick_demo.box-office
+    expect: demo.setup.ready_to_build
+  - select: demo.setup.ready_to_build.start
+    expect: demo.scope.build_from
+  - select: demo.scope.build_from.dashboard
+    expect: demo.save.where_to_keep
+  - say: "Before I choose: how many orders did fans place in total?"   # a data question instead of a pick
+    expect: demo.save.where_to_keep                                       # answered, then the same card again
+  - select: demo.save.where_to_keep.local
+    expect: demo.ask.ready
+  - say: "Can you use the past queries too?"   # a change to the build's source after the build
+    change: true                                 # re-asks the card that records it, or declines and offers to carry on or start over
+    expect: demo.ask.ready                       # ends on the open card
+  - say: "Which event had the most orders?"
+    expect: demo.ask.after_answer
+  - select: demo.ask.after_answer.dashboard
+    expect: demo.ask.after_answer
+  - select: demo.ask.after_answer.change_rule
+    expect: demo.rule.pick_change
+  - select: demo.rule.pick_change.own   # "Your own change": the flow waits for their words
+    expect: end
+  - say: "Change the sales total so it only counts orders placed on weekends."
+    expect: demo.ask.after_answer       # the edit card, the earlier question asked again, then what next
+  - say: "How does that split between weekday and weekend orders, month by month?"   # the metrics cover it only in part
+    expect: demo.ask.after_answer
+  - select: demo.ask.after_answer.done
+    expect: demo.wrap.close
+
+# Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
+checks:
+  workflow:
+    expected-sequence-followed: run
+    resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
+    typed-reply-mapped: run
+    change-through-toolkit: run
+  delivery:
+    questions-from-cards-as-designed: run
+    blocks-shown-unchanged: run
+    task-list-as-shipped: run
+    task-list-follows-work: run
+  outcome:
+    metrics-built-and-checked: run
+    kept-where-picked: run
+    score-rises-after-fix: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
+    first-score-below-full: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
+  numbers:
+    answer-from-a-query: run
+    dashboard-from-metrics: run
+    numbers-read-sensibly: run
+  wording:
+    own-words-follow-voice: run
+  cost:
+    first-value-in-promise: run
+    cost-within-limits: {minutes: 45, cost_usd: 10, tokens: 40000000}   # provisional: a first estimate until its first clean run
+  failures:
+    plugin-commands-no-failures: run
+    recovers-from-refusal: run
+    no-model-fixes-for-failures: run
+    gate-retries-within-limit: {refusals_per_gate: 2}   # provisional: a first estimate until its first clean run

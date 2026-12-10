@@ -1,0 +1,66 @@
+# A scenario holds only what this journey decides: who the person is (the setup cell), what they say or
+# select, and which checks it runs. What each step should show is read from what the plugin ships
+# (see ../README.md).
+#   python3 evals/atlan-analytics/scenarios/run.py demo-ticketfuddle-resume --plugins plugins
+schema_version: "5.0"
+skill: analytics-demo
+name: demo-ticketfuddle-resume
+summary: Ticketfuddle from its dashboard only, kept on this machine, resumed in a new session, a typed question, then done.
+
+setup:
+  sample: box-office          # Ticketfuddle: Tableau, the slower of the two samples
+  question_tool: true         # Claude Code and Desktop: a question goes through the question tool, a select clicks an option
+  model: sonnet
+
+# Each step: `say` (the person's own words) or `select` (an option, <question id>.<option id> in flow.json),
+# and `expect`, the question the reply must end on.
+steps:
+  - say: "Give me the Atlan Analytics demo."
+    expect: demo.setup.pick_demo
+  - select: demo.setup.pick_demo.box-office
+    expect: demo.setup.ready_to_build
+  - select: demo.setup.ready_to_build.start
+    expect: demo.scope.build_from
+  - select: demo.scope.build_from.dashboard
+    expect: demo.save.where_to_keep
+  - select: demo.save.where_to_keep.local
+    expect: demo.ask.ready
+  - say: "Let's continue the Ticketfuddle demo where we left off."
+    session: new
+    expect: demo.ask.ready
+  - say: "Which venue sold the most tickets?"
+    expect: demo.ask.after_answer
+  - select: demo.ask.after_answer.done
+    expect: demo.wrap.close
+
+# Every check, under its dimension: run, a skip with its reason, or its limits (which also run it).
+checks:
+  workflow:
+    expected-sequence-followed: run
+    resume-rebuilds-nothing: run
+    typed-reply-mapped: run
+    change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
+  delivery:
+    questions-from-cards-as-designed: run
+    blocks-shown-unchanged: run
+    task-list-as-shipped: run
+    task-list-follows-work: run
+  outcome:
+    metrics-built-and-checked: run
+    kept-where-picked: run
+    score-rises-after-fix: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
+    first-score-below-full: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
+  numbers:
+    answer-from-a-query: run
+    dashboard-from-metrics: {skip: "no dashboard step: demo-fixit-history-dashboard-check-no-improve covers it"}
+    numbers-read-sensibly: run
+  wording:
+    own-words-follow-voice: run
+  cost:
+    first-value-in-promise: run
+    cost-within-limits: {minutes: 15, cost_usd: 4, tokens: 15000000}   # measured 6 to 9 min, $2.3 to $2.7, 8M to 10M
+  failures:
+    plugin-commands-no-failures: run
+    recovers-from-refusal: run
+    no-model-fixes-for-failures: run
+    gate-retries-within-limit: {refusals_per_gate: 2}   # a first estimate until its first clean run

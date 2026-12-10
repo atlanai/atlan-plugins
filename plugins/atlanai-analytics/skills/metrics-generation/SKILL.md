@@ -16,16 +16,16 @@ authorization, privacy, read-only SQL and status reporting apply.
 A helper or `ENGINE` result with `show_first` carries a chip or card the build has reached: show it
 before any other words or call, and do what its `side view` line says. It is the update on that
 step: add no words of your own about it. Run each helper command on its own and read all it
-returns: a script or filter of yours drops its chip. Between calls, write nothing of your own: no working notes, no line about a card before or after it, and never a file path or a step's, gate's or helper's own name.
+returns: a script or filter of yours drops its chip. Your own words follow `analytics-toolkit`'s rule: speak at cards, not between steps.
 
 Paths:
 - `<metrics-dir>` is this skill's directory (`${CLAUDE_PLUGIN_ROOT}/skills/metrics-generation`
   in Claude Code). `ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics
-  --runtime <runtime>`.
+  --runtime <runtime>`. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 - `<build-dir>` is the `analytics-build` skill's directory beside it. It holds the shared
   helpers: `PROJECT` is `<build-dir>/scripts/project.py` and `CONTEXT` is
-  `<build-dir>/scripts/context_contracts.py`. `EDIT` is
-  `python3 "<build-dir>/../analytics-demo/scripts/edit_metric.py" --run-dir "<run>"`.
+  `<build-dir>/scripts/context_contracts.py`. `EDIT` is `TOOLKIT metrics edit --run-dir "<run>"`, the
+  `analytics-toolkit` skill's command (load it once; it says what `TOOLKIT` is).
 
 This skill needs the complete Analytics plugin, including its sibling `analytics-build`
 skill. A standalone download that misses either cannot initialize the engine; refresh the

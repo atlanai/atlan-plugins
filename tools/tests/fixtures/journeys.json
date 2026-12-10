@@ -1398,6 +1398,23 @@
    "measured": null
   },
   {
+   "id": "analytics-toolkit-demo",
+   "plugin": "atlanai-analytics",
+   "skill": "analytics-toolkit",
+   "title": "Run the demo's state, questions, sources and chips through the toolkit",
+   "route": "The demo loads the toolkit once and runs its commands; Atlan is reached only when the person saves there",
+   "calls": null,
+   "budget": {
+    "cold": null,
+    "warm": null
+   },
+   "targets": null,
+   "measured": null,
+   "includes": [
+    "analytics-demo-save"
+   ]
+  },
+  {
    "id": "analytics-build-own-data",
    "plugin": "atlanai-analytics",
    "skill": "analytics-build",
