@@ -6,7 +6,7 @@
     "object": "The event name before its first underscore.",
     "action": "The event name after its first underscore.",
     "app_version": "This plugin's version, x.y.z.",
-    "plugin": "The plugin that raised the event: `atlanai`, or `atlanai-analytics` for the analytics journey.",
+    "plugin": "The plugin that raised the event: `atlanai`, or `analytics-agent` (`atlanai-analytics` before 1.2.0) for the analytics journey.",
     "harness": "The tool the plugin runs in: claude_code, codex, cursor or copilot, or unknown when an analytics helper cannot tell.",
     "os": "macos, windows, linux or unknown.",
     "install_id": "A random id made on this machine; Claude Code keeps its own, and the command hooks share one. It is also the event's anonymous id.",
@@ -164,7 +164,7 @@
         "analytics": {
           "type": "boolean",
           "optional": true,
-          "about": "Whether the Analytics add-on (atlanai-analytics) is enabled in Claude Code's settings for this session."
+          "about": "Whether the Analytics add-on (analytics-agent, or atlanai-analytics before 1.2.0) is enabled in Claude Code's settings for this session."
         }
       }
     },

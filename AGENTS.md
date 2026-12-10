@@ -144,16 +144,19 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   Codex, Cursor and Claude chat run the skills without it. Keep rules that need no `$` in
   `hooks/registry.ts` as plain functions, test both files with `claude plugin test`, and list every
   call the mod makes in its README. `make validate` validates the folder whole and runs its tests.
-- **One name everywhere.** Plugin names (`atlanai`, `atlanai-analytics`) and the MCP server key
+- **One name everywhere.** Plugin names (`atlanai`, `analytics-agent`) and the MCP server key
   (`atlan`) do not change again: users have them installed, and add-ons name `atlanai` as their
-  dependency. Relabel with `display_name`. 0.3.0 renamed the plugins from `atlan` and
+  dependency. Relabel with `display_name`. 1.2.0 renamed the Analytics add-on from
+  `atlanai-analytics` to `analytics-agent` for its directory listing, before it was listed; its
+  folder keeps the first name (`dir` in `plugin.toml`) so its directory submission continues, and
+  the core's telemetry still recognises the old name in `enabledPlugins`. 0.3.0 renamed the plugins from `atlan` and
   `atlan-analytics` once, because Anthropic's directory lists a different plugin named `atlan`
   (atlanhq/agent-toolkit, the data catalog) and two plugins of one name share a skill prefix and
   an MCP server slot in Claude Code, so one silently replaced the other. `atlanai` is also the
   name of Trident's own plugin, which serves the same server. `X-Atlan-Client`'s value, `atlan-plugin`, is a
   wire identifier the gateway records, and stays as it is.
 - **A workload is an add-on, not a core skill.** A workload built on Trident (analytics,
-  later sandbox templates) is an `[[addons]]` entry in `plugin.toml` named `atlanai-<workload>`.
+  later sandbox templates) is an `[[addons]]` entry in `plugin.toml` in a folder named `atlanai-<workload>`.
   Its skills, commands and agents are authored here, under `plugins/<name>`, and this repository
   is their source of truth. The app behind the workload should pin a commit of this repository
   to serve the same files over MCP, so a change here reaches it at its next pin bump. The metric
@@ -308,7 +311,7 @@ so it installs beside production's. So:
    `[[addons]]`, and a mod under `[[mods]]`; bump it when its content or manifest changes.
 2. Say what changes for users in the pull request's description; there is no changelog file.
 3. Merge to `main`. The `Release tags` workflow tags each released plugin
-   `<name>--v<version>` (`atlanai--v0.3.0`, `atlanai-analytics--v0.4.0`) from its
+   `<name>--v<version>` (`atlanai--v0.3.0`, `analytics-agent--v1.2.0`) from its
    `.claude-plugin/plugin.json`, so a dependency with a version range resolves in Claude Code.
    gateway's `release sync` workflow opens the pull request that moves its vendored
    copy of `atlanai` within the hour.

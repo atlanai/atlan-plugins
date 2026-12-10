@@ -61,7 +61,7 @@ The rules that catch people out:
   each plugin folder come from `plugin.toml` and the root files. CI fails on drift.
 - **Keep plugins portable.** No hooks, no `bin/`, no symlinks, no submodules, no paths outside
   a plugin's folder, and no secrets.
-- **Plugin names (`atlanai`, `atlanai-analytics`) and the `atlan` server key do not change.**
+- **Plugin names (`atlanai`, `analytics-agent`) and the `atlan` server key do not change.**
   People have them installed.
 - **A new skill** is named `atlan-<task>`, does one task, and has a description that says when
   to use it. Keep `SKILL.md` under 500 lines and move detail into `references/`. Add its

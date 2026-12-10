@@ -21,9 +21,9 @@ your data, before you keep them on this machine or save them to share with your 
 
    | You want to | Claude Code | Codex | Or say |
    |---|---|---|---|
-   | Learn how it works on a sample | `/atlanai-analytics:analytics-demo` | `$analytics-demo` | *"Show me how this works on a sample use case"* |
-   | Build your agent from your own data or a dashboard | `/atlanai-analytics:analytics-build` | `$analytics-build` | *"Help me use this dashboard to ask questions about my data"* |
-   | Ask your agent a question | `/atlanai-analytics:analytics-ask` | `$analytics-ask` | *"What was revenue last quarter, by region?"* |
+   | Learn how it works on a sample | `/analytics-agent:analytics-demo` | `$analytics-demo` | *"Show me how this works on a sample use case"* |
+   | Build your agent from your own data or a dashboard | `/analytics-agent:analytics-build` | `$analytics-build` | *"Help me use this dashboard to ask questions about my data"* |
+   | Ask your agent a question | `/analytics-agent:analytics-ask` | `$analytics-ask` | *"What was revenue last quarter, by region?"* |
 
    In other hosts, name the skill: *"Use the analytics-demo skill"*. Your own words work too, but
    whether they reach the right skill depends on your model, your host and what else is loaded.
@@ -66,16 +66,18 @@ Two fictional companies, with made-up data, ship with the plugin. Each sample bu
 
 | Host | Install |
 |---|---|
-| Claude Code | `claude plugin install atlanai-analytics --marketplace atlanai/atlan-plugins` installs Analytics and `atlanai` |
-| Codex | `codex plugin marketplace add atlanai/atlan-plugins`, then `codex plugin add atlanai@atlan`, then `codex plugin add atlanai-analytics@atlan` |
-| Cursor | On a Teams or Enterprise plan, an admin adds `https://github.com/atlanai/atlan-plugins` under **Dashboard**, **Plugins & MCPs**, **Add Marketplace**, **Import from Repo**. Each developer then installs `atlanai` and `atlanai-analytics` from **Customize**. |
+| Claude Code | `claude plugin install analytics-agent --marketplace atlanai/atlan-plugins` installs Analytics and `atlanai` |
+| Codex | `codex plugin marketplace add atlanai/atlan-plugins`, then `codex plugin add atlanai@atlan`, then `codex plugin add analytics-agent@atlan` |
+| Cursor | On a Teams or Enterprise plan, an admin adds `https://github.com/atlanai/atlan-plugins` under **Dashboard**, **Plugins & MCPs**, **Add Marketplace**, **Import from Repo**. Each developer then installs `atlanai` and `analytics-agent` from **Customize**. |
 | Cortex Code | Send `/github-plugin-installer https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai`, then `/github-plugin-installer https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai-analytics`, as two messages |
 
 Only Claude Code installs a plugin's dependencies. Elsewhere, install `atlanai` first. Without
 it, the setup skills show how to install it.
 
-To update, run `claude plugin update atlanai-analytics` and restart Claude Code, or in Codex run
+To update, run `claude plugin update analytics-agent` and restart Claude Code, or in Codex run
 `codex plugin marketplace upgrade atlan`.
+
+**Renamed in 1.2.0.** This plugin was `atlanai-analytics`. If you installed it under that name, it shows as failed to load after the update: run `claude plugin uninstall atlanai-analytics`, then `claude plugin install analytics-agent --marketplace atlanai/atlan-plugins` (in Codex, `codex plugin remove atlanai-analytics@atlan`, then `codex plugin add analytics-agent@atlan`). Your projects and saved work are unchanged.
 
 **Build progress in Claude Code.** In the terminal, a build's progress shows in Claude Code's own task list. Some models have the task list on
 by default. If yours shows no task list, add this to the `env` in your Claude Code settings

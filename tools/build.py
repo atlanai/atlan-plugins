@@ -121,9 +121,13 @@ def validate(source: dict) -> None:
     names = set()
     for addon in source.get("addons", []):
         check_name(addon["name"], "addons.name")
-        # The core's name as a prefix keeps an add-on beside its core in every plugin list.
-        if not addon["name"].startswith(f"{plugin['name']}-"):
-            raise SystemExit(f"add-on {addon['name']!r} must be named {plugin['name']}-<workload>")
+        # An add-on's folder keeps the core's name as a prefix, which keeps it beside its core in
+        # the repository. Its plugin name may differ (`dir` names the folder then), because a
+        # plugin's name is its skill prefix and its directory listing's id.
+        folder = addon.get("dir", addon["name"])
+        check_name(folder, "addons.dir")
+        if not folder.startswith(f"{plugin['name']}-"):
+            raise SystemExit(f"add-on folder {folder!r} must be named {plugin['name']}-<workload>")
         if addon["name"] in names:
             raise SystemExit(f"add-on {addon['name']!r} is declared twice")
         names.add(addon["name"])
@@ -161,7 +165,7 @@ def core_dir(source: dict) -> str:
 
 
 def addon_dir(addon: dict) -> str:
-    return f"{PLUGINS}/{addon['name']}"
+    return f"{PLUGINS}/{addon.get('dir', addon['name'])}"
 
 
 def mod_dir(mod: dict) -> str:
@@ -465,8 +469,9 @@ def telemetry_files(source: dict) -> dict[str, str]:
     base = core_dir(source)
     telemetry = source.get("telemetry", {})
     named = {"skills": [], "commands": []}
-    for folder in plugin_dirs(source):
-        name = Path(folder).name
+    # A skill is named by its plugin's name, which an add-on's folder need not match.
+    plugins = [(core_dir(source), plugin["name"]), *((addon_dir(a), a["name"]) for a in source.get("addons", []))]
+    for folder, name in plugins:
         named["skills"] += [f"{name}:{path.parent.name}" for path in sorted((ROOT / folder / "skills").glob("*/SKILL.md"))]
         named["commands"] += [f"{name}:{path.stem}" for path in sorted((ROOT / folder / "commands").glob("*.md"))]
     config = {
