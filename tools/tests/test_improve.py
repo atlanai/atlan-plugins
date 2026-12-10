@@ -177,8 +177,11 @@ class Journey(unittest.TestCase):
         first = card['ask_native']['questions'][0]
         self.assertIn('(P08)', first['question'])   # rows the person can match, by name and ID
         self.assertIn('+ Example question:', first['options'][0]['preview'])
+        # An option's id counts as that option: passed as their own words, the fix card came round twice (Desktop,
+        # 2026-12-10).
         res = self.tk('question', 'choose', 'demo.improve.fix', '--answers', '-',
-                      stdin=json.dumps({'Offcut': 'Apply it', 'Yard tax': 'Apply it'}))
+                      stdin=json.dumps({'Offcut': 'demo.improve.fix.apply', 'Yard tax': 'Apply it'}))
+        self.assertEqual([r.get('decision') for r in improvement.issues(job.load_job(self.folder))], ['apply', 'apply'])
         with patch.object(check, 'validate_sql'):
             while (res.get('next') or {}).get('run', '').startswith('improvement apply'):
                 res = self.tk(*res['next']['run'].split())

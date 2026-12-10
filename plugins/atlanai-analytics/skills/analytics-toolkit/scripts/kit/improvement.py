@@ -572,6 +572,10 @@ def record_answers(job, answers):
         if not isinstance(value, str) or not value.strip():
             raise FlowError(f'Record an answer for every question on the card: {", ".join(term(r["title"]) for r in asked)}.')
         word = value.strip().strip('."\'!').strip().lower().replace(' (recommended)', '')
+        # An option's id is that option: a Desktop run passed "demo.improve.fix.apply" for Apply it, and it was taken as
+        # their own words, a change to write, so the fix card came round twice (2026-12-10).
+        if '.' in word and word.rpartition('.')[2] in DECISIONS and ' ' not in word:
+            word = word.rpartition('.')[2]
         decisions[row['number']] = (DECISIONS[word], None) if word in DECISIONS else ('change', value.strip())
     for row in asked:
         row['decision'], typed = decisions[row['number']]
