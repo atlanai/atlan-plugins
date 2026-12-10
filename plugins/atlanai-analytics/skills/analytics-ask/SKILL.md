@@ -7,8 +7,7 @@ description: "Atlan Analytics: answer data questions from metrics and saved quer
 
 Read [shared conventions](../analytics-build/references/conventions.md) first; its **Source of
 truth**, read-only SQL and safety rules apply. Answer here without a new project,
-eval, agent or Atlan Trident write. It needs no subagent. Between calls, write nothing of your own: no working notes, no line about a card before or after it,
-no file path.
+eval, agent or Atlan Trident write. It needs no subagent. Your own words follow `analytics-toolkit`'s rule: speak at cards, not between steps.
 
 If a setup run was selected, or this folder holds one kept local, follow
 [setup retrieval](references/retrieval.md) and return. Otherwise continue
@@ -66,7 +65,8 @@ you meant something else."
    `registry__get_artifact` and `channel: "latest"`; a missing or withdrawn release never falls
    back to a head. Keep each returned id, `version_id`, `release_id` and `channel`.
 
-**Nothing found** is an answer too: write your own SQL, and step 5's **Based on** says so.
+**Nothing found** is an answer too: write your own SQL as [past queries first](references/past-queries.md)
+says, and step 5's **Based on** says so.
 
 ## 3. Reach the data
 
@@ -134,9 +134,9 @@ good ÷ answered ratings, Q2 2026: 94.1%"). Then, in the layout of
 
 ## 6. Close the gap
 
-For missing definitions, corrections or a request to save/share the answer, follow
-[answer follow-ups](references/ask-followups.md). For a dashboard from the answers, a
-question no published metric covers, or a wrong rule, follow [next steps](references/next-steps.md).
+For missing definitions, corrections, a wrong rule, a request to save/share the answer, a
+dashboard from the answers, or a question no published metric covers, follow
+[next steps](references/next-steps.md).
 
 End with one `Next:` line: one a step above names, else "Next: ask a follow-up, or ask to
 see the SQL." A setup run ends as [retrieval](references/retrieval.md) says.

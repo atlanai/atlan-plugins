@@ -86,6 +86,19 @@ class InputStagingTests(unittest.TestCase):
         self.assertIn('side page', say)
         self.assertNotIn('exactly as printed', say)
 
+    def test_where_the_toolkit_drives_the_build_a_gate_names_no_visual_command(self):
+        # Validation of PR 270 at bfa8f098 (2026-12-03): the gate's say said "run `visual next`" while the toolkit's relay
+        # said to skip it, and a Codex run called `toolkit.py visual next`, which no toolkit noun takes.
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'ATLAN_ANALYTICS_DRIVER': 'toolkit'}):
+            run = Path(tmp) / 'run'
+            (run / 'engine').mkdir(parents=True)
+            (run / 'run.json').write_text('{}')
+            for gate in ('x1', 'm2', 'x3'):
+                say = self.worker().batch_progress(run / 'engine', gate)['say']
+                self.assertNotIn('visual next', say, gate)
+                self.assertIn("`metrics step` hands over its chip", say)
+
     def test_each_gate_gets_a_fresh_subagent_and_the_card_gate_shares_its_metrics_first(self):
         # Measured: a fresh subagent per gate matched one carrying every earlier step, and above 20 metrics shares of 12
         # or more matched one subagent number for number in about two-thirds of the time.
@@ -315,11 +328,15 @@ class SnapshotTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             with driver.operation_lock(root):
-                with self.assertRaisesRegex(ValueError, 'Another metrics build'):
+                with self.assertRaisesRegex(ValueError, 'Another metrics build') as busy:
                     with driver.operation_lock(root):
                         self.fail('Concurrent operation acquired the runtime lock.')
             with driver.operation_lock(root):
                 pass
+        # Codex final round 13, PR 270 at 1c3b8ac1, turn 3: the refusal said "This needs fixing", and the call was sent
+        # a third time; it names the way on, waiting for the call that holds the lock, never sending this one again.
+        self.assertIn('never send this one again', busy.exception.fix)
+        self.assertIn('job status', busy.exception.fix)
 
     def test_incomplete_skill_only_install_reports_missing_plugin_module(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -405,7 +422,14 @@ class ProjectionTests(unittest.TestCase):
         self.assertNotIn('sql', definition['source'])
         self.assertEqual(definition['source']['parameters'][0],
                          {'name': 'start_date', 'datatype': 'date', 'default': '2026-01-01'})
-        self.assertEqual(definition['extensions']['metrics_agent']['card'], original)
+        # The card is kept whole as evidence, less what the definition already holds word for
+        # word: the two together give back the original.
+        kept = copy.deepcopy(definition['extensions']['metrics_agent']['card'])
+        if kept.pop('examples_at', None):
+            kept['examples'] = [{**shown, **rest} for shown, rest in zip(definition['examples'], kept['examples'])]
+        if kept.pop('sql_at', None):
+            kept['sql'] = definition['source']['sql']
+        self.assertEqual(kept, original)
         self.assertEqual(original, card())
 
     def test_join_type_is_preserved_in_source_sql_and_roles_remain_as_evidence(self):

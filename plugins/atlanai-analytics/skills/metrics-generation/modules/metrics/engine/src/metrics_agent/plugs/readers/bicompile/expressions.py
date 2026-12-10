@@ -58,12 +58,15 @@ class _DateSet:
         self.anchor_fact = kw.get("anchor_fact")
         self.open_end = kw.get("open_end", False)
         self.match, self.via = kw.get("match"), kw.get("via")
+        # A lookup read once per date of the row (`_each_date_lookup`): a prior-year date
+        # two of the row's dates map to is read twice, as DAX's SUMX over the dates reads it.
+        self.per_date = kw.get("per_date", False)
 
     @property
     def key(self) -> tuple:
         return (self.kind, self.column, self.period, self.year_end, self.part, self.n,
                 self.months, self.previous, self.lo, self.hi, self.anchor, self.anchor_fact,
-                self.open_end, self.match, self.via)
+                self.open_end, self.match, self.via, self.per_date)
 
 
 class _SqlDate(str):
@@ -384,6 +387,38 @@ _COMPARISONS = ("=", "<>", ">", "<", ">=", "<=")
 _AGGREGATE_CALL = re.compile(r"\b(SUM|COUNT|AVG|MIN|MAX|MEDIAN)\s*\(", re.I)
 
 
+def _top_level_or(sql: str) -> bool:
+    """Whether `sql` has an OR outside every parenthesis and string literal."""
+    depth, q = 0, None
+    for i, ch in enumerate(sql):
+        if q:
+            q = None if ch == q else q
+        elif ch in "'\"":
+            q = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif depth == 0 and sql[i:i + 4].upper() == " OR ":
+            return True
+    return False
+
+
+def _grouped(sql: str) -> str:
+    """`sql` parenthesised where it has a top-level OR, so an AND beside it binds to all of
+    it: `a AND x OR y` is `(a AND x) OR y`, not the `a AND (x OR y)` DAX's `&&` beside a
+    `||` filter means."""
+    return f"({sql})" if _top_level_or(sql) else sql
+
+
+def _all_of(conds: list[str]) -> str:
+    """CALCULATE filter conditions ANDed, each OR among them kept whole (`_grouped`). One
+    condition alone is as it is."""
+    if len(conds) <= 1:
+        return conds[0] if conds else ""
+    return " AND ".join(_grouped(c) for c in conds)
+
+
 def _blank_passes(op: str, value: Any) -> bool:
     """Whether a BLANK passes `blank <op> value` in DAX. A blank compares as the empty string
     against a string and as 0 against a number or a boolean (FALSE is 0, TRUE is 1); SQL's
@@ -602,7 +637,183 @@ def _tokens(formula: str, language: str) -> list:
     """The tokens of one formula. EVERY formula the compiler reads comes through here — a
     measure, a grouping calc, a measure inlined into another. A level-of-detail expression
     is read by the parser (`_lod`), which refuses it by name where it has no statement."""
-    return tokenize(formula, dax=language not in _LOD_LANGUAGES)
+    toks = tokenize(formula, dax=language not in _LOD_LANGUAGES)
+    if language != "dax":
+        return toks
+    return _each_date_lookup(toks) or _intersect_rewrite(toks) or toks
+
+
+# `COUNTROWS(INTERSECT(CALCULATETABLE(VALUES(k), …), …))` as `_intersect_rewrite` writes it
+# for the parser (`_Parser._intersect_count`). Never a token the tokeniser gives.
+_SET_COUNT = "__SET_COUNT"
+
+
+def _intersect_rewrite(toks: list) -> list | None:
+    """`COUNTROWS(INTERSECT(a, b))`, each side `CALCULATETABLE(VALUES(T[k]), filter…)` of the
+    same column, written inline or through variables (`VAR a = … VAR both = INTERSECT(a, b)
+    RETURN COUNTROWS(both)`), as `__SET_COUNT(T[k], (a's filters), (b's filters))`. None for
+    any other formula."""
+    t = _strip_parens(list(toks))
+    env: dict[str, list] = {}
+    while t[:1] == [("func", "VAR")] and len(t) > 3 and t[2] == ("op", "="):
+        name = t[1][1].upper()
+        depth, i = 0, 3
+        while i < len(t):
+            k = t[i][0]
+            depth += k == "lparen"
+            depth -= k == "rparen"
+            if depth == 0 and t[i] in (("func", "VAR"), ("func", "RETURN")) and i > 3:
+                break
+            i += 1
+        env[name] = _strip_parens(t[3:i])
+        t = t[i + 1:] if i < len(t) and t[i] == ("func", "RETURN") else t[i:]
+    t = _strip_parens(t)
+
+    def resolve(x: list, depth: int = 0) -> list:
+        x = _strip_parens(x)
+        if len(x) == 1 and x[0][0] == "func" and x[0][1].upper() in env and depth < 8:
+            return resolve(env[x[0][1].upper()], depth + 1)
+        return x
+    head, inner = _call_head(resolve(t))
+    if head != "COUNTROWS":
+        return None
+    ih, iin = _call_head(resolve(inner))
+    iargs = _split_top(iin) if ih == "INTERSECT" else []
+    if len(iargs) != 2:
+        return None
+    key, sides = None, []
+    for side in iargs:
+        ch, cin = _call_head(resolve(side))
+        cargs = _split_top(cin) if ch == "CALCULATETABLE" else []
+        if not cargs:
+            return None
+        vh, vin = _call_head(_strip_parens(cargs[0]))
+        if vh != "VALUES" or len(vin) != 1 or vin[0][0] not in ("qualified", "quoted_qualified"):
+            return None
+        k = ((_table_ref(vin[0][1]) or "").lower(), _column_ref(vin[0][1]).lower())
+        if key is not None and k != key[0]:
+            return None
+        key = key or (k, vin)
+        if any(any(tk[0] == "func" and tk[1].upper() in env for tk in f) for f in cargs[1:]):
+            return None                        # a filter reading a variable: not inlined here
+        sides.append(cargs[1:])
+    out = [("func", _SET_COUNT), ("lparen", "(")] + key[1]
+    for filters in sides:
+        out += [("comma", ","), ("lparen", "(")]
+        for i, f in enumerate(filters):
+            out += ([("comma", ",")] if i else []) + f
+        out += [("rparen", ")")]
+    return out + [("rparen", ")")]
+
+
+# The `VALUES` of a prior-period lookup read once per date (`_each_date_lookup`). Never a
+# token the tokeniser gives: only that rewrite writes it, and only `_lookup_dates` reads it.
+_EACH_DATE = "__EACH_DATE_VALUES"
+
+
+def _each_date_lookup(toks: list) -> list | None:
+    """The prior-year sum retail models write as an iterator over the date table's dates:
+
+        [VAR Dates = SUMMARIZE('Date', 'Date'[d]) RETURN] SUMX(Dates, VAR cur = 'Date'[d]
+          VAR ly = CALCULATE(MAX('Date'[py]), FILTER(ALL('Date'), 'Date'[d] = cur))
+          RETURN CALCULATE(SUM(T[x]), FILTER(ALL('Date'), 'Date'[d] = ly)[, filters]))
+
+    For each date of the row, the sum on that date's `py` date, added up. With a SUM that is
+    the sum over the dates whose `d` is a `py` of the row's dates, counted once per date that
+    maps to them: the date-table lookup (`_lookup_dates`) read as a list
+    (`CALCULATE(SUM(T[x]), FILTER(ALL('Date'), 'Date'[d] IN <each date's py>)[, filters])`).
+    Any other summand (a ratio, a distinct count) is not a sum over those rows, so the
+    formula is left as it is; None for any other formula."""
+    t = _strip_parens(list(toks))
+    tvar = None
+    if t[:1] == [("func", "VAR")] and len(t) > 4 and t[2] == ("op", "="):
+        ret = next((i for i, x in enumerate(t) if x == ("func", "RETURN")), None)
+        if ret is None:
+            return None
+        tvar, table_expr, t = t[1][1].upper(), t[3:ret], _strip_parens(t[ret + 1:])
+    head, inner = _call_head(t)
+    if head != "SUMX":
+        return None
+    args = _split_top(inner)
+    if len(args) != 2:
+        return None
+    if tvar is not None:
+        if args[0] != [("func", args[0][0][1])] or args[0][0][1].upper() != tvar:
+            return None
+    else:
+        table_expr = args[0]
+
+    def col(tok: tuple) -> tuple[str, str] | None:
+        if tok[0] not in ("qualified", "quoted_qualified"):
+            return None
+        return (_table_ref(tok[1]) or "").lower(), _column_ref(tok[1]).lower()
+    th, tin = _call_head(_strip_parens(table_expr))
+    targs = _split_top(tin) if th in ("SUMMARIZE", "VALUES") else []
+    if th == "SUMMARIZE" and len(targs) == 2 and len(targs[1]) == 1:
+        dcol = col(targs[1][0])
+    elif th == "VALUES" and len(targs) == 1 and len(targs[0]) == 1:
+        dcol = col(targs[0][0])
+    else:
+        return None
+    if dcol is None:
+        return None
+    body = _strip_parens(args[1])
+    # VAR cur = D[d] VAR ly = CALCULATE(MAX(D[py]), FILTER(ALL(D), D[d] = cur)) RETURN ...
+    if len(body) < 9 or body[0] != ("func", "VAR") or body[2] != ("op", "=") \
+            or len(body) < 5 or col(body[3]) != dcol or body[4] != ("func", "VAR"):
+        return None
+    cur = body[1][1].upper()
+    ret = next((i for i, x in enumerate(body) if x == ("func", "RETURN")), None)
+    if ret is None or body[6] != ("op", "="):
+        return None
+    ly = body[5][1].upper()
+    lh, lin = _call_head(_strip_parens(body[7:ret]))
+    largs = _split_top(lin) if lh == "CALCULATE" else []
+    if len(largs) != 2:
+        return None
+    mh, min_ = _call_head(_strip_parens(largs[0]))
+    if mh != "MAX" or len(min_) != 1 or col(min_[0]) is None or col(min_[0])[0] != dcol[0]:
+        return None
+    py_tok = min_[0]
+
+    def on_date(f: list, var: str) -> list | None:
+        """`FILTER(ALL(D), D[d] = var)`: its ALL(D) tokens, else None."""
+        fh, fin = _call_head(_strip_parens(f))
+        fargs = _split_top(fin) if fh == "FILTER" else []
+        if len(fargs) != 2:
+            return None
+        ah, ain = _call_head(_strip_parens(fargs[0]))
+        if ah not in ("ALL", "REMOVEFILTERS") or len(ain) != 1:
+            return None
+        name = ain[0][1][1:-1].replace("''", "'") if ain[0][0] == "str" else ain[0][1]
+        pred = _strip_parens(fargs[1])
+        if (str(name).lower() != dcol[0] or len(pred) != 3 or col(pred[0]) != dcol
+                or pred[1] != ("op", "=") or pred[2][0] != "func"
+                or pred[2][1].upper() != var):
+            return None
+        return fargs[0]
+    if on_date(largs[1], cur) is None:
+        return None
+    rh, rin = _call_head(_strip_parens(body[ret + 1:]))
+    rargs = _split_top(rin) if rh == "CALCULATE" else []
+    if len(rargs) < 2:
+        return None
+    sh, sin = _call_head(_strip_parens(rargs[0]))
+    if sh != "SUM" or len(sin) != 1 or col(sin[0]) is None:
+        return None
+    at = next((i for i, f in enumerate(rargs[1:], 1) if on_date(f, ly) is not None), None)
+    if at is None:
+        return None
+    all_d = on_date(rargs[at], ly)
+    d_tok = targs[1][0] if th == "SUMMARIZE" else targs[0][0]
+    out = [("func", "CALCULATE"), ("lparen", "(")] + _strip_parens(rargs[0]) + [
+        ("comma", ","), ("func", "FILTER"), ("lparen", "(")] + all_d + [
+        ("comma", ","), d_tok, ("func", "IN"), ("func", _EACH_DATE), ("lparen", "("),
+        py_tok, ("rparen", ")"), ("rparen", ")")]
+    for i, f in enumerate(rargs[1:], 1):
+        if i != at:
+            out += [("comma", ",")] + f
+    return out + [("rparen", ")")]
 
 
 def _lod_refusal(kind: str, why: str = "") -> CompileError:
@@ -617,9 +828,12 @@ def _lod_refusal(kind: str, why: str = "") -> CompileError:
 from .parser import (  # noqa: E402
     _Parser,
     tokenize,
+    _column_ref,
+    _table_ref,
 )
 from .statements import (  # noqa: E402
     _filtered_by,
+    _strip_parens,
 )
 from .joins import (  # noqa: E402
     _NOT_WALKED,

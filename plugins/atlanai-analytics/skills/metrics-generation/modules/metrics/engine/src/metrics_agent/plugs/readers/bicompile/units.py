@@ -13,6 +13,26 @@ from .common import (  # noqa: F401
     Result,
 )
 
+_BOUND = re.compile(r"\(SELECT (MIN|MAX)\(cs\.[^)]+\) FROM ([^\s)]+) cs\)")
+
+
+def _bound_gotcha(res: Result) -> None:
+    """The caveat every object compiled with a visual-context bound carries
+    (`_Parser._context_bound`). The bound is the whole of a table the statement does not group
+    or filter by, which is the DAX value at this statement's grain. A consumer that adds a
+    grouping or filter reaching that table (a breakdown by month) must bound each slice by its
+    own lowest and highest value instead; kept as it is, the bound stays the whole table."""
+    tables = sorted({m.group(2) for m in _BOUND.finditer(res.sql or "")})
+    if not tables:
+        return
+    note = (f"the date range bound reads the whole of {', '.join(tables)}, which is the "
+            f"model's value at this statement's grain only: a breakdown or filter that reaches "
+            f"{'that table' if len(tables) == 1 else 'those tables'} (by month, by year) must "
+            f"bound each slice by its own lowest and highest value instead")
+    if note not in res.gotchas:
+        res.gotchas.append(note)
+
+
 def compile_unit(unit: dict, rules, dialect: str, *, table_sql: dict[str, str] | None = None,
                  **kw) -> Result:
     """One question unit -> one statement (`_compile_unit`, which documents every argument),
@@ -20,6 +40,19 @@ def compile_unit(unit: dict, rules, dialect: str, *, table_sql: dict[str, str] |
     view's own calculations (`visual_matrix`) is read off the view's matrix, each level of it
     compiled here (readers/visualcalc.py)."""
     inner = kw.pop("_inner", False)
+    if _DIALECT.get() != dialect:
+        token = _DIALECT.set(dialect)
+        try:
+            return compile_unit(unit, rules, dialect, table_sql=table_sql, _inner=inner, **kw)
+        finally:
+            _DIALECT.reset(token)
+    own = _unique_aliases(unit)
+    if own and any((_ALIASES.get() or {}).get(k) != v for k, v in own.items()):
+        token = _ALIASES.set({**(_ALIASES.get() or {}), **own})
+        try:
+            return compile_unit(unit, rules, dialect, table_sql=table_sql, _inner=inner, **kw)
+        finally:
+            _ALIASES.reset(token)
     if unit.get("visual_matrix"):
         from metrics_agent.plugs.readers import visualcalc as _vcalc  # noqa: PLC0415
         res = _vcalc.compile_matrix(
@@ -30,6 +63,8 @@ def compile_unit(unit: dict, rules, dialect: str, *, table_sql: dict[str, str] |
             _hoisted(res, rules, dialect)
         return res
     res = _compile_unit(unit, rules, dialect, **kw)
+    if res.sql and "engine.dax_context_bound" in (res.rules_used or []):
+        _bound_gotcha(res)
     if res.sql and table_sql:
         res.sql = _read_statements(res.sql, table_sql)
     if res.sql and unit.get("totals"):
@@ -198,6 +233,12 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
             continue
         seen = len(res.untranslatable)
         before = len(slots)
+        constant = _constant_share(m, unit, ctx, measures, table_of)
+        if constant:
+            failed.append(f"{m.get('name')!r}: {constant}")
+            res.untranslatable.append({"construct": "share of total with nothing to remove",
+                                       "in_measure": m.get("name") or "", "why": constant})
+            continue
         try:
             expr = _compile_measure(m, rules, alias, dialect, res, None, measures, unit,
                                     home=home, ctx=ctx, slots=slots)
@@ -584,10 +625,13 @@ def _compile_time_unit(unit: dict, rules, dialect: str, *, alias: str, columns, 
         if ds is not None and ds.kind == "lookup":
             # The row's dates' `via` values, then the date table's rows whose `match` is one
             # of them, by the key the fact reaches the date table on.
-            ctx_sql = ("(\n    SELECT DISTINCT " + ", ".join(dk + [f"d.{_date_col(ds.via)} AS dt"])
+            # Read once per date (`per_date`), a date two of the row's dates map to is read
+            # twice: the dates are a list, not a set.
+            once = "" if ds.per_date else "DISTINCT "
+            ctx_sql = ("(\n    SELECT " + once + ", ".join(dk + [f"d.{_date_col(ds.via)} AS dt"])
                        + f"\n    FROM   {dtab} d" + where_d + "\n  ) c")
             ck = [f"c.k{i + 1}" for i in mine_d]
-            setq = ("(\n  SELECT DISTINCT " + ", ".join(ck + [f"s.{dcol} AS dt"])
+            setq = ("(\n  SELECT " + once + ", ".join(ck + [f"s.{dcol} AS dt"])
                     + f"\n  FROM   {ctx_sql}\n  JOIN {dtab} s ON s.{_date_col(ds.match)} = c.dt"
                     + "\n) c")
             body = f"FROM   {setq}\nJOIN {source} {alias} ON {alias}.{fcol} = c.dt"
@@ -760,6 +804,9 @@ def _date_step(ds: "_DateSet", rel: str, kc: list[str], dtab: str, dcol: str, fm
     part = f"PARTITION BY {', '.join(kc)} " if kc else ""
     ck = [f"c.{k}" for k in kc]
     if ds.kind == "lookup":
+        if ds.per_date:
+            raise CompileError("a prior-period lookup read once per date (SUMX over the "
+                               "date table's dates) inside another date set is not compiled")
         # `rel` holds the key the fact reaches the date table on: each of its rows' `via`
         # value, then the rows whose `match` is one of them.
         return ("SELECT DISTINCT " + ", ".join(ck + [f"s.{dcol} AS dt"])
@@ -1668,6 +1715,10 @@ from .statements import (  # noqa: E402
     _hoist_recursions,
     _ident,
     _measure_alias,
+    _ALIASES,
+    _DIALECT,
+    _constant_share,
+    _unique_aliases,
 )
 from .joins import (  # noqa: E402
     _JOIN_CLAUSE,

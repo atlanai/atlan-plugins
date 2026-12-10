@@ -392,6 +392,13 @@
                           "null"
                         ]
                       },
+                      "column_aliases": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Measure name -> the numbered column alias the compiler gave it, for measures whose names give the same alias as an earlier measure's (`cost_usd_2`). Absent when every alias is the measure's own."
+                      },
                       "assets": {
                         "type": "array",
                         "items": {

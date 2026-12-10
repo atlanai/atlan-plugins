@@ -177,7 +177,7 @@
    "id": "registry-use-skill",
    "plugin": "atlanai",
    "skill": "atlan-use-skill",
-   "title": "Use a registry skill now, found by description",
+   "title": "Use an Atlan Trident skill now, found by description",
    "route": "Search, then the release's manifest and pinned SKILL.md in one read",
    "calls": {
     "cold": [
@@ -834,8 +834,8 @@
    "id": "analytics-ask-ungoverned",
    "plugin": "atlanai-analytics",
    "skill": "analytics-ask",
-   "title": "Answer with no published definition",
-   "route": "Semantic metric search across workspaces finds nothing; then, together, the same search with semantic false and saved queries without SQL; then ad hoc SQL labelled not governed",
+   "title": "Answer with no published definition, from past queries",
+   "route": "Semantic metric search across workspaces finds nothing; then, together, the same search with semantic false and saved queries without SQL; then one search of past queries, most run first, before any data query; SQL that follows what recurs; the closest past query as a witness; the answer labelled not managed",
    "calls": {
     "cold": [
      {
@@ -883,7 +883,21 @@
       "tool": "warehouse.query",
       "runner": "warehouse",
       "args": {
+       "sql": "<past queries matching the business words, grouped, ORDER BY runs DESC LIMIT 20>"
+      }
+     },
+     {
+      "tool": "warehouse.query",
+      "runner": "warehouse",
+      "args": {
        "sql": "<SELECT ... LIMIT>"
+      }
+     },
+     {
+      "tool": "warehouse.query",
+      "runner": "warehouse",
+      "args": {
+       "sql": "<the closest past query, on the question's window>"
       }
      }
     ],
@@ -924,17 +938,32 @@
       "tool": "warehouse.query",
       "runner": "warehouse",
       "args": {
+       "sql": "<past queries matching the business words, grouped, ORDER BY runs DESC LIMIT 20>"
+      }
+     },
+     {
+      "tool": "warehouse.query",
+      "runner": "warehouse",
+      "args": {
        "sql": "<SELECT ... LIMIT>"
+      }
+     },
+     {
+      "tool": "warehouse.query",
+      "runner": "warehouse",
+      "args": {
+       "sql": "<the closest past query, on the question's window>"
       }
      }
     ]
    },
    "budget": {
-    "cold": 5,
-    "warm": 4
+    "cold": 7,
+    "warm": 6
    },
    "targets": null,
-   "measured": null
+   "measured": null,
+   "warm_note": "Past queries are searched again for each new measure: a follow-up on the same measure reuses the rules already read and skips the search and the witness."
   },
   {
    "id": "analytics-ask-low-rank",
@@ -1367,6 +1396,23 @@
    "budget_note": "Download, data load, generation and checks run locally and are not counted.",
    "targets": null,
    "measured": null
+  },
+  {
+   "id": "analytics-toolkit-demo",
+   "plugin": "atlanai-analytics",
+   "skill": "analytics-toolkit",
+   "title": "Run the demo's state, questions, sources and chips through the toolkit",
+   "route": "The demo loads the toolkit once and runs its commands; Atlan is reached only when the person saves there",
+   "calls": null,
+   "budget": {
+    "cold": null,
+    "warm": null
+   },
+   "targets": null,
+   "measured": null,
+   "includes": [
+    "analytics-demo-save"
+   ]
   },
   {
    "id": "analytics-build-own-data",

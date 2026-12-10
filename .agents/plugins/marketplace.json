@@ -17,7 +17,7 @@
       "category": "Developer Tools"
     },
     {
-      "name": "atlanai-analytics",
+      "name": "analytics-agent",
       "source": {
         "source": "local",
         "path": "./plugins/atlanai-analytics"

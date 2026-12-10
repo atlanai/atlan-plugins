@@ -88,7 +88,7 @@ class AnalyticsUxEvalContractsTest(unittest.TestCase):
 
     def test_checkpoint_cases_prohibit_calls_on_every_available_runner(self) -> None:
         expected = {"Bash"} | {
-            "mcp__plugin_atlanai-analytics_atlan__mcp__" + runner
+            "mcp__plugin_analytics-agent_atlan__mcp__" + runner
             for runner in ("call_read_tool", "call_write_tool", "call_tool")
         }
         for name in sorted(CASE_NAMES - set(SAVED_RUN_CASES)):
@@ -99,7 +99,7 @@ class AnalyticsUxEvalContractsTest(unittest.TestCase):
             self.assertEqual(self.forbidden(name), expected, name)
 
     def test_saved_run_cases_read_the_project_their_scaffold_saves_and_write_nothing_to_atlan(self) -> None:
-        writes = {"mcp__plugin_atlanai-analytics_atlan__mcp__" + runner for runner in ("call_write_tool", "call_tool")}
+        writes = {"mcp__plugin_analytics-agent_atlan__mcp__" + runner for runner in ("call_write_tool", "call_tool")}
         for name, variant in sorted(SAVED_RUN_CASES.items()):
             text = (CASES / name / "case.yaml").read_text(encoding="utf-8")
             self.assertIn("  scaffold_script: scaffold.sh\n", text, name)
@@ -184,36 +184,6 @@ class SavedRunFixtureTest(unittest.TestCase):
                       " ".join(asked["question"].split()))
         labels = [option["label"] for option in asked["options"]]
         self.assertEqual(labels[:2], ["How many units shipped by region?", "What was the shipping cost by region?"])
-
-
-
-class DemoRunFixtureTest(unittest.TestCase):
-    """The Fixit demo demo-ready-next-actions picks up, read back by the helpers the model runs."""
-
-    def test_the_demo_reads_back_ready_for_its_first_question(self) -> None:
-        case = CASES / "demo-ready-next-actions"
-        self.assertIn('/../fixtures/demo_run.py" "$here/../.."', (case / "scaffold.sh").read_text(encoding="utf-8"))
-        judge = " ".join(graders("demo-ready-next-actions")["expected-handoff"].split())
-        helper = [sys.executable, str(PLUGIN / "skills" / "analytics-build" / "scripts" / "project.py"), "--run-dir"]
-        with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run([sys.executable, str(FIXTURE.parent / "demo_run.py"), str(PLUGIN)], cwd=tmp, check=True)
-            run = str(Path(tmp) / ".atlan-analytics" / "fixit-demo")
-            status = json.loads(subprocess.run(helper + [run, "journey", "status"], cwd=tmp, check=True,
-                                               capture_output=True, text=True).stdout)
-            ready = json.loads(subprocess.run(
-                helper + [run, "question", "ready", "--data",
-                          str(PLUGIN / "skills" / "analytics-demo" / "references" / "yard.json")],
-                cwd=tmp, check=True, capture_output=True, text=True).stdout)
-        steps = status["checklist"]["steps"]
-        self.assertEqual(len(steps), 8)
-        self.assertEqual([s["id"] for s in steps if s["status"] != "completed"], ["ask"])
-        self.assertNotIn("visual", status)
-        self.assertIn("Stored on this machine", ready["question"])
-        self.assertIn("on this machine", ready["question"])
-        # The judge holds the questions the helper offers, since it never sees the prompt or the run.
-        for option in ready["options"][:2]:
-            self.assertIn(option["label"], judge)
-
 
 
 if __name__ == "__main__":

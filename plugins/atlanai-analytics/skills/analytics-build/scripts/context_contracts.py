@@ -304,7 +304,10 @@ STRUCT_FIELDS = {
 }
 BODY_FIELDS = {"name", "display_name", "description", "search_text", "source_id", "source_type", "source_version",
                "definition", "owner_id"}
-_DATE = re.compile(r"'\d{4}-\d{2}-\d{2}")
+# A fixed date is a reporting period that should move, so it is refused. DAX's zero date,
+# 30 December 1899, is not one: it is how a compiled DAX measure compares a blank date, a
+# constant that carries the measure's meaning and never names a period.
+_DATE = re.compile(r"'(?!1899-12-30')\d{4}-\d{2}-\d{2}")
 _PARAM = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 _EMAIL = _SHARED_PII["email"]
 _SQL_IN_PROSE = re.compile(r"\bselect\b[\s\S]+\bfrom\b|\b(?:count|sum)\s*\(", re.I)
@@ -542,7 +545,11 @@ def check_metric(body: dict) -> tuple:
     for i, ex in enumerate(d.get("examples") or []):
         for g in (ex.get("group_by") or []) if isinstance(ex, dict) else []:
             if g not in names["dimensions"]:
-                errs.append(f"definition.examples[{i}].group_by names {g!r}, which is not a declared dimension")
+                # The way on with the refusal: the dimensions it may name (walk at 75db274a, 2026-12-04: a fix named
+                # 'Promoter', then 'Order Month', guessing).
+                declared = ", ".join(sorted(str(x) for x in names["dimensions"] if x)) or "none"
+                errs.append(f"definition.examples[{i}].group_by names {g!r}, which is not a declared dimension "
+                            f"(this metric declares: {declared})")
     agg = (d.get("aggregation") or {}).get("type") if isinstance(d.get("aggregation"), dict) else None
     formula = d.get("formula") or ""
     if agg == "avg":
@@ -593,6 +600,60 @@ def check_metric(body: dict) -> tuple:
     if not (ev.get("shapes") or ev.get("declared") or ev.get("by_hand") or ma.get("derived_from")):
         errs.append("no evidence: extensions.atlan_analytics needs shapes, declared or by_hand")
     return errs, warns
+
+
+def changed_errors(body: dict, changes: list) -> list:
+    """The contract errors a metric's changes bring, as `metrics edit` applies them (a definition field, dotted, or the
+    metric's description or display_name): the ones it had before are not the change's."""
+    changed = copy.deepcopy(body)
+    for c in changes or []:
+        if not isinstance(c, dict):
+            continue
+        path = str(c.get("path") or "")
+        keys = (path[len("definition."):] if path.startswith("definition.") else path).split(".")
+        if not all(keys) or keys[0] in ("version", "spec_version"):
+            return ["a change names a definition field, description or display_name, never version or spec_version"]
+        node = changed if keys in (["description"], ["display_name"]) else changed.setdefault("definition", {})
+        for key in keys[:-1]:
+            node = node.setdefault(key, {}) if isinstance(node, dict) else None
+        if not isinstance(node, dict):
+            return [f"{path} is not a field inside a definition object"]
+        node[keys[-1]] = c.get("value")
+    was = set(check_metric(body)[0])
+    return [e for e in check_metric(changed)[0] if e not in was]
+
+
+def fix_problem(fixes: list, metrics=None, queries=()):
+    """Why a check's fix cannot be applied as written, as its number and the reason, or None. A fix changes a metric or
+    saved query the run has, and each metric's changes pass its contract as `metrics edit` will check them; with no run
+    to read (`metrics` None), only what no run can apply. Checked where the fixes are written (`ACC fixes`) and again
+    before the fixes card offers them. Codex final round 5 (PR 270 at 7592ae64, 2026-12-03): a fix's example had no
+    `source`, refused only at the card; and the card offered "I change Fee Take Rate", a new metric (`new_metric`) that
+    no step applies, so `metrics edit` could not select it."""
+    # The targets a refusal offers are metrics: a fix changes a metric's rule, and the saved queries listed beside them
+    # read as metrics to pick (walk at 75db274a, 2026-12-04).
+    names = [str(b.get("name") or "") for b in metrics or [] if isinstance(b, dict)]
+    for n, f in enumerate(fixes or [], 1):
+        if not isinstance(f, dict):
+            continue
+        if f.get("kind") == "new_metric":
+            return n, (f"Fix {n} adds a metric, and a fix changes one the run has: nothing applies a new metric. Put the "
+                       "rule on the metric that answers this kind of question, the missed question in its examples with "
+                       "the SQL that answers it, as kind \"metric\"" + (f". The run has: {', '.join(names)}." if names else "."))
+        if metrics is None:
+            continue
+        parts = [(f.get("metric"), f.get("changes"))] if f.get("kind", "metric") == "metric" else \
+            [(m.get("metric"), m.get("changes")) for m in f.get("metrics") or [] if isinstance(m, dict)] \
+            if f.get("kind") == "shared" else []
+        for name, changes in parts:
+            body = next((b for b in metrics if isinstance(b, dict) and name in (b.get("name"), b.get("display_name"))), None)
+            if body is None and not any(isinstance(q, dict) and name in (q.get("name"), q.get("display_name"),
+                                                                         "sql_query:" + str(q.get("name"))) for q in queries):
+                return n, f"Fix {n} changes {name}, which the run does not have: name one of {', '.join(names)}."
+            errors = changed_errors(body, changes) if body is not None else []
+            if errors:
+                return n, f"Fix {n} would fail its test on {name}: {'; '.join(errors[:3])}."
+    return None
 
 
 def check_query(body: dict) -> tuple:

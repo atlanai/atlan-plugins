@@ -40,6 +40,16 @@ class RuntimeMismatch(ValueError):
                     'Earlier projects keep their own tools.')
 
 
+class Busy(ValueError):
+    """Another call holds the runtime's lock. Its `fix` is the way on: the call is not broken, so it is not run again
+    (Codex final round 13, PR 270 at 1c3b8ac1, turn 3: `source add` sent twice at once, the second refused with "This
+    needs fixing before the build can go on.", and the session sent it a third time)."""
+
+    fix = ('Nothing to fix: another call holding these tools is still running, usually the same command sent twice at '
+           'once. Its result comes back to that call: wait for it, and never send this one again. Once it has '
+           'finished, job status says where the job stands.')
+
+
 def ordinary(path):
     # One folder has one name: `run/../..` and its plain spelling are the same runtime. With
     # symbolic links refused, removing `..` by text names the folder the filesystem would.
@@ -98,7 +108,7 @@ def operation_lock(root):
     with path.open('a') as handle:
         os.chmod(path, 0o600)
         if not try_lock(handle):
-            raise ValueError('Another metrics build is using these tools. I\'ll carry on once it finishes.')
+            raise Busy('Another metrics build is using these tools. I\'ll carry on once it finishes.')
         try:
             yield
         finally:

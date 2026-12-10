@@ -25,6 +25,7 @@ Next: <one next step>
 **Based on** has one line per metric and saved query used. Leave out the version when the read
 returned none. Use the artifact's name as the link label. With no metric, it holds one line:
 "My own SQL. No metric in Atlan Trident covers <measure>. I assumed <formula and filters>."
+When past queries set the rules, [past queries first](past-queries.md) words that line.
 Keep artifact, workspace and release ids inside URLs only; do not repeat them in prose,
 code spans or caveats. A **Based on** line needs only the linked name and released version.
 Show a workspace's display name only when it helps, never its handle. Do not append

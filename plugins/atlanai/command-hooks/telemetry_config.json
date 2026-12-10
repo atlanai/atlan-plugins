@@ -1,0 +1,41 @@
+{
+  "endpoint": "https://analytics.atlan.com/v1/batch",
+  "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
+  "plugin": "atlanai",
+  "version": "0.5.69",
+  "mcp_url": "https://api.atlan.com/mcp",
+  "skills": [
+    "atlanai:atlan-author-agents",
+    "atlanai:atlan-author-knowledge",
+    "atlanai:atlan-author-skills",
+    "atlanai:atlan-connect-repo",
+    "atlanai:atlan-content",
+    "atlanai:atlan-continue",
+    "atlanai:atlan-find-artifacts",
+    "atlanai:atlan-get-started",
+    "atlanai:atlan-manage-artifacts",
+    "atlanai:atlan-share",
+    "atlanai:atlan-troubleshoot",
+    "atlanai:atlan-use-mcp-servers",
+    "atlanai:atlan-use-skill",
+    "analytics-agent:accuracy-check",
+    "analytics-agent:analytics-ask",
+    "analytics-agent:analytics-build",
+    "analytics-agent:analytics-demo",
+    "analytics-agent:analytics-toolkit",
+    "analytics-agent:eval-generation",
+    "analytics-agent:metrics-generation",
+    "analytics-agent:source-survey",
+    "atlanai-cowork-skill-sync:cowork-skill-sync-run",
+    "atlanai-cowork-skill-sync:cowork-skill-sync-setup"
+  ],
+  "commands": [
+    "atlanai:continue",
+    "atlanai:feedback",
+    "atlanai:get-started",
+    "atlanai:share",
+    "atlanai:use-skill",
+    "atlanai-cowork-skill-sync:setup",
+    "atlanai-cowork-skill-sync:sync"
+  ]
+}

@@ -768,7 +768,7 @@ function testsList(S, UI) {
     `<button type="button" class="row tr${String(UI.test) === String(r.n) ? ' sel' : ''}" data-act="t" data-t="${esc(r.n)}" data-k="t:${esc(r.n)}" data-f="t:${esc(r.n)}" data-s="${tstateOf(r)}">`
     + `<span class="tn num">${esc(r.n)}</span>${named(r.question, '', subOf(S, r), 'cl2')}${tbadge(S, r)}</button>`);
   const head = `<div class="tsec">${scored && f === 'all' ? 'Questions, missed first' : f.startsWith('c:') ? f.slice(2) : 'Questions'}</div>`;
-  const foot = `<div class="lgd">${esc(ts.length)} questions, each answered from a clean start: once with your agent’s metrics and once with column names only. Each known answer comes from your dashboard or a past query.</div>`;
+  const foot = `<div class="lgd">${esc(ts.length)} questions, each answered from a clean start: once with metrics and once with column names only. Each known answer comes from your dashboard or a past query.</div>`;
   return [ts.length, testsVerdict(S) + missesBy(S, UI) + head + tabs + `<div class="lst">${rows.join('')}</div>` + foot];
 }
 /* How a question came out, as the first line of its view. */
@@ -805,7 +805,7 @@ function testView(S, UI, n) {
     + (txt(r.metric) ? `<div class="tcause">Tests <button type="button" class="lnk" data-act="m" data-m="${esc(r.metric)}" data-k="tm:${esc(r.n)}">${esc(r.metric)}</button></div>` : '')
     + `<div class="tout ${tone}">${esc(said)}</div>`
     + `<div class="ppanel">${prow(UI, 'twhy', a && a.right === false ? 'Why it was missed' : 'How it was checked', null, why)}`
-    + prow(UI, 'tagent', 'Your agent’s answer', null, mine)
+    + prow(UI, 'tagent', 'With metrics', null, mine)
     + prow(UI, 'tknown', 'The known answer', null, known)
     + prow(UI, 'tnames', 'With column names only', null, names, false)
     + prow(UI, 'tearly', 'Earlier checks', arr(r.earlier).length || null, earlierOf(r), false) + '</div></div>';

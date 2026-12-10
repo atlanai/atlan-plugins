@@ -1,0 +1,7 @@
+{
+ "focus": null,
+ "intent": {
+  "domain": "Ticket fees",
+  "purpose": "Build a ticket fees agent that answers how much of what fans paid went on fees and why"
+ }
+}

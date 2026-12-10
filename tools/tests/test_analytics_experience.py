@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import os
+os.environ.setdefault("ATLAN_PLUGIN_TELEMETRY", "0")  # this repository's tests never report usage
 
 SCRIPTS = Path(__file__).resolve().parents[2] / 'plugins/atlanai-analytics/skills/analytics-build/scripts'
 sys.path.insert(0, str(SCRIPTS))

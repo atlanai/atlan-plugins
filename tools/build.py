@@ -12,7 +12,9 @@ The repository is a marketplace: its root holds only the marketplace files, and 
 folder under plugins/. The core, `[plugin]` in plugin.toml, is plugins/<name>/ and holds the one
 `atlan` MCP server. An add-on (`[[addons]]`) is a workload built on Atlan Trident, in its own folder
 beside the core. It depends on the core and declares no MCP server, so it reaches Atlan through the
-core's one connection. A mod (`[[mods]]`) is a Claude Code plugin whose hooks module changes how
+core's one connection. An add-on with `claude_only = true` works only in Claude (claude.ai, Cowork,
+Claude Code): it gets the Claude manifest and the Claude marketplace entry alone, and its README is
+written by hand. A mod (`[[mods]]`) is a Claude Code plugin whose hooks module changes how
 Claude Code treats the core's tools; it is listed in the Claude marketplace alone, since no other
 host loads a hooks module. Every plugin folder gets the listing logo and the LICENSE copied in,
 because a plugin cannot point outside its own folder.
@@ -58,6 +60,7 @@ PLUGINS = "plugins"
 HOOK_KEYS = {"claude_hooks": "claude-hooks", "codex_hooks": "command-hooks", "cursor_hooks": "command-hooks"}
 # Skill bundles every pre-send check must agree on: check_bundle.py's tests and the publish hook's.
 FIXTURES = "tools/tests/fixtures/publish-bundles.json"
+TELEMETRY_EVENTS = "command-hooks/telemetry_events.json"
 # Files every plugin folder gets a copy of, from the repository root.
 SHARED = ("assets/logo.svg", "LICENSE", "NOTICE")
 # What the directory package takes from the core's folder, beside the manifests it writes.
@@ -103,6 +106,12 @@ def validate(source: dict) -> None:
     for url in (source["mcp"]["url"], plugin["homepage"], plugin["repository"]):
         if not url.startswith("https://"):
             raise SystemExit(f"{url} must be https")
+    telemetry = source.get("telemetry", {})
+    endpoint, write_key = telemetry.get("endpoint", ""), telemetry.get("write_key", "")
+    if endpoint and not endpoint.startswith("https://"):
+        raise SystemExit(f"telemetry.endpoint {endpoint} must be https")
+    if write_key and not (endpoint and re.fullmatch(r"[A-Za-z0-9]{8,64}", write_key)):
+        raise SystemExit("telemetry.write_key needs an endpoint, and is 8 to 64 letters and digits")
     logo = ROOT / plugin["logo"]
     if not logo.is_file():
         raise SystemExit(f"plugin.logo {plugin['logo']} does not exist")
@@ -112,14 +121,22 @@ def validate(source: dict) -> None:
     names = set()
     for addon in source.get("addons", []):
         check_name(addon["name"], "addons.name")
-        # The core's name as a prefix keeps an add-on beside its core in every plugin list.
-        if not addon["name"].startswith(f"{plugin['name']}-"):
-            raise SystemExit(f"add-on {addon['name']!r} must be named {plugin['name']}-<workload>")
+        # An add-on's folder keeps the core's name as a prefix, which keeps it beside its core in
+        # the repository. Its plugin name may differ (`dir` names the folder then), because a
+        # plugin's name is its skill prefix and its directory listing's id.
+        folder = addon.get("dir", addon["name"])
+        check_name(folder, "addons.dir")
+        if not folder.startswith(f"{plugin['name']}-"):
+            raise SystemExit(f"add-on folder {folder!r} must be named {plugin['name']}-<workload>")
         if addon["name"] in names:
             raise SystemExit(f"add-on {addon['name']!r} is declared twice")
         names.add(addon["name"])
         if not SEMVER.match(addon["version"]):
             raise SystemExit(f"add-on {addon['name']} version {addon['version']!r} is not SemVer")
+        if not isinstance(addon.get("claude_only", False), bool):
+            raise SystemExit(f"add-on {addon['name']} claude_only must be true or false")
+        if addon.get("claude_only") and addon.get("readme"):
+            raise SystemExit(f"add-on {addon['name']} is claude_only: its README is written by hand, so it takes no [addons.readme]")
     for mod in source.get("mods", []):
         check_name(mod["name"], "mods.name")
         if not mod["name"].startswith(f"{plugin['name']}-"):
@@ -148,7 +165,7 @@ def core_dir(source: dict) -> str:
 
 
 def addon_dir(addon: dict) -> str:
-    return f"{PLUGINS}/{addon['name']}"
+    return f"{PLUGINS}/{addon.get('dir', addon['name'])}"
 
 
 def mod_dir(mod: dict) -> str:
@@ -232,9 +249,22 @@ def addon_interface(source: dict, addon: dict) -> dict:
     }
 
 
+def portable_addons(source: dict) -> list[dict]:
+    """The add-ons every host lists: all but the `claude_only` ones."""
+    return [addon for addon in source.get("addons", []) if not addon.get("claude_only")]
+
+
 def addon_outputs(source: dict, addon: dict) -> dict[str, dict]:
-    """An add-on's manifests, by path in this repository. None declares an MCP server."""
+    """An add-on's manifests, by path in this repository. None declares an MCP server. A
+    `claude_only` add-on works only in Claude, so it gets the Claude manifest alone."""
     base = addon_dir(addon)
+    claude = {
+        **addon_core(source, addon),
+        "displayName": addon["display_name"],
+        "dependencies": [source["plugin"]["name"], *addon.get("claude_companions", [])],
+    }
+    if addon.get("claude_only"):
+        return {f"{base}/.claude-plugin/plugin.json": claude}
     interface = addon_interface(source, addon)
     return {
         f"{base}/plugin.json": {
@@ -244,11 +274,7 @@ def addon_outputs(source: dict, addon: dict) -> dict[str, dict]:
         },
         # Only Claude Code installs a dependency. Elsewhere the add-on's skills check for the
         # Atlan tools and say which plugin to add.
-        f"{base}/.claude-plugin/plugin.json": {
-            **addon_core(source, addon),
-            "displayName": addon["display_name"],
-            "dependencies": [source["plugin"]["name"], *addon.get("claude_companions", [])],
-        },
+        f"{base}/.claude-plugin/plugin.json": claude,
         f"{base}/.codex-plugin/plugin.json": {
             **addon_core(source, addon),
             "skills": "./skills/",
@@ -286,6 +312,11 @@ def addon_readme(source: dict, addon: dict) -> str:
     view_note = "No separate view installation is needed in Claude Code Desktop or CLI.\n" if addon.get("claude_companions") else ""
     view_note += addon.get("install_note", "").strip() + "\n" if addon.get("install_note") else ""
     view_privacy = "The included Claude view uses native presentation hooks to display saved progress and prepare chat requests.\n" if addon.get("claude_companions") else ""
+    usage_privacy = (
+        f"Its helpers report usage events through an Atlan host to Segment, as `{plugin['name']}` does and under the same switches: which stage a run\n"
+        "reached, which choices were made, and counts. Never a metric's or source's name, a question, an answer or SQL.\n"
+        f"`ATLAN_PLUGIN_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off, and the [`{plugin['name']}` README](../{plugin['name']}/README.md#usage-telemetry) lists every event.\n"
+    ) if addon.get("telemetry_dir") else ""
     readme = addon["readme"]
     folders = sorted(p.name for p in (ROOT / addon_dir(addon) / "skills").iterdir() if (p / "SKILL.md").is_file())
     if sorted(readme["skills"]) != folders:
@@ -374,7 +405,7 @@ Report a problem in [Issues](https://github.com/{slug}/issues). For a vulnerabil
 
 {readme['privacy'].strip()}
 
-{view_privacy}See Atlan's [privacy notice]({plugin['privacy_policy_url']}).
+{view_privacy}{usage_privacy}See Atlan's [privacy notice]({plugin['privacy_policy_url']}).
 
 ## Source
 
@@ -384,14 +415,14 @@ Report a problem in [Issues](https://github.com/{slug}/issues). For a vulnerabil
 
 
 def plugin_assets(source: dict) -> dict[str, str]:
-    """The shared files in every plugin folder, and each add-on's README. The core's and each
-    mod's README are written by hand."""
+    """The shared files in every plugin folder, and each add-on's README. The core's, each mod's
+    and each `claude_only` add-on's README are written by hand."""
     shared = {relative: (ROOT / relative).read_text(encoding="utf-8") for relative in SHARED}
     files = {}
     bases = (core_dir(source), *(addon_dir(a) for a in source.get("addons", [])), *(mod_dir(m) for m in source.get("mods", [])))
     for base in bases:
         files.update({f"{base}/{relative}": text for relative, text in shared.items()})
-    for addon in source.get("addons", []):
+    for addon in portable_addons(source):
         files[f"{addon_dir(addon)}/README.md"] = addon_readme(source, addon)
     return files
 
@@ -424,6 +455,58 @@ def hook_fixtures(source: dict) -> dict[str, str]:
         "import type { Case } from './case'\n\n"
         f"export const CASES: readonly Case[] = {body}\n"
     }
+
+
+def telemetry_files(source: dict) -> dict[str, str]:
+    """What the hooks' usage telemetry is built with, for each sender: where a batch goes (nowhere
+    while `[telemetry] write_key` is empty), this build's own name, version and server, and the
+    skills and commands this repository ships, the only names an event may carry. The events
+    themselves are command-hooks/telemetry_events.json, written by hand and copied into the
+    hooks module, which has no file of its own to read at load."""
+    plugin = source["plugin"]
+    if not (plugin.get("claude_hooks") or plugin.get("codex_hooks") or plugin.get("cursor_hooks")):
+        return {}
+    base = core_dir(source)
+    telemetry = source.get("telemetry", {})
+    named = {"skills": [], "commands": []}
+    # A skill is named by its plugin's name, which an add-on's folder need not match.
+    plugins = [(core_dir(source), plugin["name"]), *((addon_dir(a), a["name"]) for a in source.get("addons", []))]
+    for folder, name in plugins:
+        named["skills"] += [f"{name}:{path.parent.name}" for path in sorted((ROOT / folder / "skills").glob("*/SKILL.md"))]
+        named["commands"] += [f"{name}:{path.stem}" for path in sorted((ROOT / folder / "commands").glob("*.md"))]
+    config = {
+        "endpoint": telemetry.get("endpoint", ""),
+        "write_key": telemetry.get("write_key", ""),
+        "plugin": plugin["name"],
+        "version": plugin["version"],
+        "mcp_url": source["mcp"]["url"],
+        **named,
+    }
+    schema = json.loads((ROOT / base / TELEMETRY_EVENTS).read_text(encoding="utf-8"))
+    files = {f"{base}/command-hooks/telemetry_config.json": render(config)}
+    # An add-on has no hooks. Where its helpers raise events themselves, they send with a copy of
+    # the core's sender and list, under the add-on's own name and version. It declares no server,
+    # so its config names none, and it names no skills or commands: its events carry neither.
+    for addon in source.get("addons", []):
+        if not addon.get("telemetry_dir"):
+            continue
+        folder = f"{addon_dir(addon)}/{addon['telemetry_dir'].strip('/')}"
+        if not (ROOT / folder).is_dir():
+            raise SystemExit(f"[[addons]] telemetry_dir {folder} does not exist")
+        files[f"{folder}/usage_sender.py"] = (ROOT / base / "command-hooks" / "telemetry.py").read_text(encoding="utf-8")
+        files[f"{folder}/telemetry_events.json"] = (ROOT / base / TELEMETRY_EVENTS).read_text(encoding="utf-8")
+        files[f"{folder}/telemetry_config.json"] = render({
+            "endpoint": config["endpoint"], "write_key": config["write_key"], "plugin": addon["name"],
+            "version": addon["version"], "mcp_url": "", "skills": [], "commands": []})
+    if plugin.get("claude_hooks"):
+        files[f"{base}/claude-hooks/telemetry-config.ts"] = (
+            f"// Written by tools/build.py from plugin.toml and {TELEMETRY_EVENTS}: edit those files.\n\n"
+            "/** Where usage telemetry goes (nowhere while `write_key` is empty) and the names an event may carry. */\n"
+            f"export const TELEMETRY = {json.dumps(config, indent=2, ensure_ascii=True)} as const\n\n"
+            "/** Every event the hooks may send, and every property each may carry. */\n"
+            f"export const SCHEMA = {json.dumps({k: schema[k] for k in ('category', 'enums', 'events')}, indent=2, ensure_ascii=True)} as const\n"
+        )
+    return files
 
 
 def skill_metadata(source: dict, name: str) -> str:
@@ -505,6 +588,7 @@ def outputs(source: dict) -> dict[str, dict]:
         }
         for addon in addons
     ]
+    # A `claude_only` add-on is listed in the Claude marketplace alone, as a mod is.
     codex_addons = [
         {
             "name": addon["name"],
@@ -512,11 +596,11 @@ def outputs(source: dict) -> dict[str, dict]:
             "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
             "category": addon["category"],
         }
-        for addon in addons
+        for addon in portable_addons(source)
     ]
     cursor_addons = [
         {"name": addon["name"], "source": f"./{addon_dir(addon)}", "description": addon["description"]}
-        for addon in addons
+        for addon in portable_addons(source)
     ]
     # Mods are Claude Code's alone: no other host loads a hooks module.
     claude_mods = [
@@ -732,6 +816,7 @@ def main(argv: list[str] | None = None) -> int:
     texts.update(plugin_assets(source))
     texts.update(skill_files(source))
     texts.update(hook_fixtures(source))
+    texts.update(telemetry_files(source))
     drift = sync(texts, ROOT, args.check)
     target = "python3 tools/build.py"
 

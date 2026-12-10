@@ -1,0 +1,116 @@
+{
+ "metrics": [
+  {
+   "metric_ref": "gross-margin",
+   "display_name": "Gross Margin",
+   "description": ""
+  },
+  {
+   "metric_ref": "rework-cost",
+   "display_name": "Rework Cost",
+   "description": ""
+  },
+  {
+   "metric_ref": "on-time-delivery-rate",
+   "display_name": "On-Time Delivery Rate",
+   "description": ""
+  },
+  {
+   "metric_ref": "billable-utilisation",
+   "display_name": "Billable Utilisation",
+   "description": ""
+  },
+  {
+   "metric_ref": "material-waste-rate",
+   "display_name": "Material Waste Rate",
+   "description": ""
+  },
+  {
+   "metric_ref": "late-jobs",
+   "display_name": "Late Jobs",
+   "description": ""
+  },
+  {
+   "metric_ref": "material-waste",
+   "display_name": "Material Waste",
+   "description": ""
+  }
+ ],
+ "metric_refs_by_vq": {
+  "bi-powerbi-hard-hat-area-site-performance-site-performance-gros": [
+   "gross-margin"
+  ],
+  "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c": [
+   "gross-margin"
+  ],
+  "h-0aeadbd12a450cac": [
+   "gross-margin"
+  ],
+  "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo": [
+   "rework-cost"
+  ],
+  "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359": [
+   "rework-cost"
+  ],
+  "h-4d633208962222bb": [
+   "rework-cost"
+  ],
+  "h-b396fc0b34ad86f7": [
+   "rework-cost"
+  ],
+  "h-d90e003a24ac335d": [
+   "rework-cost"
+  ],
+  "h-de102a1a918de687": [
+   "rework-cost"
+  ],
+  "h-15d6fde7c50d356a": [
+   "on-time-delivery-rate"
+  ],
+  "h-2c41e678da90d37f": [
+   "on-time-delivery-rate"
+  ],
+  "h-54cb227c7220746a": [
+   "on-time-delivery-rate"
+  ],
+  "h-bac529f758e53dad": [
+   "on-time-delivery-rate"
+  ],
+  "h-1615df7b69e02dea": [
+   "billable-utilisation"
+  ],
+  "h-5e0c33b561b6fef7": [
+   "billable-utilisation"
+  ],
+  "h-8ea7a02e0a3ec04b": [
+   "billable-utilisation"
+  ],
+  "h-37281a2c85de58d7": [
+   "material-waste-rate"
+  ],
+  "h-6e9b1bc29c865504": [
+   "material-waste-rate"
+  ],
+  "h-7115f24866871dd5": [
+   "material-waste-rate"
+  ],
+  "h-988107f6a0ca60d3": [
+   "material-waste-rate"
+  ],
+  "h-b73517d1ad26b2b4": [
+   "material-waste-rate"
+  ],
+  "h-cdaec82f77996c11": [
+   "material-waste-rate"
+  ],
+  "h-ed04f9e0940f481f": [
+   "material-waste-rate"
+  ],
+  "bi-powerbi-hard-hat-area-site-performance-site-performance-late": [
+   "late-jobs"
+  ],
+  "bi-powerbi-hard-hat-area-site-performance-site-performance-mate": [
+   "material-waste"
+  ]
+ }
+}

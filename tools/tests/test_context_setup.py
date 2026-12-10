@@ -84,7 +84,7 @@ class GenericSetup(unittest.TestCase):
         self.run.survey(self.estate)
         note = (self.run.root / 'README.md').read_text()
         self.assertIn('analytics-build', note)
-        self.assertIn('/atlanai-analytics:analytics-build', note)
+        self.assertIn('/analytics-agent:analytics-build', note)
         self.assertEqual([s['path'] for s in self.run.survey(self.estate)['sources']], ['other.sql'], 'the note is not a source')
 
     def test_standalone_file_does_not_survey_siblings_and_reuses_inventory(self):
@@ -526,6 +526,23 @@ class WarehouseCheckResults(unittest.TestCase):
             self.assertIn(sql, handed['sql'])
             self.assertIn('"result"', handed['next'])
         self.assertEqual(self.checks(), {})
+
+    def test_a_metrics_statement_is_built_with_the_standard_library_alone(self):
+        # The project helper loads the engine's statement builder by file path and runs under the person's
+        # own Python, with nothing installed. With the SQL parser made unimportable, a Databricks metric
+        # still gets its statement, its alias in backticks: a double-quoted alias is a string there.
+        code = ("import sys\n"
+                "sys.modules['sqlglot'] = None\n"
+                "import project\n"
+                "card = {'formula': 'AVG(oee_pct)', 'dialect': 'databricks', 'output': {'alias': 'avg oee'},\n"
+                "        'source': {'table': 'demo.gold.oee_daily'}}\n"
+                "print(project._card_sql.canonical_statement(card))\n"
+                "print(project._card_sql.canonical_statement({**card, 'dialect': 'snowflake'}))\n")
+        ran = subprocess.run([sys.executable, '-c', code], cwd=Path(sys.modules['project'].__file__).parent,
+                             capture_output=True, text=True)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout.splitlines(), ['SELECT AVG(oee_pct) AS `avg oee`', 'FROM   demo.gold.oee_daily',
+                                                   'SELECT AVG(oee_pct) AS "avg oee"', 'FROM   demo.gold.oee_daily'])
 
     def test_a_warehouse_result_is_recorded_against_the_definition_it_checked(self):
         import side_page

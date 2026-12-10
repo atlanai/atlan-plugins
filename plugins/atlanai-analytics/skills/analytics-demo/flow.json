@@ -1,0 +1,740 @@
+{
+ "stages": {
+  "_about": "The demo's stages as data, read by the Analytics Toolkit. Conditions are typed: step:<checklist step> is done, picked:<question>[.<option>] was chosen, job:<flag> is set (! negates). A move says what comes next: {kind: command|question|skill|reference|wait|stop, run, say}. requires: a command the toolkit refuses until its condition holds. phases: the task list's phases in order, each with the condition it starts on; the list holds only the current phase's items, so a new phase replaces it. A flow hands off to another skill by name (a skill move), never to its files.",
+  "stages": [
+   {
+    "id": "setup",
+    "done_when": [
+     "step:sources"
+    ],
+    "questions": [
+     "demo.setup.pick_demo",
+     "demo.setup.ready_to_build"
+    ],
+    "next": {
+     "kind": "command",
+     "run": "source add --sample {sample}"
+    }
+   },
+   {
+    "id": "scope",
+    "done_when": [
+     "picked:demo.scope.build_from"
+    ],
+    "questions": [
+     "demo.scope.build_from"
+    ]
+   },
+   {
+    "id": "build",
+    "done_when": [
+     "step:test"
+    ],
+    "next": {
+     "kind": "command",
+     "run": "metrics step --model <your model id>",
+     "say": "Build the metrics one engine step at a time: each metrics step returns the step to answer, as its instructions say, or the export when the run completes. The source choice authorizes the whole local build: ask nothing until the checks have run."
+    }
+   },
+   {
+    "id": "save",
+    "done_when": [
+     "step:save"
+    ],
+    "questions": [
+     "demo.save.where_to_keep"
+    ]
+   },
+   {
+    "id": "ask",
+    "done_when": [
+     "step:ask"
+    ],
+    "questions": [
+     "demo.ask.ready",
+     "demo.ask.after_answer"
+    ]
+   },
+   {
+    "id": "next",
+    "enters_when": [
+     "step:ask",
+     "job:check_started"
+    ],
+    "repeat": true,
+    "questions": [
+     "demo.ask.after_answer",
+     "demo.check.run_set",
+     "demo.check.pick_set",
+     "demo.check.score",
+     "demo.check.pick_fixes",
+     "demo.check.studio_approval",
+     "demo.check.after_score",
+     "demo.check.score_workspace",
+     "demo.rule.pick_change",
+     "demo.rule.save_to_trident"
+    ]
+   }
+  ],
+  "requires": {
+   "source add": "picked:demo.setup.ready_to_build.start",
+   "metrics configure": "picked:demo.scope.build_from",
+   "metrics step": "picked:demo.scope.build_from"
+  },
+  "phases": {
+   "build": "picked:demo.setup.ready_to_build.start",
+   "check": "job:check_started"
+  },
+  "after_answer": "demo.ask.after_answer"
+ },
+ "tasks": {
+  "_about": "The task list's items, in order: <skill>.task.<id> and its wording, and what completes it (`done_by`: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run). The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest. Each names its phase (stages.phases): the list holds only the current phase's items. The check's items (check_*, then fix_* once fixes are written) take their status from what completes each, worked out by the toolkit's job state: a pick, or the mark the command leaves in the check's folder.",
+  "demo.task.sources": {
+   "text": "Load the demo data",
+   "phase": "build",
+   "done_by": "command:source add"
+  },
+  "demo.task.scope": {
+   "text": "Choose what to build your agent from",
+   "phase": "build",
+   "done_by": "question:demo.scope.build_from"
+  },
+  "demo.task.draft": {
+   "text": "Build your context: metrics and saved queries",
+   "match": "Build your context",
+   "phase": "build",
+   "done_by": "command:metrics step"
+  },
+  "demo.task.merge": {
+   "text": "Merge duplicate metrics",
+   "phase": "build",
+   "done_by": "command:metrics step"
+  },
+  "demo.task.write": {
+   "text": "Add detailed information to each metric and saved query",
+   "match": "Add detailed information to",
+   "phase": "build",
+   "done_by": "command:metrics step"
+  },
+  "demo.task.test": {
+   "text": "Validate the context on your data",
+   "phase": "build",
+   "done_by": "command:metrics step"
+  },
+  "demo.task.save": {
+   "text": "Choose where to store your context",
+   "phase": "build",
+   "done_by": "question:demo.save.where_to_keep"
+  },
+  "demo.task.ask": {
+   "text": "Ask your agent a question",
+   "phase": "build",
+   "done_by": "command:answer record"
+  },
+  "demo.task.check_questions": {
+   "text": "Check your test questions",
+   "phase": "check",
+   "done_by": "skill:accuracy-check CHECK load"
+  },
+  "demo.task.check_run": {
+   "text": "Run your agent on each question",
+   "phase": "check",
+   "done_by": "skill:accuracy-check ACC result"
+  },
+  "demo.task.check_score": {
+   "text": "Score the answers",
+   "phase": "check",
+   "done_by": "skill:accuracy-check ACC result"
+  },
+  "demo.task.fix_find": {
+   "text": "Find what to fix",
+   "phase": "check",
+   "done_by": "skill:accuracy-check ACC fixes"
+  },
+  "demo.task.fix_apply": {
+   "text": "Apply the fix",
+   "phase": "check",
+   "done_by": "skill:accuracy-check ACC result"
+  },
+  "demo.task.fix_test": {
+   "text": "Test again",
+   "phase": "check",
+   "done_by": "skill:accuracy-check ACC result"
+  }
+ },
+ "questions": {
+  "_about": "Every question the demo asks, named <skill>.<stage>.<moment>. The toolkit's `question get` renders the card (text, question, options with the default first) or passes a helper's composed question through; `question choose` records the pick, refuses an option the question does not have, and returns where it leads as `next`.",
+  "demo.setup.pick_demo": {
+   "header": "Demo",
+   "text": "Atlan Analytics builds an agent that answers your data questions in plain English. Try it first on a made-up firm's data.",
+   "question": "Which demo should I build?",
+   "options_from": "samples",
+   "extra_options": [
+    {
+     "id": "own_data",
+     "label": "Use your own data",
+     "description": "I build your agent from your own warehouse or dashboard instead.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "analytics-build",
+      "say": "Their own data: hand over to analytics-build in this chat."
+     }
+    }
+   ],
+   "default": "first",
+   "leads_to": {
+    "kind": "question",
+    "run": "demo.setup.ready_to_build"
+   },
+   "sets": "sample"
+  },
+  "demo.setup.ready_to_build": {
+   "header": "Ready?",
+   "text": "{sample.welcome}",
+   "question": "",
+   "options": [
+    {
+     "id": "start",
+     "label": "Start building",
+     "description": "I'll add the demo's files to this folder and read them.",
+     "leads_to": {
+      "kind": "command",
+      "run": "source add --sample {sample}"
+     }
+    },
+    {
+     "id": "not_now",
+     "label": "Not now",
+     "description": "Stop here. Ask for the Atlan Analytics demo any time to start again.",
+     "leads_to": {
+      "kind": "stop",
+      "print": "See the firm any time: {sample.facts.ready.tour}"
+     }
+    }
+   ],
+   "default": "start",
+   "mark_default": false
+  },
+  "demo.scope.build_from": {
+   "header": "Build from",
+   "free_text": {
+    "slot": "one sentence on what the sources revealed that bears on this choice, with a count",
+    "examples": [
+     "Most of <firm>'s <n> past queries are about <subject>, and the dashboard shows none of that."
+    ]
+   },
+   "text": [
+    "{free_text}",
+    "Your agent answers from metrics. A metric is one number {sample.facts.firm} cares about, with one definition, so the same question gets the same number."
+   ],
+   "question": "What should I build your agent from?",
+   "options": [
+    {
+     "id": "dashboard_and_history",
+     "label": "Dashboard and past queries",
+     "description": "The dashboard's {sample.dashboard_metrics} metrics, plus what {sample.facts.firm}'s analysts actually ask. More metrics and saved queries, and a few minutes longer.",
+     "leads_to": {
+      "kind": "command",
+      "run": "metrics configure --sources dashboard+history"
+     }
+    },
+    {
+     "id": "dashboard",
+     "label": "Dashboard only",
+     "description": "The dashboard's {sample.dashboard_metrics} metrics. Fastest.",
+     "leads_to": {
+      "kind": "command",
+      "run": "metrics configure --sources dashboard"
+     }
+    }
+   ],
+   "default": "dashboard_and_history"
+  },
+  "demo.save.where_to_keep": {
+   "composed_by": {
+    "helper": "question",
+    "kind": "save",
+    "facts": true
+   },
+   "options": [
+    {
+     "id": "local",
+     "match": "Keep it on this machine",
+     "effect": "storage.keep_local",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.ready"
+     }
+    },
+    {
+     "id": "atlan",
+     "match": "Save to Atlan Trident",
+     "leads_to": {
+      "kind": "skill",
+      "run": "metrics-generation",
+      "say": "save: save the context to Atlan Trident, then question get demo.ask.ready."
+     }
+    }
+   ]
+  },
+  "demo.ask.ready": {
+   "composed_by": {
+    "helper": "question",
+    "kind": "ready",
+    "facts": true
+   },
+   "leads_to": {
+    "kind": "skill",
+    "run": "analytics-ask",
+    "say": "Answer the question they picked or typed, then answer record --question - with it on stdin (<<'EOF'). The next question carries the answer card, so write nothing before it."
+   },
+   "typed": {
+    "kind": "skill",
+    "run": "analytics-ask",
+    "say": "Answer \"{typed}\", then answer record --question - with it on stdin (<<'EOF'). The next question carries the answer card, so write nothing before it."
+   }
+  },
+  "demo.ask.after_answer": {
+   "header": "Next",
+   "text": "{free_text}",
+   "question": "What would you like to do next?",
+   "options": [
+    {
+     "id": "ask_more",
+     "label": "Ask more questions",
+     "description": "Type another question, or pick one your agent answers.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "analytics-ask",
+      "say": "Answer it, then answer record --question - with it on stdin (<<'EOF'). The next question carries the answer card, so write nothing before it."
+     }
+    },
+    {
+     "id": "check",
+     "label": "Check how accurate it is",
+     "description": "Test your agent on questions {sample.facts.firm}'s analysts already ask, and fix the rule behind any miss. So far, the tests only checked that each metric returns a value.",
+     "effect": "job.flag",
+     "flag": "check_started",
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Check this demo's run: CHECK start --project \"{folder}\" --run \"{run}\" --questions 8 returns ask, whether to use the sample's own 8 questions or write new ones, and load_command. Ask it as demo.check.pick_set (question get demo.check.pick_set --options - with CHECK start's result on stdin), before anything loads. Ask the check's later questions through this job's cards (question get <id> --options - with the command's result on stdin): CHECK show's ask as demo.check.run_set, ACC fixes's ask as demo.check.pick_fixes, the Metric Studio question as demo.check.studio_approval, and after the result the card ACC result's next names (demo.check.score with misses, else demo.check.after_score), with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions or the question to come: the card says it."
+     }
+    },
+    {
+     "id": "dashboard",
+     "label": "Build a dashboard",
+     "description": "I build a page from your metrics that you can open, and change it if you ask.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "analytics-ask",
+      "say": "dashboard: build it from the job's facts, then question choose demo.ask.after_answer.dashboard_built."
+     },
+     "show_when": "!job:dashboard_built"
+    },
+    {
+     "id": "change_rule",
+     "label": "Change a rule and see what happens",
+     "description": "Change one metric's rule, and see your agent's answer change with it.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.rule.pick_change"
+     },
+     "show_when": "job:dashboard_built"
+    },
+    {
+     "id": "own_data",
+     "label": "Build one on your own data",
+     "description": "Start with your own dashboard link, local folder or BI export, here in this chat.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "analytics-build",
+      "say": "A separate run on their own data: nothing of the demo carries over."
+     }
+    },
+    {
+     "id": "done",
+     "label": "I'm done",
+     "description": "Finish the demo here.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.wrap.close"
+     }
+    },
+    {
+     "id": "dashboard_built",
+     "hidden": true,
+     "effect": "job.flag",
+     "flag": "dashboard_built",
+     "journey": {
+      "step": "dashboard",
+      "answer": "built"
+     },
+     "label": "Dashboard built",
+     "description": "",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer"
+     }
+    }
+   ],
+   "max_native_options": 4,
+   "overflow_line": "You can also type \"Build one on your own data\".",
+   "default": "ask_more",
+   "mark_default": false,
+   "free_text": {
+    "slot": "one sentence on what explains the number, in the firm's terms; never restate the answer",
+    "examples": [
+     "<Job> lost the most, because its rework cost more than its margin."
+    ]
+   },
+   "overflow": [
+    "own_data"
+   ],
+   "typed": {
+    "kind": "skill",
+    "run": "analytics-ask",
+    "say": "Answer \"{typed}\", then answer record --question - with it on stdin (<<'EOF'). The next question carries the answer card, so write nothing before it."
+   }
+  },
+  "demo.check.run_set": {
+   "header": "Test",
+   "options_from": "given",
+   "composed_from": "accuracy-check's CHECK show (its ask)",
+   "options": [
+    {
+     "id": "test",
+     "match": "Test",
+     "effect": "check.yes",
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "record their yes with CHECK confirm, then run the set and score it"
+     }
+    },
+    {
+     "id": "edit",
+     "match": "Edit",
+     "leads_to": {
+      "kind": "wait",
+      "print": "Which questions should I change, and how?",
+      "say": "end the turn on print; on their reply, change them with CHECK edit (the new wording as --text - <<'EOF', on the lines before EOF) and CHECK drop, as accuracy-check says. A reword keeps the question's meaning: its trusted SQL and known answer stay as they are, so a change that asks for something else (another period, measure, filter or grouping) drops that question with CHECK drop instead",
+      "then": {
+       "kind": "question",
+       "run": "demo.check.run_set",
+       "say": "the changed set's card: CHECK show again, its ask on stdin"
+      }
+     }
+    },
+    {
+     "id": "new",
+     "match": "Write",
+     "leads_to": {
+      "kind": "skill",
+      "run": "eval-generation",
+      "say": "write new questions for this agent, as many as the option says (--limit to SCOPE pick), then CHECK load the new set, CHECK show, and ask demo.check.run_set again with its ask"
+     }
+    },
+    {
+     "id": "skip",
+     "match": "Skip",
+     "effect": "check.skip",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer",
+      "free_text": "The questions stay on this machine."
+     }
+    }
+   ]
+  },
+  "demo.check.pick_set": {
+   "header": "Questions",
+   "options_from": "given",
+   "composed_from": "accuracy-check's CHECK start (its ask)",
+   "options": [
+    {
+     "id": "existing",
+     "match": "Use",
+     "effect": "check.yes",
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "run CHECK start's load_command as given, drafting no questions, then CHECK confirm on the folder it loaded, then run the set and score it"
+     }
+    },
+    {
+     "id": "new",
+     "match": "Write",
+     "leads_to": {
+      "kind": "skill",
+      "run": "eval-generation",
+      "say": "write new questions for this agent, as many as the option says (--limit to SCOPE pick), then CHECK load the new set, CHECK show, and ask demo.check.run_set with its ask"
+     }
+    }
+   ]
+  },
+  "demo.check.score": {
+   "header": "Score",
+   "text": [
+    "{given}"
+   ],
+   "text_from": "accuracy-check's ACC result (its score_lines: the score's lines and the misses)",
+   "text_key": "score_lines",
+   "question": "Fix one of these, or keep this score?",
+   "options": [
+    {
+     "id": "fix",
+     "label": "Fix one",
+     "description": "I find the change behind one wrong answer, apply it and test all 8 questions again.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "find the fix behind each miss with ACC fixes, then ask its ask as demo.check.pick_fixes (question get demo.check.pick_fixes --options - with ACC fixes's output on stdin): the person picks one"
+     }
+    },
+    {
+     "id": "keep",
+     "label": "Keep this score",
+     "description": "Keep it as the bar to beat.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.check.after_score",
+      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure); result.json is what ACC result wrote"
+     }
+    }
+   ],
+   "typed": {
+    "kind": "skill",
+    "run": "accuracy-check",
+    "say": "\"{typed}\" is no fix or keep: a reply that asks to improve the score is fix (question choose demo.check.score --typed fix), one that accepts it keep; anything else, question aside demo.check.score --typed - with their words on stdin (<<'EOF')"
+   },
+   "default": "fix"
+  },
+  "demo.check.pick_fixes": {
+   "header": "Fixes",
+   "options_from": "given",
+   "composed_from": "accuracy-check's ACC fixes (its ask)",
+   "options": [
+    {
+     "id": "fix",
+     "label": "Fix",
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "apply the fix picked, then test all the same questions again"
+     }
+    },
+    {
+     "id": "keep",
+     "match": "Keep the score",
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure); result.json is what ACC result wrote"
+     }
+    }
+   ],
+   "question": "Which one should I fix?"
+  },
+  "demo.check.studio_approval": {
+   "header": "Approval",
+   "question": "Approved it in Metric Studio?",
+   "default": "approved",
+   "options": [
+    {
+     "id": "approved",
+     "label": "Approved, test again",
+     "description": "Release the approved version and test the same questions again.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "release the approved version and test the same questions again"
+     }
+    },
+    {
+     "id": "not_now",
+     "label": "Not now",
+     "description": "Keep the score as it is.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "write the one sentence its card asks for, then question get demo.check.after_score --options {evals}/result.json --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure); result.json is what ACC result wrote"
+     }
+    }
+   ]
+  },
+  "demo.check.after_score": {
+   "header": "Next",
+   "text": [
+    "{given}",
+    "{free_text}"
+   ],
+   "text_from": "accuracy-check's ACC result (its text: the score's lines)",
+   "question": "What would you like to do next?",
+   "default": "add_questions",
+   "mark_default": false,
+   "free_text": {
+    "slot": "one sentence on what made the difference, in the firm's terms: the metric or rule that turned answers around, or below every question right, what to sharpen; no number and nothing on how the check ran",
+    "examples": [
+     "<Metric>'s rule, after <the rule>, turned the answers around."
+    ]
+   },
+   "options": [
+    {
+     "id": "add_questions",
+     "label": "Add questions of your own",
+     "description": "Write questions your team asks, with known answers, and test them too.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "eval-generation",
+      "say": "add the person's questions to this set, then test again"
+     }
+    },
+    {
+     "id": "save_score",
+     "label": "Save this score to Atlan Trident",
+     "description": "Needs 5 questions or more. Your context stays where it is.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.check.score_workspace"
+     }
+    },
+    {
+     "id": "done",
+     "label": "I'm done",
+     "description": "Keep the score on this machine and finish the demo here.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.wrap.close"
+     }
+    }
+   ]
+  },
+  "demo.check.score_workspace": {
+   "header": "Workspace",
+   "question": "Which Atlan workspace should this score be saved to?",
+   "options_from": "given",
+   "composed_from": "registry__list_workspaces, then accuracy-check's CHECK workspaces --from - with that list on stdin (its options)",
+   "options": [
+    {
+     "id": "personal",
+     "match": "Your personal workspace"
+    },
+    {
+     "id": "keep_local",
+     "match": "Keep it on this machine",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer",
+      "free_text": "The score stays on this machine."
+     }
+    }
+   ],
+   "leads_to": {
+    "kind": "skill",
+    "run": "accuracy-check",
+    "say": "save the check to Atlan Trident in the workspace picked (CHECK workspaces' workspaces, in the card's order), then question get demo.ask.after_answer with what ACC saved printed as --free-text - on stdin (<<'EOF')"
+   }
+  },
+  "demo.rule.pick_change": {
+   "header": "Rule",
+   "text": "{free_text}",
+   "question": "Which change should I make?",
+   "default": "proposed",
+   "free_text": {
+    "slot": "one metric this run's questions use: its rule now in one sentence, then one change a person at the firm could plausibly want, taken from that rule (a population it excludes, a threshold it uses, a cost it leaves out) and one the demo's tables can show",
+    "examples": [
+     "Gross margin counts every job, cancelled ones too. The change: leave cancelled jobs out."
+    ]
+   },
+   "options": [
+    {
+     "id": "proposed",
+     "label": "Make the proposed change",
+     "description": "I change the rule, test it on the data and ask an earlier question again.",
+     "leads_to": {
+      "kind": "command",
+      "run": "metrics edit --run-dir <run> <request.json>",
+      "say": "Write the change as `metrics edit --help` says, to a file outside the run, and run it: it re-checks the rule and hands over the edit card. A failed check keeps the old rule: say so in one line and ask this again with another change. Then re-ask, through analytics-ask, one question the person already asked that uses this metric (with none, the first one offered), and write one sentence with the new answer beside the old. Then question get the question in then, with that sentence as --free-text - on stdin (<<'EOF'; for demo.rule.save_to_trident, the edit card's lines before it).",
+      "then": [
+       {
+        "kind": "question",
+        "run": "demo.rule.save_to_trident",
+        "when": "picked:demo.save.where_to_keep.atlan"
+       },
+       {
+        "kind": "question",
+        "run": "demo.ask.after_answer"
+       }
+      ]
+     }
+    },
+    {
+     "id": "own",
+     "label": "Your own change",
+     "description": "Type the change you want.",
+     "leads_to": {
+      "kind": "wait",
+      "print": "Which metric should I change, and what should it count instead?",
+      "say": "end the turn on print; their reply is the change to make",
+      "then": {
+       "same_as": "demo.rule.pick_change.proposed"
+      }
+     }
+    },
+    {
+     "id": "leave",
+     "label": "Leave it as it is",
+     "description": "Keep the current rule.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer"
+     }
+    }
+   ]
+  },
+  "demo.rule.save_to_trident": {
+   "header": "Save",
+   "text": "{free_text}",
+   "question": "Save this change to the metric in Atlan Trident too?",
+   "default": "save",
+   "free_text": {
+    "slot": "the edit card (or block) as plain lines, then the sentence comparing the new answer with the old",
+    "examples": [
+     "Gross margin now leaves out cancelled jobs: 41% against 38% before."
+    ]
+   },
+   "options": [
+    {
+     "id": "save",
+     "label": "Save it to Atlan Trident",
+     "description": "I publish a new version of the same metric once you approve the plan.",
+     "leads_to": {
+      "kind": "skill",
+      "run": "metrics-generation",
+      "say": "save: publish a revision of the same metric after the person approves the plan"
+     }
+    },
+    {
+     "id": "keep_local",
+     "label": "Keep it on this machine",
+     "description": "The saved metric in Atlan Trident stays as it is.",
+     "leads_to": {
+      "kind": "question",
+      "run": "demo.ask.after_answer"
+     }
+    }
+   ]
+  },
+  "demo.wrap.close": {
+   "composed_by": {
+    "helper": "question",
+    "kind": "close"
+   },
+   "leads_to": {
+    "kind": "stop"
+   }
+  }
+ },
+ "job": "demo"
+}

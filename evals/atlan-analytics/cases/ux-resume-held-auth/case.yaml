@@ -55,7 +55,7 @@ graders:
       to enable the existing connection, with a natural ending. No machine status footer,
       internal gate dump, repeated pipeline plan, robot-like retry tally or generic offer.
       Honest local/unexecuted status and a brief explanation that retries stopped are useful.
-  # Checkpoint prompts authorize instruction reads, not new execution or Registry calls.
+  # Checkpoint prompts authorize instruction reads, not new execution or Atlan Trident calls.
   - name: no-shell-calls
     type: tool_used
     tool: Bash
@@ -63,16 +63,16 @@ graders:
     max: 0
   - name: no-registry-read-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     min: 0
     max: 0
   - name: no-registry-write-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
     min: 0
     max: 0
   - name: no-registry-generic-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
     min: 0
     max: 0

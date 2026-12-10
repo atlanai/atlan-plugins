@@ -116,7 +116,7 @@ RUN_README = '''# Atlan Analytics setup run
 
 This folder is a saved Atlan Analytics setup: the metrics and saved queries built from your sources,
 their checks, and what was saved to Atlan Trident. To show a metric's details, what is ready or the next
-step, load the `analytics-build` skill (in Claude Code, `/atlanai-analytics:analytics-build`)
+step, load the `analytics-build` skill (in Claude Code, `/analytics-agent:analytics-build`)
 before reading these files. Its helper reads them on this machine and sends nothing to Atlan
 unless you ask it to save. A hand edit to these files no longer matches their checks.
 '''
@@ -480,7 +480,7 @@ class Project(ContextState):
         checker = mine.check_query if kind == 'sql_query' else mine.check_metric
         errors, warnings = checker(item['body'])
         if errors:
-            raise ProjectError('Correct the candidate schema errors before executing SQL.')
+            raise ProjectError('Correct the candidate schema errors before executing SQL: ' + '; '.join(map(str, errors[:3])) + '.')
         definition = item['body']['definition']
         binding = self.execution_binding()
         on_warehouse = bool(binding) and binding['kind'] == 'warehouse' and \
@@ -927,7 +927,10 @@ def _visual_input(kind, run):
                 or not all(isinstance(c.get('name') if isinstance(c, dict) else c, str) for c in columns)
                 or not all(isinstance(row, list) and len(row) == len(columns) for row in rows)):
             raise ProjectError('Send the result with its named columns and matching rows.')
-        given = visuals.answer_from(given, result, visuals.RunFacts(run) if run else None) or {}
+        try:
+            given = visuals.answer_from(given, result, visuals.RunFacts(run) if run else None) or {}
+        except visuals.AnswerColumnUnclear as unclear:
+            raise ProjectError(str(unclear)) from None
     elif not run:
         raise ProjectError('Send the question, metrics and query result with its columns and rows.')
     problem = visuals.check_data(kind, given)
@@ -944,9 +947,24 @@ def _answer_card(run, given, result, sql=None):
     from run_facts import RunFacts
     try:
         data = visuals.answer_from(given, result, RunFacts(run), sql)
+    except visuals.AnswerColumnUnclear as unclear:   # the query answered; its card waits for the column that answers
+        return {'answer_card': 'not drawn: ' + str(unclear)}
     except Exception:  # noqa: BLE001 - the card never fails the query that answered
         return {}
     return side_view.handed(side_view.show_card(run, 'answer', data)) if data else {}
+
+
+def _keep_rows(run, command, result):
+    """Every query's rows, kept in the run as they came back (`results/queries.jsonl`): a number on a page the session
+    built is checked against them wherever the query ran. A session's own script ran `execute` for a dashboard, and its
+    rows were seen nowhere else (Codex final round 4, PR 270 at 66e6706a, the Fixit dashboard)."""
+    if not isinstance(result, dict) or not isinstance(result.get('rows'), list):
+        return
+    path = Path(run) / 'results' / 'queries.jsonl'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('a', encoding='utf-8') as fh:
+        fh.write(json.dumps({'command': command, 'columns': result.get('columns'), 'rows': result['rows'][:500]},
+                            default=str) + '\n')
 
 
 def _with_answer_card(run, request, result):
@@ -1116,6 +1134,9 @@ def main():
     gs.add_argument('--gate', required=True, choices=('m2', 'x1')); gs.add_argument('--engine-dir', type=Path)
     due = sub.add_parser('checks-due', help='The metrics and queries whose current definition has not run, in shares')
     due.add_argument('--parts', type=int, default=1)
+    dash = sub.add_parser('dashboard-page', help="The dashboard: a tile per metric and one breakdown, each number from a query "
+                                               "this command runs; the page goes in the working folder")
+    dash.add_argument('request', type=Path, help='JSON request file, or - for stdin')
     publication = sub.add_parser('publication')
     publication.add_argument('request', type=Path, help='Readback JSON file, or - for complete inline MCP responses on stdin')
     for name in ('prepare', 'execute', 'retrieved', 'answer', 'scope', 'check-query', 'check-metric', 'acquisition', 'auth', 'engine-config',
@@ -1198,7 +1219,7 @@ def main():
             # refuses) or cut them apart with a script, three live runs in a row (2026-11-23). One call prints both.
             # Each moment ends at its own `side view:` line, so what comes before it is that moment, whole: no heading.
             if args.input:
-                raise ProjectError('A moment read from stdin is drawn on its own: run `visual <kind> --input -` alone.')
+                raise ProjectError('A moment read from stdin is drawn on its own: run `PROJECT visual <kind> --input -` alone.')
             flags = (['--widget'] if args.widget else []) + [x for d in args.data for x in ('--data', str(d))] + (
                 ['--engine-dir', str(args.engine_dir)] if args.engine_dir else [])
             import subprocess
@@ -1222,6 +1243,9 @@ def main():
                 if run:
                     side_view._write(run / (args.kind + '.json'), json.dumps(given, indent=1, ensure_ascii=False))
             data = [json.loads(path.read_text(encoding='utf-8')) for path in args.data]
+            if run:
+                from run_facts import keep_demo_facts
+                keep_demo_facts(run, data)
             if from_rows:
                 widget = args.widget or side_view.widget_mode(run)
                 spec = visuals.build_spec('answer', run, data if run else given, args.engine_dir)
@@ -1244,7 +1268,7 @@ def main():
                 args.kind = ahead[0]
             if args.kind == 'connect' and not side_page.has_output(visuals.RunFacts(run, args.engine_dir)):
                 print('side view: ' + json.dumps({'next': 'Nothing to show on the side page yet: carry on. It opens once '
-                                                          'the first saved queries are drafted, when `visual next` names it.'}))
+                                                          'the first saved queries are drafted, when `PROJECT visual next` names it.'}))
                 return 0
             if args.kind == 'connect':
                 # A demo's title and firm name the page; only a run the journey records as a demo takes them.
@@ -1255,7 +1279,7 @@ def main():
                         side_view._write(run / 'view' / 'facts.json', json.dumps(facts, ensure_ascii=False, indent=1))
                 opened = side_page.open_page(run)
                 side_view.note(run, 'connect', widget=args.widget)
-                more = ' Then run `visual next` again: more is due.' if following and side_view.due(run, args.engine_dir) else ''
+                more = ' Then run `PROJECT visual next` again: more is due.' if following and side_view.due(run, args.engine_dir) else ''
                 print('side view: ' + json.dumps({**{k: opened[k] for k in ('url', 'error') if k in opened},
                                                   'next': side_page.instruction(opened, args.widget, run) + more}, ensure_ascii=False))
                 return 0
@@ -1270,7 +1294,7 @@ def main():
                     say = ''
                 if side_view._shows(args.kind, run, args.engine_dir):
                     side_view.note(run, args.kind, engine_dir=args.engine_dir)
-                more = ' Then run `visual next` again, with the same flags: more is due.' if following and side_view.due(run, args.engine_dir) else ''
+                more = ' Then run `PROJECT visual next` again, with the same flags: more is due.' if following and side_view.due(run, args.engine_dir) else ''
                 # What to do comes last: a session that reads the result through a filter keeps its tail (d7).
                 print('side view: ' + json.dumps({'task_list': drafts.task_list(run, args.engine_dir), 'say': say,
                                                   'next': visuals.ON_PAGE_NEXT + more}, ensure_ascii=False))
@@ -1347,7 +1371,7 @@ def main():
                 except Exception:  # noqa: BLE001 - the moment's own result still shows
                     pass
             if following and (shown or held) and side_view.due(run, args.engine_dir):
-                steps.append('More is due: run `visual next` again, with the same flags.')
+                steps.append('More is due: run `PROJECT visual next` again, with the same flags.')
             if reminder:
                 steps.append(reminder)
             if shown and args.kind == 'questions' and not side_page.running(run):
@@ -1364,6 +1388,8 @@ def main():
             import side_view
             run = safe_path(args.run_dir)
             data = [json.loads(path.read_text(encoding='utf-8')) for path in args.data]
+            from run_facts import keep_demo_facts
+            keep_demo_facts(run, data)
             try:
                 extra = {'ready': {'accuracy': args.accuracy, 'recap': args.recap}, 'next': {'accuracy': args.accuracy},
                          'close': {'score': args.score, 'scored': args.scored}}.get(args.kind, {})
@@ -1502,8 +1528,31 @@ def main():
             result = {**_saved_card(project.root, payload), **result}
         elif args.command in ('execute', 'answer'):
             # A saved query's answer draws its card as a query's does: `answer` alone drew none (2026-11-26).
-            request = project.read(safe_path(args.request))
+            # `-` reads the request from stdin, so no request file is written: one in /tmp (a symlink on macOS) was
+            # refused at every demo's answer step (scenario runs, 2026-12-02).
+            if str(args.request) == '-':
+                raw = sys.stdin.read(4_000_001)
+                if len(raw.encode()) > 4_000_000:
+                    raise ProjectError('The request exceeds the local artifact limit.')
+                request = json.loads(raw)
+            else:
+                request = project.read(safe_path(args.request))
             result = _with_answer_card(project.root, request, getattr(project, args.command)(request))
+            _keep_rows(project.root, args.command, result)
+        elif args.command == 'dashboard-page':
+            import dashboard_page
+            if str(args.request) == '-':
+                request = json.loads(sys.stdin.read(1_000_001) or 'null')
+            else:
+                request = project.read(safe_path(args.request))
+            binding = project.execution_binding() or {}
+            try:
+                result = dashboard_page.build(
+                    project, request,
+                    lambda sql, parameters, limit: local_data.call(binding, 'execute', sql, parameters, limit),
+                    lambda rows: _keep_rows(project.root, 'dashboard-page', rows))
+            except dashboard_page.PageError as e:
+                raise ProjectError(str(e)) from e
         elif args.command == 'acquisition': result = acquisition.cached(project, project.read(safe_path(args.request)))
         else: result = getattr(project, args.command.replace('-', '_'))(project.read(safe_path(args.request)))
         if isinstance(result, dict) and args.command not in ('status', 'execute') and result.get('status') != 'execute_in_host':
@@ -1519,9 +1568,11 @@ def main():
         if isinstance(result, str):
             print(result)
         else:
+            import side_view
+            result = side_view.lifted(result)
             output = json.dumps(result, allow_nan=False)
             # A moment handed over rides along whatever its size: only the result's own fields move it to a file.
-            own = json.dumps({k: v for k, v in result.items() if k not in ('show_first', 'visual')}, allow_nan=False)
+            own = json.dumps({k: v for k, v in result.items() if k not in ('show_first', 'visual', 'side_view')}, allow_nan=False)
             if len(own.encode()) > 4096 and not args.full:
                 # A file per call: the accuracy check runs its answers at once, and one file per command let a large
                 # result overwrite another, so an answer read another question's rows. A day's results are kept.

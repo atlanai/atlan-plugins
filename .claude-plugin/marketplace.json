@@ -36,7 +36,7 @@
       "category": "development"
     },
     {
-      "name": "atlanai-analytics",
+      "name": "analytics-agent",
       "displayName": "Atlan Analytics",
       "source": "./plugins/atlanai-analytics",
       "description": "Build an agent that answers your data questions, on a demo or your own data: I extract the context in your dashboards and past queries, add detailed information to it and validate it, then you store it here or save it to Atlan Trident, ask it questions and build a dashboard.",
@@ -58,6 +58,28 @@
         "dashboards"
       ],
       "category": "data"
+    },
+    {
+      "name": "atlanai-cowork-skill-sync",
+      "displayName": "Cowork Skill Sync",
+      "source": "./plugins/atlanai-cowork-skill-sync",
+      "description": "Preview. Keeps the skills you create in claude.ai and Cowork synced to your personal Atlan Trident workspace: a daily Cowork scheduled task sends new and changed skills through the atlanai connection.",
+      "author": {
+        "name": "Atlan",
+        "url": "https://atlan.com"
+      },
+      "homepage": "https://github.com/atlanai/atlan-plugins",
+      "repository": "https://github.com/atlanai/atlan-plugins",
+      "license": "Apache-2.0",
+      "keywords": [
+        "atlan",
+        "trident",
+        "skills",
+        "sync",
+        "cowork",
+        "claude"
+      ],
+      "category": "productivity"
     },
     {
       "name": "atlanai-mods",

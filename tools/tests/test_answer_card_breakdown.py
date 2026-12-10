@@ -56,6 +56,29 @@ class BreakdownAnswerCard(unittest.TestCase):
         self.assertIn('$302,118', text.splitlines()[0])
         self.assertNotIn('▶', text)
 
+    def test_a_one_row_answer_to_which_leads_with_its_rows_label(self):
+        # Codex final round 4, PR 270 at 66e6706a (2026-12-03), demo-off-script turn 8: "Which event had the most
+        # orders?" returned one row (event, date, orders); the chip read "<number> · orders" with no event, and the model
+        # named it in its own words before the chip ("a chip first": words before)
+        result = {'columns': [{'name': 'event_name'}, {'name': 'event_date'}, {'name': 'orders'}],
+                  'rows': [['Spring Gala: Main Stage', '2026-03-14', 517]]}
+        data = visuals.answer_from({'question': 'Which event had the most orders?'}, result, self.facts)
+        self.assertEqual(data['headline'], 'Spring Gala: Main Stage: 517')
+        self.assertEqual(data['highlight'], 'Spring Gala: Main Stage')
+        self.assertEqual(visuals.chip('answer', data), '▪ **517** · Spring Gala: Main Stage')
+        # One number and nothing to name: as before
+        alone = visuals.answer_from({'question': 'How many orders?'}, {'columns': ['orders'], 'rows': [[517]]}, self.facts)
+        self.assertEqual(visuals.chip('answer', alone), '▪ **517** · orders')
+
+    def test_a_count_by_venue_from_a_rate_reads_as_a_count(self):
+        # The demo eval of 2026-12-02: tickets by venue, answered from Fee Take Rate's table, read "598600%".
+        result = {'columns': ['venue', 'tickets'], 'rows': [['Riverside', 5986], ['Gasworks', 2086]], 'truncated': False}
+        data = self.answer(result, metric='Fee Take Rate')
+        self.assertEqual(data['unit'], 'count')
+        text = visuals.render('answer', {**data, 'page': ''}, plain=True)
+        self.assertNotIn('%', text)
+        self.assertIn('5,986', text)
+
     def test_a_breakdown_of_a_rate_never_adds_its_rows(self):
         result = {'columns': ['fee_type', 'fee_take_rate'], 'rows': [['primary', 0.27], ['resale', 0.12]]}
         self.assertNotIn('0.39', self.answer(result, 'Fee Take Rate')['headline'])
@@ -72,6 +95,38 @@ class BreakdownAnswerCard(unittest.TestCase):
         self.assertEqual(data['headline'], 'Net Fee Revenue: $33,800')
         self.assertEqual(data['rows'], [['P02', 30084.0], ['P03', 3716.0]])
 
+
+
+    def test_a_breakdown_leads_with_the_column_named_for_the_metric(self):
+        # Desktop session, PR 270 at f0845597, 2026-12-03: gross margin by job returned contract value, labour,
+        # materials and the margin, and the card led with contract value, the first number column.
+        result = {'columns': [{'name': 'job'}, {'name': 'contract_value'}, {'name': 'net_fee_revenue'}],
+                  'rows': [['Job A', 900.0, 120.0], ['Job B', 700.0, 80.0]], 'truncated': False}
+        data = self.answer(result)
+        self.assertEqual(data['rows'], [['Job A', 120.0], ['Job B', 80.0]])
+        self.assertEqual(data['headline'], 'Net Fee Revenue: $200')
+
+    def test_a_saved_querys_answer_leads_with_its_own_answer_column(self):
+        # Principles review of PR 270 (2026-12-03): for a saved query the tool decides the column, from the saved
+        # query's verified-query record (the column it returns and does not group by), whatever `column` says.
+        write(self.run / 'context' / 'queries.json', [{'name': 'margin-by-job', 'definition': {
+            'sql': 'SELECT job, SUM(m) AS margin FROM t GROUP BY job', 'extensions': {'metrics_agent': {'vq_id': 'bi-a'}}}}])
+        write(self.facts.engine / 'verified_queries.bi.json', {'objects': [
+            {'vq_id': 'bi-a', 'group_by': ['job'], 'witness': {'columns': ['job', 'margin'], 'sample': [['Job A', '120.0']]}}]})
+        facts = run_facts.RunFacts(self.run)
+        result = {'columns': [{'name': 'job'}, {'name': 'contract_value'}, {'name': 'margin'}],
+                  'rows': [['Job A', 900.0, 120.0], ['Job B', 700.0, 80.0]], 'truncated': False}
+        data = visuals.answer_from({'question': QUESTION, 'metrics': ['margin-by-job'], 'column': 'contract_value'}, result, facts)
+        self.assertEqual(data['rows'], [['Job A', 120.0], ['Job B', 80.0]])
+
+    def test_several_number_columns_and_none_named_refuses_naming_the_column_flag(self):
+        result = {'columns': [{'name': 'job'}, {'name': 'contract_value'}, {'name': 'margin'}],
+                  'rows': [['Job A', 900.0, 120.0], ['Job B', 700.0, 80.0]], 'truncated': False}
+        with self.assertRaisesRegex(visuals.AnswerColumnUnclear, '"column"'):
+            self.answer(result)
+        named = visuals.answer_from({'question': QUESTION, 'metrics': ['Net Fee Revenue'], 'column': 'margin'},
+                                    result, self.facts)
+        self.assertEqual(named['rows'], [['Job A', 120.0], ['Job B', 80.0]])
 
 if __name__ == '__main__':
     unittest.main()

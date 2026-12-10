@@ -4,7 +4,7 @@ Use this procedure for metrics-only work, guided setup on own data, and new Powe
 or Tableau dashboard projects, including demos and local-only repository/folder setup. The plugin drives the conversation and Atlan Trident publication.
 The owned metrics-agent module drives source processing, compilation, verification and metric gates.
 
-`ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics --runtime <runtime>`.
+`ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics --runtime <runtime>`. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 On Windows, start it with `py -3.12` (or `py -3.11`) instead of `python3`. The runtime runs
 natively there; never ask to install WSL.
 Keep the runtime outside the installed plugin and any generated agent package. For local

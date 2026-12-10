@@ -32,8 +32,7 @@ it and the one thing that fixes it, and do not offer a destination.
 
 When every check has run, before any save, sign-in or workspace step, run
 `PROJECT question save`, adding `--data` with the demo's facts file for a demo
-([Fixit](../../../analytics-demo/references/yard.json),
-[Ticketfuddle](../../../analytics-demo/references/box-office.json)), and nothing for own data.
+(the `facts` path in the toolkit's `job state`), and nothing for own data.
 With `show_widget`, first draw the checks chip, `PROJECT visual context --widget` (the build's card
 came at the build's end; when it did not, draw both with one call, `PROJECT visual build context
 --widget`, each moment's HTML ending at its own `side view:` line). Then add `--widget` here. Ask

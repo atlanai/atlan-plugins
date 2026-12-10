@@ -65,7 +65,7 @@ class TestQuestionsTab(unittest.TestCase):
     def test_a_question_opens_on_how_it_came_out(self):
         html = self.render(test='1')
         self.assertIn('Missed: different filter. It was right in the check on 25 Nov.', html)
-        for panel in ('Why it was missed', 'Your agent’s answer', 'The known answer'):
+        for panel in ('Why it was missed', 'With metrics', 'The known answer'):
             self.assertIn(panel, html)
         self.assertIn('It grouped by date, not by show.', html)
 

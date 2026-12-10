@@ -21,7 +21,7 @@ npx plugins add atlanai/atlan-plugins
 
 The `plugins` installer finds Claude Code, Codex, Cursor, GitHub Copilot CLI, VS Code and the
 other agents it supports, and installs both plugins in this marketplace (`atlanai` and
-`atlanai-analytics`) into each through its own plugin system. Then sign in once per agent, as
+`analytics-agent`) into each through its own plugin system. Then sign in once per agent, as
 below. Add `--target <agent>` to pick one, or `--yes` to skip the prompt.
 
 **Claude chat and Cowork** (claude.ai, the Claude desktop and mobile apps)

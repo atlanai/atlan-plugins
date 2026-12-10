@@ -2,8 +2,16 @@
 
 Unknown executable events fail closed. Keep raw events on disk for audit; never
 replace a missing transcript with a hand-authored assistant answer.
+
+A helper's own rollout (sessions/<date>/rollout-*.jsonl) is read too: its tool definitions and the task handed to
+it run nothing; a code-mode `exec` call is read as its JavaScript, a shell call like Bash; `task_complete` ends its
+turn, as a message with no tool call does in Claude Code.
 """
 import json
+import re
+
+# What a code-mode `exec` script may call and still read as a shell call; any other nested tool fails closed.
+_SHELL_TOOLS = {"exec_command", "write_stdin"}
 
 
 def normalize(obj):
@@ -19,7 +27,23 @@ def normalize(obj):
     def call(name, args, ident):
         return row("assistant", [{"type": "tool_use", "id": ident, "name": name, "input": args}])
 
+    if kind == "event_msg" and payload.get("type") == "task_complete":
+        return [{"timestamp": stamp, "message": {"role": "assistant", "content": [], "stop_reason": "end_turn"}}]
     if kind == "response_item":
+        if payload.get("type") == "additional_tools":
+            return []
+        if payload.get("type") == "agent_message":
+            return [row("user", [{"type": "text", "text": b.get("text", "")}
+                        for b in payload.get("content", []) if b.get("type") == "input_text"])]
+        if payload.get("type") == "custom_tool_call":
+            code = payload.get("input") or ""
+            shell = payload.get("name") == "exec" and set(re.findall(r"\btools\.(\w+)", code)) <= _SHELL_TOOLS
+            return [call("exec" if shell else "unsupported_codex_execution", {"code": code}, payload.get("call_id"))]
+        if payload.get("type") == "custom_tool_call_output":
+            out = payload.get("output", "")
+            if isinstance(out, list):
+                out = "\n".join(b.get("text", "") for b in out if isinstance(b, dict))
+            return [row("user", [{"type": "tool_result", "tool_use_id": payload.get("call_id"), "content": out}])]
         if payload.get("type") == "message":
             return [row(payload.get("role"), [{"type": "text", "text": b.get("text", "")}
                         for b in payload.get("content", []) if b.get("type") in ("output_text", "input_text")])]

@@ -2,6 +2,7 @@
 woke the session for a message, the session scripted the scoring and edited a score by hand, a large result reached the
 scorer as a pointer, the check was not offered after an answer, and recording an answer returned the whole run."""
 import argparse
+import os
 import json
 from pathlib import Path
 import sys
@@ -123,6 +124,76 @@ class CollectedInTheForeground(unittest.TestCase):
         self.assertEqual(done['status'], 'done')
         self.assertEqual([(r['prompt_id'], r['class'], r['graded_by']) for r in self.rows()], [('a', 'wrong_result', 'judge')])
 
+    def test_collect_waits_for_judges_itself_within_a_bound(self):
+        # Desktop session, PR 270 at 102baf7b (2026-12-03): with judges started, the model ran `sleep 25`, which the
+        # harness blocked; collect waits in the foreground, never longer than a host's tool call allows.
+        a = handed_back(self.root / 't' / 'a.output', '{"answer": "About 1.5 million.", "sql": "SELECT approx"}')
+        with self.runner({'SELECT approx': {'columns': ['g'], 'rows': [[1500000.0]]}}):
+            out = self.collect('baseline:a=%s' % a)
+        self.assertIn('never sleep', out['next'])
+        self.assertIn('--wait', out['next'])
+        ruling = handed_back(self.root / 't' / 'a.judge.output', '', stop=False)
+        clock = iter(range(0, 10 ** 6, 100))
+        with self.runner({'SELECT approx': {'columns': ['g'], 'rows': [[1500000.0]]}}), \
+                mock.patch('time.monotonic', side_effect=lambda: next(clock)), \
+                mock.patch('time.sleep') as slept:
+            waited = self.collect('baseline:a=%s' % a, judges=['baseline:a=%s' % ruling], wait=10 ** 6)
+        self.assertEqual(waited['status'], 'waiting')
+        self.assertLessEqual(slept.call_count, analytics_eval.COLLECT_MAX_WAIT_S // 100 + 1, 'the wait is bounded')
+
+    def test_a_waiting_collect_says_its_wait_and_to_write_nothing(self):
+        # Codex improve loop at aa79bcd8 (2026-12-04), turn 8: told to run "this same command" again, the model kept its
+        # own --wait 20 or 30 and ran collect about ten times in one turn. The waiting result names the wait, and a
+        # collect with no --wait waits that long.
+        a = handed_back(self.root / 't' / 'a.output', '', stop=False)
+        with self.runner({}):
+            out = self.collect('baseline:a=%s' % a)
+        self.assertEqual(out['status'], 'waiting')
+        self.assertIn('Run EVAL collect --wait 240 again now', out['next'])
+        self.assertIn('write nothing', out['next'])
+        self.assertEqual(list(out)[-1], 'relay', 'the finish-notice line comes last')
+        self.assertIn('not a turn', out['relay'])
+        parsed = analytics_eval.build_parser().parse_args(['collect', '--dir', 'E', '--run', 'R', '--via', 'local'])
+        self.assertEqual(parsed.wait, analytics_eval.COLLECT_WAIT_S)
+
+    def test_a_codex_helper_named_by_its_spawn_name_is_found_by_collect(self):
+        # Codex improve loop at aa79bcd8 (2026-12-04), turn 8: Codex's agent tool returns no transcript path, so the
+        # model searched Codex's own session folder for its helpers' files. collect takes the name a helper was spawned
+        # with and finds its transcript itself; the relay says so, and never to search the host's folders.
+        store = self.root / 'codex-home' / 'sessions' / '2026' / '12' / '03'
+        store.mkdir(parents=True)
+        meta = lambda path: json.dumps({'type': 'session_meta', 'payload': {'source': {'subagent': {'thread_spawn': {  # noqa: E731
+            'agent_path': path}}}}})
+        (store / 'rollout-2026-12-03T20-23-27-a.jsonl').write_text(meta('/root/b01') + '\n')
+        (store / 'rollout-2026-12-03T20-24-00-b.jsonl').write_text(meta('/root/r01') + '\n')
+        with mock.patch.dict(os.environ, {'CODEX_HOME': str(self.root / 'codex-home')}):
+            self.assertEqual(analytics_eval.host_transcript('b01'), str(store / 'rollout-2026-12-03T20-23-27-a.jsonl'))
+            self.assertEqual(analytics_eval.host_transcript('nobody'), 'nobody', 'not spawned yet: still waiting')
+        self.assertEqual(analytics_eval.host_transcript('/tmp/x.output'), '/tmp/x.output', 'an output_file as given')
+        out = analytics_eval.cmd_todo(argparse.Namespace(dir=str(self.ev), variant='baseline', ids='all',
+                                                         questions=None, reps=1))
+        self.assertIn("the name you spawned it with", out['next'])
+        self.assertIn("Never search the host's own session or config folders", out['next'])
+
+    def test_todo_says_to_start_every_helper_at_once_and_wait_in_the_same_turn(self):
+        # Desktop session, PR 270 at b2624d3c (2026-12-03): every Agent call returned "Async agent launched", and each
+        # helper's finish woke the model for a line ("Raw mined-17 is in. Still waiting on the other 5 answers."). The
+        # move is in the result: every helper of both passes in one message, then collect in the same turn, again while
+        # it waits, and a finish notice is only a reason to run collect again.
+        out = analytics_eval.cmd_todo(argparse.Namespace(dir=str(self.ev), variant='baseline', ids='all',
+                                                         questions=None, reps=1))
+        self.assertEqual(out['remaining'], 2)
+        nxt = out['next']
+        for words in ('ONE message', 'EVAL todo --variant raw', 'collect', '--wait 240', 'waiting',
+                      'finish notice', 'write nothing'):
+            self.assertIn(words, nxt)
+        # Desktop session, PR 270 at 2c94a2a9 (2026-12-04): inside `next` the rule did not hold ("Drafting helper is done
+        # (nothing to act on). Continuing: load the set."). It is the result's last line, as its relay.
+        notice = "A helper's finish notice is not a turn: run EVAL collect again and write nothing."
+        self.assertEqual((list(out)[-1], out['relay']), ('relay', notice))
+        self.assertLess(240, analytics_eval.COLLECT_MAX_WAIT_S)
+        self.assertLess(analytics_eval.COLLECT_MAX_WAIT_S, 600, "under a host's ten-minute tool limit")
+
     def test_a_helper_that_ends_without_its_json_is_named_for_one_more_ask(self):
         a = handed_back(self.root / 't' / 'a.output', 'Gross sales are about $1.55 million.')
         with self.runner({}):
@@ -221,6 +292,31 @@ class AfterAnAnswer(unittest.TestCase):
         after = [o['label'] for o in questions.after_answer(self.run)['options']]
         self.assertNotIn(first['label'], after)
 
+    def test_a_demo_s_ready_question_offers_its_suggested_questions_only(self):
+        # The owner's Desktop run, PR 270 at b2624d3c (2026-12-03): the demo's ready card offered two questions, "Check
+        # how accurate it is" and "I'm done"; main's demo offers up to three questions, the check after the first answer.
+        demo = make_run(self.root / 'demo', local=True, demo=True)
+        for accuracy in (False, True):
+            with self.subTest(accuracy=accuracy):
+                options = questions.ready(demo, accuracy=accuracy)['options']
+                self.assertTrue(options, 'the fixture offers a question')
+                self.assertLessEqual(len(options), 3)
+                self.assertTrue(all(o['label'].endswith('?') for o in options), [o['label'] for o in options])
+        own = [o['label'] for o in questions.ready(self.run, accuracy=True)['options']]
+        self.assertIn('Check how accurate it is', own, 'own data keeps its ready card')
+        self.assertEqual(own[-1], "I'm done")
+
+    def test_a_demo_s_ready_question_offers_its_questions_when_every_one_runs_long(self):
+        # Codex final round 13, PR 270 at 1c3b8ac1, turn 5: every question the build wrote ran past the 120-character
+        # cap, the ready card went out with no suggestion, and the pick of its first one had nothing to pick.
+        demo = make_run(self.root / 'demo', local=True, demo=True)
+        offered = [o['label'] for o in questions.ready(demo)['options']]
+        with mock.patch.object(questions, 'LONGEST', 10), \
+                mock.patch.object(questions._supported, '__defaults__', (3, None, 10)):
+            long = [o['label'] for o in questions.ready(demo)['options']]
+        self.assertTrue(long, 'with every question past the cap, the card still offers questions')
+        self.assertEqual(sorted(long), sorted(offered))
+
     def test_the_check_option_reads_the_same_after_an_answer_as_at_the_ready_question(self):
         ready = next(o for o in questions.ready(self.run, accuracy=True)['options'] if o['label'] == 'Check how accurate it is')
         after = next(o for o in questions.after_answer(self.run, accuracy=True)['options'] if o['label'] == 'Check how accurate it is')
@@ -298,8 +394,10 @@ class RicherAnswerCard(unittest.TestCase):
         result = {'columns': ['fee_take_rate', 'events'], 'rows': [[0.27, 43]]}
         data = visuals.answer_from({'question': self.QUESTION, 'metrics': ['Fee Take Rate']}, result, run_facts.RunFacts(self.run))
         self.assertEqual(data['parts'], [['Events', '43']])
-        # A row with no metric named and several numbers still leads with nothing it cannot name.
-        self.assertIsNone(visuals.answer_from({'question': self.QUESTION}, {'columns': ['a', 'b'], 'rows': [[1, 2]]}))
+        # A row with no metric named and several numbers leads with nothing it cannot name: the card asks for the column
+        # that answers (owner's review of PR 270, 2026-12-03), where it once drew no card at all.
+        with self.assertRaisesRegex(visuals.AnswerColumnUnclear, '"column"'):
+            visuals.answer_from({'question': self.QUESTION}, {'columns': ['a', 'b'], 'rows': [[1, 2]]})
 
 
 if __name__ == '__main__':

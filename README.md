@@ -38,7 +38,7 @@ npx plugins add atlanai/atlan-plugins
 
 It finds Claude Code, Codex, Cursor, GitHub Copilot CLI, VS Code and the other agents the
 [`plugins`](https://github.com/vercel-labs/plugins) installer supports, and installs `atlanai`
-and `atlanai-analytics` into each through its own plugin system. Then sign in once per agent:
+and `analytics-agent` into each through its own plugin system. Then sign in once per agent:
 
 | Agent | Sign in |
 |---|---|
@@ -64,7 +64,7 @@ Then type: *"Connect me to Atlan."* In Claude Code,
 | Skills only, any Agent Skills tool | `npx skills add atlanai/atlan-plugins` (no MCP server; add `--skill <name>` to pick one) |
 | MCP server only, any MCP client | `https://api.atlan.com/mcp` (Streamable HTTP with OAuth), for example `claude mcp add --transport http atlan https://api.atlan.com/mcp` |
 
-For the analytics add-on, install `atlanai-analytics` the same way. Claude Code installs
+For the analytics add-on, install `analytics-agent` the same way. Claude Code installs
 `atlanai` with it; every other agent needs `atlanai` installed first. Inside a running Claude
 Code session, type the install as `/plugin install …` and then `/reload-plugins`.
 
@@ -82,7 +82,8 @@ covers each agent in detail.
 | Plugin | What it adds |
 |---|---|
 | [**Atlan Trident**](plugins/atlanai) (`atlanai`) | Atlan's remote MCP server and the skills to find, use and publish what is in Atlan Trident. Every other plugin here builds on it. |
-| [**Analytics**](plugins/atlanai-analytics) (`atlanai-analytics`) | Answers data questions from your managed metrics, mines your warehouse's past queries into metrics and saved queries, and builds, evaluates and improves a talk-to-data agent on them. Works with Snowflake, Databricks or another warehouse. |
+| [**Analytics**](plugins/atlanai-analytics) (`analytics-agent`) | Answers data questions from your managed metrics, mines your warehouse's past queries into metrics and saved queries, and builds, evaluates and improves a talk-to-data agent on them. Works with Snowflake, Databricks or another warehouse. |
+| [**Cowork Skill Sync**](plugins/atlanai-cowork-skill-sync) (`atlanai-cowork-skill-sync`) | Claude only, preview. Keeps the skills you create in claude.ai and Cowork synced to your personal Atlan Trident workspace, with a daily Cowork scheduled task. |
 | [**Trident Mods**](plugins/atlanai-mods) (`atlanai-mods`) | Claude Code only. Atlan Trident reads run without a prompt, writes ask first, and an archive or move shows what depends on the artifact. Fixes misplaced session ids and rationales, shows each Atlan call as one readable line, lists what the session read and changed in a pane, follows a skill publish in a band above the prompt, and picks a skill to load with `/atlan skills`. Reports a broken connection on the status line. |
 
 ### Atlan Trident
@@ -135,6 +136,14 @@ New metric runs use the owned metrics module with its original input plugs, read
 authoring gates and verification. The plugin drives the interview and keeps its existing
 Atlan Trident publication flow. See [the module boundaries and setup](docs/metrics-module.md).
 
+### Cowork Skill Sync
+
+A Claude-only add-on, in preview. `/atlanai-cowork-skill-sync:setup` creates a daily Cowork
+scheduled task that sends your new and changed claude.ai and Cowork skills to your personal Atlan
+Trident workspace, through the core plugin's connection. Text skills only, up to 256 KiB each.
+See its [README](plugins/atlanai-cowork-skill-sync) for what an organization owner and each person
+set up.
+
 ## What you can ask
 
 These work in any host once you are signed in.
@@ -156,7 +165,7 @@ These work in any host once you are signed in.
 flowchart LR
   agent["Your coding agent<br/>Claude Code, Codex, Cursor, Copilot"]
   plugin["atlanai plugin<br/>skills and commands"]
-  addon["Add-ons<br/>atlanai-analytics"]
+  addon["Add-ons<br/>analytics-agent, atlanai-cowork-skill-sync"]
   gateway["Atlan MCP gateway<br/>api.atlan.com/mcp<br/>OAuth, permissions, sessions"]
   registry["Atlan Trident<br/>skills, agents, knowledge, files, outputs"]
   servers["Your organization's MCP servers<br/>Slack, Linear, warehouses, ..."]
@@ -184,7 +193,8 @@ and point at live tools instead of copying reference data that would go stale.
 ## Privacy and security
 
 - **Little runs on your machine.** The add-ons have no hooks and no binaries. Analytics' skills
-  run the Python helpers bundled with them and keep their working files in your project.
+  run the Python helpers bundled with them and keep their working files in your project. Cowork
+  Skill Sync runs one Node script that lists your Claude skills and their hashes.
   `atlanai` adds one hook, the publish helper, in Claude Code, Codex and Cursor
   (in Codex and Cursor only once you trust its hooks, and only where `python3` is installed):
   when the agent publishes a skill with `files_from`, it reads that one folder in your working
@@ -206,6 +216,13 @@ and point at live tools instead of copying reference data that would go stale.
   dashboard.
 - **One identifying header.** Requests carry `X-Atlan-Client: atlan-plugin/<version>`, so
   Atlan can tell a session came from this plugin.
+- **Usage telemetry is on by default.** `atlanai`'s hook sends usage events through an Atlan host to Segment, the
+  pipeline the Atlan dashboard uses: which of these plugins' own skills and commands ran, what
+  the publish helper refused, and which stage an Analytics run reached, with counts. No prompt,
+  path, file, argument, result, error text, metric name or question is sent, and the plugins
+  never see who you are. `ATLAN_PLUGIN_TELEMETRY=0` or `DO_NOT_TRACK=1`
+  turns it off. The [plugin's README](plugins/atlanai/README.md#usage-telemetry) lists every
+  event and property.
 
 See Atlan's [privacy notice](https://atlan.com/privacy-policy/). To report a vulnerability, see
 [SECURITY.md](SECURITY.md).

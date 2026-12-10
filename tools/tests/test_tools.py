@@ -15,6 +15,8 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import os
+os.environ.setdefault("ATLAN_PLUGIN_TELEMETRY", "0")  # this repository's tests never report usage
 from pathlib import Path
 from unittest import mock
 
@@ -40,10 +42,11 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(documents[path]["name"], name, path)
             self.assertEqual(documents[path]["version"], version, path)
         addons = [addon["name"] for addon in self.source.get("addons", [])]
+        portable = [addon["name"] for addon in build.portable_addons(self.source)]
         mods = [mod["name"] for mod in self.source.get("mods", [])]
         self.assertEqual([p["name"] for p in documents[".claude-plugin/marketplace.json"]["plugins"]], [name, *addons, *mods])
         for path in (".agents/plugins/marketplace.json", ".cursor-plugin/marketplace.json"):
-            self.assertEqual([p["name"] for p in documents[path]["plugins"]], [name, *addons], path)
+            self.assertEqual([p["name"] for p in documents[path]["plugins"]], [name, *portable], path)
 
     def test_both_mcp_files_point_at_one_url_with_each_tools_transport_label(self) -> None:
         documents = build.outputs(self.source)
@@ -63,20 +66,25 @@ class BuildTest(unittest.TestCase):
         documents = build.outputs(self.source)
         roots = {path for path in documents if not path.startswith("plugins/")}
         self.assertEqual(roots, {".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", ".cursor-plugin/marketplace.json"})
-        names = [self.source["plugin"]["name"], *(addon["name"] for addon in self.source["addons"])]
+        # A plugin's folder: an add-on's may differ from its name (`dir`).
+        names = [build.core_dir(self.source), *(build.addon_dir(addon) for addon in self.source["addons"])]
+        portable = [build.core_dir(self.source), *(build.addon_dir(addon) for addon in build.portable_addons(self.source))]
         claude = documents[".claude-plugin/marketplace.json"]["plugins"]
         cursor = documents[".cursor-plugin/marketplace.json"]["plugins"]
         codex = documents[".agents/plugins/marketplace.json"]["plugins"]
         for index, name in enumerate(names):
-            self.assertEqual(claude[index]["source"], f"./plugins/{name}")
-            self.assertEqual(cursor[index]["source"], f"./plugins/{name}")
-            self.assertEqual(codex[index]["source"], {"source": "local", "path": f"./plugins/{name}"})
+            self.assertEqual(claude[index]["source"], f"./{name}")
+        # A `claude_only` add-on is listed by Claude alone.
+        for index, name in enumerate(portable):
+            self.assertEqual(cursor[index]["source"], f"./{name}")
+            self.assertEqual(codex[index]["source"], {"source": "local", "path": f"./{name}"})
 
     def test_every_plugin_folder_carries_the_logo_license_and_a_readme(self) -> None:
         mods = [mod["name"] for mod in self.source.get("mods", [])]
-        for name in [self.source["plugin"]["name"], *(addon["name"] for addon in self.source["addons"]), *mods]:
+        folders = [build.core_dir(self.source), *(build.addon_dir(a) for a in self.source["addons"]), *(f"plugins/{m}" for m in mods)]
+        for name in folders:
             for relative in ("assets/logo.svg", "LICENSE", "README.md"):
-                self.assertTrue((ROOT / "plugins" / name / relative).is_file(), f"{name}/{relative}")
+                self.assertTrue((ROOT / name / relative).is_file(), f"{name}/{relative}")
 
     def test_render_is_deterministic(self) -> None:
         first = {k: build.render(v) for k, v in build.outputs(self.source).items()}
@@ -160,6 +168,11 @@ class AddonTest(unittest.TestCase):
     def test_refuses_an_addon_without_the_core_prefix_or_declared_twice(self) -> None:
         broken = copy.deepcopy(self.source)
         broken["addons"][0]["name"] = "analytics"
+        broken["addons"][0].pop("dir", None)
+        with self.assertRaises(SystemExit):
+            build.validate(broken)
+        broken = copy.deepcopy(self.source)
+        broken["addons"][0]["dir"] = "analytics"
         with self.assertRaises(SystemExit):
             build.validate(broken)
         broken = copy.deepcopy(self.source)
@@ -658,7 +671,7 @@ class MetricsStudioPromptTest(unittest.TestCase):
     SKILL = "analytics-build"
 
     def setUp(self) -> None:
-        self.addon = ROOT / "plugins" / build.load()["addons"][0]["name"]
+        self.addon = ROOT / build.addon_dir(build.load()["addons"][0])
 
     def test_the_skill_keeps_its_name_and_metrics_mode(self) -> None:
         text = (self.addon / "skills" / self.SKILL / "SKILL.md").read_text(encoding="utf-8")
@@ -1427,7 +1440,7 @@ class DirectoryLimitsTest(unittest.TestCase):
             self.assertIn("big.csv", errors[0])
             self.assertIn("model.pbit", errors[1])
             many = [root / "ok.md"] * (lint.DIRECTORY_MAX_FILES + 1)
-            self.assertIn("513 files", lint.lint_directory_limits(root, many)[-1])
+            self.assertIn("601 files", lint.lint_directory_limits(root, many)[-1])
 
     def test_every_plugin_in_this_repository_is_inside_the_limits(self) -> None:
         for root in lint.plugin_roots():

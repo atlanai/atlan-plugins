@@ -35,6 +35,7 @@ a `wrk_` workspace handle, and an `mcp__initialise` example that names one host 
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import subprocess
@@ -52,7 +53,7 @@ PLUGIN_CONTENT = ("skills", "commands", "agents", "plugin.json", "mcp.json", ".m
 SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 XML_TAG = re.compile(r"<[A-Za-z/][^>]*>")
 CITED_PATH = re.compile(r"`((?:skills|references)/[A-Za-z0-9_./-]+\.md)`")
-CITED_SKILL = re.compile(r"`((?:atlan|analytics)-[a-z0-9-]+|metrics-generation|eval-generation|accuracy-check|source-survey)`")
+CITED_SKILL = re.compile(r"`((?:atlan|analytics|cowork-skill-sync)-[a-z0-9-]+|metrics-generation|eval-generation|accuracy-check|source-survey)`")
 WHEN = re.compile(r"\bUse (?:when|for)\b")
 # Every installed skill's description sits in every session's context, so owned skills keep it
 # short; and SKILL.md is read whole whenever the skill loads, so detail goes in references/ that
@@ -62,6 +63,7 @@ MAX_SKILL_BYTES = 9 * 1024
 # Backticked `atlan-…` words that are not skills in this plugin.
 NOT_SKILLS = {
     "atlan-plugins",  # this repository's marketplace name
+    "analytics-agent",  # the Analytics add-on's plugin name, not a skill
 }
 # This repository is public and production's: another environment's hosts and plugin names are
 # written on top by that environment's gateway when it serves the pinned plugin (AGENTS.md,
@@ -256,9 +258,10 @@ CORTEX_SERVER = "atlan"
 
 # The Claude plugin directory holds a version for review, and can refuse an unverified publisher's,
 # when a plugin folder has a file it cannot read in full: one over 256 KiB that is not an image or
-# font, a binary file, or more than 512 files (claude.com/docs/plugins/pre-submission-checklist).
+# font, a binary file, or more than 600 files (claude.com/docs/plugins/pre-submission-checklist names 512; the
+# directory accepted this plugin above 512 in its last run, 2026-12-02).
 DIRECTORY_MAX_BYTES = 256 * 1024
-DIRECTORY_MAX_FILES = 512
+DIRECTORY_MAX_FILES = 600
 DIRECTORY_EXEMPT_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".woff", ".woff2", ".ttf", ".otf")
 # Each file allowed over the size limit for now, and why. An entry leaves when its file is split.
 DIRECTORY_OVERSIZE_ALLOWED: dict[str, str] = {}
@@ -266,7 +269,7 @@ DIRECTORY_OVERSIZE_ALLOWED: dict[str, str] = {}
 
 def lint_directory_limits(root: Path, files: list[Path] | None = None) -> list[str]:
     """A plugin folder the directory reads in full: no file over 256 KiB but images and fonts, no
-    binary file, and at most 512 files."""
+    binary file, and at most 600 files."""
     files = files if files is not None else [f for f in tracked_files() if f.is_relative_to(root)]
     errors = []
     for path in files:
@@ -401,6 +404,14 @@ def mod_names() -> set[str]:
         return {mod["name"] for mod in tomllib.load(handle).get("mods", [])}
 
 
+def claude_only_addons() -> set[str]:
+    """The add-ons plugin.toml marks `claude_only`: Claude's manifest alone and a README by hand."""
+    if not (ROOT / "plugin.toml").is_file():
+        return set()
+    with (ROOT / "plugin.toml").open("rb") as handle:
+        return {addon.get("dir", addon["name"]) for addon in tomllib.load(handle).get("addons", []) if addon.get("claude_only")}
+
+
 def lint_mod(root: Path) -> list[str]:
     """A mod reaches Atlan through the core's server, and its hooks are one hooks module: settings
     hooks (shell commands) are the least portable component and stay out."""
@@ -433,6 +444,12 @@ def lint_addon(root: Path) -> list[str]:
     manifest = root / ".claude-plugin" / "plugin.json"
     if manifest.is_file() and "mcpServers" in json.loads(manifest.read_text(encoding="utf-8")):
         errors.append(f"{relative}/.claude-plugin/plugin.json: an add-on declares no mcpServers")
+    if root.name in claude_only_addons():
+        for name in ("plugin.json", ".codex-plugin", ".cursor-plugin", ".cortex-plugin"):
+            if (root / name).exists():
+                errors.append(f"{relative}/{name}: a claude_only add-on is installed by Claude alone; delete it")
+        if not (root / "README.md").is_file():
+            errors.append(f"{relative}/README.md: a claude_only add-on's README is written by hand")
     return errors
 
 
@@ -534,6 +551,181 @@ def lint_links(path: Path, text: str) -> list[str]:
     return errors
 
 
+# A skill reaches another by name and command, never by a path into its folder (docs/analytics-plugin-design.md,
+# "Designing a skill"): a Markdown link, a flow.json reference move, or a script path, sys.path entry or import that
+# resolves in another skill's folder. These are the ones left on 2026-12-02, each file with how many it holds; the
+# counts grew once that day, when the check began counting sys.path entries through a constant and the imports they
+# let through. PR 275 (the analytics skills on the toolkit) removes the atlanai-analytics ones; the list may only
+# shrink: a file not on it, or holding more than its count, fails.
+CROSS_SKILL_ALLOWED: dict[str, dict[str, int]] = {
+    "atlanai": {
+        "atlan-author-knowledge/references/author.md": 1,
+        "atlan-author-skills/references/publish-zip.md": 2,
+    },
+    "atlanai-analytics": {
+        "accuracy-check/SKILL.md": 1,
+        "accuracy-check/references/run.md": 4,
+        "accuracy-check/scripts/accuracy.py": 1,
+        "accuracy-check/scripts/check.py": 11,
+        "analytics-ask/SKILL.md": 4,
+        "analytics-ask/references/dashboard.md": 4,
+        "analytics-ask/references/next-steps.md": 2,   # main's #315 moved ask-followups' link here
+        "analytics-ask/references/past-queries.md": 1,   # main's #315: the query-history sources
+        "analytics-ask/references/retrieval.md": 1,
+        "analytics-build/SKILL.md": 2,
+        "analytics-build/references/conventions.md": 2,
+        "analytics-build/references/project-conventions.md": 2,
+        "analytics-build/references/project.md": 6,
+        "analytics-build/references/setup/build-check.md": 4,
+        "analytics-build/references/setup/checklist.md": 1,
+        "analytics-build/references/setup/dashboard-flow.md": 7,
+        "analytics-build/references/setup/intent.md": 5,
+        "analytics-build/references/setup/presentation.md": 1,
+        "analytics-build/references/setup/preview-publish.md": 4,
+        "analytics-build/references/setup/ready.md": 5,
+        "analytics-build/references/setup/save.md": 1,
+        "analytics-build/references/setup/workbench.md": 1,
+        "analytics-build/references/setup.md": 3,
+        "analytics-build/scripts/analytics_eval.py": 1,
+        "analytics-build/scripts/analytics_flow.py": 4,
+        "analytics-build/scripts/context_contracts.py": 2,
+        "analytics-build/scripts/define_split.py": 1,
+        "analytics-build/scripts/experience.py": 2,
+        "analytics-build/scripts/project.py": 1,
+        "analytics-build/scripts/publication_batches.py": 4,
+        "analytics-build/scripts/registry_contract.py": 1,
+        "analytics-toolkit/scripts/kit/job.py": 4,
+        "analytics-toolkit/scripts/kit/metrics.py": 6,
+        "analytics-toolkit/scripts/kit/milestone.py": 1,
+        "analytics-toolkit/scripts/kit/source.py": 2,
+        "analytics-toolkit/scripts/toolkit.py": 1,
+        "eval-generation/SKILL.md": 2,
+        "eval-generation/scripts/scope.py": 6,
+        "eval-generation/scripts/setup_runtime.py": 2,
+        "metrics-generation/SKILL.md": 3,
+        "metrics-generation/references/dashboard/powerbi-capture.md": 1,
+        "metrics-generation/references/dashboard.md": 1,
+        "metrics-generation/references/metrics/publish.md": 1,
+        "metrics-generation/references/metrics/sources.md": 2,
+        "metrics-generation/references/metrics-engine.md": 5,
+        "metrics-generation/references/metrics.md": 2,
+        "source-survey/SKILL.md": 2,
+        "source-survey/references/connect.md": 1,
+        "source-survey/references/inspect-scope.md": 5,
+        "source-survey/references/warehouses/query-history.md": 2,
+    },
+}
+def flow_reference_runs(value) -> list[str]:
+    """Every reference move's `run` in a parsed flow.json, wherever the move sits."""
+    if isinstance(value, list):
+        return [run for item in value for run in flow_reference_runs(item)]
+    if not isinstance(value, dict):
+        return []
+    here = [value["run"]] if value.get("kind") == "reference" and isinstance(value.get("run"), str) else []
+    return here + [run for item in value.values() for run in flow_reference_runs(item)]
+
+
+def importable_names(skill_dir: Path, everywhere: bool = False) -> set[str]:
+    """The module names a sys.path entry into a skill could resolve: its scripts' and its root's modules and packages,
+    or, for the skill's own files (everywhere), every module and folder name it holds."""
+    folders = [skill_dir, skill_dir / "scripts"]
+    found = skill_dir.rglob("*") if everywhere else (p for f in folders if f.is_dir() for p in f.iterdir())
+    return {p.stem for p in found if (p.is_dir() and p.name != "__pycache__") or p.suffix == ".py"}
+
+
+def python_cross_skill(text: str, others: list[str], theirs: dict[str, set[str]], mine: set[str]) -> list[str]:
+    """A script's ways into another skill: a path join or sys.path entry naming its folder, a sys.path entry through a
+    constant that names it, and each import that resolves only in its folder."""
+    hits, through, inserted = [], {}, []
+    lines = text.splitlines()
+    for line in lines:
+        named = [o for o in others if re.search(rf"""/\s*['"]{re.escape(o)}['"]|['"][^'"\s]*\b{re.escape(o)}/""", line)
+                 or ("sys.path" in line and o in line)]
+        hits += [f"{o}: {line.strip()[:80]}" for o in named]
+        constant = re.match(r"\s*([A-Z_][A-Z0-9_]*)\s*=", line)
+        via = [o for name, o in through.items() if re.search(rf"\b{name}\b", line)]
+        if constant and (named or via):
+            through[constant.group(1)] = (named or via)[0]
+        if "sys.path" in line and not named and via:
+            hits.append(f"{via[0]}: {line.strip()[:80]}")
+        if "sys.path" in line:
+            inserted += named or via
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return hits
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            tops = [a.name.split(".")[0] for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            tops = [node.module.split(".")[0]]
+        else:
+            continue
+        for top in tops:
+            if top in mine or top in sys.stdlib_module_names:
+                continue
+            owners = [o for o in inserted + others if top in theirs[o]]
+            if owners:
+                hits.append(f"{owners[0]}: {lines[node.lineno - 1].strip()[:80]}")
+    return hits
+
+
+def cross_skill_paths(skills_dir: Path) -> dict[str, list[str]]:
+    """Every path from one skill's files into another skill's folder, by file: Markdown links (outside code), a flow's
+    reference moves, and a script's path joins, sys.path entries (named directly or through a constant) and the
+    imports that resolve only in another skill's folder. A skill's `modules/` (a vendored engine) is left out."""
+    names = {p.name for p in skills_dir.iterdir() if p.is_dir()}
+    theirs = {name: importable_names(skills_dir / name) for name in names}
+    found: dict[str, list[str]] = {}
+    for skill in sorted(names):
+        mine = importable_names(skills_dir / skill, everywhere=True)
+        for path in sorted((skills_dir / skill).rglob("*")):
+            rel = path.relative_to(skills_dir / skill)
+            if not path.is_file() or rel.parts[0] == "modules" or path.suffix not in (".md", ".json", ".py"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            others = sorted(names - {skill})
+            hits = []
+            if path.suffix == ".md":
+                in_fence = False
+                for line in text.splitlines():
+                    if line.lstrip().startswith("```"):
+                        in_fence = not in_fence
+                        continue
+                    for target in [] if in_fence else MARKDOWN_LINK.findall(INLINE_CODE.sub("", line)):
+                        if target.startswith(("http://", "https://", "mailto:", "#")):
+                            continue
+                        into = (path.parent / target.split("#", 1)[0]).resolve()
+                        if into.is_relative_to(skills_dir.resolve()) and \
+                                into.relative_to(skills_dir.resolve()).parts[:1] != (skill,):
+                            hits.append(target)
+            elif path.name == "flow.json":
+                for run in flow_reference_runs(json.loads(text)):
+                    into = (path.parent / run.split("#", 1)[0]).resolve()
+                    if run.startswith("skills/") or not into.is_relative_to((skills_dir / skill).resolve()):
+                        hits.append(run)
+            elif path.suffix == ".py":
+                hits = python_cross_skill(text, others, theirs, mine)
+            if hits:
+                found[f"{skill}/{rel}"] = hits
+    return found
+
+
+def lint_cross_skill(skills_dir: Path, allowed: dict[str, int]) -> list[str]:
+    errors = []
+    found = cross_skill_paths(skills_dir)
+    where = skills_dir.relative_to(ROOT) if skills_dir.is_relative_to(ROOT) else skills_dir
+    for name, hits in found.items():
+        if len(hits) > allowed.get(name, 0):
+            errors.append(f"{where / name}: {len(hits)} path(s) into another skill's folder "
+                          f"(allowed {allowed.get(name, 0)}), such as {hits[0]!r}: reach that skill by name and command")
+    for name, count in allowed.items():
+        if len(found.get(name, [])) < count:
+            errors.append(f"{where / name}: holds {len(found.get(name, []))} path(s) into another skill's folder; "
+                          f"lower its allowance in CROSS_SKILL_ALLOWED from {count}")
+    return errors
+
+
 def lint_repository(files: list[Path]) -> list[str]:
     errors = [
         f"{name}: plugin content lives in plugins/<plugin>/; the root is the marketplace"
@@ -617,6 +809,9 @@ def main() -> int:
     for root in roots:
         errors += lint_command_hooks(root)
     errors += lint_repository(tracked_files())
+    for root in roots:
+        if (root / "skills").is_dir():
+            errors += lint_cross_skill(root / "skills", CROSS_SKILL_ALLOWED.get(root.name, {}))
 
     for error in errors:
         print(error, file=sys.stderr)

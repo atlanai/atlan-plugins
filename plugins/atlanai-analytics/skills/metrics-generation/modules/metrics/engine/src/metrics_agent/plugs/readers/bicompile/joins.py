@@ -814,9 +814,10 @@ def _expanded_tokens(formula: str, measures: dict[str, str] | None,
                      seen: tuple[str, ...] = ()) -> list[tuple[str, str]]:
     """The tokens of a DAX formula with every measure it references expanded in place: what
     the formula reads, all the way down. Only for LOOKING (which tables, which
-    relationships); compiling inlines measures itself."""
+    relationships); compiling inlines measures itself. Read as compiling reads it
+    (`_tokens`), so a formula it rewrites reads the tables its rewrite does."""
     try:
-        toks = tokenize(formula or "")
+        toks = _tokens(formula or "", "dax")
     except CompileError:
         return []
     out: list[tuple[str, str]] = []
@@ -1957,7 +1958,6 @@ from .parser import (  # noqa: E402
     _Parser,
     _column_ref,
     _table_ref,
-    tokenize,
 )
 from .expressions import (  # noqa: E402
     _ISO_DAY,
