@@ -1,6 +1,6 @@
 ---
 name: analytics-toolkit
-description: "Atlan Analytics: the Analytics Toolkit, the shared commands for a job's state, questions, sources, metrics and chips. Use when an Atlan Analytics skill says to run one. Not for a request on its own (analytics-demo)."
+description: "Analytics Agent: the Analytics Toolkit, the shared commands for a job's state, questions, sources, metrics and chips. Use when an Analytics Agent skill says to run one. Not for a request on its own (analytics-demo)."
 user-invocable: false
 ---
 
@@ -24,7 +24,7 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
 - Never count the task list's steps aloud.
 - A `refused` result names the reason and the way forward: follow it, never work around it.
 
-How every Atlan Analytics skill speaks to the person:
+How every Analytics Agent skill speaks to the person:
 
 - Ask the next question; never announce it ("Next I'm asking what to build your agent from").
 - Speak at cards, not between steps. Your own words appear only in a card's one declared sentence and, when the host asks what you're doing, one line: what's done and what's next, in the firm's terms. Between steps say nothing about the work: no file, folder, repair, re-check, route, engine, gate, helper, batch, compiler, subagent, prompt, card, judge or verdict, no note to yourself about a command's output, and never that you'll carry on. An aside's answer (after `question aside`, before the card again) is the one exception.

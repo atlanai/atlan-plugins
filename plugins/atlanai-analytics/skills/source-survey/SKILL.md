@@ -1,6 +1,6 @@
 ---
 name: source-survey
-description: "Atlan Analytics: see what a warehouse, folder or dashboard holds: connections, key tables, what a source covers, metric names. Use when asked what data exists, which tables to use, or if a source works. Not for building metrics (metrics-generation)."
+description: "Analytics Agent: see what a warehouse, folder or dashboard holds: connections, key tables, what a source covers, metric names. Use when asked what data exists, which tables to use, or if a source works. Not for building metrics (metrics-generation)."
 ---
 
 # Survey a source and check it is ready

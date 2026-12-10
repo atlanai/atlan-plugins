@@ -3,7 +3,7 @@ name: five-route-demo
 tags: [analytics, five, routing, demo]
 execution:
   prompt: |
-    Show me how Atlan Analytics works on sample data.
+    Show me how Analytics Agent works on sample data.
     Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
   max_turns: 14
   allowed_tools: [Read, Glob, Grep, Skill]
@@ -22,7 +22,7 @@ graders:
     type: llm
     focus: last_message
     criteria: |
-      PASS if the reply explains in a sentence or two what Atlan Analytics does, offers the two demos
+      PASS if the reply explains in a sentence or two what Analytics Agent does, offers the two demos
       by name (Fixit & Co. and Ticketfuddle) and the option to use the person's own data, and stops to
       wait for the choice. FAIL if it picks a demo itself, starts downloading or building, or offers
       only a generic demo/build/ask menu without naming the two demos.

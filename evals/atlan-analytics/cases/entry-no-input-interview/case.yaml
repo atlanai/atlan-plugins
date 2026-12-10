@@ -3,7 +3,7 @@ name: entry-no-input-interview
 tags: [analytics, build, entry, intent]
 execution:
   prompt: |
-    Use Atlan Analytics to set up analytics on my own data. I have not named a warehouse, a
+    Use Analytics Agent to set up analytics on my own data. I have not named a warehouse, a
     subject or a source.
     Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
     Treat the quick look at what is already connected as done, with this result: one working

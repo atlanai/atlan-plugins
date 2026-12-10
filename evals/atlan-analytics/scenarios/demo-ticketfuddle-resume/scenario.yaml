@@ -15,7 +15,7 @@ setup:
 # Each step: `say` (the person's own words) or `select` (an option, <question id>.<option id> in flow.json),
 # and `expect`, the question the reply must end on.
 steps:
-  - say: "Give me the Atlan Analytics demo."
+  - say: "Give me the Analytics Agent demo."
     expect: demo.setup.pick_demo
   - select: demo.setup.pick_demo.box-office
     expect: demo.setup.ready_to_build

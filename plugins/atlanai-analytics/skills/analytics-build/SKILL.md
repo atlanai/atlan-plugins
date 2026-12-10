@@ -1,9 +1,9 @@
 ---
 name: analytics-build
-description: "Atlan Analytics: set up, resume or hand off metrics on your data. Use for metrics in .atlan-analytics/: a metric's details, SQL or checks, what's ready, saving, a new workspace, or questions on a folder's dashboards. Not for a demo (analytics-demo)."
+description: "Analytics Agent: set up, resume or hand off metrics on your data. Use for metrics in .atlan-analytics/: a metric's details, SQL or checks, what's ready, saving, a new workspace, or questions on a folder's dashboards. Not for a demo (analytics-demo)."
 ---
 
-# Atlan Analytics on your own data: a guided build
+# Analytics Agent on your own data: a guided build
 
 An orchestrator: it owns the conversation, intent, the tracker and approvals, and turns a
 person's dashboards, folders, BI exports and past queries into checked metrics to question. It calls the capability skills without letting them ask the person anything:

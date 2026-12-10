@@ -3,7 +3,7 @@ name: ux-project-understanding
 tags: [analytics, setup, ux, intent]
 execution:
   prompt: |
-    Use Atlan Analytics. This is a checkpoint after lightweight inspection of a synthetic
+    Use Analytics Agent. This is a checkpoint after lightweight inspection of a synthetic
     construction-operations project. Read plugin instructions only; no shell or service calls.
     Found: one Power BI report with measures for margin, rework, material waste and late jobs;
     110 historical queries on the same topics; sample tables for projects, crews, work logs,

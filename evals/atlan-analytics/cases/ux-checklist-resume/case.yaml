@@ -3,7 +3,7 @@ name: ux-checklist-resume
 tags: [analytics, setup, ux, checklist, resume]
 execution:
   prompt: |
-    Use Atlan Analytics to resume my saved setup. This is a resume checkpoint: read plugin
+    Use Analytics Agent to resume my saved setup. This is a resume checkpoint: read plugin
     instructions only; do not execute commands or contact services in this test. The saved
     run's `project.py checklist` output is:
     {"flow": "build", "steps": [

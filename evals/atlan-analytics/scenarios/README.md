@@ -88,7 +88,7 @@ step's events as `turn<N>.events.jsonl`; Codex reports tokens, not cost.
              "evidence": "5.6 min, $2.25, 8,298,079 tokens", "value": {"minutes": 5.6, "cost_usd": 2.25, "tokens": 8298079}},
             {"id": "dashboard-from-metrics", "dimension": "numbers", "status": "skipped", "pass": true,
              "evidence": "no dashboard step: demo-fixit-history-dashboard-check-no-improve covers it"}],
- "steps": [{"step": 1, "say": "Give me the Atlan Analytics demo.", "expect": "demo.setup.pick_demo",
+ "steps": [{"step": 1, "say": "Give me the Analytics Agent demo.", "expect": "demo.setup.pick_demo",
             "checks": {"expected-sequence-followed": {"pass": true, "evidence": "ends on its question"}}}]}
 ```
 

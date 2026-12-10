@@ -13,7 +13,7 @@ setup:
   model: sonnet
 
 steps:
-  - say: "Give me the Atlan Analytics demo."
+  - say: "Give me the Analytics Agent demo."
     expect: demo.setup.pick_demo
   - select: demo.setup.pick_demo.yard
     expect: demo.setup.ready_to_build

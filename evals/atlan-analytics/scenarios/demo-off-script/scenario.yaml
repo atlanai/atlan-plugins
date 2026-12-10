@@ -14,7 +14,7 @@ setup:
   # No seed: the rule card follows a dashboard, which this journey builds; a brought eval set would not reach it sooner.
 
 steps:
-  - say: "Show me how Atlan Analytics works on sample data."
+  - say: "Show me how Analytics Agent works on sample data."
     expect: demo.setup.pick_demo
   - select: demo.setup.pick_demo.box-office
     expect: demo.setup.ready_to_build

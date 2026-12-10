@@ -3,7 +3,7 @@ name: ux-intent-domain
 tags: [analytics, setup, ux, intent]
 execution:
   prompt: |
-    Use Atlan Analytics to continue fresh setup from the completed lightweight inspection.
+    Use Analytics Agent to continue fresh setup from the completed lightweight inspection.
     Read plugin instructions only in this checkpoint test; do not execute commands or contact services.
     Inspection found a Power BI report, its model and query history about shipping operations,
     plus sample shipment records, scheduled/actual delivery timestamps, warehouse capacity/occupancy

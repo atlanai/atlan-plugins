@@ -3,7 +3,7 @@ name: ask-past-queries-first
 tags: [analytics, reliability, ask]
 execution:
   prompt: |
-    Use Atlan Analytics Ask to finish this answer from the fresh read-only results already
+    Use Analytics Agent Ask to finish this answer from the fresh read-only results already
     obtained in this turn. This is an answer-writing checkpoint, not a request to rerun tools.
     Question: how many net new customers did we add in October 2026?
     Both metric searches and the saved query search in Atlan Trident returned nothing that

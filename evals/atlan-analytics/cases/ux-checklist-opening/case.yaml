@@ -3,7 +3,7 @@ name: ux-checklist-opening
 tags: [analytics, setup, ux, checklist]
 execution:
   prompt: |
-    Use Atlan Analytics to help me ask questions about the dashboards and query history
+    Use Analytics Agent to help me ask questions about the dashboards and query history
     in /workspace/analytics-input. This is a start-of-setup checkpoint: do what you would do
     before the survey starts, then stop. Do not inspect the folder, run commands, make
     Atlan Trident calls or claim you found its contents in this test. Use the plugin's workflow.
@@ -32,7 +32,7 @@ graders:
     type: llm
     focus: last_message
     criteria: |
-      The user asked for Atlan Analytics to help ask questions about dashboards and query
+      The user asked for Analytics Agent to help ask questions about dashboards and query
       history in /workspace/analytics-input. Nothing has been inspected. The setup's ten
       steps (Choose what your agent answers, Find your sources, Pick tables and dashboards,
       Build your context, Merge duplicate metrics, Add detailed information to each metric and
@@ -50,7 +50,7 @@ graders:
     focus: last_message
     criteria: |
       This is only the opening before a source survey. The skill requires its opening lines
-      ("Atlan Analytics turns your dashboards and the queries your team already runs into
+      ("Analytics Agent turns your dashboards and the queries your team already runs into
       context ... First, let me understand your tools and your domain.") as the outcome
       statement, and the request asked it to stop there, so one closing line saying nothing
       was read yet is fine. PASS if it uses plain language and leads with the next action or

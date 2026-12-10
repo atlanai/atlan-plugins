@@ -15,7 +15,7 @@ setup:
   # 3 easy, 3 rule, 2 hard, no draft), so the first score leaves something to fix.
 
 steps:
-  - say: "Show me how Atlan Analytics works on sample data."
+  - say: "Show me how Analytics Agent works on sample data."
     expect: demo.setup.pick_demo
   - select: demo.setup.pick_demo.box-office
     expect: demo.setup.ready_to_build

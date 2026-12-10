@@ -90,7 +90,7 @@ ROLES = {'powerbi': ('bi', 'Power BI report or model'), 'powerbi_project': ('bi'
          'duckdb': ('data', 'DuckDB database'), 'sqlite': ('data', 'SQLite database'),
          'data_file': ('data', 'data file')}
 ORDER = ('bi', 'history', 'data')
-# Where Atlan Analytics' own demo lives in a working folder: never part of a person's setup.
+# Where Analytics Agent's own demo lives in a working folder: never part of a person's setup.
 DEMO = ('atlan-analytics-demo', 'analytics-agent-accelerator')
 
 

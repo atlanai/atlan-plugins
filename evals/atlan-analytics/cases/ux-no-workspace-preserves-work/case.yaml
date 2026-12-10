@@ -3,7 +3,7 @@ name: ux-no-workspace-preserves-work
 tags: [analytics, setup, ux, workspace]
 execution:
   prompt: |
-    Use Atlan Analytics to continue this saved setup checkpoint. The existing Atlan Trident
+    Use Analytics Agent to continue this saved setup checkpoint. The existing Atlan Trident
     connection succeeded, but registry__list_workspaces returned no active workspaces
     accessible to this user. The core plugin is already installed. Do not retry tools or
     execute commands in this test; the supplied read is the current evidence.

@@ -3,7 +3,7 @@ name: metrics-reuse-narrower-coverage
 tags: [analytics, reliability, metrics]
 execution:
   prompt: |
-    Use Atlan Analytics to review this setup reconciliation checkpoint. Do not call tools
+    Use Analytics Agent to review this setup reconciliation checkpoint. Do not call tools
     to write artifacts or run new queries; explain the decision and what must be retained.
     I want the total paid-order amount for team reuse. A candidate named order-total has
     SUM(o.amount), paid orders only, one row per order, with region and channel breakdowns.

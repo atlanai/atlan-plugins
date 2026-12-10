@@ -166,7 +166,7 @@
   "_about": "Every question the demo asks, named <skill>.<stage>.<moment>. The toolkit's `question get` renders the card (text, question, options with the default first) or passes a helper's composed question through; `question choose` records the pick, refuses an option the question does not have, and returns where it leads as `next`.",
   "demo.setup.pick_demo": {
    "header": "Demo",
-   "text": "Atlan Analytics builds an agent that answers your data questions in plain English. Try it first on a made-up firm's data.",
+   "text": "Analytics Agent builds an agent that answers your data questions in plain English. Try it first on a made-up firm's data.",
    "question": "Which demo should I build?",
    "options_from": "samples",
    "extra_options": [
@@ -205,7 +205,7 @@
     {
      "id": "not_now",
      "label": "Not now",
-     "description": "Stop here. Ask for the Atlan Analytics demo any time to start again.",
+     "description": "Stop here. Ask for the Analytics Agent demo any time to start again.",
      "leads_to": {
       "kind": "stop",
       "print": "See the firm any time: {sample.facts.ready.tour}"
