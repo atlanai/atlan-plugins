@@ -182,6 +182,8 @@ class Journey(unittest.TestCase):
         res = self.tk('question', 'choose', 'demo.improve.fix', '--answers', '-',
                       stdin=json.dumps({'Offcut': 'demo.improve.fix.apply', 'Yard tax': 'Apply it'}))
         self.assertEqual([r.get('decision') for r in improvement.issues(job.load_job(self.folder))], ['apply', 'apply'])
+        stuck = self.tk('question', 'get', 'demo.improve.fix')   # asked again before they're carried out: the way on
+        self.assertEqual(stuck['next']['run'], 'improvement apply --issue 1')
         with patch.object(check, 'validate_sql'):
             while (res.get('next') or {}).get('run', '').startswith('improvement apply'):
                 res = self.tk(*res['next']['run'].split())

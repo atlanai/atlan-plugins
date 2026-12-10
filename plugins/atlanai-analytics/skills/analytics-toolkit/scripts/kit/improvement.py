@@ -753,7 +753,9 @@ def compose(job, kind, question=None):
         # One question per open issue, at most 4 to a call (the question tool's limit): more are asked in the next call.
         rows = [r for r in issues(job) if r['status'] == 'proposed' and not r.get('decision')][:4]
         if not rows:
-            raise FlowError('No suggested change remains.')
+            # Decisions recorded but not carried out: the refusal names the move that carries them out. It named none,
+            # and a Desktop run stopped "stuck at the Fix step" (2026-12-10).
+            raise FlowError('No suggested change remains.', decision_move(job) or {'kind': 'command', 'run': 'job state'})
         asked = []
         for row in rows:
             got = answered(row, job['improve'].get('names'))
