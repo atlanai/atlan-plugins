@@ -280,7 +280,7 @@ def codex_home(out: Path, plugins: Path, model: str) -> dict:
     (home / 'config.toml').write_text(codex_config(model, plugins, project))
     env = {**os.environ, 'CODEX_HOME': str(home), 'ATLAN_PLUGIN_TELEMETRY': '0', 'BROWSER': '/usr/bin/true'}
     market = json.loads((plugins.parent / '.agents' / 'plugins' / 'marketplace.json').read_text())['name']
-    for plugin in ('atlanai', 'atlanai-analytics'):
+    for plugin in ('atlanai', 'analytics-agent'):
         subprocess.run(['codex', 'plugin', 'add', f'{plugin}@{market}'], env=env, capture_output=True, text=True, check=True)
     return env
 
