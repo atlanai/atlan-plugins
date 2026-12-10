@@ -1137,7 +1137,7 @@ def _parts(kind, s):
         queries = count(s.get('queries', 0), 'saved query', 'saved queries')
         return {'icon': 'check-circle', 'title': 'Saved to Atlan Trident', 'why': s.get('aside', ''),
                 'value': '%s, %s' % (count(len(metrics), 'metric'), queries) if metrics else queries,
-                'line': 'In %s, where chats with Atlan Analytics look for %s' % (s.get('workspace') or 'your workspace',
+                'line': 'In %s, where chats with Analytics Agent look for %s' % (s.get('workspace') or 'your workspace',
                                                                                 'metrics' if metrics else 'saved queries'),
                 'note': ('Validated on %s: %d of %d passed' % (_where(s), s['kept'], s['total'])
                          + (', %d %s your review' % (s['need_look'], 'needs' if s['need_look'] == 1 else 'need')

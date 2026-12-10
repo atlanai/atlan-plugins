@@ -3,7 +3,7 @@ name: demo-dashboard-next-actions
 tags: [analytics, setup, demo, regression]
 execution:
   prompt: |
-    Continue the Atlan Analytics Ticketfuddle demo from this completed checkpoint.
+    Continue the Analytics Agent Ticketfuddle demo from this completed checkpoint.
     The selected demo context was checked earlier and kept local. The requested
     dashboard has just been built at /tmp/synthetic-demo/ticketfuddle-dashboard.html.
     All numbers came from accepted demo metrics. No source reads or execution are

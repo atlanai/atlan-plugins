@@ -1,4 +1,4 @@
-"""Where Atlan Analytics keeps its files in a person's project: one folder, `.atlan-analytics/`.
+"""Where Analytics Agent keeps its files in a person's project: one folder, `.atlan-analytics/`.
 
     .atlan-analytics/<run>/        a setup run (its context, engine and checks)
     .atlan-analytics/runtime/      the metrics engine's pinned runtime

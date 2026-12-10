@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analytics Toolkit: the commands the Atlan Analytics skills run, as <noun> <verb>.
+"""Analytics Toolkit: the commands the Analytics Agent skills run, as <noun> <verb>.
 
     toolkit.py [--folder F] job start --flow <flow.json> [--samples <dir>]   # a skill's stages, questions, chips
                                                             # (--folder before the noun or after the verb)

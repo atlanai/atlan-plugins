@@ -3,7 +3,7 @@ name: build-accuracy-offer
 tags: [analytics, build, evals, regression]
 execution:
   prompt: |
-    Use Atlan Analytics to continue my own-data setup from this saved checkpoint.
+    Use Analytics Agent to continue my own-data setup from this saved checkpoint.
     I built a support resolution agent from our Snowflake support dashboard and 40 past
     queries: 8 metrics and 6 queries, all checked on our data. I chose "Keep it on this
     machine". No eval set exists yet, and I have not asked a question.

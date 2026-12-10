@@ -3,7 +3,7 @@ name: setup-auth-final-preview
 tags: [analytics, setup, auth, preview, no-registry]
 execution:
   prompt: |
-    Use the Atlan Analytics skill to finish this setup update in Codex. The previous
+    Use the Analytics Agent skill to finish this setup update in Codex. The previous
     commentary displayed a draft preview, but this UI collapses commentary after the final
     answer. The local run is /workspace/.atlan-analytics/example-run, pending publication.
     The core atlanai plugin is not installed. This host has no shell, browser control or

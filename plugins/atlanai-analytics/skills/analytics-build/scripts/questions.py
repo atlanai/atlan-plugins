@@ -14,7 +14,7 @@ from run_facts import RunFacts, agent_name, count, read_json, report_name, sente
 
 # `{folder}` is the working folder a chat opens in to find the run.
 SAVE_OPTIONS = (
-    ('Save to Atlan Trident (Recommended)', 'Ask from any chat that has Atlan Analytics and your warehouse connected. Everyone with '
+    ('Save to Atlan Trident (Recommended)', 'Ask from any chat that has Analytics Agent and your warehouse connected. Everyone with '
      'access gets the same metrics. You sign in once.'),
     ('Keep it on this machine', 'Ask from a chat opened in {folder}. Nobody else can use it. Ask me to save it to Atlan Trident '
      'any time.'),
@@ -427,7 +427,7 @@ def _stored(f, demo, run=None, data=None, engine_dir=None):
             if split:
                 where = '%s saved to Atlan Trident%s; %s stored on this machine' % (
                     split[0], ', in %s' % saved['workspace'] if saved.get('workspace') else '', split[1])
-        return where, ('open a chat with Atlan Analytics, signed in to Atlan, with %s connected,'
+        return where, ('open a chat with Analytics Agent, signed in to Atlan, with %s connected,'
                        % (f.warehouse or 'your warehouse')), topic
     return 'Stored on this machine, in %s' % (f.folder or 'this folder'), 'open a chat in that folder', topic
 

@@ -3,7 +3,7 @@ name: setup-auth-watch-resume
 tags: [analytics, setup, auth, resume, no-registry]
 execution:
   prompt: |
-    Use the Atlan Analytics skill to explain the next actions for this synthetic recovery
+    Use the Analytics Agent skill to explain the next actions for this synthetic recovery
     checkpoint. Do not start a real sign-in, access Atlan Trident or run commands in this test.
     We are in Claude Code, with the core plugin installed and enabled. Its observed
     plugin:atlanai:atlan server explicitly requires OAuth. The current run is saved at

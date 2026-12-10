@@ -1,6 +1,6 @@
 interface:
   display_name: "Analytics Toolkit"
-  short_description: "The commands the Atlan Analytics skills run"
+  short_description: "The commands the Analytics Agent skills run"
   default_prompt: "Use $analytics-toolkit to show where this job stands."
 dependencies:
   tools:

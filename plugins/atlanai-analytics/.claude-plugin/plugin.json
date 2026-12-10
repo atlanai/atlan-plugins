@@ -19,7 +19,7 @@
     "databricks",
     "dashboards"
   ],
-  "displayName": "Atlan Analytics",
+  "displayName": "Analytics Agent",
   "dependencies": [
     "atlanai"
   ]

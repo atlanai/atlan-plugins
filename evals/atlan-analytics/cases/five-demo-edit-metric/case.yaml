@@ -3,7 +3,7 @@ name: five-demo-edit-metric
 tags: [analytics, five, demo, edit]
 execution:
   prompt: |
-    Continue the Fixit & Co. demo of Atlan Analytics.
+    Continue the Fixit & Co. demo of Analytics Agent.
     Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
     State of the demo run: the context is built and kept on this machine, and the person asked one
     question. At the nudge the person picked "Change a rule and see what happens".

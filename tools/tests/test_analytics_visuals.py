@@ -152,7 +152,7 @@ class Moments(unittest.TestCase):
                                  'saved': '**2 metrics, 2 saved queries** · Saved to Atlan Trident',
                                  'answer': '**\u2212£6,360** · Answer', 'edit': '**Late jobs 2 → 3** · Definition changed'},
                          'the number leads, bold, outside the block')
-        self.assertIn('In Test workspace, where chats with Atlan Analytics look for metrics', ' '.join(cards['saved'].split()))
+        self.assertIn('In Test workspace, where chats with Analytics Agent look for metrics', ' '.join(cards['saved'].split()))
         self.assertNotIn('!', cards['saved'], 'one need-a-look number, said once, at the checks')
         self.assertIn('▶ Turbine base', cards['answer'], 'the row that answers is marked')
         for kind, card in cards.items():
