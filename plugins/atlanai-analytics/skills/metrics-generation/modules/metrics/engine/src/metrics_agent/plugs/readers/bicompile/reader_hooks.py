@@ -658,6 +658,186 @@ def _native_count_domains(facts):
     return fact, lookup, edge.get("cross_filter")
 
 
+def _native_column_names(table):
+    """Imported model fields and their actual case-preserved native projection names."""
+    plain = {c["name"].casefold() for c in table["columns"] if not c.get("is_calculated")}
+    return {c["name"].casefold(): c["column"] for c in table["source_lineage"].get("native_columns") or []
+            if c.get("column") and c["name"].casefold() in plain}
+
+
+def _qualified_field(tokens, logical, columns):
+    if len(tokens) == 1 and tokens[0][0] in ("qualified", "quoted_qualified"):
+        ref = tokens[0][1]
+        if _table_ref(ref).casefold() == logical.casefold():
+            return columns.get(_column_ref(ref).casefold())
+    return None
+
+
+def _weekday_class(column, lookup, date_key, weekday, dialect):
+    """The two literal branches of IF(WEEKDAY(lookup[key], 2) op integer, yes, no)."""
+    if column.get("formula_language") != "dax":
+        return None
+    head, body = _call_head(_expanded_tokens(column.get("formula"), {}))
+    args = _split_top(body)
+    if head != "IF" or len(args) != 3:
+        return None
+    cond, *labels = args
+    if not all(len(s) == 1 and s[0][0] == "str" and s[0][1].startswith('"') for s in labels):
+        return None
+    if (len(cond) < 3 or cond[-2][0] != "op" or cond[-2][1] not in {">=", ">", "<=", "<", "="}
+            or cond[-1][0] != "num" or not cond[-1][1].isdigit()):
+        return None
+    head, body = _call_head(cond[:-2])
+    parts = _split_top(body)
+    if head != "WEEKDAY" or len(parts) != 2 or parts[1] != [("num", "2")]:
+        return None
+    field = _qualified_field(parts[0], lookup.get("logical_name") or lookup["name"],
+                             _native_column_names(lookup))
+    if field != date_key:
+        return None
+    yes, no = (_sql_string(s[0][1], dialect) for s in labels)
+    return f"CASE WHEN {weekday.format('l.' + _ident(field))} {cond[-2][1]} {cond[-1][1]} THEN {yes} ELSE {no} END"
+
+
+def _lookup_metric(tokens, lookup_name, fact_name, fact_columns):
+    """Return (kind, source field) only for a complete, supported aggregate expression."""
+    head, body = _call_head(_strip_parens(tokens))
+    if head == "COUNTROWS" and len(body) == 1:
+        kind, value = body[0]
+        if kind == "str" and value.startswith("'"):
+            value = value[1:-1].replace("''", "'")
+        elif kind != "func":
+            return None
+        if value.casefold() == lookup_name.casefold():
+            return "exposure", None
+    parts = _split_top(body)
+    if head == "DIVIDE" and len(parts) == 2:
+        numerator, denominator = (_lookup_metric(p, lookup_name, fact_name, fact_columns) for p in parts)
+        if numerator and numerator[0] == "events" and denominator == ("exposure", None):
+            return "rate", numerator[1]
+    if head == "COALESCE" and len(parts) == 2 and parts[1] == [("num", "0")]:
+        name, inner = _call_head(_strip_parens(parts[0]))
+        field = _qualified_field(inner, fact_name, fact_columns)
+        if name == "DISTINCTCOUNT" and field:
+            return "events", field
+    return None
+
+
+def _grouped_lookup_exposure(unit, model, rules, dialect):
+    groups = unit.get("group_by") or []
+    pair = model.get("count_domains")
+    if not groups or not pair or dialect not in {"snowflake", "duckdb"}:
+        return None
+    fact, lookup, direction = pair
+    if unit.get("group_by_tables") != [lookup["name"]] * len(groups):
+        return None
+    edges = [e for e in model["graph"] if e.get("is_active") is not False]
+    if len(edges) != 1:
+        return None
+    edge = edges[0]
+    fact_columns, lookup_columns = map(_native_column_names, (fact, lookup))
+    metrics = []
+    for m in unit["measures"]:
+        if m.get("formula_language") != "dax":
+            return None
+        tokens = _expanded_tokens(m.get("formula"), model["measures"])
+        metric = _lookup_metric(tokens, lookup.get("logical_name") or lookup["name"],
+                                fact.get("logical_name") or fact["name"], fact_columns)
+        if not metric:
+            return None
+        metrics.append(metric)
+    fields = {field for _, field in metrics if field}
+    if len(fields) != 1 or not any(kind in {"exposure", "rate"} for kind, _ in metrics):
+        return None
+    if (direction != "single" or any(unit.get(k) for k in ("sort", "top_n", "visual_matrix"))
+            or any(t.get("kind") != "grand_total" or t.get("group_by") for t in unit.get("totals") or [])
+            or any(f.get("stage") != "dimension" or f.get("table") != fact["name"]
+                   or f.get("op") not in {"in", "not_in", "eq"} for f in unit.get("filters") or [])):
+        return Result(reason="grouped lookup exposure requires a one-way relationship and supported fact selections")
+    # The source graph spells the keys as source columns, which may differ from model names.
+    def join_key(table, columns, side):
+        key = str(edge.get(side + "_column") or "").casefold()
+        for c in table["columns"]:
+            if ((c.get("source_column") or c["name"]).casefold() == key
+                    and str(c.get("data_type") or "").lower() in {"date", "datetime"}):
+                return columns.get(c["name"].casefold())
+        return None
+    fk, pk = join_key(fact, fact_columns, "from"), join_key(lookup, lookup_columns, "to")
+    if not fk or not pk:
+        return None
+    columns = {c["name"].casefold(): c for c in lookup["columns"]}
+    iso = ((rules.operator("relative_date", dialect) or {}).get("emit") or {}).get("weekday_iso", {}).get(dialect)
+    if not iso:
+        return None
+    projections = []
+    for group in groups:
+        key = group.casefold()
+        col = columns.get(key)
+        if not col or col.get("value_labels"):
+            return None
+        if col.get("is_calculated"):
+            expr = _weekday_class(col, lookup, pk, iso, dialect)
+        else:
+            expr = "l." + _ident(lookup_columns[key]) if key in lookup_columns else None
+        if not expr:
+            return Result(reason="a grouped lookup field needs a supported row expression")
+        projections.append(expr)
+    field, = fields
+    aliases = [_measure_alias(m["name"]) for m in unit["measures"]]
+    if len(set(aliases)) != len(aliases):
+        return None
+    res = Result(coverage=TRANSLATED)
+    context, predicates, deferred = _plan_filters(unit, rules, "f", res, colmap=fact_columns,
+                                                  dialect=dialect, text_key=model["text_key"])
+    if deferred:
+        return Result(reason="a grouped lookup needs a grounded predicate on the fact projection")
+    selected = " AND ".join(context + predicates) or "TRUE"
+    identity = "f." + _ident(field)
+    if any(str(c.get("data_type") or "").lower() == "string" and fact_columns.get(c["name"].casefold()) == field
+           for c in fact["columns"]):
+        identity = f"UPPER(RTRIM({identity}))"
+    group_cols = [f"g{i}" for i in range(len(groups))]
+    projection = ", ".join(f"{expr} AS {g}" for expr, g in zip(projections, group_cols))
+    # Keep the unfiltered fact keys so an orphan still supplies the model's virtual blank
+    # lookup member. Only selected fact rows contribute identities. Mark actual rows on
+    # both sides: SQL NULL from the outer join is not a DAX BLANK identity or a lookup row.
+    source = (f"FROM (SELECT l.{_ident(pk)} AS k, 1 AS present, {projection}\n"
+              f"      FROM (\n{lookup['source_lineage']['native_sql']}\n) l) d\n"
+              f"FULL OUTER JOIN (SELECT f.{_ident(fk)} AS k, {identity} AS event_id, "
+              f"CASE WHEN {selected} THEN 1 END AS selected\n"
+              f"      FROM (\n{fact['source_lineage']['native_sql']}\n) f) s "
+              "ON s.k IS NOT DISTINCT FROM d.k")
+    counts = ("COUNT(DISTINCT CASE WHEN s.selected = 1 THEN s.event_id END) + "
+              "COUNT(DISTINCT CASE WHEN s.selected = 1 AND s.event_id IS NULL THEN 1 END) AS events, "
+              "NULLIF(COUNT(DISTINCT d.k) + COUNT(DISTINCT CASE WHEN d.present = 1 AND d.k IS NULL "
+              "THEN 1 END), 0) AS exposure")
+    divide = rules.function("dax", "DIVIDE", dialect)
+    if not divide:
+        return None
+    expressions = {"exposure": "exposure", "events": "events",
+                   "rate": _apply(_emit_for(divide, dialect), ["events", "exposure"], "DIVIDE")}
+    # An imported DAX text dimension groups case-insensitively; keep its display label.
+    text_groups = {g for g, name in zip(group_cols, groups)
+                   if str(columns[name.casefold()].get("data_type") or "").casefold() == "string"}
+    group_keys = [f"UPPER(RTRIM({g}))" if g in text_groups else g for g in group_cols]
+    group_labels = [f"MIN({g}) AS {g}" if g in text_groups else g for g in group_cols]
+
+    def statement(leaf):
+        output = [f"{g} AS {_ident(name)}" for g, name in zip(group_cols, groups)] if leaf else []
+        labels = ", ".join(group_labels) + ", " if leaf else ""
+        output.extend(f"{expressions[kind]} AS {alias}" for (kind, _), alias in zip(metrics, aliases))
+        sql = (f"SELECT {', '.join(output)} FROM (\nSELECT {labels}"
+               f"{counts}\n{source}" + ("\nGROUP BY " + ", ".join(group_keys) if leaf else "") + "\n) counts")
+        if leaf and unit.get("blank_rows") == "hidden" and all(k != "events" for k, _ in metrics):
+            sql += "\nWHERE exposure IS NOT NULL"
+        return sql
+    res.sql = statement(True)
+    res.rules_used.extend(["engine.grouped_native_lookup", divide["id"]])
+    res.totals = [{"kind": "grand_total", "group_by": [], "sql": statement(False), "reason": None}
+                  for _ in unit.get("totals") or []]
+    return res
+
+
 def _native_lookup_count(unit, model, rules, dialect, compile_unit):
     pair = model.get("count_domains")
     native = unit.get("native_source")
@@ -915,6 +1095,9 @@ class FormulaCompiler:
                     if not total.sql:
                         result.coverage = PARTIAL
             return result
+        grouped = _grouped_lookup_exposure(unit, model, rules, dialect)
+        if grouped is not None:
+            return grouped
         count = _native_lookup_count(unit, model, rules, dialect, self.compile_unit)
         if count is not None:
             return count
@@ -1041,5 +1224,6 @@ from .units import (  # noqa: E402
 )
 from .joins import (  # noqa: E402
     _expanded_tokens,
+    _plan_filters,
     _bare,
 )
