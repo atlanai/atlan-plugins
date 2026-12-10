@@ -216,7 +216,8 @@ def explain_move(job):
     live = ', '.join(f"issue {r['number']} changed {r['metric']}" for r in changed(job))
     return {'kind': 'command', 'run': f'regress explain --scenario {sid} --issue <number or none> --text -',
             'say': reason['ask'] + f' Changes live: {live}. Read this answer and its tool calls: '
-                   + json.dumps(state['results'][sid]) + ' Pass one sentence on stdin.'}
+                   + json.dumps(state['results'][sid]) + ' Pass one sentence on stdin, writing nothing to the person: '
+                   'the result comes with the next card.'}
 
 
 def explain(folder, job, sid, issue, text):

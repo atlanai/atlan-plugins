@@ -186,7 +186,8 @@ def explanation_move(job):
         return None
     reason = next(s['reason'] for s in job['_flow']['stages']['improve']['stages'] if s['id'] == 'check')
     return {'kind':'command','run':f"check explain --scenario {row['scenario']['id']} --text -",
-            'say':reason['ask'] + ' Read this after-run: ' + json.dumps(row['after']) + ' Pass one sentence on stdin.'}
+            'say':reason['ask'] + ' Read this after-run: ' + json.dumps(row['after']) + ' Pass one sentence on stdin, writing '
+                   'nothing to the person: the result comes with the next card.'}
 
 
 def execute(folder, verb, scenario=None, text=None):
