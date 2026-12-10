@@ -741,6 +741,123 @@ def _native_lookup_count(unit, model, rules, dialect, compile_unit):
     return numerator
 
 
+def _zero_filled(tokens):
+    """Strip an optional COALESCE(expression, 0); preserve COUNTROWS' empty result otherwise."""
+    from .expressions import _call_head, _split_top
+    head, body = _call_head(tokens)
+    parts = _split_top(body) if head == "COALESCE" else []
+    if len(parts) == 2 and parts[1] == [("num", "0")]:
+        return parts[0], True
+    return tokens, False
+
+
+def _empty_member_formula(measure, model):
+    from .expressions import _call_head, _split_top, _tokens
+    from .parser import _column_ref
+    if measure.get("formula_language") != "dax":
+        return None
+    try:
+        tokens, filled = _zero_filled(_tokens(measure.get("formula") or "", "dax"))
+        head, body = _call_head(tokens)
+        if head != "COUNTROWS":
+            return None
+        head, body = _call_head(body)
+        args = _split_top(body)
+        if head != "FILTER" or len(args) != 2:
+            return None
+        head, member = _call_head(args[0])
+        test = args[1]
+        if (head != "VALUES" or len(member) != 1 or member[0][0] not in ("qualified", "quoted_qualified")
+                or len(test) != 3 or test[0][0] != "col" or test[1:] != [("op", "="), ("num", "0")]):
+            return None
+        # A measure reference performs context transition for each VALUES member.
+        # Inlining a bare aggregation in its place would lose that distinction.
+        name = _column_ref(test[0][1]).lower()
+        if name in model["row_formulas"]:
+            return None
+        aggregate, _ = _zero_filled(_tokens(model["measures"].get(name, ""), "dax"))
+        head, value = _call_head(aggregate)
+        if head != "DISTINCTCOUNT" or len(value) != 1 or value[0][0] not in ("qualified", "quoted_qualified"):
+            return None
+        return member[0][1], value[0][1], filled
+    except CompileError:
+        return None
+
+
+def _native_empty_member_count(unit, model, rules, dialect):
+    """COUNTROWS(FILTER(VALUES(lookup key), [related distinct count] = 0))."""
+    from .joins import _plan_filters
+    from .parser import _column_ref, _table_ref
+    from .statements import _ident, _measure_alias, _native_colmap
+
+    pair = model.get("count_domains")
+    native = unit.get("native_source") or {}
+    if (not pair or pair[2] != "single" or dialect not in ("duckdb", "snowflake")
+            or not native or len(unit["measures"]) != 1
+            or any(unit.get(k) for k in ("group_by", "totals", "top_n", "visual_matrix", "sort"))):
+        return None
+    measure = unit["measures"][0]
+    shape = _empty_member_formula(measure, model)
+    if not shape:
+        return None
+    member, value, filled = shape
+    fact, lookup, _ = pair
+    fact_source, lookup_source = fact["source_lineage"], lookup["source_lineage"]
+    fact_name = fact.get("logical_name") or fact["name"]
+    lookup_name = lookup.get("logical_name") or lookup["name"]
+    if (native["logical"].lower() != fact_name.lower() or native["sql"].strip() != fact_source["native_sql"].strip()
+            or _table_ref(member).lower() != lookup_name.lower() or _table_ref(value).lower() != fact_name.lower()):
+        return None
+    edges = [e for e in model["graph"] if e.get("is_active") is not False]
+    if len(edges) != 1:
+        return None
+    edge = edges[0]
+    lookup_map = _native_colmap({c["name"]: c["column"] for c in lookup_source.get("native_columns") or []})
+    fact_map = _native_colmap(native.get("columns") or {})
+    member_column = _column_ref(member).lower()
+    member_key = lookup_map.get(member_column)
+    fact_key = fact_map.get(edge["from_column"].lower())
+    if (not member_key or member_key != lookup_map.get(edge["to_column"].lower()) or not fact_key
+            or _column_ref(value).lower() not in fact_map):
+        return None
+    key_type = model["types"].get((lookup_name.lower(), member_column), "").lower()
+    fact_type = model["types"].get((fact_name.lower(), edge["from_column"].lower()), "").lower()
+    if key_type != fact_type or key_type not in ("date", "datetime", "int64", "integer"):
+        return None
+    filters = unit.get("filters") or []
+    if any(f.get("stage") != "dimension" or str(f.get("table") or "").lower() != fact["name"].lower()
+           or f.get("op") not in ("eq", "in")
+           or str(f.get("column") or "").lower() not in fact_map for f in filters):
+        return None
+    res = Result()
+    # Membership in an explicitly empty list is false for every fact.
+    # Keep the unfiltered facts in the join to retain the unknown lookup member.
+    populated = [f for f in filters if f["op"] != "in" or f.get("value") != []]
+    _, predicates, deferred = _plan_filters(dict(unit, filters=populated), rules, "src", res,
+                                            fact_map, dialect=dialect, text_key=model["text_key"])
+    if len(populated) != len(filters):
+        predicates.append("1 = 0")
+    if deferred:
+        return None
+    selected = " AND ".join(f"({p})" for p in predicates) or "1 = 1"
+    # An unmatched fact key (even one outside the fact selection) introduces the
+    # lookup's unknown BLANK member. Grouping by the lookup side of a full join
+    # gathers every orphan under that one member. A selected BLANK id counts in
+    # DISTINCTCOUNT, so occupation depends only on the presence of a fact row.
+    count = "COUNT(*)" if filled else "NULLIF(COUNT(*), 0)"
+    lookup_sql = lookup_source["native_sql"].strip().rstrip(";")
+    fact_sql = fact_source["native_sql"].strip().rstrip(";")
+    res.sql = (f"SELECT {count} AS {_measure_alias(measure['name'])}\nFROM (\n"
+               f"  SELECT d.{_ident(member_key)}\n  FROM (\n{lookup_sql}\n  ) d\n"
+               f"  FULL OUTER JOIN (\n    SELECT src.{_ident(fact_key)} AS fact_key,\n"
+               f"           CASE WHEN {selected} THEN 1 ELSE 0 END AS selected_row\n"
+               f"    FROM (\n{fact_sql}\n    ) src\n  ) f ON d.{_ident(member_key)} = f.fact_key\n"
+               f"  GROUP BY d.{_ident(member_key)}\n  HAVING MAX(COALESCE(f.selected_row, 0)) = 0\n) empty_members")
+    res.coverage = TRANSLATED
+    res.rules_used.append("engine.dax_empty_lookup_members")
+    return res
+
+
 class FormulaCompiler:
     """The compile part of the reader socket (`sockets.BIReader`), shared by the built-in
     readers. A reader mixes it in and declares its `languages`; A3 calls `prepare` once per
@@ -918,6 +1035,9 @@ class FormulaCompiler:
         count = _native_lookup_count(unit, model, rules, dialect, self.compile_unit)
         if count is not None:
             return count
+        empty = _native_empty_member_count(unit, model, rules, dialect)
+        if empty is not None:
+            return empty
         tp = model["params"]
         model_measures = list(unit["measures"])
         # A filter's own expression (a condition, a Top N's ranking) names parameters too, and
