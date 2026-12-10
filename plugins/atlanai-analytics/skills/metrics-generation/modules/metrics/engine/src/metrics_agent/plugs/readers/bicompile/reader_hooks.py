@@ -3,7 +3,9 @@
 """What the tableau and powerbi readers call: FormulaCompiler, calculation items and formats. Part of bicompile; see __init__.py."""
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any
+from metrics_agent.lib import slugs
 from metrics_agent.lib import bi_models as _bi_models
 from metrics_agent.lib import declared as _declared
 from metrics_agent.plugs.readers import tableau_params as _tparams
@@ -227,6 +229,216 @@ def _item_formats(items: list[dict]) -> str:
             "value" + (f": {', '.join(fmt)}" if fmt else "") + ")")
 
 
+_DUE_CAPTURE = 'VAR cutoff = SELECTEDVALUE(Calendar[day]) '
+_DUE_POOL = '''FILTER(Fact, NOT ISBLANK(Fact[start]) && Fact[start] <= cutoff &&
+           Fact[due] > cutoff && (ISBLANK(Fact[stop]) || Fact[stop] > Fact[due]))'''
+_DUE_FIRST = _DUE_CAPTURE + 'VAR winner = TOPN(1, ' + _DUE_POOL + ''', Fact[due], ASC, Fact[key], ASC)
+          RETURN IF(NOT ISBLANK(cutoff), MAXX(winner, Fact[result]))'''
+_DUE_COUNT = _DUE_CAPTURE + 'RETURN IF(NOT ISBLANK(cutoff), COALESCE(COUNTROWS(' + _DUE_POOL + '), 0))'
+_DUE_DAYS = _DUE_CAPTURE + '''VAR deadline = [reference]
+          RETURN IF(NOT ISBLANK(deadline), DATEDIFF(cutoff, deadline, DAY))'''
+
+
+@lru_cache(maxsize=3)
+def _due_template(pattern):
+    return tokenize(pattern)
+
+
+def _bind_due_shape(pattern, tokens):
+    expected = _due_template(pattern)
+    if len(expected) != len(tokens):
+        return None
+    slots = {}
+    variables = {'cutoff', 'winner', 'deadline'}
+    for (kind, word), (actual, value) in zip(expected, tokens):
+        if kind == 'qualified' and actual in ('qualified', 'quoted_qualified'):
+            pairs = [(_table_ref(word), _table_ref(value)), (_column_ref(word), _column_ref(value))]
+        elif kind == actual == 'col':
+            pairs = [(_column_ref(word), _column_ref(value))]
+        elif word == 'Fact' and (actual == 'func' or actual == 'str' and value.startswith("'")):
+            pairs = [(word, value.strip("'").replace("''", "'") if actual == 'str' else value)]
+        elif word in variables and actual == 'func':
+            pairs = [(word, value)]
+        elif kind == actual and word.casefold() == value.casefold():
+            continue
+        else:
+            return None
+        for slot, name in pairs:
+            if slots.setdefault(slot, name.casefold()) != name.casefold():
+                return None
+    names = [slots[v] for v in variables if v in slots]
+    return slots if len(names) == len(set(names)) else None
+
+
+def _due_measure_plan(formula, measures):
+    tokens = tokenize(formula)
+    days = _bind_due_shape(_DUE_DAYS, tokens)
+    if days:
+        tokens = tokenize(measures.get(days['reference'], ''))
+    first = _bind_due_shape(_DUE_FIRST, tokens)
+    if first:
+        if first['result'] == first['due']:
+            output = 'days' if days else 'due'
+        elif first['result'] == first['key'] and not days:
+            output = 'key'
+        else:
+            return None
+        if days and any(days[k] != first[k] for k in ('Calendar', 'day')):
+            return None
+        return first, output
+    count = _bind_due_shape(_DUE_COUNT, tokens)
+    return (count, 'count') if count and not days else None
+
+
+def _next_due_context(facts):
+    """Only native import roles with no relationship can form an independent date selector."""
+    if facts.get('vendor') != 'powerbi':
+        return None
+    linked = {str(edge.get(key) or '').casefold() for edge in facts.get('relationships') or []
+              for key in ('from_table', 'to_table')}
+    roles = {}
+    for table in facts['tables']:
+        name = str(table.get('logical_name') or '').casefold()
+        lineage = table.get('source_lineage') or {}
+        if (name and name not in linked and table['name'].casefold() not in linked
+                and table.get('storage_mode') == 'import' and lineage.get('native_sql')
+                and not lineage.get('refusal')):
+            roles[name] = table
+    if len(roles) >= 2:
+        return roles, {u['unit_id']: u for u in facts.get('usage') or [] if u.get('unit_id')}
+    return None
+
+
+def _due_selection(table, day, filters, dialect):
+    lineage = table['source_lineage']
+    names = {v['name'].casefold(): v['column'] for v in lineage.get('native_columns') or []}
+    types = {names[c['name'].casefold()].casefold(): c.get('data_type') for c in table['columns']
+             if c['name'].casefold() in names and not c.get('is_calculated')}
+    if day not in names or types.get(names[day].casefold()) not in ('date', 'dateTime'):
+        return None
+    day_sql = 'd.' + _ident(names[day])
+    predicates = []
+    for f in filters:
+        col = str(f.get('column') or '').casefold()
+        source_col = names.get(col, next((v for v in names.values() if v.casefold() == col), ''))
+        if (str(f.get('table') or '').casefold() != table['logical_name'].casefold()
+                or f.get('stage') != 'dimension' or f.get('op') not in ('eq', 'in')
+                or f.get('negated') or f.get('value_kind') or types.get(source_col.casefold()) != 'string'):
+            return None
+        members = f['value'] if isinstance(f.get('value'), list) else [f.get('value')]
+        if not members or not all(isinstance(v, str) and v.strip() for v in members):
+            return None
+        choices = ', '.join(_quote(v.upper(), dialect) for v in members)
+        predicates.append(f"{_Parser._text_key('d.' + _ident(source_col))} IN ({choices})")
+    where = ' WHERE ' + ' AND '.join(predicates) if predicates else ''
+    source = lineage['native_sql'].strip().rstrip(';')
+    return (f'SELECT CASE WHEN COUNT(DISTINCT {day_sql}) = 1 AND COUNT({day_sql}) = COUNT(*) '
+            f'THEN MIN({day_sql}) END AS picked FROM (\n{source}\n) d{where}')
+
+
+def _compile_next_due(unit, model, dialect):
+    native = unit.get('native_source')
+    idx = model.get('next_due_context')
+    if (not idx or not native or dialect not in ('duckdb', 'snowflake') or not unit.get('measures')
+            or any(unit.get(k) for k in ('filters', 'join_graph', 'sort', 'top_n', 'parameters',
+                                         'visual_matrix', 'variant_of', 'member_labels'))
+            or any(t.get('kind') != 'grand_total' or t.get('group_by') for t in unit.get('totals') or [])):
+        return None
+    roles, usages = idx
+    home = native['logical'].casefold()
+    usage = usages.get(unit.get('unit_id'))
+    if home not in roles or not usage or any(m.get('formula_language') != 'dax' or m.get('hidden')
+            or m.get('table_calc') for m in unit['measures']):
+        return None
+    groups = [g.casefold() for g in unit.get('group_by') or []]
+    if (groups != [g.casefold() for g in usage.get('columns') or []]
+            or [str(r).casefold() for r in usage.get('column_tables') or []] != [home] * len(groups)):
+        return None
+    bindings, outputs = {}, []
+    for measure in unit['measures']:
+        formula = measure.get('formula') or ''
+        if 'SELECTEDVALUE' not in formula.upper():
+            return None
+        try:
+            plan = _due_measure_plan(formula, model['measures'])
+        except CompileError:
+            return None
+        if not plan:
+            return None
+        bound, output = plan
+        for slot in ('Calendar', 'Fact', 'day', 'start', 'due', 'stop', 'key'):
+            if slot in bound and bindings.setdefault(slot, bound[slot]) != bound[slot]:
+                return None
+        outputs.append(output)
+    role = bindings['Calendar']
+    if bindings['Fact'] != home or role == home or role not in roles:
+        return None
+    usage_filters = usage.get('filters') or []
+    for filt in unit.get('disconnected_filters') or []:
+        if not any(all(filt.get(k) == other.get(k) for k in
+                       ('table', 'column', 'op', 'stage', 'value', 'negated', 'value_kind')) for other in usage_filters):
+            return None
+    selected = _due_selection(roles[role], bindings['day'], usage_filters, dialect)
+    if selected is None:
+        return None
+    cols = {c.casefold(): v for c,v in native['columns'].items()}
+    types = model['types']
+    for slot in ('start', 'due', 'stop'):
+        col = bindings[slot]
+        if col not in cols or types.get((home, col)) not in ('dateTime', 'date'):
+            return None
+    if 'key' in bindings and (bindings['key'] not in cols or types.get((home, bindings['key'])) != 'string'):
+        return None
+    if any(g not in cols or (home, g) not in types or (home, g) in model.get('labels', {}) for g in groups):
+        return None
+    aliases = slugs.unique_column_aliases([m['name'] for m in unit['measures']])
+    labels = [aliases.get(m['name'], slugs.column_alias(m['name'])) for m in unit['measures']]
+    if len({n.casefold() for n in [*labels, *(cols[g] for g in groups)]}) != len(labels) + len(groups):
+        return None
+    source = native['sql'].strip().rstrip(';')
+    # Never shadow an unqualified name read by either native query.
+    if any(name in (source + selected).casefold() for name in ('queue_selection', 'queue_ranked')):
+        return None
+
+    def statement(grain):
+        def fact(slot):
+            return 't.' + _ident(cols[bindings[slot]])
+        due, start, stop = (fact(k) for k in ('due', 'start', 'stop'))
+        # DAX comparisons coerce a blank date to serial zero.
+        due_value = f"COALESCE({due}, DATE '1899-12-30')"
+        eligible = (f'p.picked IS NOT NULL AND {start} IS NOT NULL AND {start} <= p.picked '
+                    f'AND {due_value} > p.picked AND ({stop} IS NULL OR {stop} > {due_value})')
+        group_sql = ['t.' + _ident(cols[g]) for g in grain]
+        group_keys = [_Parser._text_key(v) if types[(home,g)] == 'string' else v for g,v in zip(grain,group_sql)]
+        fields = [f'{v} AS g{i}, {k} AS k{i}' for i,(v,k) in enumerate(zip(group_sql,group_keys))]
+        fields += [eligible + ' AS eligible', due + ' AS due']
+        if 'key' in bindings:
+            key = fact('key')
+            partition = 'PARTITION BY ' + ', '.join(group_keys) + ' ' if group_keys else ''
+            order = (f'CASE WHEN {eligible} THEN 0 ELSE 1 END, {due} ASC NULLS FIRST, '
+                     f'{_Parser._text_key(key)} ASC NULLS FIRST')
+            fields += [key + ' AS ident', f'RANK() OVER ({partition}ORDER BY {order}) AS pos']
+        ranked = f"SELECT {', '.join(fields)} FROM (\n{source}\n) t CROSS JOIN queue_selection p"
+        select = [f'MIN(g{i}) AS {_ident(cols[g])}' for i,g in enumerate(grain)]
+        chosen_day = 'MAX(CASE WHEN eligible AND pos = 1 THEN due END)'
+        as_of = '(SELECT picked FROM queue_selection)'
+        values = {'days': f"DATEDIFF('day', {as_of}, {chosen_day})", 'due': chosen_day,
+                  'key': 'MAX(CASE WHEN eligible AND pos = 1 THEN ident END)',
+                  'count': f'CASE WHEN {as_of} IS NOT NULL THEN COUNT(CASE WHEN eligible THEN 1 END) END'}
+        selected_values = [values[output] for output in outputs]
+        select.extend(f'{v} AS {label}' for v,label in zip(selected_values, labels))
+        grouping = ' GROUP BY ' + ', '.join(f'k{i}' for i in range(len(grain))) if grain else ''
+        if grain and unit.get('blank_rows') == 'hidden':
+            grouping += ' HAVING ' + ' OR '.join(f'{v} IS NOT NULL' for v in selected_values)
+        return (f'WITH queue_selection AS (\n{selected}\n), queue_ranked AS (\n{ranked}\n)\n'
+                f"SELECT {', '.join(select)} FROM queue_ranked{grouping}")
+
+    result = Compiled(sql=statement(groups), coverage=TRANSLATED, rules_used=['engine.dax_next_due_row'])
+    if unit.get('totals'):
+        result.totals = [{'kind': 'grand_total', 'group_by': [], 'sql': statement([]), 'reason': None}]
+    return result
+
+
 class FormulaCompiler:
     """The compile part of the reader socket (`sockets.BIReader`), shared by the built-in
     readers. A reader mixes it in and declares its `languages`; A3 calls `prepare` once per
@@ -367,7 +579,8 @@ class FormulaCompiler:
                     "direct": table.get("storage_mode") == "directquery"}
         group_roles = {u["unit_id"]: {str(t or "").lower() for t in u.get("column_tables") or []}
                        for u in facts.get("usage") or []}
-        return {"isolated_native": isolated, "group_roles": group_roles,
+        renewal = _next_due_context(facts)
+        return {"next_due_context": renewal, "isolated_native": isolated, "group_roles": group_roles,
                 "columns": cols_of, "measures": measure_formulas, "params": tp,
                 "calc_groups": calc_groups, "fixed": fixed, "interactions": interactions,
                 "labels": labels,
@@ -437,6 +650,9 @@ class FormulaCompiler:
                 table_of=table_of, types=types), rules, dialect)
             if expanded is not None:
                 return expanded
+        renewal = _compile_next_due(unit, model, dialect)
+        if renewal is not None:
+            return renewal
         res = compile_unit(unit, rules, dialect, columns=model["columns"],
                            measures=model["measures"], table_of=model["table_of"],
                            model=model.get("declared"), model_graph=model.get("graph"),
@@ -490,6 +706,9 @@ class FormulaCompiler:
 # call each other, and a name is looked up only when a function runs.
 from .parser import (  # noqa: E402
     _column_ref,
+    _Parser,
+    _quote,
+    _table_ref,
     _sql_string,
     tokenize,
 )
@@ -497,6 +716,7 @@ from .expressions import (  # noqa: E402
     _call_args,
 )
 from .statements import (  # noqa: E402
+    _ident,
     _leaf_names,
     _measure_alias,
     _text_of,
