@@ -639,6 +639,108 @@ def _with_calendar_bounds(unit, model, dialect, *, grand_total=False):
     return new_unit, {**model, "measures": {**model["measures"], **formulas}, "disconnected_bounds": None}, iterator
 
 
+def _native_count_domains(facts):
+    """The two imported native roles of an unambiguous many-to-one relationship."""
+    if facts.get("vendor") != "powerbi" or len(facts["tables"]) != 2:
+        return None
+    edges = [e for e in facts.get("relationships") or [] if e.get("is_active") is not False]
+    if len(edges) != 1 or edges[0].get("cardinality") != "M:1":
+        return None
+    edge = edges[0]
+    roles = {t.get("logical_name") or t["name"]: t for t in facts["tables"]}
+    fact, lookup = roles.get(edge.get("from_table")), roles.get(edge.get("to_table"))
+    if not fact or not lookup or fact["name"].casefold() == lookup["name"].casefold():
+        return None
+    for t in (fact, lookup):
+        source = t.get("source_lineage") or {}
+        if t.get("storage_mode") != "import" or not source.get("native_sql") or source.get("refusal"):
+            return None
+    return fact, lookup, edge.get("cross_filter")
+
+
+def _native_lookup_count(unit, model, rules, dialect, compile_unit):
+    pair = model.get("count_domains")
+    native = unit.get("native_source")
+    if not pair or not native or any(unit.get(k) for k in
+            ("group_by", "totals", "top_n", "visual_matrix", "sort")) or len(unit["measures"]) != 1:
+        return None
+    fact, lookup, direction = pair
+    measure = unit["measures"][0]
+    if measure.get("formula_language") != "dax":
+        return None
+    tokens = _strip_parens(_expanded_tokens(measure.get("formula"), model["measures"]))
+    head, body = _call_head(tokens)
+    ratio = head == "DIVIDE"
+    if ratio:
+        args = _split_top(body)
+        if len(args) != 2:
+            return None
+        head, body = _call_head(_strip_parens(args[1]))
+    if head != "COUNTROWS" or len(body) != 1:
+        return None
+    kind, name = body[0]
+    if kind == "str" and name.startswith("'"):
+        name = name[1:-1].replace("''", "'")
+    elif kind != "func":
+        return None
+    lookup_name = lookup.get("logical_name") or lookup["name"]
+    fact_name = fact.get("logical_name") or fact["name"]
+    if name.casefold() != lookup_name.casefold():
+        return None
+    home = fact if ratio else lookup
+    if (native["logical"].casefold() != (fact_name if ratio else lookup_name).casefold()
+            or native["sql"].strip() != home["source_lineage"]["native_sql"].strip()):
+        return None
+    if ratio:
+        # A single fact aggregate, optionally with a constant alternate for BLANK.
+        # A context-changing expression needs its own plan.
+        num, column = _call_head(_strip_parens(args[0]))
+        if num == "COALESCE":
+            parts = _split_top(column)
+            if len(parts) != 2 or len(parts[1]) != 1 or parts[1][0][0] != "num":
+                return None
+            num, column = _call_head(_strip_parens(parts[0]))
+        if (num not in {"DISTINCTCOUNT", "SUM", "AVERAGE", "COUNT", "MIN", "MAX"}
+                or len(column) != 1 or column[0][0] not in ("qualified", "quoted_qualified")
+                or _table_ref(column[0][1]).casefold() != fact_name.casefold()):
+            return None
+    filters = unit.get("filters") or []
+    if not ratio and not filters:
+        return None
+    if direction != "single" or any(f.get("stage") != "dimension" or
+            str(f.get("table") or "").casefold() != fact["name"].casefold() for f in filters):
+        if ratio:
+            return Result(reason="the scalar lookup count requires a separate filtered lookup domain")
+        return None
+
+    # A one-way relationship carries lookup selections to the fact. A filter on the
+    # many side cannot remove lookup members, even when it leaves no fact rows.
+    scoped = dict(model, count_domains=None)
+    if not ratio:
+        return compile_unit(dict(unit, filters=[]), rules, dialect, model=scoped)
+    numerator = compile_unit(dict(unit, measures=[dict(measure, formula=_text_of(args[0]))]),
+                             rules, dialect, model=scoped)
+    if numerator.coverage != TRANSLATED:
+        return numerator
+    denominator_unit = dict(unit, warehouse_tables=[lookup["name"]], filters=[],
+                            native_source={"logical": lookup_name, "sql": lookup["source_lineage"]["native_sql"],
+                                           "columns": {}},
+                            measures=[dict(measure, name="lookup_count", formula=_text_of(args[1]))])
+    denominator = compile_unit(denominator_unit, rules, dialect, model=scoped)
+    if denominator.coverage != TRANSLATED:
+        return denominator
+    alias = _measure_alias(measure["name"])
+    rule = rules.function("dax", "DIVIDE", dialect)
+    if not rule:
+        return Result(reason="no DIVIDE rule for this dialect")
+    expr = _apply(_emit_for(rule, dialect), [f"n.{alias}", "d.lookup_count"], "DIVIDE")
+    numerator.sql = (f"SELECT {expr} AS {alias}\nFROM (\n{numerator.sql}\n) n\n"
+                     f"CROSS JOIN (\n{denominator.sql}\n) d")
+    numerator.rules_used.extend(r for r in [*denominator.rules_used, rule["id"]]
+                                if r not in numerator.rules_used)
+    return numerator
+
+
 class FormulaCompiler:
     """The compile part of the reader socket (`sockets.BIReader`), shared by the built-in
     readers. A reader mixes it in and declares its `languages`; A3 calls `prepare` once per
@@ -765,7 +867,8 @@ class FormulaCompiler:
         # off its rows per unit (`fixedtables`).
         from metrics_agent.plugs.readers import fixedtables as _fixed  # noqa: PLC0415
         fixed = _fixed.index(facts, facts.get("relationships") or [])
-        return {"disconnected_bounds": _disconnected_calendars(facts), "columns": cols_of, "measures": measure_formulas, "params": tp,
+        return {"count_domains": _native_count_domains(facts),
+                "disconnected_bounds": _disconnected_calendars(facts), "columns": cols_of, "measures": measure_formulas, "params": tp,
                 "calc_groups": calc_groups, "fixed": fixed, "interactions": interactions,
                 "labels": labels,
                 "table_of": table_of, "declared": declared, "graph": graph,
@@ -812,6 +915,9 @@ class FormulaCompiler:
                     if not total.sql:
                         result.coverage = PARTIAL
             return result
+        count = _native_lookup_count(unit, model, rules, dialect, self.compile_unit)
+        if count is not None:
+            return count
         tp = model["params"]
         model_measures = list(unit["measures"])
         # A filter's own expression (a condition, a Top N's ranking) names parameters too, and
@@ -917,11 +1023,14 @@ from .parser import (  # noqa: E402
     tokenize,
 )
 from .expressions import (  # noqa: E402
+    _apply,
+    _emit_for,
     _call_args,
     _call_head,
     _split_top,
 )
 from .statements import (  # noqa: E402
+    _strip_parens,
     _ident,
     _leaf_names,
     _measure_alias,
@@ -931,5 +1040,6 @@ from .units import (  # noqa: E402
     compile_unit,
 )
 from .joins import (  # noqa: E402
+    _expanded_tokens,
     _bare,
 )
