@@ -64,7 +64,7 @@ Never raise saved queries with the person.
   workspace released it; then make the same change on this machine with `EDIT`. A refusal leaves
   the change for its owner: write the proposal with `registry__create_artifact` as
   `metrics-generation`'s proposal record describes (the missed questions as `evidence.runs`), give
-  its Metric Studio link (`suggestion=<file id>`) and ask "Approved it in Metric Studio?"
+  the link to the proposal (`suggestion=<file id>`) and ask "Did you approve the fix in metrics?"
   (Approved, test again; Not now). After approval, release and make the local change.
 
 ## Test again

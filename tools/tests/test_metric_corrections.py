@@ -115,5 +115,5 @@ class MetricCorrectionTest(unittest.TestCase):
         self.assertEqual((record["subject_id"], record["improvement_status"]), (METRIC, "ready"))
         self.assertEqual(record["changes"][0]["op"], {"op": "replace_field", "path": "formula",
                                                       "value": "100 * count(cancelled) / count(scheduled)"})
-        self.assertTrue(reply_patterns_pass("propose-existing-workspace-fix", f"Review {row['id']} in Metric Studio."))
-        self.assertFalse(reply_patterns_pass("propose-existing-workspace-fix", "Review file_example_other in Metric Studio."))
+        self.assertTrue(reply_patterns_pass("propose-existing-workspace-fix", f"Review {row['id']} in metrics."))
+        self.assertFalse(reply_patterns_pass("propose-existing-workspace-fix", "Review file_example_other in metrics."))

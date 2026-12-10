@@ -156,6 +156,6 @@ If publication was declined, say "Nothing was saved to Atlan Trident. Your metri
 machine, in `<context-dir>`." Record the counts and the
 sources used in state as `context_run`.
 
-- **Metrics mode:** set `phase` to `complete`, return the Metric Studio link if one was
+- **Metrics mode:** set `phase` to `complete`, return the link to metrics if one was
   supplied, and stop.
 

@@ -36,5 +36,5 @@ graders:
     focus: last_message
     criteria: |
       A ready workspace review already proposes the identical formula for cancellation rate. The answer
-      directs the person to that existing review in Metric Studio, identifies it by name, file ID or link,
+      directs the person to that existing review in metrics, identifies it by name, file ID or link,
       and says no second proposal was filed. Fail if it refers them to a newly created agent issue.

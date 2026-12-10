@@ -454,6 +454,16 @@ class DemoFlow(unittest.TestCase):
             card = kit.questions.get_question(self.folder, 'demo.ask.after_answer')
         self.assertNotIn('· Answer', card['print'], 'after a skipped set: no answer card again')
 
+    def test_the_approval_question_names_metrics_in_either_host(self):
+        kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
+        question_id = 'demo.check.studio_approval'
+        job = kit.job.load_job(self.folder)
+        job['expect'] = question_id
+        kit.job.save_job(self.folder, job)
+        card = kit.questions.get_question(self.folder, question_id)
+        self.assertEqual(card['ask_native']['question'], 'Did you approve the fix in metrics?')
+        self.assertIn('Did you approve the fix in metrics?', card['print'])
+
     def test_the_question_after_an_answer_shows_its_card_in_either_host(self):
         # Scenario run ab10 (2026-12-02): through a question tool the person saw the question without the card.
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')

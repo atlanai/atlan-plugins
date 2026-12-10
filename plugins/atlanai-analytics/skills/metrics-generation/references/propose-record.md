@@ -1,7 +1,7 @@
 # The workspace proposal file
 
 For a new metric, [the proposal workflow](propose.md) creates a suggestion its workspace
-owners can review in Metric Studio. They decide whether to create the metric.
+owners can review in metrics. They decide whether to create the metric.
 For a correction reported in conversation, [file the fix on the agent's issue](propose.md#2-file-a-fix-to-a-published-metric).
 
 ## Check for a duplicate first
@@ -13,7 +13,7 @@ read the records under `improvements/metric/`.
 For a published metric, compare each ready record's `subject_id` and its field replacements
 with the drafted block edits. Compare each target and replacement value, including affected
 examples. A matching fix from an earlier plugin version or accuracy check already has an
-owner review. Give its name and file ID so the person can open it in Metric Studio.
+owner review. Give its name and file ID so the person can open it in metrics.
 
 If a proposal with an empty `subject_id` already proposes this `subject_name`, or the same
 measure under another name, write nothing. Tell the person "A proposal for this already

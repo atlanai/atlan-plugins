@@ -31,7 +31,7 @@ Use the Atlan Trident session and tool runners from the shared conventions.
    person's wording in the conversation evidence.
 3. Before filing, [check the workspace's existing proposals](propose-record.md#check-for-a-duplicate-first).
    If a ready proposal already covers this metric and the same edits, direct the person to
-   that review in Metric Studio and stop. Otherwise preview the metric, the agent's issue as
+   that review in metrics and stop. Otherwise preview the metric, the agent's issue as
    the destination, the conversation evidence and the block changes. After approval, find
    `extension__eval__propose_metric_fix` on the Atlan
    server. In search mode, pass that name and these `arguments` to its write runner
@@ -85,7 +85,7 @@ is the talk-to-data agent that answered, or the harness when the person asked di
 `asked_by` is the person's name when the conversation shows it, or `"unknown"` (don't ask just
 for this), and `at` is when they asked, in UTC, or the time of this
 propose run when the conversation does not show it. Tell
-the person: "In Metric Studio, the owners see your question, who asked it and when. A link to
+the person: "In metrics, the owners see your question, who asked it and when. A link to
 this chat works there once this session syncs to Atlan."
 
 ## 5. Preview and file the new metric proposal
@@ -98,5 +98,5 @@ If Atlan Trident refuses the write because the person can only view the workspac
 proposal in the reply. Say "You can only view <workspace>, so I couldn't file this. Here it
 is in full." Give the draft and end with "Anyone who can edit <workspace> can file it."
 
-On success, tell the person "Filed proposal <id>. Its owners review it in Metric Studio's metrics list in
-Atlan." (`suggestion=<file id>` opens it there directly.)
+On success, tell the person "Filed proposal <id>. Its owners review it in metrics."
+(`suggestion=<file id>` opens it there directly.)
