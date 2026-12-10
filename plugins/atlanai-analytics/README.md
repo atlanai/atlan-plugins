@@ -112,14 +112,16 @@ This plugin has no hooks and ships no executable binaries.
   in its own virtual environment, with exact package versions pip installs from your package index
   (PyPI unless pip is set otherwise). The eval tools' one package is also checked against its hash.
   Reading a Power BI file uses a pinned, hash-checked PBIXRay environment in
-  `~/.trident/runtimes/`. It also calls two command-line tools when they're installed: `atlanai`
-  (Atlan Trident, signed in as you) and Snowflake's `snow`.
+  `~/.trident/runtimes/`. It also calls these command-line tools when they're installed and you
+  choose them: `atlanai` (Atlan Trident, signed in as you), Snowflake's `snow` and Databricks'
+  `databricks`.
 - **When:** nothing runs when the plugin installs. A helper runs when you start the skill that uses
   it, as a command in the conversation that you can see; the environments are set up the first
   time a skill needs them.
 - **Reads:** the sources you pick, your warehouse through read-only statements (SELECT, WITH, SHOW
-  or DESCRIBE, with a LIMIT on anything that returns rows), and a Power BI workspace or Tableau
-  site through its API when you point the plugin at one.
+  or DESCRIBE, with a LIMIT on anything that returns rows), its query history when you build from
+  past queries, and a Power BI workspace or Tableau site through its API when you point the plugin
+  at one.
 - **Credentials:** the ones you set for your own systems: `PBI_*` for Power BI, `TABLEAU_*` for
   Tableau, `SNOWFLAKE_*` for Snowflake, `DATABRICKS_*` for Databricks, `ATLAN_BASE_URL` and
   `ATLAN_API_KEY` for your Atlan tenant, and `METRICS_AGENT_WAREHOUSE_DSN` for a local DuckDB or
@@ -132,11 +134,17 @@ This plugin has no hooks and ships no executable binaries.
   `~/.cache/pbi_definition_extract/`; Snowflake sign-in profiles you create in the browser, and runs
   you choose to keep in your home folder, go under `~/.atlan/analytics/`; the PBIXRay environment
   and dashboard jobs go under `~/.trident/`.
-- **Sends:** to Atlan, only what you approve saving, through the `atlanai` plugin's connection,
-  signed in as you.
+- **Sends:** to Atlan, only when you choose to save there and approve the plan, through the
+  `atlanai` plugin's connection, signed in as you. Saving metrics sends their definitions: names,
+  descriptions, SQL, tables, joins, filters, and the filter values your dashboards and past
+  queries use, with counts. The names of people who ran past queries are never sent, and emails
+  and UUIDs in past queries are replaced with `<redacted>` first. Saving test questions sends each
+  question and a hash of its trusted SQL, never the SQL itself. Saving an accuracy check also
+  sends your agent's answers and their SQL, the scores, and each answer's model and token counts,
+  never the conversation. It never sends credentials or connection settings to Atlan.
 - **Starts:** a progress page served on `127.0.0.1` for this machine only, opened in your browser;
-  and, when you check accuracy, your own Claude Code or Codex CLI to answer each test question
-  fresh, signed in as you.
+  and, when you check accuracy, helper agents in your own Claude Code or Codex session to answer
+  each test question fresh.
 - **To stop it:** end the skill, or decline its next command. Delete `.atlan-analytics/` to remove
   the runs, both environments and the test questions. Delete the folders above outside the project
   to remove the Power BI sign-in, Snowflake profiles and the PBIXRay environment. Unset the
