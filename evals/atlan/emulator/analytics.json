@@ -196,6 +196,129 @@
      "query"
     ]
    }
+  },
+  {
+   "name": "extension__eval__propose_metric_fix",
+   "description": "Submit a person's correction to a published metric from a session that read it on a registered agent. Draft one to six replace_block changes at the metric head ordinal, with feedback and up to ten timestamped questions.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false
+   },
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "agent_id": {
+      "type": "string"
+     },
+     "base_version_ordinal": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "changes": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "block_id": {
+         "type": "string"
+        },
+        "evidence": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "heading": {
+         "type": "string"
+        },
+        "op": {
+         "enum": [
+          "replace_block",
+          "insert_after",
+          "delete_block",
+          "replace_description"
+         ],
+         "type": "string"
+        },
+        "proposed_text": {
+         "type": "string"
+        },
+        "rationale": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "op",
+        "block_id",
+        "proposed_text",
+        "rationale"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "conversation": {
+      "additionalProperties": false,
+      "properties": {
+       "feedback": {
+        "type": "string"
+       },
+       "questions": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "at": {
+           "format": "date-time",
+           "type": "string"
+          },
+          "expected_value": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "question": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "question",
+          "at"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "session_id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "session_id",
+       "feedback",
+       "questions"
+      ],
+      "type": "object"
+     },
+     "subject": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "subject",
+     "agent_id",
+     "base_version_ordinal",
+     "conversation",
+     "changes"
+    ],
+    "type": "object"
+   },
+   "result": {
+    "status": "ready",
+    "issue_id": "issue_example_flights",
+    "improvement_id": "improvement_example_flights",
+    "subject_kind": "metric",
+    "subject_id": "metric_01evalm10"
+   }
   }
  ],
  "artifacts": {
@@ -1585,6 +1708,27 @@
    "version_ordinal": 4,
    "release_id": "rel_01evalairline200",
    "updated_at": "2026-10-30T09:00:00Z"
+  },
+  "agent_example_flights": {
+   "id": "agent_example_flights",
+   "kind": "agent",
+   "name": "example-flights-agent",
+   "workspace_id": "workspace_01evalindigo",
+   "artifact_status": "active",
+   "version_ordinal": 1,
+   "metadata": {}
+  },
+  "session_example_flights": {
+   "id": "session_example_flights",
+   "kind": "session",
+   "name": "example-flights-session",
+   "workspace_id": "workspace_01evalindigo",
+   "artifact_status": "active",
+   "version_ordinal": 1,
+   "metadata": {
+    "subject_kind": "agent",
+    "subject_id": "agent_example_flights"
+   }
   }
  },
  "rankings": [

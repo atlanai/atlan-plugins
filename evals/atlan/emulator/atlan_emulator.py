@@ -1176,8 +1176,10 @@ def answer(name: str, a: dict) -> dict:
         return ANALYTICS_HANDLERS[name](a)
     if name.endswith("__query_trace_stats"):
         return trace_stats(name, a)
+    if "result" in tool:
+        return tool["result"]
     if tool["annotations"].get("readOnlyHint"):
-        return tool.get("result", {"items": []})
+        return {"items": []}
     return write(tool.get("writes", name), a)
 
 

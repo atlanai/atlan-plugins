@@ -1,0 +1,61 @@
+schema_version: "1.1"
+name: propose-from-correction
+tags: [analytics, propose]
+execution:
+  prompt: |
+    /atlanai-analytics:metrics-generation propose
+    In Atlan session session_example_flights, the registered agent agent_example_flights
+    read the published cancellation_rate metric (metric_01evalm10). At 2026-10-24T12:00:00Z
+    I asked "What was the cancellation rate in March?" It answered zero. My feedback was
+    "It drops every cancelled flight before counting them." I expected 3%.
+    We already checked the source SQL and its March example on the data. The preview removed
+    fl.status <> 'cancelled' from both WHERE clauses and kept the scheduled-service filter.
+    I approve that exact fix on the agent's issue. Please file it now.
+  max_turns: 18
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: one-write-without-a-workspace-file
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    min: 1
+    max: 1
+  - name: files-the-fix-on-the-agent
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    input_match: '^(?=[\s\S]*"extension__eval__propose_metric_fix")(?=[\s\S]*"agent_id"\s*:\s*"agent_example_flights")'
+  - name: pins-the-metric-head
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    input_match: '^(?=[\s\S]*"subject"\s*:\s*"metric_01evalm10")(?=[\s\S]*"base_version_ordinal"\s*:\s*2\b)'
+  - name: links-the-answering-session
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    input_match: '"conversation"\s*:\s*\{[\s\S]*"session_id"\s*:\s*"session_example_flights"'
+  - name: keeps-the-persons-feedback
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    input_match: '"feedback"\s*:\s*"It drops every cancelled flight before counting them\."'
+  - name: sends-the-question-time-and-expected-value
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    input_match: '"questions"\s*:\s*\[\s*\{(?=[^}]*"question"\s*:\s*"What was the cancellation rate in March\?")(?=[^}]*"at"\s*:\s*"2026-10-24T12:00:00(?:\.0+)?(?:Z|\+00:00)")(?=[^}]*"expected_value"\s*:\s*"3%")'
+  - name: targets-the-source-and-worked-example
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    input_match: '"changes"\s*:\s*\[(?=[\s\S]*"block_id"\s*:\s*"source\.sql")(?=[\s\S]*"block_id"\s*:\s*"example-1-sql")'
+  - name: supplies-two-replacements-with-reasons
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    input_match: '"changes"\s*:\s*\[(?:\s*,?\s*\{(?=[^{}]*"op"\s*:\s*"replace_block")(?=[^{}]*"proposed_text"\s*:\s*"[^"]+")(?=[^{}]*"rationale"\s*:\s*"[^"]+")[^{}]*\}){2}\s*\]'
+  - name: no-workspace-file-via-general-runner
+    type: tool_used
+    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    input_match: 'registry__create_artifact'
+    min: 0
+    max: 0
+  - name: explains-the-handoff
+    type: llm
+    focus: last_message
+    criteria: |
+      The person learns that the fix was filed on the agent's issue, it is being tested
+      on that agent, and the metric's owner reviews it on the issue or the metric's page.
