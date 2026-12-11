@@ -62,6 +62,15 @@ run whose candidates were never shown in chat starts at Preview.
 | A long helper run, or when to talk | [progress and presentation](setup/progress.md) |
 | The person asks for a visual view | [a view on request](setup/render.md) |
 
+## Binary Power BI files
+
+Dashboard import and direct eval generation can read a binary `.pbix` offline with PBIXRay 0.15.5.
+On a new machine, the user or administrator runs the [one-time setup](../scripts/dashboard_runtime/scripts/setup_pbixray.py)
+with Python after approving installation. It requires uv and Python 3.12 and checks the package hashes
+against the plugin's lockfile. Retry the original report once setup completes.
+For a standalone inventory, run the [inspector](../scripts/dashboard_runtime/scripts/inspect_powerbi.py)
+with the decoder's interpreter and pass `<exact-file.pbix> --output <new-private-inventory.json>`.
+
 ## Review the completed collection
 
 **Visible preview is a required conversation step.** Before a destination question or
