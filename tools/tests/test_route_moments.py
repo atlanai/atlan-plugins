@@ -174,7 +174,7 @@ class RouteMoments(unittest.TestCase):
         from test_eval_scope import check
         loaded = check.cmd_load(argparse.Namespace(project=str(self.root), run=str(self.run), file=result['set']))
         write(Path(loaded['pending'][0]['result_file']), {'columns': ['n'], 'rows': [[1]]})
-        scored = check.cmd_gold(argparse.Namespace(evals=loaded['evals'], transcript=[], allow_missing=False))
+        scored = check.cmd_gold(argparse.Namespace(evals=loaded['evals'], allow_missing=False))
         self.assertNotIn('show_first', scored)
 
     def test_trident_only_answer_uses_supplied_units_and_leaves_no_local_state(self):

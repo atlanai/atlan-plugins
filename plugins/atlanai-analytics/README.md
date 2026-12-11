@@ -121,7 +121,8 @@ This plugin has no hooks and ships no executable binaries.
 - **Reads:** the sources you pick, your warehouse through read-only statements (SELECT, WITH, SHOW
   or DESCRIBE, with a LIMIT on anything that returns rows), its query history when you build from
   past queries, and a Power BI workspace or Tableau site through its API when you point the plugin
-  at one.
+  at one. An accuracy check compares the result of each helper's submitted SQL with the known
+  result for the question. It reads the structured answers and query results in the project's eval folder.
 - **Credentials:** the ones you set for your own systems: `PBI_*` for Power BI, `TABLEAU_*` for
   Tableau, `SNOWFLAKE_*` for Snowflake, `DATABRICKS_*` for Databricks, `ATLAN_BASE_URL` and
   `ATLAN_API_KEY` for your Atlan tenant, and `METRICS_AGENT_WAREHOUSE_DSN` for a local DuckDB or
@@ -140,8 +141,8 @@ This plugin has no hooks and ships no executable binaries.
   queries use, with counts. The names of people who ran past queries are never sent, and emails
   and UUIDs in past queries are replaced with `<redacted>` first. Saving test questions sends each
   question and a hash of its trusted SQL, never the SQL itself. Saving an accuracy check also
-  sends your agent's answers and their SQL, the scores, and each answer's model and token counts,
-  never the conversation. It never sends credentials or connection settings to Atlan.
+  sends the scores and, for checks run with version 1.2.5 onward, the structured answers,
+  their SQL and the identifiers of the definitions they cite. It never sends credentials or connection settings to Atlan.
 - **Starts:** a progress page served on `127.0.0.1` for this machine only, opened in your browser;
   and, when you check accuracy, helper agents in your own Claude Code or Codex session to answer
   each test question fresh.

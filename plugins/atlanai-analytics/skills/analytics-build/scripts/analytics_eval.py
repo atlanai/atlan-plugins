@@ -14,14 +14,14 @@ It reads no credentials.
 
 Project directory (--dir), written by the skills:
   state.json                   ids: workspace_id, agent_id, agent_name, eval_dataset_id, scorer_id, experiments{}
-  eval/cases.jsonl             {case_id, question, tags[]}          <- the only text the agent ever sees
+  eval/cases.jsonl             {case_id, question, tags[]}          <- send each helper only its question
   eval/answers.jsonl           {case_id, gold_sql}                  <- LOCAL ONLY; never pushed, never shown
   eval/split.json              {train_ids, test_ids, holdout_ids, seed}: train for failure analysis,
                                test_ids the validation set that picks rounds, holdout_ids the final test
   eval/freeze.json             digest of cases, gold SQL, split and harness, written with the split
   hillclimb/_state.json        harness_sha (+ the loop's own keys)
-  hillclimb/<variant>/results.jsonl, summary.json, traces/<id>_rep<k>.json, results/<id>_rep<k>.{gold,agent}.json
-  hillclimb/<variant>/publish.json  session, message and result ids already in Trident, and the pending step
+  hillclimb/<variant>/results.jsonl, summary.json, answers/<id>_rep<k>.json, results/<id>_rep<k>.{gold,agent}.json
+  hillclimb/<variant>/publish.json  session and result ids already in Trident, and the pending step
 """
 from __future__ import annotations
 
@@ -70,9 +70,13 @@ def load_json(path, default=None):
 def dump_json(path, obj) -> None:
     p = pathlib.Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(p.suffix + ".tmp")
-    tmp.write_text(json.dumps(obj, indent=1, default=str))
-    tmp.replace(p)
+    tmp = tempfile.NamedTemporaryFile("w", dir=p.parent, delete=False, encoding="utf-8")
+    try:
+        with tmp:
+            json.dump(obj, tmp, indent=1, default=str)
+        os.replace(tmp.name, p)
+    finally:
+        pathlib.Path(tmp.name).unlink(missing_ok=True)
 
 
 # ====================================================================== identifying literals
@@ -208,12 +212,8 @@ def _normalize_result(obj) -> dict:
     if isinstance(obj, dict):
         if obj.get("error") or obj.get("isError"):
             return {"error": str(obj.get("error") or obj.get("message") or obj)[:500]}
-        kept = pathlib.Path(str(obj["result_file"])) if isinstance(obj.get("result_file"), str) else None
-        if kept is not None and "rows" not in obj:
-            # The run's query runner moves a large result to its results folder and returns the file's path.
-            if kept.parent.name != "results" or not kept.is_file():
-                return {"error": f"the result was moved to {kept}, and no result file is there"}
-            return _normalize_result(kept.read_text())
+        if "result_file" in obj and "rows" not in obj:
+            return {"error": "The result contains a file reference. Supply the query rows inline."}
         status = obj.get("status") if isinstance(obj.get("status"), dict) else {}
         if status.get("state") in ("FAILED", "CANCELED", "CLOSED"):
             return {"error": str(status.get("error") or status["state"])[:500]}
@@ -410,38 +410,136 @@ def judge_brief(question: str, gold_res, agent_res, gold_sql: str, answer: dict,
             "exact_comparison_said": script_reason}
 
 
-_RAW_TOOL = re.compile(r"^Skill$|registry__|extension__|__search_tools$|__call_(read_)?tool$", re.I)
-_WAREHOUSE_TOOL = re.compile(r"sql|query|statement|execute", re.I)  # the one MCP kind a raw-source agent may use
-_HOST_UI = ("mcp__ccd_",)  # the desktop app's own session and pane tools: they carry no data definitions
+def eval_path(root, path) -> pathlib.Path:
+    """An eval-owned path, including a new output. Reject traversal, links and special files."""
+    root = pathlib.Path(root).expanduser().absolute()
+    path = root / pathlib.Path(path)
+    if not path.is_relative_to(root) or ".." in path.parts:
+        raise Blocked("The artifact must be inside this accuracy check.")
+    part = root
+    for name in ("", *path.relative_to(root).parts):
+        part = part / name
+        if part.is_symlink() or (part.exists() and not (part.is_file() or part.is_dir())):
+            raise Blocked("Use an ordinary file or directory inside this accuracy check.")
+    return path
 
 
-def raw_hits(turns: list, run: str) -> list:
-    """Tool calls that could give a raw-source agent prepared context: a skill, an Atlan tool, any
-    other MCP server than the warehouse's (another agent or catalog on the machine carries its own
-    definitions), or anything naming the run's context folder. A before pass that read context is
-    no before. An attempt counts: a refused call shows where the agent was reaching."""
-    marks = [str(pathlib.Path(run).expanduser() / "context")] if run else []
-    hits = []
-    for t in turns:
-        if t.get("role") != "tool_call":
-            continue
-        name, blob = t.get("name") or "", t.get("content") or ""
-        other_mcp = name.startswith("mcp__") and not name.startswith(_HOST_UI) \
-            and not _WAREHOUSE_TOOL.search(name.split("__")[-1])
-        if _RAW_TOOL.search(name) or other_mcp:
-            hits.append(f"{name}: prepared context is not part of a raw-source run")
-        elif any(m in blob for m in marks):
-            hits.append(f"{name}: read the run's context folder")
-    return hits
+def artifact_name(name):
+    if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,199}", name):
+        raise Blocked("Use a case or variant name without path components.")
+    return name
+
+
+def result_json(path):
+    """Read one ordinary JSON artifact. Legacy evidence and host storage are outside this format."""
+    path = pathlib.Path(path).absolute()
+    host_dirs = {(".claude", "projects"), (".codex", "sessions"), (".codex", "archived_sessions")}
+    for candidate in (path, path.resolve()):
+        parts = [p.casefold() for p in candidate.parts]
+        if ("traces" in parts or "transcripts" in parts or any(pair in host_dirs for pair in zip(parts, parts[1:]))
+                or candidate.name.casefold().startswith("transcript.") or ".." in parts):
+            raise Blocked("Use the structured result file for this case.")
+    if path.suffix != ".json" or path.is_symlink() or not path.is_file():
+        raise Blocked("Supply an ordinary .json file inside this accuracy check.")
+    st = path.stat()
+    if st.st_nlink != 1 or st.st_size > 16 * 1024 * 1024:
+        raise Blocked("The result must be a single ordinary JSON file under 16 MiB.")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise Blocked("The artifact must contain complete JSON.") from exc
+
+
+def saved_query_result(data):
+    """Extract only tabular data, pagination or an explicit SQL error from a warehouse export."""
+    if isinstance(data, list):
+        if data and all(isinstance(row, dict) for row in data):
+            if any("role" in row and "content" in row or "type" in row and "text" in row
+                   or any(isinstance(value, (dict, list)) for value in row.values()) for row in data):
+                raise Blocked("The export must contain tabular rows.")
+        elif any(not isinstance(row, list) for row in data):
+            raise Blocked("Expected an array of tabular rows.")
+    elif isinstance(data, dict):
+        if set(data) & {"role", "turns", "tool_calls", "result_file"}:
+            raise Blocked("The file must contain the query result itself.")
+        if isinstance(data.get("error"), str) and data["error"].strip():
+            return {"error": data["error"][:500]}
+        if data.get("isError") is True:
+            return {"error": "The warehouse query failed."}
+        status = data.get("status")
+        if isinstance(status, dict) and status.get("state") in ("FAILED", "CANCELED", "CLOSED"):
+            return {"error": f"The warehouse returned {status['state']}."}
+        if "message" in data:
+            raise Blocked("The file must contain the query result itself.")
+        if "columns" in data or "column_names" in data:
+            cols = data.get("columns", data.get("column_names"))
+            rows = data.get("rows")
+            if not isinstance(cols, list) or not isinstance(rows, list) or not all(
+                isinstance(c, str) or isinstance(c, dict) and isinstance(c.get("name"), str) for c in cols
+            ) or any(not isinstance(row, (list, dict)) or len(row) != len(cols) for row in rows):
+                raise Blocked("A query export must have named columns and matching rows.")
+        elif "resultSetMetaData" in data or "manifest" in data:
+            if "resultSetMetaData" in data:
+                if not isinstance(data["resultSetMetaData"], dict) or not isinstance(data["resultSetMetaData"].get("rowType"), list):
+                    raise Blocked("The query export is missing its warehouse schema.")
+            elif not isinstance(data["manifest"], dict) or not isinstance((data["manifest"].get("schema") or {}).get("columns"), list):
+                raise Blocked("The query export is missing its warehouse schema.")
+        else:
+            if "structuredContent" in data:
+                inner = data["structuredContent"]
+            elif "content" in data:
+                blocks = data["content"]
+                if (not isinstance(blocks, list) or len(blocks) != 1 or not isinstance(blocks[0], dict)
+                        or blocks[0].get("type") != "text" or not isinstance(blocks[0].get("text"), str)):
+                    raise Blocked("Expected one JSON query result from the connector.")
+                try:
+                    inner = json.loads(blocks[0]["text"])
+                except ValueError as exc:
+                    raise Blocked("The connector exported no JSON query result.") from exc
+            else:
+                keys = [k for k in ("result_set", "resultSet", "results", "data", "result", "records", "rows") if k in data]
+                if len(keys) != 1:
+                    raise Blocked("Expected the warehouse's row data or its SQL error.")
+                inner = data[keys[0]]
+            result = saved_query_result(inner)
+            if _more(data) and "error" not in result:
+                result["truncated"] = True
+            return result
+    else:
+        raise Blocked("Expected the warehouse's row data or its SQL error.")
+    try:
+        result = normalize_result(data)
+    except (TypeError, AttributeError, KeyError, ValueError) as exc:
+        raise Blocked("The exported warehouse result has invalid columns or rows.") from exc
+    if "columns" not in result or not all(isinstance(col, str) for col in result["columns"]) or any(
+        not isinstance(row, list) or len(row) != len(result["columns"]) for row in result["rows"]
+    ):
+        raise Blocked("The exported warehouse result has invalid columns or rows.")
+    return result
+
+
+class ReplayMismatch(Blocked):
+    """A valid receipt for a different statement cannot grade this answer."""
+
+
+def read_replay(path, sql, parameters=None):
+    """Bind a runner-produced result to the exact SQL and its bound parameters."""
+    receipt = result_json(path)
+    if (not isinstance(receipt, dict) or not {"sql", "result"} <= set(receipt)
+            or set(receipt) - {"sql", "result", "parameters"} or not isinstance(receipt["sql"], str)):
+        raise Blocked("The replay file must name the exact SQL it executed and its result.")
+    if receipt["sql"] != sql or json.dumps(receipt.get("parameters", {}), sort_keys=True) != json.dumps(parameters or {}, sort_keys=True):
+        raise ReplayMismatch("The replay is for a different statement or parameters.")
+    return saved_query_result(receipt["result"])
 
 
 # ====================================================================== project layout
 class Proj:
     def __init__(self, d: str):
-        self.dir = pathlib.Path(d).expanduser()
+        self.dir = pathlib.Path(d).expanduser().absolute()
 
     def p(self, *parts) -> pathlib.Path:
-        return self.dir.joinpath(*parts)
+        return eval_path(self.dir, self.dir.joinpath(*parts))
 
     def f(self, arg):
         """A file argument: absolute as given; relative resolves from --dir, the way the skills write
@@ -484,9 +582,8 @@ class Proj:
         return sp
 
     def vdir(self, variant: str) -> pathlib.Path:
-        d = self.p("hillclimb", variant)
-        (d / "traces").mkdir(parents=True, exist_ok=True)
-        (d / "results").mkdir(parents=True, exist_ok=True)
+        d = self.p("hillclimb", artifact_name(variant))
+        eval_path(self.dir, d / "results").mkdir(parents=True, exist_ok=True)
         return d
 
 
@@ -705,8 +802,7 @@ def harness_sha() -> str:
     source = pathlib.Path(__file__).resolve().read_text(encoding="utf-8")
     base = harness_digest(source, GRADER_AGENT.read_bytes() if GRADER_AGENT.is_file() else None)
     digest = hashlib.sha256(base.encode())
-    for name in ("analytics_transcript.py", "analytics_case.py"):
-        digest.update(b"\0" + pathlib.Path(__file__).with_name(name).read_bytes())
+    digest.update(b"\0" + pathlib.Path(__file__).with_name("analytics_case.py").read_bytes())
     return digest.hexdigest()
 
 
@@ -726,110 +822,6 @@ def cmd_approve_harness(a) -> dict:
                            "agents/atlan-analytics-grader.md"]
     dump_json(sp, st)
     return {"status": "ok", "harness_sha": st["harness_sha"]}
-
-
-# ====================================================================== transcripts
-EVAL_KINDS = {"dataset", "dataset_record", "experiment", "experiment_result", "scorer"}
-# A gateway in search mode reaches every tool through one dispatcher; the named tool is in its input.
-_DISPATCH = re.compile(r"(?:^|__)call(?:_read|_write)?_tool$")
-_WRITE_TOOL = re.compile(r"__(?:create|update|patch|put|delete|archive|restore|relate|unrelate|append|publish"
-                         r"|release|withdraw|upload|install|uninstall|grant|revoke|rotate|set)(?:_|$)", re.I)
-# The desktop app's own turn tools (a progress plan) write to the chat window, never to data.
-_SESSION_UI = re.compile(r"^mcp__ccd_turn__")
-_EVAL_ID = re.compile(r"\b(?:dataset|dataset_record|experiment|experiment_result|scorer)_[0-9a-z]{10,}\b")
-# An eval folder, never a run's context: a run keeps its context in .atlan-analytics/<run>/context,
-# which an answering agent must read; eval sets and checks live in .atlan-analytics/evals/
-# (.atlan-evals/ in earlier versions).
-_EVAL_PATH = re.compile(r"answers\.jsonl|\.atlan-analytics/(?:evals\b|[^/\s\"']+/(?:eval|hillclimb)\b)|\.atlan-evals|/eval/v1/"
-                        r"|gold_results", re.I)
-_NARRATION = ("rationale", "objective", "description")
-
-
-def _blocks(content):
-    if isinstance(content, str):
-        return [{"type": "text", "text": content}]
-    return [b for b in (content or []) if isinstance(b, dict)]
-
-
-def _text_of(content) -> str:
-    if isinstance(content, str):
-        return content
-    out = []
-    for b in _blocks(content):
-        if b.get("type") == "text":
-            out.append(b.get("text", ""))
-        elif b.get("type") == "tool_result":
-            out.append(_text_of(b.get("content")))
-    return "\n".join(x for x in out if x)
-
-
-def transcript_objects(path):
-    from analytics_transcript import normalize
-    for line in pathlib.Path(path).read_text().splitlines() if path and pathlib.Path(path).exists() else []:
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        yield from normalize(obj)
-
-
-def parse_transcript(path) -> dict:
-    """A Claude Code or Codex transcript (JSONL, native message and event formats)
-    -> {turns, tool_calls, usage, model, contaminated, assistant_messages, elapsed_s}. Tolerant of unknown
-    line shapes; a file with no line it recognises reads as zero assistant messages, which record refuses.
-    `elapsed_s` runs from the first message's timestamp to the last, None without two of them."""
-    turns, tool_calls, usage, model, hits = [], 0, {"input_tokens": 0, "output_tokens": 0}, None, []
-    assistant = 0
-    stamps: list = []
-    seen_msg_ids: set = set()
-    for obj in transcript_objects(path):
-        msg = obj.get("message") if isinstance(obj.get("message"), dict) else obj
-        role = msg.get("role") or obj.get("type")
-        if role not in ("user", "assistant"):
-            continue
-        when = _stamp(obj.get("timestamp"))
-        if when is not None:
-            stamps.append(when)
-        mid = msg.get("id")
-        if role == "assistant":
-            assistant += 1
-            model = msg.get("model") or model
-            u = msg.get("usage") or {}
-            if u and mid not in seen_msg_ids:  # a streamed message repeats its usage per content line
-                usage["input_tokens"] += int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0) \
-                    + int(u.get("cache_creation_input_tokens") or 0)
-                usage["output_tokens"] += int(u.get("output_tokens") or 0)
-            if mid:
-                seen_msg_ids.add(mid)
-        for b in _blocks(msg.get("content")):
-            t = b.get("type")
-            if t == "text" and b.get("text", "").strip():
-                turns.append({"role": role, "content": b["text"]})
-            elif t == "thinking" and b.get("thinking"):
-                turns.append({"role": "assistant", "content": "", "thinking": b["thinking"]})
-            elif t == "tool_use":
-                tool_calls += 1
-                name, inp = b.get("name") or "", b.get("input") or {}
-                if _DISPATCH.search(name) and isinstance(inp.get("name"), str):
-                    name, inp = inp["name"], inp.get("arguments") or {}
-                blob = json.dumps(inp, default=str)
-                # A rationale saying "for the analytics project" is not a read of eval data; the arguments are.
-                scan = json.dumps({k: v for k, v in inp.items() if k not in _NARRATION}, default=str) \
-                    if isinstance(inp, dict) else blob
-                if (str(inp.get("kind", "")).lower() in EVAL_KINDS if isinstance(inp, dict) else False) \
-                        or _EVAL_ID.search(scan) or _EVAL_PATH.search(scan):
-                    hits.append(f"{name}: {blob[:160]}")
-                # A Codex shell call reads like Bash: a local check's helper runs its SQL through the query runner in one.
-                elif (_WRITE_TOOL.search(name) and not _SESSION_UI.match(name)) or name in ("unsupported_codex_execution", "apply_patch", "read_file", "view_image"):
-                    hits.append(f"{name}: a write tool")
-                turns.append({"role": "tool_call", "name": name, "content": blob, "id": b.get("id"),
-                              "message_id": mid})
-            elif t == "tool_result":
-                turns.append({"role": "tool_result", "name": b.get("tool_use_id"), "tool_use_id": b.get("tool_use_id"),
-                              "content": _text_of(b.get("content"))[:20000]})
-    elapsed = round((max(stamps) - min(stamps)).total_seconds(), 3) if len(stamps) > 1 else None
-    return {"turns": turns, "tool_calls": tool_calls, "usage": usage, "model": model, "contaminated": hits,
-            "assistant_messages": assistant, "elapsed_s": elapsed}
 
 
 def _stamp(value):
@@ -915,6 +907,9 @@ def cmd_todo(a) -> dict:
     todo = [{"case_id": i, "rep": k, "question": cases[i]["question"], "tags": cases[i].get("tags") or [],
              **({"retry": latest[(i, k)]["class"]} if (i, k) in latest else {})}
             for i in ids for k in range(a.reps) if (i, k) not in done]
+    for entry in todo:
+        files = case_files(pr, a.variant, entry["case_id"], entry["rep"])
+        entry.update(answer_file=str(files["answer"]), result_file=str(files["result"]))
     unresolved = sorted(f"{i}_rep{k}" for (i, k), r in latest.items()
                         if r.get("class") in RETRYABLE and (i, k) in done)
     other = {"baseline": "raw", "raw": "baseline"}.get(a.variant)
@@ -937,66 +932,75 @@ FINISH_NOTICE = "A helper's finish notice is not a turn: run {wait} again and wr
 
 def todo_next(other) -> str:
     both = f" and every one EVAL todo --variant {other} lists (the other pass, when this check runs it)" if other else ""
-    return (f"Start one helper per entry in `todo`{both}, all in ONE message. Then, in the same turn, run EVAL collect "
-            f"--wait {COLLECT_WAIT_S} with every helper started (--agent <variant>:<case>=<its output_file>; {NAMED}), and run it "
-            "again, at once, while it returns `waiting`. A helper's finish notice is no reason to write anything: write "
-            "nothing, run collect again.")
+    return (f"Start one helper per entry in `todo`{both}. Save each structured reply to its answer_file. "
+            "Run EVAL collect with --agent <variant>:<case> for each answer.")
 
 
 def _read_answer(path) -> dict:
-    raw = pathlib.Path(path).read_text().strip()
-    try:
-        obj = json.loads(raw)
-    except json.JSONDecodeError:
-        m = re.search(r"\{[\s\S]*\}\s*$", raw)  # a final JSON object after prose
-        obj = json.loads(m.group(0)) if m else {"answer": raw, "sql": ""}
-    return obj if isinstance(obj, dict) else {"answer": str(obj), "sql": ""}
+    obj = result_json(path)
+    fields = {"answer", "sql", "used_context_ids", "used_context_refs", "parameters"}
+    if (not isinstance(obj, dict) or set(obj) - fields or not isinstance(obj.get("answer"), str)
+            or not isinstance(obj.get("sql"), str) or not isinstance(obj.get("used_context_ids", []), list)
+            or not all(isinstance(i, str) for i in obj.get("used_context_ids", []))):
+        raise Blocked("Save only the answering agent's structured answer, SQL and context references.")
+    ids = obj.get("used_context_ids", [])
+    refs = obj.get("used_context_refs", [])
+    if not isinstance(refs, list) or any(
+        not isinstance(r, dict) or set(r) - {"artifact_id", "version_id", "release_id", "channel"}
+        or r.get("artifact_id") not in ids or not all(isinstance(v, str) for v in r.values()) for r in refs
+    ):
+        raise Blocked("Each revision reference must identify a cited artifact and its revision.")
+    parameters = obj.get("parameters", [])
+    if not isinstance(parameters, list):
+        raise Blocked("SQL parameters must be a list of name/value pairs.")
+    names = set()
+    for binding in parameters:
+        if not isinstance(binding, dict) or set(binding) != {"name", "value"}:
+            raise Blocked("Each SQL parameter must have a name and scalar value.")
+        name, value = binding["name"], binding["value"]
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or name in names
+                or isinstance(value, (list, dict)) or isinstance(value, float) and not math.isfinite(value)):
+            raise Blocked("Use distinct SQL parameter names and finite scalar values.")
+        names.add(name)
+    return obj
 
 
-def _ids_from_transcript(tr: dict) -> list:
-    """The context ids in the agent's own final JSON, from its transcript: the caller's copy of the
-    answer can drop them, and the score's context engagement is read from them."""
-    for t in reversed(tr.get("turns") or []):
-        texts = [t.get("content") or ""]
-        if t.get("role") == "tool_call":
-            try:
-                texts = [v for v in json.loads(texts[0]).values() if isinstance(v, str)]
-            except (json.JSONDecodeError, AttributeError):
-                pass
-        for text in texts:
-            for m in reversed(list(re.finditer(r'\{[^{}]*"used_context_ids"[^{}]*\}', text))):
-                try:
-                    ids = json.loads(m.group(0)).get("used_context_ids")
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(ids, list) and ids:
-                    return [str(i) for i in ids]
-    return []
+def _read_verdict(path):
+    verdict = result_json(path)
+    if (not isinstance(verdict, dict) or set(verdict) != {"pass", "reason"}
+            or type(verdict["pass"]) not in (int, bool) or verdict["pass"] not in (0, 1)
+            or not isinstance(verdict["reason"], str)):
+        raise Blocked("Save the judge's verdict as a JSON object with pass (0 or 1) and reason.")
+    return verdict
+
+
+def case_files(pr, variant, case, rep):
+    if not isinstance(rep, int) or rep < 0:
+        raise Blocked("Use a nonnegative repetition number.")
+    vd = pr.vdir(variant)
+    tag = f"{artifact_name(case)}_rep{rep}"
+    files = {name: eval_path(pr.dir, vd / folder / f"{tag}{suffix}") for name, folder, suffix in (
+        ("answer", "answers", ".json"), ("result", "agent_results", ".json"), ("request", "requests", ".json"),
+        ("judge", "judge", ".json"), ("verdict", "judge", ".verdict.json"))}
+    for folder in {p.parent for p in files.values()}:
+        folder.mkdir(parents=True, exist_ok=True)
+    return files
 
 
 def cmd_record(a) -> dict:
     pr = Proj(a.dir)
     check_harness(pr)
-    for key in ("answer_file", "gold_result", "agent_result", "transcript", "verdict"):
-        setattr(a, key, pr.f(getattr(a, key, None)))
+    paths = case_files(pr, a.variant, a.case, a.rep)
+    for key in ("answer_file", "gold_result", "agent_result", "verdict"):
+        path = getattr(a, key, None)
+        if path:
+            setattr(a, key, eval_path(pr.dir, path))
     smoke = not a.gold_result and bool(a.question)
     if smoke:  # smoke: an ad-hoc question outside the eval set
         cases = {a.case: {"case_id": a.case, "question": a.question, "tags": ["smoke"]}}
     else:
         cases = {c["case_id"]: c for c in pr.cases()}
     frozen = None if smoke else check_freeze(pr)
-    if a.transcript and not (pathlib.Path(a.transcript).is_file() and pathlib.Path(a.transcript).stat().st_size):
-        # Named but missing: nothing shows the run was isolated, so it is never recorded as if it were.
-        raise Blocked(f"No transcript at {a.transcript}.",
-                      "Pass the subagent's output_file. For an answer made outside this harness (an adopted agent), "
-                      "leave --transcript out: the row is then marked isolation unverified.")
-    tr = parse_transcript(a.transcript) if a.transcript else {"turns": [], "tool_calls": None, "usage": {},
-                                                              "model": None, "contaminated": [], "elapsed_s": None}
-    if a.transcript and not tr["assistant_messages"]:
-        # A file is not evidence: one this parser cannot read shows no session, so no isolation.
-        raise Blocked(f"No agent messages in the transcript at {a.transcript}.",
-                      "Pass the subagent's output_file, the JSONL transcript of its run. For an answer made "
-                      "outside this harness, leave --transcript out: the row is then marked isolation unverified.")
     if a.case not in cases:
         raise Blocked(f"Unknown case '{a.case}'.", "Use a case_id from eval/cases.jsonl.")
     for flag, path in (("--gold-result", a.gold_result), ("--agent-result", a.agent_result)):
@@ -1006,27 +1010,18 @@ def cmd_record(a) -> dict:
                           "Save the executed result there as {columns, rows, error}, then record again.")
     verdict = None
     judging = bool(getattr(a, "judge", False))
-    if a.verdict and judging:
-        # A judge's ruling on an answer the exact comparison refused; absent until the judge has replied.
-        verdict = load_json(a.verdict) if pathlib.Path(a.verdict).is_file() else None
-        if verdict is not None and (not isinstance(verdict, dict) or verdict.get("pass") not in (0, 1, True, False)):
-            raise Blocked(f"The verdict at {a.verdict} is not a ruling.",
-                          "Save the judge's JSON reply, {\"pass\": 0 or 1, \"reason\": \"...\"}, there.")
-    elif a.verdict:
-        if "fuzzy" not in (cases[a.case].get("tags") or []):
+    if a.verdict:
+        if not judging and "fuzzy" not in (cases[a.case].get("tags") or []):
             raise Blocked(f"Case '{a.case}' is not tagged fuzzy.",
-                          "A judge's verdict is only for prose answers; this case is graded by result set.")
-        verdict = load_json(a.verdict) if pathlib.Path(a.verdict).is_file() else None
-        if not isinstance(verdict, dict) or verdict.get("pass") not in (0, 1, True, False):
-            raise Blocked(f"No verdict at {a.verdict}.",
-                          "Save the grader's JSON reply, {\"pass\": 0 or 1, \"reason\": \"...\"}, there.")
+                          "This case is graded by result set.")
+        verdict = _read_verdict(a.verdict)
     answer_row = pr.answers().get(a.case) or {}
     gold_sql = answer_row.get("gold_sql") or ""
     sig = case_sig(answer_row)
     if not gold_sql and a.gold_result:
         raise Blocked(f"Case '{a.case}' has no gold SQL.", "Add it to eval/answers.jsonl.")
     vd = pr.vdir(a.variant)
-    res_path = vd / "results.jsonl"
+    res_path = eval_path(pr.dir, vd / "results.jsonl")
     if (a.case, int(a.rep)) in _done(res_path):
         return {"status": "ok", "exists": True, "case": a.case, "rep": a.rep}
     prior = next((r for r in reversed(read_jsonl(res_path))
@@ -1040,48 +1035,47 @@ def cmd_record(a) -> dict:
     ans = _read_answer(a.answer_file) if a.answer_file and pathlib.Path(a.answer_file).exists() else {}
     if not ans and not harness_error:
         raise Blocked(f"No answer file at {a.answer_file}.", "Write the agent's answer there, or record --class harness_error.")
-    if ans and not ans.get("used_context_ids"):
-        ans["used_context_ids"] = _ids_from_transcript(tr)
-    gold_res = load_json(a.gold_result) if a.gold_result else None
-    agent_res = load_json(a.agent_result) if a.agent_result and pathlib.Path(a.agent_result).exists() else None
-    if isinstance(agent_res, dict) and agent_res.get("status") == "blocked" and not harness_error:
-        # The runner refused the request (no run named, say): the agent's SQL never ran, so it is no miss.
-        raise Blocked(f"The agent result for {a.case} is the runner refusing the query: {agent_res.get('reason') or agent_res}.",
-                      "Run the agent's SQL again through the run's runner (PROJECT with --run-dir), then record.")
-    raw_seen = raw_hits(tr["turns"], a.raw) if getattr(a, "raw", None) else []
-    tainted = bool(tr["contaminated"] or raw_seen)
+    gold_res = None
+    if a.gold_result:
+        exported = result_json(a.gold_result)
+        gold_res = saved_query_result(exported)
+        if a.gold_result == pr.p("eval", "gold", f"{a.case}.json") and isinstance(exported, dict):
+            if _stamp(exported.get("ran_at")) is not None:
+                gold_res["ran_at"] = exported["ran_at"]
+            if exported.get("source") == "file":
+                gold_res["source"] = "file"
+    sql = ans.get("sql", "")
+    parameters = {p["name"]: p["value"] for p in ans.get("parameters", [])}
+    agent_res = read_replay(a.agent_result, sql, parameters) if a.agent_result else None
+    raw_seen = (a.variant == "raw" or getattr(a, "raw", None)) and bool(ans.get("used_context_ids"))
     if a.gold_result and agent_res is None and not harness_error and (ans.get("sql") or "").strip():
         # The answer states SQL and nothing says what it returned. Recorded now, that is a miss for
         # good, and the statement may be right: its result is read, replayed or saved as an error first.
         raise Blocked(f"The answer for {a.case} states SQL, and no --agent-result was given.",
-                      "Get its result first: `agent-result` reads it from the agent's transcript or names the "
-                      "statement to replay; a statement that fails as given is saved as {\"error\": \"<message>\"} "
-                      "and passed as --agent-result.")
+                      "Replay the stated SQL and pass its saved query receipt as --agent-result.")
     # keep the executed results beside the row so a re-grade needs no warehouse
     tag = f"{a.case}_rep{a.rep}"
     if gold_res is not None:
-        dump_json(vd / "results" / f"{tag}.gold.json", gold_res)
+        dump_json(eval_path(pr.dir, vd / "results" / f"{tag}.gold.json"), gold_res)
     if agent_res is not None:
-        dump_json(vd / "results" / f"{tag}.agent.json", agent_res)
+        dump_json(eval_path(pr.dir, vd / "results" / f"{tag}.agent.json"), agent_res)
     if harness_error:  # the run failed, not the agent: out of the scored denominator
         g = {"grade": {"pass": 0, "exec_ok": 0, "extra_cols": 0}, "class": "harness_error", "reason": a.reason}
     elif verdict is not None and not judging:  # a prose answer, judged by the grader agent; reported apart from result-set grading
         g = {"grade": {"pass": int(bool(verdict["pass"])), "exec_ok": int(agent_res is not None), "extra_cols": 0},
              "class": JUDGED, "reason": str(verdict.get("reason") or "")[:500]}
     elif a.gold_result:
-        g = grade(gold_res, agent_res, gold_sql, _agent_sql(ans, agent_res), sig)
+        g = grade(gold_res, agent_res, gold_sql, sql, sig)
         g["graded_by"] = "script"
         brief = judge_brief(cases[a.case]["question"], gold_res, agent_res, gold_sql,
-                            {**ans, "sql": _agent_sql(ans, agent_res)}, g["reason"]) \
-            if judging and g["class"] == "wrong_result" and not tainted else None
+                            {**ans, "sql": sql}, g["reason"]) \
+            if judging and g["class"] == "wrong_result" and not raw_seen else None
         if brief is not None and verdict is None:
             # No row yet: the judge rules first. Its brief sits beside the run, outside any answering agent's reach.
-            jdir = vd / "judge"
-            jdir.mkdir(parents=True, exist_ok=True)
-            dump_json(jdir / f"{tag}.json", brief)
+            dump_json(paths["judge"], brief)
             return {"status": "judge", "case": a.case, "rep": a.rep, "exact_comparison": g["reason"],
-                    "judge_file": str(jdir / f"{tag}.json"), "verdict_file": str(jdir / f"{tag}.verdict.json"),
-                    "model": JUDGE_MODEL, "prompt": JUDGE_PROMPT.format(file=jdir / f"{tag}.json"),
+                    "judge_file": str(paths["judge"]), "verdict_file": str(paths["verdict"]),
+                    "model": JUDGE_MODEL, "prompt": JUDGE_PROMPT.format(file=paths["judge"]),
                     "next": "Start one subagent on `model` with `prompt` as its whole prompt, save its JSON reply to "
                             "`verdict_file`, then run this record again with --verdict <verdict_file>."}
         if brief is not None:
@@ -1089,48 +1083,37 @@ def cmd_record(a) -> dict:
             g = {"grade": {"pass": passed, "exec_ok": 1, "extra_cols": g["grade"]["extra_cols"]},
                  "class": "pass" if passed else "wrong_result", "graded_by": "judge", "script_reason": g["reason"],
                  "reason": str(verdict.get("reason") or "")[:500] or ("the judge passed it" if passed else "the judge failed it")}
-    else:  # smoke runs: nothing to grade against, the row only carries the trace and session
+    else:  # Smoke runs record the answer without scoring it.
         g = {"grade": {"pass": 0, "exec_ok": int(agent_res is not None), "extra_cols": 0}, "class": "ungraded",
              "reason": "no gold result (smoke run)"}
-    if tr["contaminated"]:
+    if raw_seen:
         g = {"grade": {"pass": 0, "exec_ok": g["grade"]["exec_ok"], "extra_cols": 0},
-             "class": "invalid_contaminated",
-             "reason": "the agent reached eval data: " + "; ".join(tr["contaminated"][:3])}
-    elif raw_seen:
-        g = {"grade": {"pass": 0, "exec_ok": g["grade"]["exec_ok"], "extra_cols": 0},
-             "class": RAW_USED_CONTEXT,
-             "reason": "a raw-source run reached for prepared context, so it leaves the score: " + "; ".join(raw_seen[:3])}
-    turns = tr["turns"] or [{"role": "user", "content": cases[a.case]["question"]},
-                            {"role": "assistant", "content": ans.get("answer", "")}]
-    dump_json(vd / "traces" / f"{tag}.json", turns)
+             "class": RAW_USED_CONTEXT, "reason": "The raw-source answer cited prepared context."}
     row = {"prompt_id": a.case, "rep": a.rep, "prompt": cases[a.case]["question"],
            "tags": cases[a.case].get("tags") or [], "grade": g["grade"], "class": g["class"],
-           "reason": g.get("reason"), "model": tr["model"] or a.model, **_latency(a.latency_s, tr["elapsed_s"]),
-           "tool_calls": tr["tool_calls"], "usage": tr["usage"], "answer": ans.get("answer", ""),
-           "sql": _agent_sql(ans, agent_res), "used_context_ids": ans.get("used_context_ids") or [],
-           "used_context_refs": ans.get("used_context_refs") or [], "ts": now(),
-           "isolation": "verified" if a.transcript else "unverified", **({"freeze": frozen} if frozen else {}),
+           "reason": g.get("reason"), "model": a.model, "latency_s": a.latency_s,
+           **({"latency_source": "given"} if a.latency_s is not None else {}),
+           "answer": ans.get("answer", ""), "sql": sql, "used_context_ids": ans.get("used_context_ids", []),
+           "used_context_refs": ans.get("used_context_refs", []), "ts": now(),
+           "evidence_format": "result-files/1", "isolation": "unverified", **({"freeze": frozen} if frozen else {}),
            **_provenance(a, gold_res, agent_res),
            **({"graded_by": g["graded_by"]} if g.get("graded_by") else {}),
            **({"script_reason": g["script_reason"]} if g.get("script_reason") else {}),
            "attempt": attempt, **({"supersedes": prior.get("class")} if prior else {})}
+    # A retry needs new evidence. Polling the same incomplete export cannot exhaust the attempts.
+    if prior and prior.get("class") in RETRYABLE:
+        evidence_keys = ("class", "reason", "sql", "answer", "gold_sha", "replay_sha")
+        if all(row.get(k) == prior.get(k) for k in evidence_keys):
+            return {"status": "ok", "exists": True, "retry": True, "case": a.case, "rep": a.rep,
+                    "class": g["class"], "reason": g.get("reason")}
     with res_path.open("a") as fh:
         fh.write(json.dumps(row, default=str) + "\n")
     return {"status": "ok", "case": a.case, "rep": a.rep, "class": g["class"], "pass": g["grade"]["pass"],
             "reason": g.get("reason"), **({"graded_by": g["graded_by"]} if g.get("graded_by") else {}), **({"attempt": attempt, "supersedes": prior.get("class")} if prior else {})}
 
 
-def _agent_sql(ans: dict, agent_res) -> str:
-    """The statement the row is graded on: the one the agent ran when its answer named none, or a
-    stand-in for it; otherwise the one it stated."""
-    if isinstance(agent_res, dict) and agent_res.get("source") == "transcript_last_call" and agent_res.get("sql"):
-        return agent_res["sql"]
-    return ans.get("sql") or ""
-
-
 def _provenance(a, gold_res, agent_res) -> dict:
-    """Which gold the row was graded against, and when it ran; whether the agent's result is the one
-    its own run returned (read from the transcript) or the parent's replay of its SQL."""
+    """Identify the saved gold result and whether the answer's SQL was replayed."""
     out: dict = {}
     if gold_res is not None:
         out["gold_sha"] = hashlib.sha256(json.dumps(gold_res, sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -1138,154 +1121,18 @@ def _provenance(a, gold_res, agent_res) -> dict:
         if ran:
             out["gold_ran_at"] = ran
     if agent_res is not None:
-        out["agent_result_source"] = agent_res["source"] if isinstance(agent_res, dict) and \
-            str(agent_res.get("source") or "").startswith("transcript") else "replay"
+        out["agent_result_source"] = "replay"
+        out["replay_sha"] = hashlib.sha256(json.dumps(agent_res, sort_keys=True, default=str).encode()).hexdigest()[:16]
     return out
 
 
-def _latency(given, elapsed) -> dict:
-    """The run's time: --latency-s when given, else the transcript's first-to-last span. Unknown stays
-    None, never 0, so a run nobody timed cannot pull a median down."""
-    if given is not None:
-        return {"latency_s": float(given), "latency_source": "given"}
-    if elapsed is not None:
-        return {"latency_s": elapsed, "latency_source": "transcript"}
-    return {"latency_s": None}
-
-
 def cmd_grade(a) -> dict:
-    gold = load_json(a.gold)
-    agent = load_json(a.agent) if a.agent else None
+    gold = saved_query_result(result_json(a.gold))
+    agent = saved_query_result(result_json(a.agent)) if a.agent else None
     return {"status": "ok", **grade(gold, agent, pathlib.Path(a.gold_sql).read_text() if a.gold_sql and
-                                    pathlib.Path(a.gold_sql).exists() else (a.gold_sql or ""), "x",
+                                    pathlib.Path(a.gold_sql).suffix == ".sql" and pathlib.Path(a.gold_sql).is_file()
+                                    and not pathlib.Path(a.gold_sql).is_symlink() else (a.gold_sql or ""), "x",
                                     case_sig({"case_id": "--sig", "sig": a.sig}))}
-
-
-# One execution per answer: the agent already ran its SQL, and its transcript holds what came back.
-# The parent runs the SQL again only when that result cannot be read whole from the transcript.
-_ROW_CAPS = ("limit", "max_rows", "maxRows", "row_limit", "rowLimit", "max_results", "maxResults")
-
-
-_SAVED_RESULT = re.compile(r"saved to:?\s+(/[^\s\"']+?\.(?:txt|json))(?=[\s.,\"']|$)", re.I)
-
-
-def _sql_key(sql: str) -> str:
-    """A statement as sent, without the layout: an agent runs its SQL across lines and states it on
-    one, so a line break beside a bracket or comma is a space in one copy and nothing in the other."""
-    flat = re.sub(r"\s+", " ", _no_comments(sql or "").strip().rstrip(";").strip())
-    return re.sub(r"\s*([(),])\s*", r"\1", flat)
-
-
-_SQL_PIECE = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|/\*[\s\S]*?\*/""")
-
-
-def _no_comments(sql: str) -> str:
-    """A statement without its comments: an agent runs a saved query with them and states it
-    without, and the two are one statement. A quoted string that holds `--` is kept whole."""
-    return _SQL_PIECE.sub(lambda m: m.group(0) if m.group(0)[0] in "'\"" else " ", sql)
-
-
-def _strings(obj):
-    if isinstance(obj, str):
-        yield obj
-    elif isinstance(obj, dict):
-        for v in obj.values():
-            yield from _strings(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            yield from _strings(v)
-
-
-_SQL_ARGS = ("sql", "query", "statement", "sql_query", "sql_statement", "statement_text")
-_READ_SQL = re.compile(r"^\s*(?:with|select)\b", re.I)
-
-
-def transcript_result(path, sql: str, last_call: bool = False) -> tuple:
-    """The result of the agent's last tool call that ran `sql`, from its own transcript.
-    -> ({columns, rows, error: None, source, tool_use_id}, None) or (None, why it must be replayed).
-
-    `last_call` is for an answering agent only: when it states no SQL, or a stand-in for it ("the
-    SQL above"), the statement it answered from is the last read it ran that returned rows. That
-    result is used, marked `transcript_last_call`, with the statement itself as `sql`."""
-    key = _sql_key(sql)
-    if not key and not last_call:
-        return None, "the answer has no SQL"
-    calls: dict = {}
-    results: dict = {}
-    reads: dict = {}
-    for obj in transcript_objects(path):
-        msg = obj.get("message") if isinstance(obj.get("message"), dict) else obj
-        for b in _blocks(msg.get("content")):
-            if b.get("type") == "tool_use":
-                inp = b.get("input") or {}
-                if _DISPATCH.search(b.get("name") or "") and isinstance(inp.get("arguments"), dict):
-                    inp = inp["arguments"]
-                if key and any(_sql_key(x) == key for x in _strings(inp)):
-                    calls[b.get("id")] = inp
-                stated = next((inp[k] for k in _SQL_ARGS if isinstance(inp.get(k), str)
-                               and _READ_SQL.match(inp[k])), None) if isinstance(inp, dict) else None
-                if stated:
-                    reads[b.get("id")] = (inp, stated)
-            elif b.get("type") == "tool_result":
-                results[b.get("tool_use_id")] = b
-    ran = [c for c in calls if c in results]
-    source, ran_sql = "transcript", None
-    if not ran and last_call:
-        good = [c for c in reads if c in results and not results[c].get("is_error")]
-        if good:
-            calls[good[-1]], ran_sql = reads[good[-1]]
-            ran, source = [good[-1]], "transcript_last_call"
-    if not ran:
-        return None, "no tool call in the transcript ran the answer's SQL and got a result"
-    cid = ran[-1]
-    block = results[cid]
-    if block.get("is_error"):
-        return None, "the agent's run of its SQL failed; run it again to tell a broken query from a passing fault"
-    text = _text_of(block.get("content"))
-    try:
-        raw = json.loads(text)
-    except json.JSONDecodeError:
-        # A result too large to return inline: the host saved it to a file and returned its path.
-        saved = _SAVED_RESULT.search(text)
-        path = pathlib.Path(saved.group(1)) if saved else None
-        if path is None or not path.is_file():
-            return None, "the tool's result is not JSON (a rendered table or a pointer to a saved file)"
-        raw = path.read_text()
-    res = normalize_result(raw)
-    if res.get("error"):
-        return None, f"the tool's result could not be read as rows ({res['error'][:80]})"
-    if res.get("truncated"):
-        return None, "the tool's result is truncated"
-    args = calls[cid] if isinstance(calls[cid], dict) else {}
-    caps = [v for k, v in args.items() if k in _ROW_CAPS and isinstance(v, int) and not isinstance(v, bool)]
-    if caps and len(res.get("rows") or []) >= min(caps):
-        return None, f"the tool capped the rows at {min(caps)}, so more may exist"
-    return {"columns": res.get("columns") or [], "rows": res.get("rows") or [], "error": None,
-            "source": source, "tool_use_id": cid, **({"sql": ran_sql} if ran_sql else {})}, None
-
-
-def cmd_agent_result(a) -> dict:
-    pr = Proj(a.dir)
-    transcript, answer, out = pr.f(a.transcript), pr.f(a.answer_file), pr.f(a.out)
-    if not (pathlib.Path(transcript).is_file() and pathlib.Path(answer).is_file()):
-        raise Blocked("The transcript or the answer file is missing.",
-                      "Pass the subagent's output_file and the answer saved from its final message.")
-    sql = _read_answer(answer).get("sql") or ""
-    res, why = transcript_result(transcript, sql, last_call=True)
-    if res is None and not sql.strip():
-        return {"status": "ok", "source": "none", "reason": "the agent stated no SQL and ran none",
-                "next": "Record the answer without --agent-result: it is graded as giving no SQL."}
-    if res is None:
-        # The statement, alone in a file, for whoever runs it again: it is sent as the file holds it.
-        sql_file = pathlib.Path(out).with_suffix(".sql")
-        sql_file.parent.mkdir(parents=True, exist_ok=True)
-        sql_file.write_text(sql.strip() + "\n")
-        return {"status": "ok", "source": "replay", "reason": why, "sql_file": str(sql_file),
-                "next": f"Have a runner run sql_file exactly as written with the warehouse query tool, then "
-                        f"run agent-result again with the runner's transcript. If it fails there too, save "
-                        f"{{\"error\": \"<the tool's message>\"}} to {a.out}."}
-    dump_json(pathlib.Path(out), res)
-    return {"status": "ok", "source": res["source"], "rows": len(res["rows"]), "out": a.out}
 
 
 # ====================================================================== collect
@@ -1297,186 +1144,111 @@ COLLECT_POLL_S = 2
 COLLECT_MAX_WAIT_S = 540
 
 
-def _finished(path) -> bool:
-    """Whether a helper's transcript holds its last word: a hand-back that ended its turn (the desktop app's) or a
-    message that ended its turn with no tool call (the terminal's)."""
-    last = None
-    for obj in transcript_objects(path):
-        if obj.get("toolEndsTurn"):
-            return True
-        msg = obj.get("message") if isinstance(obj.get("message"), dict) else obj
-        if msg.get("role") == "assistant":
-            last = msg
-    return bool(last) and last.get("stop_reason") == "end_turn"
-
-
-def _last_json(path, fits) -> dict | None:
-    """The last JSON object a helper wrote that `fits`: its final word, in a message or in its hand-back."""
-    texts = []
-    for obj in transcript_objects(path):
-        msg = obj.get("message") if isinstance(obj.get("message"), dict) else obj
-        if msg.get("role") != "assistant":
-            continue
-        for b in _blocks(msg.get("content")):
-            if b.get("type") == "text":
-                texts.append(b.get("text") or "")
-            elif b.get("type") == "tool_use":
-                texts.extend(_strings(b.get("input") or {}))
-    dec = json.JSONDecoder()
-    for text in reversed(texts):
-        for at in reversed([m.start() for m in re.finditer(r"\{", text)]):
-            try:
-                obj, _ = dec.raw_decode(text, at)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(obj, dict) and fits(obj):
-                return obj
-    return None
-
-
-def _run_local(run, sql: str, where) -> dict:
-    """The agent's statement run as given through the run's own query runner, its whole result inline: a result the
-    runner moved to a file read as no result at all."""
+def _run_local(run, sql, where, parameters=None):
+    """Execute the answer independently and accept only the query runner's inline result."""
     import subprocess
-    dump_json(where, {"sql": sql, "limit": 1000})
-    p = subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("project.py")), "--run-dir", str(run), "--full",
-                        "execute", str(where)], capture_output=True, text=True, timeout=600)
+    dump_json(where, {"sql": sql, "parameters": parameters or {}, "limit": 1000})
+    p = subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("project.py")), "--run-dir", str(run),
+                        "--full", "execute", str(where)], capture_output=True, text=True, timeout=600)
     try:
-        return json.loads(p.stdout)
-    except json.JSONDecodeError:
-        return {"error": (p.stderr or p.stdout or "the query runner returned nothing").strip()[-500:]}
+        response = json.loads(p.stdout)
+    except (ValueError, UnicodeError) as exc:
+        raise Blocked("The local query runner returned no readable result.") from exc
+    if isinstance(response, dict) and str(response.get("status")).lower() == "blocked":
+        raise Blocked("The local query runner refused the request.",
+                      "Check the read-only connection and the submitted SQL, then retry.")
+    return normalize_result(response)
 
 
-# On Codex the agent tool hands back no transcript path: a session there searched Codex's own session folder for its
-# helpers' files, read them and named them to collect (improve loop at aa79bcd8, turn 8). A helper is named by the name
-# it was spawned with instead, and collect finds its transcript itself.
-NAMED = ("on Codex, whose agent tool returns none, the name you spawned it with (baseline:<case>=<that name>): collect "
-         "finds its transcript. Never search the host's own session or config folders for one")
-
-
-def host_transcript(name: str) -> str:
-    """A helper's transcript: the path as given, or for a helper named by the name it was spawned with (Codex), the
-    newest transcript Codex's session store holds for that name. The name itself until that exists."""
-    if not name or "/" in name or "\\" in name or name.endswith(".jsonl") or pathlib.Path(name).exists():
-        return name
-    store = pathlib.Path(os.environ.get("CODEX_HOME") or pathlib.Path.home() / ".codex") / "sessions"
-    for f in sorted(store.rglob("rollout-*.jsonl"), key=lambda f: f.name, reverse=True) if store.is_dir() else []:
-        try:
-            with f.open() as fh:
-                first = json.loads(fh.readline())
-        except (OSError, ValueError):
-            continue
-        source = (first.get("payload") or {}).get("source") if isinstance(first, dict) else None
-        spawn = (source.get("subagent") or {}).get("thread_spawn") if isinstance(source, dict) else None
-        if isinstance(spawn, dict) and str(spawn.get("agent_path") or "").rsplit("/", 1)[-1] == name:
-            return str(f)
-    return name
-
-
-def _helpers(items) -> list:
-    """`variant:case=output_file` pairs, as the session names each helper it started."""
-    out = []
-    for item in items or []:
-        head, sep, path = str(item).partition("=")
-        variant, colon, case = head.partition(":")
-        if not (sep and colon and variant and case and path):
-            raise Blocked(f"'{item}' is not variant:case=output_file.",
-                          "Name each helper as baseline:<case>=<its output_file>, or raw:<case>=<its output_file>.")
-        out.append((variant, case, path))
-    return out
+def _collect_pairs(items, cases):
+    pairs = []
+    for item in items:
+        variant, sep, case = item.partition(":")
+        if not sep or case not in cases:
+            raise Blocked("Name a variant and a case from this check as VARIANT:CASE.")
+        pair = artifact_name(variant), artifact_name(case)
+        if pair not in pairs:
+            pairs.append(pair)
+    return pairs
 
 
 def cmd_collect(a) -> dict:
-    """Wait in the foreground for a batch of helpers, and score each as it finishes: its answer saved from its
-    transcript, its SQL run (on this machine) or read from its own run (on a warehouse), and the row recorded; a
-    judge's verdict recorded beside the answer it rules on. Returns when every helper is scored or handed on, or
-    after `wait` seconds, saying which are still answering."""
+    """Score structured replies already delivered to the check; request any missing warehouse replay."""
     import time
     pr = Proj(a.dir)
     asked_first(pr)
-    answers, judges = _helpers(a.agent), {(v, c): p for v, c, p in _helpers(a.judge)}
+    cases = {row["case_id"] for row in pr.cases()}
+    judges = _collect_pairs(a.judge or [], cases)
+    pairs = _collect_pairs(a.agent or [], cases)
+    pairs.extend(pair for pair in judges if pair not in pairs)
+    if not pairs:
+        raise Blocked("Name at least one case to collect with --agent or --judge.")
     deadline = time.monotonic() + min(max(0, int(a.wait or 0)), COLLECT_MAX_WAIT_S)
-    out = {"recorded": [], "judge": [], "no_json": [], "replay": [], "refused": []}
-    open_ = list(answers)
+    out = {"recorded": [], "judge": [], "replay": [], "refused": []}
     while True:
         waiting = []
-        for variant, case, transcript in open_:
-            transcript = host_transcript(transcript)
-            tag = f"{variant}:{case}"
-            vd = pr.vdir(variant)
-            if (case, 0) in _done(vd / "results.jsonl"):
+        for variant, case in pairs:
+            paths = case_files(pr, variant, case, 0)
+            if (case, 0) in _done(pr.p("hillclimb", variant, "results.jsonl")):
                 continue
-            if not _finished(transcript):
-                waiting.append((variant, case, transcript))
+            if not paths["answer"].is_file() or ((variant, case) in judges and not paths["verdict"].is_file()):
+                waiting.append((variant, case))
                 continue
-            answer = vd / "answers" / f"{case}_rep0.json"
-            if not answer.exists():
-                found = _last_json(transcript, lambda o: isinstance(o.get("answer"), str))
-                if found is None:
-                    out["no_json"].append(tag)
-                    continue
-                dump_json(answer, found)
-            sql = (_read_answer(answer).get("sql") or "").strip()
-            result = vd / "agent_results" / f"{case}_rep0.json"
-            if sql and not result.exists():
-                if a.via == "local":
-                    dump_json(result, _run_local(a.run, sql, vd / "requests" / f"{case}_rep0.json"))
-                else:
-                    res, why = transcript_result(transcript, sql, last_call=True)
-                    if res is None:
-                        out["replay"].append({"variant": variant, "case": case, "reason": why})
-                        continue
-                    dump_json(result, res)
-            verdict = None
-            if (variant, case) in judges:
-                judge_file = vd / "judge" / f"{case}_rep0.verdict.json"
-                if not judge_file.exists():
-                    judge = host_transcript(judges[(variant, case)])
-                    if not _finished(judge):
-                        waiting.append((variant, case, transcript))
-                        continue
-                    ruled = _last_json(judge, lambda o: o.get("pass") in (0, 1, True, False))
-                    if ruled is None:
-                        out["no_json"].append(f"judge {tag}")
-                        continue
-                    dump_json(judge_file, ruled)
-                verdict = str(judge_file)
-            rec = argparse.Namespace(dir=a.dir, variant=variant, case=case, rep=0, answer_file=str(answer),
-                                     cls=None, reason=None, gold_result=str(pr.p("eval", "gold", f"{case}.json")),
-                                     question=None, agent_result=str(result) if result.exists() else None,
-                                     transcript=transcript, verdict=verdict, judge=True,
-                                     raw=a.run if variant == "raw" else None, model=None, latency_s=None)
             try:
-                got = cmd_record(rec)
-            except Blocked as e:
-                out["refused"].append({"variant": variant, "case": case, "reason": e.args[0]})
+                answer = _read_answer(paths["answer"])
+                sql = answer["sql"]
+                params = {p["name"]: p["value"] for p in answer.get("parameters", [])}
+                bindings = {"parameters": params} if params else {}
+                needs_replay = sql.strip() and not paths["result"].is_file()
+                if sql.strip() and paths["result"].is_file():
+                    try:
+                        read_replay(paths["result"], sql, params)
+                    except ReplayMismatch:
+                        needs_replay = True
+                if needs_replay:
+                    if a.via == "host":
+                        out["replay"].append({"variant": variant, "case": case, "sql": sql, **bindings,
+                                              "result_file": str(paths["result"])})
+                        continue
+                    result = _run_local(a.run, sql, paths["request"], params)
+                    dump_json(paths["result"], {"sql": sql, **bindings, "result": result})
+                got = cmd_record(argparse.Namespace(
+                    dir=a.dir, variant=variant, case=case, rep=0, answer_file=paths["answer"], cls=None, reason=None,
+                    gold_result=pr.p("eval", "gold", f"{case}.json"), question=None,
+                    agent_result=paths["result"] if sql.strip() else None,
+                    verdict=paths["verdict"] if (variant, case) in judges else None, judge=True,
+                    model=None, latency_s=None))
+            except Blocked as exc:
+                out["refused"].append({"variant": variant, "case": case, "reason": exc.reason, "fix": exc.fix})
                 continue
             if got["status"] == "judge":
                 out["judge"].append({"variant": variant, "case": case, "model": got["model"], "prompt": got["prompt"],
                                      "verdict_file": got["verdict_file"]})
+            elif got.get("retry"):
+                out["refused"].append({"variant": variant, "case": case, "reason": got["reason"],
+                                       "fix": "Supply a new complete execution result before retrying."})
             elif not got.get("exists"):
                 out["recorded"].append({"variant": variant, "case": case, "class": got["class"]})
-        open_ = waiting
-        if not open_ or time.monotonic() >= deadline:
+        pairs = waiting
+        if not pairs or out["judge"] or out["replay"] or out["refused"] or time.monotonic() >= deadline:
             break
-        time.sleep(COLLECT_POLL_S)
-    out["pending"] = [f"{v}:{c}" for v, c, _ in open_]
-    if out["pending"]:
-        # The wait is said with the move: told only to run "this same command", a Codex run kept its own --wait 20 or 30
-        # and ran collect 10 times in one turn (improve loop at aa79bcd8, turn 8).
-        out["status"], out["next"] = "waiting", (
-            f"Run EVAL collect --wait {COLLECT_WAIT_S} again now, in this turn, with the same --agent and --judge flags, "
-            "and write nothing: it waits for the helpers named in `pending` itself, and scores each the moment it "
-            "finishes. Never sleep instead. A helper's finish notice is no reason to write anything: run collect again.")
+        time.sleep(min(COLLECT_POLL_S, max(0, deadline - time.monotonic())))
+    out["pending"] = [f"{v}:{c}" for v, c in pairs]
+    if out["refused"]:
+        out["status"], out["next"] = "blocked", "Correct the refused artifacts and collect those cases again."
+    elif out["replay"]:
+        out["status"], out["next"] = "replay", (
+            "Replay each statement with its parameters through the authorized read-only warehouse runner. Save "
+            "{sql, result} and any parameters to result_file directly from the runner, then collect again.")
     elif out["judge"]:
         out["status"], out["next"] = "judge", (
-            "Start one subagent per entry in `judge`, all in one message, each on its `model` with its `prompt` as the "
-            "whole prompt. Then run this command again at once with --judge variant:case=<that judge's output_file> "
-            f"added for each and --wait {COLLECT_WAIT_S}, and write nothing: it waits for the judges itself, so never sleep.")
+            "Send each prompt to its judge. Save the returned {pass, reason} to verdict_file and collect again "
+            "with --judge VARIANT:CASE for each verdict.")
+    elif pairs:
+        out["status"], out["next"] = "waiting", (
+            "Save each helper's structured reply to the answer_file from todo, then collect again.")
     else:
-        out["status"], out["next"] = "done", "Every helper is scored. Go on to the summary."
-    if out["status"] in ("waiting", "judge"):   # the result's last line
-        out["relay"] = FINISH_NOTICE.format(wait="EVAL collect")
+        out["status"], out["next"] = "done", "The requested cases have been recorded. Read the summary."
     return {k: v for k, v in out.items() if v or k in ("status", "recorded", "pending")}
 
 
@@ -1571,15 +1343,16 @@ def summarize(pr: Proj, variant: str, final: bool = False) -> dict:
     scored = [r for r in rows if r.get("class") not in UNSCORED + ("ungraded",)]
     # Context engagement: the share of scored runs whose answer cites a registry definition it used.
     engaged = [r for r in scored if r.get("used_context_ids") or r.get("used_context_refs")]
+    usage = [r["usage"] for r in rows if isinstance(r.get("usage"), dict) and r["usage"]]
     out = {"status": "ok", "variant": variant, "rows": len(rows), "cases": len(means), "reps": reps,
            "train": rate(means, train), "validation": rate(means, validation),
            "all": rate(means, sorted(means)), "classes": dict(classes),
            "judged": rate(judged, sorted(judged)),
            "noise_floor_validation": round(1 / math.sqrt((len(validation) or 1) * reps), 4),
            "context_engagement": round(len(engaged) / len(scored), 4) if scored else None,
-           "isolation_unverified": sum(1 for r in scored if r.get("isolation") == "unverified"),
-           "tokens": {"input": sum(int((r.get("usage") or {}).get("input_tokens") or 0) for r in rows),
-                      "output": sum(int((r.get("usage") or {}).get("output_tokens") or 0) for r in rows)},
+           "isolation_unverified": sum(1 for r in scored if r.get("isolation") != "verified"),
+           "tokens": {"input": sum(int(u.get("input_tokens") or 0) for u in usage),
+                      "output": sum(int(u.get("output_tokens") or 0) for u in usage)} if usage else None,
            "latency_s_median": round(statistics.median(lat), 2) if lat else None,
            **run_costs(rows), "gold": gold_age(rows),
            "agent_result_source": dict(Counter(r["agent_result_source"] for r in rows if r.get("agent_result_source"))),
@@ -1616,9 +1389,8 @@ def cmd_summary(a) -> dict:
     except Exception:  # noqa: BLE001
         pass
     if getattr(a, "require_isolation", False) and out["isolation_unverified"]:
-        # A host that keeps each answering agent's transcript can prove no answer saw the eval.
-        raise Blocked(f"{out['isolation_unverified']} row(s) have no answering-agent transcript, so isolation is unverified.",
-                      "Re-record each with --transcript <that agent's transcript file> (the Agent tool's output_file).")
+        raise Blocked(f"Isolation is unverified for {out['isolation_unverified']} scored row(s).",
+                      "Structured answer files establish the SQL result only.")
     return out
 
 
@@ -1701,6 +1473,9 @@ def cmd_before_after(a) -> dict:
     n = len(ids)
     ka, kb = sum(1 for i in ids if ma[i] == 1), sum(1 for i in ids if mb[i] == 1)
     seen = set(ids)
+    isolation_note = "The check compares query results. Each helper's access to context is unverified." if any(
+        r["prompt_id"] in seen and r.get("isolation") == "unverified" for r in (*ra, *rb)
+    ) else ""
     ca, cb = run_costs([r for r in ra if r["prompt_id"] in seen]), run_costs([r for r in rb if r["prompt_id"] in seen])
     both = sum(1 for i in ids if ma[i] == 1 and mb[i] == 1)
     only_after = [i for i in ids if ma[i] != 1 and mb[i] == 1]
@@ -1757,6 +1532,8 @@ def cmd_before_after(a) -> dict:
         run, on_page, held = None, False, {}
     widget = _before_after_widget(ids, number, text, ma, mb, (ka, kb), (secs(ca), secs(cb)), only_after, only_before,
                                   bool(on_page), {r["id"]: r for r in held.get("rows") or []})
+    if isolation_note:
+        lines.append(isolation_note)
     report = "\n".join(lines)
     use_widget = side_view.widget_mode(run)
     card = side_view.card_result(run, 'accuracy', widget if use_widget else report, use_widget, 'accuracy')
@@ -1766,7 +1543,7 @@ def cmd_before_after(a) -> dict:
             "time_s_p50": {"before": ca["latency_s"]["p50"], "after": cb["latency_s"]["p50"]},
             "tokens_per_question_p50": {"before": ca["tokens_per_run"]["p50"], "after": cb["tokens_per_run"]["p50"]},
             "right_both": both, "right_only_after": only_after, "right_only_before": only_before,
-            "wrong_both": neither, "judge_passed": judged, "left_out": left_out,
+            "wrong_both": neither, "judge_passed": judged, "left_out": left_out, "isolation_note": isolation_note,
             "per_question": [{"id": i, "question": text.get(i, ""), "before": mark(ma, i), "after": mark(mb, i)}
                              for i in ids],
             "report": report, "headline": lines[0], "bars": "\n".join(lines[2:]),
@@ -1878,46 +1655,9 @@ def _before_after_widget(ids, number, text, ma, mb, right, times, only_after, on
 # ====================================================================== publishing (registry MCP)
 # The assistant makes every Trident write through the Atlan MCP server with the person's own
 # sign-in, as metrics mode does. This script never touches the network: `publish` names the next
-# batch of tool calls, and `publish-ack` reads back what Trident returned. Trace spans have no
-# MCP write, so each case is published as a session with its full message list instead.
+# batch of tool calls, and `publish-ack` reads back what Trident returned. A case's session
+# identifies the run. Its experiment result holds the approved question, answer and score.
 BATCH = 100        # create_artifacts takes at most 100 items
-BATCH_BYTES = 256 * 1024  # one create_artifacts call's items, as JSON: transcripts make messages large
-LIST_TOOLS = ("registry__list_artifacts", "registry__search_artifacts")
-
-
-def session_messages(row: dict, turns: list) -> list:
-    """The case as a session's messages. Each tool call keeps the provider's invocation id, calls
-    from one assistant message stay in one message, and each result names the call it answers,
-    so parallel calls A and B followed by results A and B pair as A-A and B-B."""
-    msgs = [{"message_role": "user", "content": row["prompt"]}]
-    calls: set = set()
-    last_message = object()
-    for t in turns:
-        if t.get("role") == "tool_call":
-            cid = t.get("id") or f"call_{len(msgs)}_{len(calls)}"
-            calls.add(cid)
-            call = {"id": cid, "name": t.get("name"), "arguments": t.get("content", "")}
-            prev = msgs[-1]
-            same = t.get("message_id") is not None and t.get("message_id") == last_message
-            if same and prev.get("message_role") == "assistant" and prev.get("tool_calls"):
-                prev["tool_calls"].append(call)
-            else:
-                msgs.append({"message_role": "assistant", "model_id": row.get("model"), "content": "", "tool_calls": [call]})
-            last_message = t.get("message_id")
-        elif t.get("role") == "tool_result":
-            cid = t.get("tool_use_id") or t.get("name")
-            if cid not in calls:  # a trace without ids: the most recent call is the best guess
-                prev = next((m["tool_calls"] for m in reversed(msgs) if m.get("tool_calls")), None)
-                cid = prev[-1]["id"] if prev else f"call_{len(msgs)}"
-            # Results hold warehouse rows; they stay in the local trace.
-            size = len(t.get("content") or "")
-            msgs.append({"message_role": "tool", "tool_call_id": cid,
-                         "content": f"[tool result withheld: {size} characters]"})
-            last_message = object()
-    u = row.get("usage") or {}
-    msgs.append({"message_role": "assistant", "model_id": row.get("model"), "content": row.get("answer") or "(no answer)",
-                 "usage": {"input_tokens": int(u.get("input_tokens") or 0), "output_tokens": int(u.get("output_tokens") or 0)}})
-    return msgs
 
 
 def _idem_key(*parts) -> str:
@@ -1999,7 +1739,12 @@ class Publication:
         self.pr, self.variant = pr, variant
         self.path = pr.vdir(variant) / "publish.json"
         self.s = load_json(self.path, {}) or {}
-        for k in ("sessions", "messages", "results"):
+        # Retire a legacy message batch, even if its send was interrupted. The registry
+        # may already have received some messages. This workflow never reads or resends them.
+        if (self.s.get("pending") or {}).get("step") == "messages":
+            del self.s["pending"]
+            self.save()
+        for k in ("sessions", "results"):
             self.s.setdefault(k, {})
 
     def save(self) -> None:
@@ -2076,60 +1821,28 @@ def _next_step(pr: Proj, pub: Publication, c: dict, a) -> tuple:
         shown = {"raw": "column names only", "baseline": "with metrics"}.get(V) or (
             f"with metrics, test {int(V[1:]) + 1}" if re.fullmatch(r"v\d+", V) else V)
         body = {"name": name, "workspace_id": ws, "display_name": f"{slug} · {shown}",
-                "description": (load_json(pr.vdir(V) / "summary.json", {}) or {}).get("description") or f"analytics eval {V}",
+                "description": f"analytics eval {V}",
                 "dataset_id": ids["eval_dataset_id"],
                 **({"subject_kind": "agent", "subject_id": c["agent_id"]} if c["agent_id"] else {}),
                 "experiment_status": "running",
                 "config": {"variant": V, "runner": "atlan-analytics-eval", "grader": SCORER_NAME,
                            "harness_sha": harness_sha(),
-                           "traces": "sessions only" if c["agent_id"] else "none: saved without an agent"}}
+                           "evidence": "structured case results"}}
         if a.baseline and exps.get(a.baseline):
             body["baseline_experiment_id"] = exps[a.baseline]
         return "experiment", [_create("experiment", body, _idem_key(ws, "experiment", name))], [name]
-    # Every session in one create_artifacts call (the session batch hook takes 100), so a
-    # 64-run variant takes one step here rather than 64 single creates.
-    # A session needs an agent (or harness) as its subject: without one, no sessions or transcripts.
     todo = [r for r in rows if _tag(r) not in pub.s["sessions"]][:BATCH] if c["agent_id"] else []
     if todo:
-        items, names = [], []
+        items = []
+        questions = {cs["case_id"]: cs["question"] for cs in read_jsonl(pr.p("eval", "cases.jsonl"))}
         for r in todo:
-            tag = _tag(r)
-            conv = f"analytics-eval-{slug}-{V}-{tag}"
-            turns = load_json(pr.vdir(V) / "traces" / f"{tag}.json", []) or []
-            u = r.get("usage") or {}
+            conv = f"analytics-eval-{slug}-{V}-{_tag(r)}"
             items.append({
                 "name": conv, "workspace_id": ws, "subject_kind": "agent", "subject_id": c["agent_id"],
-                "session_status": "completed" if r.get("answer") else "failed", "external_session_id": conv,
-                **({"model_id": r["model"]} if r.get("model") else {}),
-                "title": ("[eval] " + r["prompt"])[:200],
-                "message_count": len(session_messages(r, turns)),
-                "stop_reason": "final_answer" if r.get("answer") else "no_answer",
-                "usage": {"input_tokens": int(u.get("input_tokens") or 0),
-                          "output_tokens": int(u.get("output_tokens") or 0)}})
-            names.append(tag)
-        return "sessions", [_create_many("session", items)], names
-    # One create_artifacts call carries as many sessions' messages as fit, so a 40-case variant
-    # takes a handful of steps rather than one step per session.
-    items, names, size = [], [], 0
-    # Transcripts hold the answering agents' commands and local paths; a save can leave them out.
-    for r in [] if getattr(a, "no_transcripts", False) or not c["agent_id"] else rows:
-        tag = _tag(r)
-        sent = set(pub.s["messages"].get(tag) or [])
-        turns = load_json(pr.vdir(V) / "traces" / f"{tag}.json", []) or []
-        sess = pub.s["sessions"][tag]
-        for i, m in enumerate(session_messages(r, turns)):
-            if i in sent:
-                continue
-            item = {"name": f"{sess['conversation_id']}-msg-{i}", "workspace_id": ws, "session_id": sess["id"],
-                    "sequence_number": i, **m}
-            n = len(json.dumps(item, ensure_ascii=False).encode())
-            if items and (len(items) >= BATCH or size + n > BATCH_BYTES):
-                return "messages", [_create_many("session_message", items)], names
-            items.append(item)
-            names.append(f"{tag}#{i}")
-            size += n
-    if items:
-        return "messages", [_create_many("session_message", items)], names
+                "session_status": "failed" if r.get("class") == "harness_error" else "completed",
+                "external_session_id": conv,
+                "title": ("[eval] " + questions.get(r["prompt_id"], r["prompt_id"]))[:200], "message_count": 0})
+        return "sessions", [_create_many("session", items)], [_tag(r) for r in todo]
     if not full:
         return "done", [], []
     eid = exps[V]
@@ -2137,15 +1850,14 @@ def _next_step(pr: Proj, pub: Publication, c: dict, a) -> tuple:
     todo = [r for r in rows if _case_id(r) not in pub.s["results"]][:BATCH]
     if todo:
         items = []
+        questions = {case["case_id"]: case["question"] for case in pr.cases()}
         for r in todo:
             cid = _case_id(r)
             items.append({"name": f"{slug}-{V}-{cid}", "workspace_id": ws, "experiment_id": eid, "case_id": cid,
                           **({"dataset_record_id": records[r["prompt_id"]]} if records.get(r["prompt_id"]) else {}),
                           **({"session_id": pub.s["sessions"][_tag(r)]["id"]} if _tag(r) in pub.s["sessions"] else {}),
-                          "input": {"question": r["prompt"]},
-                          "output": {"answer": r.get("answer"), "sql": r.get("sql"), "class": r.get("class"),
-                                     "used_context_ids": r.get("used_context_ids") or [],
-                                     "used_context_refs": r.get("used_context_refs") or []},
+                          "input": {"question": questions[r["prompt_id"]]},
+                          "output": _published_output(r),
                           "scores": {"result_match": float((r.get("grade") or {}).get("pass", 0))},
                           # an untimed run has no duration: 0 would read as instant
                           **({"duration_ms": int(float(r["latency_s"]) * 1000)}
@@ -2162,19 +1874,18 @@ def _next_step(pr: Proj, pub: Publication, c: dict, a) -> tuple:
                 "test_ci95": s["validation"]["ci95"], "validation_accuracy": s["validation"]["pass_rate"],
                 "context_engagement": s["context_engagement"], "isolation_unverified": s["isolation_unverified"],
                 "judged_accuracy": s["judged"]["pass_rate"], "judged_n": s["judged"]["n"],
-                "classes": s["classes"], "models": s["models"], "variant": V,
+                "classes": s["classes"], "variant": V,
                 "latency_s_p50": s["latency_s"]["p50"], "latency_s_p95": s["latency_s"]["p95"],
-                "tokens_per_run_p50": s["tokens_per_run"]["p50"], "tokens_per_run_p95": s["tokens_per_run"]["p95"],
                 "scorer_id": ids["scorer_id"], "runner": "atlan-analytics-eval", "finished_at": now()}}}}], [eid]
     return "done", [], []
 
 
 # Single creates carry idempotency keys and the completion patch is idempotent, so these can be resent.
-# Batched steps (records, sessions, messages, results) are reconciled from a listing instead.
+# Batched steps (records, sessions, results) are reconciled from a listing instead.
 RESENDABLE = ("scorer", "dataset", "experiment", "complete")
-BATCHED = ("records", "sessions", "messages", "results")
+BATCHED = ("records", "sessions", "results")
 STEP_KIND = {"scorer": "scorer", "dataset": "dataset", "records": "dataset_record", "experiment": "experiment",
-             "sessions": "session", "messages": "session_message", "results": "experiment_result",
+             "sessions": "session", "results": "experiment_result",
              "complete": "experiment"}
 
 
@@ -2206,8 +1917,9 @@ def cmd_publish(a) -> dict:
     if step == "done":
         exp = ((c["ids"].get("experiments") or {}).get(a.variant))
         return {"status": "ok", "step": "done", "experiment_id": exp, "sessions": len(pub.s["sessions"]),
-                "results": len(pub.s["results"]), "traces": "sessions only: trace spans have no MCP write"}
-    pub.s["pending"] = {"step": step, "names": names, "calls": len(calls), "at": now()}
+                "results": len(pub.s["results"])}
+    pub.s["pending"] = {"step": step, "names": names, "calls": len(calls), "at": now(),
+                        "evidence_format": "result-files/1"}
     pub.save()
     how = "Send each call in order, save the results as a JSON list"
     return {"status": "ok", "step": step, "workspace_id": c["ws"], "calls": calls,
@@ -2252,7 +1964,8 @@ def cmd_publish_ack(a) -> dict:
             got = {n: _find_id(sl, kind) for n, sl in zip(names, slots)}
             failed = {n: _failed(sl) or "no id returned" for n, sl in zip(names, slots) if not got[n]}
             if a.step == "results":
-                drift = _score_drift(pr, a.variant, names, slots)
+                drift = _score_drift(pr, a.variant, names, slots,
+                                     check_output=pending.get("evidence_format") == "result-files/1")
         else:
             if len(resps) != len(names):
                 raise Blocked(f"Expected {len(names)} results, got {len(resps)}.", "Pass one result per call, in order.")
@@ -2277,10 +1990,18 @@ def cmd_publish_ack(a) -> dict:
     return out
 
 
-RESULT_OUTPUT_KEYS = {"answer", "sql", "class", "used_context_ids", "used_context_refs"}
+def _published_output(row: dict) -> dict:
+    """Only explicit case outputs may accompany a score. Older rows can share the grade."""
+    output = {"class": row.get("class")}
+    if row.get("evidence_format") == "result-files/1":
+        output.update(answer=row.get("answer"), sql=row.get("sql"),
+                      used_context_ids=row.get("used_context_ids") or [],
+                      used_context_refs=[{key: ref[key] for key in ("artifact_id", "version_id", "release_id", "channel")
+                                          if key in ref} for ref in row.get("used_context_refs") or []])
+    return output
 
 
-def _score_drift(pr: Proj, variant: str, names: list, slots: list) -> dict:
+def _score_drift(pr: Proj, variant: str, names: list, slots: list, *, check_output: bool = True) -> dict:
     """Cases whose saved score, SQL or context ids differ from what this run recorded, or whose
     saved output has a field the publish never sent (a retyped key)."""
     rows = {_case_id(r): r for r in read_results(pr.vdir(variant) / "results.jsonl")}
@@ -2294,11 +2015,16 @@ def _score_drift(pr: Proj, variant: str, names: list, slots: list) -> dict:
         want = float((row.get("grade") or {}).get("pass", 0))
         if saved is not None and float(saved) != want:
             drift[n] = {"saved": saved, "scored": want}
+        # A batch emitted by an older release had a different output contract.
+        # Its score remains comparable without consulting any historical answer.
+        if not check_output:
+            continue
         out = meta.get("output") or {}
-        for key in ("sql", "used_context_ids"):
-            if key in out and out[key] != (row.get(key) or ([] if key == "used_context_ids" else "")):
+        expected = _published_output(row)
+        for key in expected:
+            if key in out and out[key] != expected[key]:
                 drift.setdefault(n, {})[key] = "differs from the run"
-        for key in sorted(set(out) - RESULT_OUTPUT_KEYS):
+        for key in sorted(set(out) - set(expected)):
             drift.setdefault(n, {})[key] = "not a field the publish sent"
     return drift
 
@@ -2308,9 +2034,6 @@ def _reconcile_name(pr: Proj, a, step: str, n: str) -> str:
     slug = pr.state().get("slug") or pr.dir.name
     if step == "sessions":
         return f"analytics-eval-{slug}-{a.variant}-{n}"
-    if step == "messages":
-        tag, seq = n.rsplit("#", 1)
-        return f"analytics-eval-{slug}-{a.variant}-{tag}-msg-{seq}"
     if step == "results":
         return f"{slug}-{a.variant}-{n}"
     if step == "records":
@@ -2342,12 +2065,6 @@ def _apply(pr: Proj, pub: Publication, V: str, step: str, got: dict) -> None:
         slug = pr.state().get("slug") or pr.dir.name
         for tag, sid in ok.items():
             pub.s["sessions"][tag] = {"id": sid, "conversation_id": f"analytics-eval-{slug}-{V}-{tag}"}
-    elif step == "messages":
-        for n in ok:
-            tag, seq = n.rsplit("#", 1)
-            pub.s["messages"].setdefault(tag, [])
-            if int(seq) not in pub.s["messages"][tag]:
-                pub.s["messages"][tag].append(int(seq))
     elif step == "results":
         pub.s["results"].update(ok)
     elif step == "complete":
@@ -2527,7 +2244,7 @@ def result_facts(pr: Proj, ba: dict) -> dict:
             "misses": [{"number": number.get(p["id"]), "question": p["question"]}
                        for p in ba.get("per_question") or [] if p["after"] != "right"],
             # The number lines, worded once here so no one rounds or recounts them.
-            "lines": {"accuracy": f"Accuracy: {pct(after)}%.",
+            "lines": {"accuracy": f"Accuracy: {pct(after)}%.", "isolation": ba.get("isolation_note") or "",
                       "before_after": f"With your metrics: {pct(after)}%. For comparison, column names only, no metrics: "
                                       f"{pct(before)}%.",
                       "small_set": (f"Based on {_questions(n)}. Add more for a sharper score." if n < SMALL_SET else "")}}
@@ -2603,7 +2320,7 @@ def _selftest_records_reconcile(pr: pathlib.Path) -> bool:
     return mine != "mined-01" and got == {"mined-01": "dataset_record_this_set"}
 
 
-def _selftest_publish(pr: pathlib.Path, no_transcripts: bool = False) -> bool:
+def _selftest_publish(pr: pathlib.Path) -> bool:
     """Drive `publish` and `publish-ack` to done against a fake Trident, with one failed slot, one lost
     single create (resent) and one lost batch (reconciled from a listing)."""
     proj = Proj(str(pr))
@@ -2619,7 +2336,7 @@ def _selftest_publish(pr: pathlib.Path, no_transcripts: bool = False) -> bool:
 
     def ns(**kw):
         base = dict(dir=str(pr), variant="cited", baseline=None, agent_id=None, workspace=None,
-                    sessions_only=False, resend=False, reconcile=False, no_transcripts=no_transcripts)
+                    sessions_only=False, resend=False, reconcile=False)
         return argparse.Namespace(**{**base, **kw})
 
     calls_seen, steps_seen, failed_once, lost_once, reconciled = [], [], False, False, False
@@ -2638,7 +2355,7 @@ def _selftest_publish(pr: pathlib.Path, no_transcripts: bool = False) -> bool:
                 if step == "results" and call["arguments"].get("full") is not True:
                     return False  # without `full` the slots carry no score to check
                 slots = [{"status": 201, **made(kind)} for _ in call["arguments"]["items"]]
-                if step == "messages" and not failed_once:
+                if step == "results" and not failed_once:
                     failed_once, slots[0] = True, {"status": 422, "error": "bad field"}
                 resps.append({"items": slots})
             elif call["tool"] == "registry__create_artifact":
@@ -2665,9 +2382,9 @@ def _selftest_publish(pr: pathlib.Path, no_transcripts: bool = False) -> bool:
         cmd_publish_ack(ns(step=step, responses=str(resp_path)))
     pub = load_json(pr / "hillclimb" / "cited" / "publish.json")
     st = proj.state()["ids"]
-    if no_transcripts and "messages" in steps_seen:
+    if "messages" in steps_seen:
         return False
-    return (out.get("step") == "done" and (failed_once or no_transcripts) and lost_once and reconciled and pub.get("completed")
+    return (out.get("step") == "done" and failed_once and lost_once and reconciled and pub.get("completed")
             and st.get("scorer_id") and st.get("eval_dataset_id") and st["experiments"]["cited"]
             and len(pub["results"]) == 1 and len(pub["sessions"]) == 1
             and all(t.startswith("registry__") for t in calls_seen))
@@ -2676,7 +2393,7 @@ def _selftest_no_agent(d: pathlib.Path) -> bool:
     """With no agent, the experiment has no subject and its results skip straight past the sessions."""
     pr = Proj(str(d))
     rows = [{"prompt_id": "c1", "rep": 0, "prompt": "q1", "answer": "1", "sql": "select 1", "grade": {"pass": 1}}]
-    a = argparse.Namespace(variant="raw", baseline=None, sessions_only=False, no_transcripts=False)
+    a = argparse.Namespace(variant="raw", baseline=None, sessions_only=False)
     c = {"ids": {"scorer_id": "scorer_t", "eval_dataset_id": "dataset_t"}, "ws": "workspace_t", "slug": "t",
          "rows": rows, "agent_id": None}
     dump_json(pr.p("eval", "records.json"), {"c1": "dataset_record_t"})
@@ -2688,23 +2405,6 @@ def _selftest_no_agent(d: pathlib.Path) -> bool:
     step, calls, _ = _next_step(pr, Publication(pr, "raw"), c, a)
     items = calls[0]["arguments"]["items"] if calls else []
     return made and step == "results" and len(items) == 1 and "session_id" not in items[0]
-
-
-def _selftest_message_fill(d: pathlib.Path) -> tuple:
-    """(filled, capped): one messages step carries several sessions' messages, and splits at the byte cap."""
-    pr = Proj(str(d))
-    rows = [{"prompt_id": f"c{i}", "rep": 0, "prompt": f"q{i}", "answer": "1", "model": "m"} for i in range(3)]
-    pub = Publication(pr, "fill")
-    pub.s["sessions"] = {_tag(r): {"id": f"session_{i}", "conversation_id": f"conv-{i}"} for i, r in enumerate(rows)}
-    c = {"ids": {}, "ws": "workspace_t", "slug": "t", "rows": rows, "agent_id": "agent_t"}
-    a = argparse.Namespace(variant="fill", sessions_only=True)
-    step, calls, names = _next_step(pr, pub, c, a)
-    filled = (step == "messages" and len(calls) == 1 and len(names) == 6
-              and {n.split("#")[0] for n in names} == {_tag(r) for r in rows})
-    rows[1]["answer"] = "x" * (BATCH_BYTES - 200)  # with the three before it, over the cap
-    step, calls, names = _next_step(pr, pub, c, a)
-    capped = step == "messages" and names == ["c0_rep0#0", "c0_rep0#1", "c1_rep0#0"]
-    return filled, capped
 
 
 def selftest() -> dict:
@@ -2772,44 +2472,20 @@ def selftest() -> dict:
         (pr / "eval" / "cases.jsonl").write_text(json.dumps({"case_id": "c1", "question": "How many solved?", "tags": ["v"]}) + "\n")
         (pr / "eval" / "answers.jsonl").write_text(json.dumps({"case_id": "c1", "gold_sql": "select count(*) from t"}) + "\n")
         dump_json(pr / "gold.json", {"columns": ["n"], "rows": [[3]]})
-        dump_json(pr / "agent.json", [{"N": 3}])
-        (pr / "ans.json").write_text(json.dumps({"answer": "3", "sql": "select count(*) n from t"}))
-        clean = pr / "clean.jsonl"
-        clean.write_text("\n".join(json.dumps(x) for x in [
-            {"message": {"role": "assistant", "id": "m1", "model": "claude-opus-5-5", "usage": {"input_tokens": 10, "output_tokens": 5},
-                         "content": [{"type": "tool_use", "id": "t1", "name": "registry__search_artifacts",
-                                      "input": {"query": "solved tickets", "kind": "metric"}}]}},
-            {"message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "1 item"}]}}]))
-        dirty = pr / "dirty.jsonl"
-        dirty.write_text(json.dumps({"message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "t2", "name": "registry__list_artifacts", "input": {"kind": "dataset_record"}}]}}))
-        dispatched = pr / "dispatched.jsonl"
-        dispatched.write_text(json.dumps({"message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "t3", "name": "mcp__atlan__mcp__call_tool",
-             "input": {"name": "registry__list_artifacts", "arguments": {"kind": "dataset_record"},
-                       "session_id": "s"}}]}}))
-        writer = pr / "writer.jsonl"
-        writer.write_text(json.dumps({"message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "t4", "name": "mcp__call_tool",
-             "input": {"name": "registry__create_artifact", "arguments": {"kind": "metric"}}}]}}))
-        ok("search-mode call names the dispatched tool",
-           parse_transcript(dispatched)["turns"][0]["name"] == "registry__list_artifacts")
+        sql = "select count(*) n from t"
+        dump_json(pr / "agent.json", {"sql": sql, "result": {"columns": ["n"], "rows": [[3]]}})
+        dump_json(pr / "ans.json", {"answer": "3", "sql": sql, "used_context_ids": []})
 
-        def rec(variant, transcript, rep=0):
-            ns = argparse.Namespace(dir=d, variant=variant, case="c1", rep=rep, answer_file=str(pr / "ans.json"),
-                                    gold_result=str(pr / "gold.json"), agent_result=str(pr / "agent.json"),
-                                    transcript=str(transcript), model=None, latency_s=12.0)
-            return cmd_record(ns)
+        def rec(variant):
+            return cmd_record(argparse.Namespace(dir=d, variant=variant, case="c1", rep=0,
+                              answer_file=str(pr / "ans.json"), gold_result=str(pr / "gold.json"),
+                              agent_result=str(pr / "agent.json"), verdict=None, model=None, latency_s=12.0))
 
-        r1 = rec("v1", clean)
-        ok("record grades a clean run", r1["class"] == "pass")
-        ok("record is resume-idempotent", rec("v1", clean).get("exists"))
-        ok("contamination invalidates", rec("v2", dirty)["class"] == "invalid_contaminated")
-        ok("search-mode contamination invalidates", rec("v3", dispatched)["class"] == "invalid_contaminated")
-        ok("a write call invalidates", rec("v4", writer)["class"] == "invalid_contaminated")
+        ok("record grades a replay of the proposed SQL", rec("v1")["class"] == "pass")
+        ok("record is resume-idempotent", rec("v1").get("exists"))
         failed = cmd_record(argparse.Namespace(dir=d, variant="v5", case="c1", rep=0, answer_file=None,
                                                gold_result=str(pr / "gold.json"), agent_result=None,
-                                               transcript=None, model=None, latency_s=None,
+                                               verdict=None, model=None, latency_s=None,
                                                cls="harness_error", reason="the warehouse timed out"))
         ok("a failed run records as a harness error",
            failed["class"] == "harness_error"
@@ -2830,7 +2506,8 @@ def selftest() -> dict:
         kept = filter_querylog(str(log), str(pr / "querylog.kept.jsonl"))
         ok("the PII filter reads a Databricks statement_text log", kept["dropped"] == 1 and kept["kept"] == 1)
         row = read_jsonl(pr / "hillclimb" / "v1" / "results.jsonl")[0]
-        ok("usage + tool calls parsed", row["tool_calls"] == 1 and row["usage"]["input_tokens"] == 10)
+        ok("a result file cannot prove tool use or isolation", row["isolation"] == "unverified"
+           and row.get("tool_calls") is None and not row.get("usage"))
         ok("legacy answers keep empty revision citations", row["used_context_refs"] == [])
         refs = [{"artifact_id": "metric_solved", "version_id": "ver_published",
                  "release_id": "rel_solved", "channel": "latest"},
@@ -2838,12 +2515,10 @@ def selftest() -> dict:
         dump_json(pr / "ans.json", {"answer": "3", "sql": "select count(*) n from t",
                                     "used_context_ids": [r["artifact_id"] for r in refs],
                                     "used_context_refs": refs})
-        ok("revision citations do not change answer grading", rec("cited", clean)["class"] == "pass")
+        ok("revision citations do not change answer grading", rec("cited")["class"] == "pass")
         cited = read_jsonl(pr / "hillclimb" / "cited" / "results.jsonl")[0]
         ok("record retains exact published and query revision citations", cited["used_context_refs"] == refs
            and cited["used_context_ids"] == [r["artifact_id"] for r in refs])
-        bare = pathlib.Path(d) / "no-transcripts"
-        shutil.copytree(pr, bare)
         by_ids = pathlib.Path(d) / "by-ids"
         shutil.copytree(pr, by_ids)
         ok("publishing plans every write as MCP calls and reaches done", _selftest_publish(pr))
@@ -2861,8 +2536,6 @@ def selftest() -> dict:
            _score_drift(Proj(str(pr)), "cited", [cid], stray) == {cid: {"used_context_ids_x": "not a field the publish sent"}})
         ok("a saved answer whose context ids were retyped wrong is named",
            _score_drift(Proj(str(pr)), "cited", [cid], typo) == {cid: {"used_context_ids": "differs from the run"}})
-        ok("a publish without transcripts saves the sessions and scores, never the messages",
-           _selftest_publish(bare, no_transcripts=True))
         no_agent = pathlib.Path(d) / "no-agent"
         no_agent.mkdir()
         ok("a check saves without an agent: no subject, no sessions, results without a session",
@@ -2872,7 +2545,7 @@ def selftest() -> dict:
         proj_ids.set_id("agent_id", "agent_t")
         ns = lambda **kw: argparse.Namespace(**{**dict(dir=str(by_ids), variant="cited", baseline=None, agent_id=None,
                                                        workspace=None, sessions_only=False, resend=False,
-                                                       reconcile=False, no_transcripts=True, responses=None,
+                                                       reconcile=False, responses=None,
                                                        ids=None), **kw})
         first = cmd_publish(ns())
         acked = cmd_publish_ack(ns(step=first["step"], ids="scorer_by_ids"))
@@ -2881,12 +2554,6 @@ def selftest() -> dict:
             refused = False
         except Blocked:
             refused = True
-        ans_json = json.dumps({"answer": "4.4%", "sql": "select 1", "used_context_ids": ["metric_m1"]})
-        ok("the agent's context ids are read back from its own final answer, in text or a handback",
-           _ids_from_transcript({"turns": [{"role": "assistant", "content": "Done.\\n" + ans_json}]}) == ["metric_m1"]
-           and _ids_from_transcript({"turns": [{"role": "tool_call", "name": "SubagentHandback",
-                                                 "content": json.dumps({"message": "Here: " + ans_json})}]}) == ["metric_m1"]
-           and _ids_from_transcript({"turns": [{"role": "assistant", "content": "no json"}]}) == [])
         ok("publish-ack takes the returned ids in place of whole responses, but never for results",
            first["step"] == "scorer" and acked["landed"] == 1
            and proj_ids.state()["ids"].get("scorer_id") == "scorer_by_ids" and refused)
@@ -2896,15 +2563,12 @@ def selftest() -> dict:
         ok("a record is named by its set and case, and shown by its case", named)
         ok("a lost records batch reconciles to this set's records, not another set's",
            _selftest_records_reconcile(pathlib.Path(d) / "reconcile-records"))
-        filled, capped = _selftest_message_fill(pathlib.Path(d) / "fill")
-        ok("one messages step fills its batch across sessions", filled)
-        ok("a messages step stops at the byte cap", capped)
         cmd_approve_harness(argparse.Namespace(dir=d))
         st = load_json(pr / "hillclimb" / "_state.json")
         st["harness_sha"] = "0" * 64
         dump_json(pr / "hillclimb" / "_state.json", st)
         try:
-            rec("v3", clean)
+            rec("v3")
             ok("changed harness blocks record", False)
         except Blocked:
             ok("changed harness blocks record", True)
@@ -2918,7 +2582,7 @@ def selftest() -> dict:
 
 def _selftest_integrity(ok) -> None:
     """The held-out contract: a frozen split, a holdout read once, fail-closed isolation, exact
-    significance and paired tool calls."""
+    significance and result-file evidence."""
     cs = [{"case_id": f"c{i:02d}", "question": f"q{i}", "tags": ["a" if i % 2 else "b"]} for i in range(20)]
     sp = make_split(cs, 0.5, 7, 0.2)
     train, validation, holdout = split_sets(sp)
@@ -2932,26 +2596,8 @@ def _selftest_integrity(ok) -> None:
     ok("sign test: an even split is not", sign_test(5, 5) == 1.0)
     uniform = paired_delta({f"c{i}": 0.0 for i in range(10)}, {f"c{i}": 1.0 for i in range(10)}, [f"c{i}" for i in range(10)])
     ok("a uniform gain is significant though its spread is zero", uniform["significant"] and uniform["ci95"] == 0)
-    turns = [{"role": "tool_call", "name": "a", "content": "{}", "id": "A", "message_id": "m1"},
-             {"role": "tool_call", "name": "b", "content": "{}", "id": "B", "message_id": "m1"},
-             {"role": "tool_result", "tool_use_id": "A", "name": "A", "content": "ra"},
-             {"role": "tool_result", "tool_use_id": "B", "name": "B", "content": "rb"}]
-    msgs = session_messages({"prompt": "q", "model": "m"}, turns)
-    ok("parallel calls share one message and keep their ids", [c["id"] for c in msgs[1]["tool_calls"]] == ["A", "B"])
-    ok("each result names its own call", [m["tool_call_id"] for m in msgs if m["message_role"] == "tool"] == ["A", "B"])
-    ok("a published result carries its size, never its rows",
-       [m["content"] for m in msgs if m["message_role"] == "tool"] == ["[tool result withheld: 2 characters]"] * 2)
     with tempfile.TemporaryDirectory() as d:
         pr = pathlib.Path(d)
-        writer = pr / "write_runner.jsonl"
-        writer.write_text(json.dumps({"message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "w1", "name": "mcp__atlan__mcp__call_write_tool",
-             "input": {"name": "registry__create_artifact", "arguments": {"kind": "metric"}}}]}}))
-        ok("a write through call_write_tool is contamination", parse_transcript(writer)["contaminated"])
-        plan = pr / "plan.jsonl"
-        plan.write_text(json.dumps({"message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "p1", "name": "mcp__ccd_turn__update_plan", "input": {"advance": True}}]}}))
-        ok("the desktop app's progress plan is not contamination", not parse_transcript(plan)["contaminated"])
         (pr / "eval").mkdir()
         (pr / "eval" / "cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cs))
         (pr / "eval" / "answers.jsonl").write_text("".join(json.dumps({"case_id": c["case_id"], "gold_sql": "select 1"}) + "\n"
@@ -2961,27 +2607,20 @@ def _selftest_integrity(ok) -> None:
         todo = cmd_todo(argparse.Namespace(dir=d, variant="base", ids="all", reps=1))
         ok("todo all leaves the holdout out", not {t["case_id"] for t in todo["todo"]} & set(split["holdout_ids"]))
         dump_json(pr / "gold.json", {"columns": ["n"], "rows": [[1]]})
-        dump_json(pr / "agent.json", {"columns": ["n"], "rows": [[1]]})
+        dump_json(pr / "agent.json", {"sql": "select 1", "result": {"columns": ["n"], "rows": [[1]]}})
         (pr / "ans.json").write_text(json.dumps({"answer": "1", "sql": "select 1", "used_context_ids": ["metric_x"]}))
-        (pr / "t.jsonl").write_text(json.dumps({"message": {"role": "assistant", "content": [{"type": "text", "text": "1"}]}}))
-
-        def rec(variant, case, transcript=str(pr / "t.jsonl")):
+        def rec(variant, case):
             return cmd_record(argparse.Namespace(dir=d, variant=variant, case=case, rep=0, answer_file=str(pr / "ans.json"),
                                                  gold_result=str(pr / "gold.json"), agent_result=str(pr / "agent.json"),
-                                                 transcript=transcript, model=None, latency_s=1.0))
-        try:
-            rec("base", validation[0], str(pr / "missing.jsonl"))
-            ok("a named transcript that is missing blocks the row", False)
-        except Blocked:
-            ok("a named transcript that is missing blocks the row", True)
+                                                 verdict=None, model=None, latency_s=1.0))
         for case in split["test_ids"] + split["holdout_ids"]:
             rec("base", case)
-        rec("base", split["train_ids"][0], None)
+        rec("base", split["train_ids"][0])
         summ = summarize(Proj(d), "base")
         ok("summary leaves the holdout out until --final", "holdout" not in summ and summ["note"]
            and summ["validation"]["n"] == len(split["test_ids"]))
         ok("summary --final reads the holdout", summarize(Proj(d), "base", True)["holdout"]["n"] == len(split["holdout_ids"]))
-        ok("a row without a transcript counts as isolation unverified", summ["isolation_unverified"] == 1)
+        ok("every new row has unverified isolation", summ["isolation_unverified"] == summ["rows"])
         try:
             cmd_summary(argparse.Namespace(dir=d, variant="base", final=False, require_isolation=True))
             refused = False
@@ -3016,19 +2655,9 @@ def _selftest_integrity(ok) -> None:
 
 def _selftest_inputs(ok) -> None:
     """What record accepts: paths from --dir, files that must exist, a judge's verdict for fuzzy
-    cases only, and a rationale that is not a read of eval data."""
-    narrated = {"message": {"role": "assistant", "content": [
-        {"type": "tool_use", "id": "r1", "name": "mcp__atlan__mcp__call_tool",
-         "input": {"name": "extension__metric__search_metrics", "rationale": "for the .atlan-analytics/shop project",
-                   "arguments": {"query": "revenue"}}},
-        {"type": "tool_use", "id": "r2", "name": "Read",
-         "input": {"file_path": ".atlan-analytics/shop/eval/answers.jsonl", "description": "look around"}}]}}
+    cases only, and a case-scoped SQL replay."""
     with tempfile.TemporaryDirectory() as d:
         pr = pathlib.Path(d)
-        (pr / "n.jsonl").write_text(json.dumps(narrated))
-        hits = parse_transcript(pr / "n.jsonl")["contaminated"]
-        ok("a rationale naming the project is not contamination; reading its eval files is",
-           len(hits) == 1 and hits[0].startswith("Read"))
         cs = [{"case_id": "c1", "question": "how many", "tags": ["a"]},
               {"case_id": "c2", "question": "explain the drop", "tags": ["fuzzy"]}]
         (pr / "eval").mkdir()
@@ -3039,15 +2668,14 @@ def _selftest_inputs(ok) -> None:
         write_freeze(Proj(d))
         dump_json(pr / "eval" / "gold" / "c1.json", {"columns": ["n"], "rows": [[3]]})
         dump_json(pr / "eval" / "gold" / "c2.json", {"columns": ["n"], "rows": [[3]]})
-        dump_json(pr / "hillclimb" / "v" / "agent_results" / "c1_rep0.json", {"columns": ["n"], "rows": [[3]]})
-        dump_json(pr / "hillclimb" / "v" / "answers" / "c1_rep0.json", {"answer": "3", "sql": "select 3"})
-        dump_json(pr / "hillclimb" / "v" / "answers" / "c2_rep0.json", {"answer": "it fell because...", "sql": ""})
+        dump_json(pr / "hillclimb" / "v" / "agent_results" / "c1_rep0.json", {"sql": "select 3", "result": {"columns": ["n"], "rows": [[3]]}})
+        dump_json(pr / "hillclimb" / "v" / "answers" / "c1_rep0.json", {"answer": "3", "sql": "select 3", "used_context_ids": []})
+        dump_json(pr / "hillclimb" / "v" / "answers" / "c2_rep0.json", {"answer": "it fell because...", "sql": "", "used_context_ids": []})
         dump_json(pr / "hillclimb" / "v" / "verdict.json", {"pass": 1, "reason": "same facts"})
-        (pr / "t.jsonl").write_text(json.dumps({"message": {"role": "assistant", "content": [{"type": "text", "text": "3"}]}}))
 
         def rec(case, **kw):
             args = {"dir": d, "variant": "v", "case": case, "rep": 0, "answer_file": f"hillclimb/v/answers/{case}_rep0.json",
-                    "gold_result": f"eval/gold/{case}.json", "agent_result": None, "transcript": str(pr / "t.jsonl"),
+                    "gold_result": f"eval/gold/{case}.json", "agent_result": None,
                     "verdict": None, "model": None, "latency_s": None}
             args.update(kw)
             return cmd_record(argparse.Namespace(**args))
@@ -3090,19 +2718,16 @@ def _selftest_inputs(ok) -> None:
                                                            + "\n" for c in cs))
         for c in ("c1", "c2", "c3"):
             dump_json(pr / "eval" / "gold" / f"{c}.json", {"columns": ["share"], "rows": [[67.6]]})
-        (pr / "t.jsonl").write_text(json.dumps({"message": {"role": "assistant", "content": [{"type": "text", "text": "x"}]}}))
-        (pr / "skill.jsonl").write_text(json.dumps({"message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "s1", "name": "Skill", "input": {"skill": "analytics-ask"}}]}}))
-
         def put(variant, case, rows):
-            dump_json(pr / "hillclimb" / variant / "agent_results" / f"{case}_rep0.json", {"columns": ["pct"], "rows": rows})
-            dump_json(pr / "hillclimb" / variant / "answers" / f"{case}_rep0.json", {"answer": "x", "sql": "select 2"})
+            dump_json(pr / "hillclimb" / variant / "agent_results" / f"{case}_rep0.json",
+                      {"sql": "select 2", "result": {"columns": ["pct"], "rows": rows}})
+            dump_json(pr / "hillclimb" / variant / "answers" / f"{case}_rep0.json", {"answer": "x", "sql": "select 2", "used_context_ids": []})
 
         def rec2(variant, case, **kw):
             args = {"dir": d, "variant": variant, "case": case, "rep": 0, "model": None, "latency_s": 10.0,
                     "answer_file": f"hillclimb/{variant}/answers/{case}_rep0.json", "gold_result": f"eval/gold/{case}.json",
                     "agent_result": f"hillclimb/{variant}/agent_results/{case}_rep0.json",
-                    "transcript": str(pr / "t.jsonl"), "verdict": None, "judge": True, "raw": None}
+                    "verdict": None, "judge": True, "raw": None}
             args.update(kw)
             return cmd_record(argparse.Namespace(**args))
         put("ctx", "c1", [[67.6]])
@@ -3133,27 +2758,19 @@ def _selftest_inputs(ok) -> None:
         ok("a verdict with no ruling is refused", blocked(lambda: rec2("raw", "c2", verdict=str(pr / "bad.json"))))
         ok("without --judge a refused answer is a wrong result at once",
            rec2("raw", "c2", judge=False)["class"] == "wrong_result")
-        peeked = rec2("raw", "c1", transcript=str(pr / "skill.jsonl"), raw=str(pr / "run"))
-        ok("a raw-source answer that used a skill leaves the score", peeked["class"] == RAW_USED_CONTEXT)
-        ok("a raw-source run may use the warehouse tool and nothing else from MCP",
-           raw_hits([{"role": "tool_call", "name": "mcp__wh__sql_exec_tool", "content": "{}"}], "") == []
-           and len(raw_hits([{"role": "tool_call", "name": "mcp__other__ask_analyst", "content": "{}"}], "")) == 1)
+        dump_json(pr / "hillclimb" / "raw" / "answers" / "c1_rep0.json",
+                  {"answer": "x", "sql": "select 2", "used_context_ids": ["metric_example"]})
+        peeked = rec2("raw", "c1", raw=str(pr / "run"))
+        ok("a raw answer citing prepared metrics leaves the score", peeked["class"] == RAW_USED_CONTEXT)
         put("raw", "c3", [[12.0]])
         ok("a stated statement with no result is not recorded as a miss",
            blocked(lambda: rec2("raw", "c3", agent_result=None, judge=False)))
-        (pr / "norun.jsonl").write_text(json.dumps({"message": {"role": "assistant", "content": [{"type": "text", "text": "no"}]}}))
-        dump_json(pr / "hillclimb" / "raw" / "answers" / "none.json", {"answer": "about 12", "sql": ""})
-        none = cmd_agent_result(argparse.Namespace(dir=d, transcript=str(pr / "norun.jsonl"),
-                                                   answer_file="hillclimb/raw/answers/none.json",
-                                                   out="hillclimb/raw/agent_results/none.json"))
-        ok("an answer that states no SQL and ran none has nothing to replay",
-           none["source"] == "none" and not (pr / "hillclimb" / "raw" / "agent_results" / "none.sql").exists())
         ok("a judge is not asked about a wide result",
            judge_brief("q", {"columns": ["n"], "rows": [[i] for i in range(JUDGE_MAX_ROWS + 1)]},
                        {"columns": ["n"], "rows": [[1]]}, "", {}, "row count") is None)
         rec2("raw", "c3", judge=False)
         ba = cmd_before_after(argparse.Namespace(dir=d, before="raw", after="ctx"))
-        # c1's raw answer reached for context, so c1 leaves both sides: the two rates share c2 and c3.
+        # c1's raw answer cited context, so c1 leaves both sides: the two rates share c2 and c3.
         ok("before and after count the same questions",
            ba["questions"] == 2 and ba["correct"] == {"before": 0, "after": 1} and ba["right_only_after"] == ["c2"]
            and ba["wrong_both"] == 1 and ba["judge_passed"] == {"before": 0, "after": 1} and ba["left_out"] == ["c1"])
@@ -3183,9 +2800,6 @@ def _selftest_inputs(ok) -> None:
         summ = summarize(Proj(d), "ctx")
         ok("the summary says how many answers the judge decided",
            summ["graded_by"] == {"script": 1, "judge": 2} and summ["judge_passed"] == 1)
-    ok("comments are not part of a statement, and a quoted -- is",
-       _sql_key("select a -- the count\nfrom t /* all */ where x = 1;") == _sql_key("select a from t where x = 1")
-       and _sql_key("select '--x' from t") != _sql_key("select '' from t"))
     ok("the judge is told the question decides what is asked", "never the trusted rows" in JUDGE_PROMPT)
     source = pathlib.Path(__file__).resolve().read_text(encoding="utf-8")
     judge = GRADER_AGENT.read_bytes() if GRADER_AGENT.is_file() else b"judge"
@@ -3205,7 +2819,7 @@ def _selftest_inputs(ok) -> None:
 
 
 def _selftest_review_probes(ok) -> None:
-    """The 3 November review's probes: an unreadable transcript, a truncation flag on a wrapper,
+    """Probes for an invalid answer, a truncation flag on a wrapper,
     re-recording a pair that was incomplete, and the interval of a one-case rate."""
     rows = {"columns": ["n"], "rows": [[3]]}
     for label, wrapped in (("data wrapper", {"data": rows, "truncated": True}),
@@ -3228,24 +2842,23 @@ def _selftest_review_probes(ok) -> None:
         dump_json(pr / "eval" / "split.json", {"train_ids": [], "test_ids": ["c1"], "seed": 1})
         write_freeze(Proj(d))
         dump_json(pr / "eval" / "gold" / "c1.json", rows)
-        dump_json(pr / "v" / "cut.json", {"data": rows, "truncated": True})
-        dump_json(pr / "v" / "full.json", rows)
-        dump_json(pr / "v" / "answer.json", {"answer": "3", "sql": "select 3"})
-        (pr / "t.jsonl").write_text(json.dumps({"message": {"role": "assistant", "content": [{"type": "text", "text": "3"}]}}))
-        (pr / "junk.jsonl").write_text("not a transcript\n{\"unrelated\": true}\n")
+        dump_json(pr / "v" / "cut.json", {"sql": "select 3", "result": {**rows, "truncated": True}})
+        dump_json(pr / "v" / "full.json", {"sql": "select 3", "result": rows})
+        dump_json(pr / "v" / "answer.json", {"answer": "3", "sql": "select 3", "used_context_ids": []})
+        dump_json(pr / "bad.json", {"answer": "3", "sql": "select 3", "used_context_ids": [], "turns": []})
 
         def rec(**kw):
             args = {"dir": d, "variant": "v", "case": "c1", "rep": 0, "answer_file": "v/answer.json",
-                    "gold_result": "eval/gold/c1.json", "agent_result": "v/full.json", "transcript": "t.jsonl",
+                    "gold_result": "eval/gold/c1.json", "agent_result": "v/full.json",
                     "verdict": None, "model": None, "latency_s": None}
             args.update(kw)
             return cmd_record(argparse.Namespace(**args))
 
         try:
-            rec(transcript="junk.jsonl")
-            ok("a transcript with no agent messages is refused", False)
+            rec(answer_file="bad.json")
+            ok("an answer carrying an unexpected field is refused", False)
         except Blocked:
-            ok("a transcript with no agent messages is refused", True)
+            ok("an answer carrying an unexpected field is refused", True)
         first = rec(agent_result="v/cut.json")
         todo = cmd_todo(argparse.Namespace(dir=d, variant="v", reps=1, ids="all"))
         ok("an incomplete pair is listed again", first["class"] == "incomplete" and todo["remaining"] == 1
@@ -3261,8 +2874,8 @@ def _selftest_review_probes(ok) -> None:
 
 
 def _selftest_measurement(ok) -> None:
-    """Milestone 3: exact whole numbers with a tolerance per case, runs timed from the transcript,
-    the agent's own result read once, and gold that moves with the calendar."""
+    """Milestone 3: exact whole numbers with a tolerance per case, explicit times and SQL replays,
+    and gold that moves with the calendar."""
     one = {"columns": ["n"], "rows": [[1000000]]}
     ok("a count off by 40 fails", not compare(one, {"columns": ["n"], "rows": [[1000040]]})["pass"])
     ok("a whole number matches its decimal text", compare({"columns": ["n"], "rows": [[1000040]]},
@@ -3299,57 +2912,26 @@ def _selftest_measurement(ok) -> None:
            and "refreeze" in dates_next(frozen["dates"]).get("dates_next", ""))
         rows = {"columns": ["n"], "rows": [[3]]}
         dump_json(pr / "eval" / "gold" / "c2.json", {**rows, "ran_at": "2026-01-01T00:00:00+00:00"})
-        dump_json(pr / "v" / "answer.json", {"answer": "3", "sql": "select count(*)\n from o;"})
-        q = "select count(*) from o"
-
-        def line(role, content, ts, **msg):
-            return json.dumps({"type": role, "timestamp": ts, "message": {"role": role, "content": content, **msg}})
-        call = {"type": "tool_use", "id": "tu1", "name": "mcp__atlan__mcp__call_read_tool",
-                "input": {"name": "snowflake__query", "arguments": {"sql": q, "limit": 100}}}
-        (pr / "t.jsonl").write_text("\n".join([
-            line("user", "Orders in March 2026?", "2026-11-03T10:00:00Z"),
-            line("assistant", [call], "2026-11-03T10:00:04.5Z", id="m1", model="claude-opus-5-5"),
-            line("user", [{"type": "tool_result", "tool_use_id": "tu1",
-                           "content": [{"type": "text", "text": json.dumps({"columns": ["n"], "rows": [[3]]})}]}],
-                 "2026-11-03T10:00:09Z"),
-            line("assistant", [{"type": "text", "text": "3"}], "2026-11-03T10:00:12.25Z", id="m2")]) + "\n")
-        ok("a transcript's first-to-last span is its latency", parse_transcript(pr / "t.jsonl")["elapsed_s"] == 12.25)
-        got = cmd_agent_result(argparse.Namespace(dir=d, transcript="t.jsonl", answer_file="v/answer.json",
-                                                  out="v/agent.json"))
-        ok("the agent's own result is read from its transcript", got["source"] == "transcript" and got["rows"] == 1)
-
-        def variant(text, sql=q):
-            (pr / "t2.jsonl").write_text(text)
-            return transcript_result(pr / "t2.jsonl", sql)[1]
-        base = (pr / "t.jsonl").read_text()
-        ok("a failed run is replayed", variant(base.replace('"tool_use_id": "tu1"',
-                                                             '"tool_use_id": "tu1", "is_error": true')) is not None)
-        ok("a truncated result is replayed", variant(base.replace('\\"rows\\": [[3]]}',
-                                                                   '\\"rows\\": [[3]], \\"truncated\\": true}')) is not None)
-        ok("rows at the tool's cap are replayed", variant(base.replace('"limit": 100', '"limit": 1')) is not None)
-        ok("SQL the agent never ran is replayed", variant(base, "select 2") is not None)
-        ok("a result that is not JSON is replayed", variant(base.replace(
-            json.dumps(json.dumps({"columns": ["n"], "rows": [[3]]})), json.dumps("| n |\n| 3 |"))) is not None)
-
+        sql = "select count(*) from o"
+        dump_json(pr / "v" / "answer.json", {"answer": "3", "sql": sql, "used_context_ids": []})
+        dump_json(pr / "v" / "agent.json", {"sql": sql, "result": rows})
         def rec(variant_name, **kw):
             args = {"dir": d, "variant": variant_name, "case": "c2", "rep": 0, "answer_file": "v/answer.json",
-                    "gold_result": "eval/gold/c2.json", "agent_result": "v/agent.json", "transcript": "t.jsonl",
+                    "gold_result": "eval/gold/c2.json", "agent_result": "v/agent.json",
                     "verdict": None, "model": None, "latency_s": None}
             args.update(kw)
             cmd_record(argparse.Namespace(**args))
             return read_jsonl(pr / "hillclimb" / variant_name / "results.jsonl")[-1]
-        timed = rec("a")
-        ok("an untimed run takes the transcript's time", timed["latency_s"] == 12.25
-           and timed["latency_source"] == "transcript" and timed["agent_result_source"] == "transcript"
+        timed = rec("a", latency_s=12.25)
+        ok("a replay records its time, source and original gold",
+           timed["latency_s"] == 12.25 and timed["agent_result_source"] == "replay"
            and timed["gold_ran_at"].startswith("2026-01-01") and timed["gold_sha"])
-        ok("--latency-s overrides it", rec("b", latency_s=3.0)["latency_s"] == 3.0)
-        (pr / "bare.jsonl").write_text(json.dumps({"message": {"role": "assistant", "content": "3"}}) + "\n")
-        bare = rec("c", transcript="bare.jsonl")
-        ok("no timestamps and no flag leave latency unknown, not 0", bare["latency_s"] is None)
+        ok("a second timing is independent", rec("b", latency_s=3.0)["latency_s"] == 3.0)
+        ok("without a measured duration latency stays unknown", rec("c")["latency_s"] is None)
         summ = summarize(Proj(d), "a")
-        ok("the summary gives p50 and p95 time and tokens, and gold age",
+        ok("the summary gives p50 and p95 time and gold age",
            summ["latency_s"]["p50"] == 12.25 and summ["gold"]["stale"] and "gold_next" in summ
-           and summ["agent_result_source"] == {"transcript": 1})
+           and summ["agent_result_source"] == {"replay": 1})
         cmp = cmd_compare(argparse.Namespace(dir=d, a="a", b="b", final=False))
         ok("compare reports time and tokens beside accuracy",
            cmp["guardrails"]["latency_s"]["a"]["p50"] == 12.25 and cmp["guardrails"]["latency_s"]["b"]["p50"] == 3.0)
@@ -3394,25 +2976,14 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--sig", type=int, default=SIG, help="significant figures for numbers that are not whole (default 4)")
     c.set_defaults(func=cmd_grade)
 
-    c = s.add_parser("agent-result", help="read the result the agent's own run of its SQL returned, from its "
-                                          "transcript, so the parent need not run it again")
-    c.add_argument("--dir", required=True)
-    c.add_argument("--transcript", required=True)
-    c.add_argument("--answer-file", required=True)
-    c.add_argument("--out", required=True)
-    c.set_defaults(func=cmd_agent_result)
-
-    c = s.add_parser("collect", help="wait in the foreground for a batch of answering helpers and score each as it "
-                                     "finishes, so their reports queue inside one turn")
+    c = s.add_parser("collect", help="score delivered answers and return outstanding warehouse replays or judges")
     c.add_argument("--dir", required=True)
     c.add_argument("--run", required=True, help="the built run the check tests")
-    c.add_argument("--via", choices=["local", "host"], required=True,
-                   help="execution.via from CHECK start: local runs each answer's SQL here; host reads it from the "
-                        "helper's own run")
-    c.add_argument("--agent", action="append", default=[], metavar="VARIANT:CASE=OUTPUT_FILE",
-                   help="one answering helper, by its variant, its case and the Agent tool's output_file; " + NAMED)
-    c.add_argument("--judge", action="append", default=[], metavar="VARIANT:CASE=OUTPUT_FILE",
-                   help="one judge, by the answer it rules on and its output_file")
+    c.add_argument("--via", choices=["local", "host"], required=True)
+    c.add_argument("--agent", action="append", default=[], metavar="VARIANT:CASE",
+                   help="score the structured reply at the case's answer_file from todo")
+    c.add_argument("--judge", action="append", default=[], metavar="VARIANT:CASE",
+                   help="record the judge's verdict from the verdict_file for this case")
     c.add_argument("--wait", type=int, default=COLLECT_WAIT_S,
                    help=f"seconds to wait in the foreground before returning what is still answering (default "
                         f"{COLLECT_WAIT_S}, at most {COLLECT_MAX_WAIT_S}); never sleep instead")
@@ -3427,7 +2998,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--reps", type=int, default=1)
     c.set_defaults(func=cmd_todo)
 
-    c = s.add_parser("record", help="grade one case and append its row + trace")
+    c = s.add_parser("record", help="grade one case using its structured answer and SQL replay")
     c.add_argument("--dir", required=True)
     c.add_argument("--variant", required=True)
     c.add_argument("--case", required=True)
@@ -3438,15 +3009,13 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--reason", help="with --class: what failed")
     c.add_argument("--gold-result", help="omit only for smoke runs (the row is recorded ungraded)")
     c.add_argument("--question", help="smoke runs only: the ad-hoc question (no gold, not in the eval set)")
-    c.add_argument("--agent-result")
-    c.add_argument("--transcript")
+    c.add_argument("--agent-result", help="eval-owned JSON receipt with the executed sql, result, and any parameters")
     c.add_argument("--verdict", help="the judge's JSON verdict {pass, reason}: for a fuzzy case, or with --judge")
     c.add_argument("--judge", action="store_true",
                    help="where the exact comparison refuses an answer that ran, ask a judge: the reply names its "
                         "prompt and verdict file, and no row is written until --verdict is given")
     c.add_argument("--raw", metavar="RUN_DIR",
-                   help="a raw-source run: the answer fails as contaminated if its agent used a skill, an Atlan "
-                        "tool or this run's context folder")
+                   help="a raw-source run: an answer citing prepared context leaves the score")
     c.add_argument("--model")
     c.add_argument("--latency-s", type=float, default=None)
     c.set_defaults(func=cmd_record)
@@ -3456,7 +3025,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--variant", required=True)
     c.add_argument("--final", action="store_true", help="also the holdout: once, at hand-back")
     c.add_argument("--require-isolation", action="store_true",
-                   help="refuse a score while any row lacks its answering agent's transcript")
+                   help="refuse a score when answering-agent isolation could not be verified")
     c.set_defaults(func=cmd_summary)
 
     c = s.add_parser("compare", help="paired per-case delta b − a, with an exact sign test")
@@ -3498,8 +3067,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="sessions only (smoke runs): no dataset, experiment or results")
     c.add_argument("--resend", action="store_true",
                    help="repeat an unacknowledged step whose calls carry idempotency keys")
-    c.add_argument("--no-transcripts", action="store_true",
-                   help="sessions and scores without each session's messages, which hold local commands and paths")
+    c.add_argument("--no-transcripts", action="store_true", help=argparse.SUPPRESS)
     c.add_argument("--dataset-only", action="store_true",
                    help="the scorer, dataset and records only: no agent, experiment or sessions")
     c.set_defaults(func=cmd_publish)

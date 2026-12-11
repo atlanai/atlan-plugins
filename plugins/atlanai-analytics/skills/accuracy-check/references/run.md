@@ -41,29 +41,16 @@ it here, then ask again." and stop: a check that cannot run its SQL has no score
 
 ## Trusted answers on a warehouse run
 
-`CHECK load` returns `status: pending_gold` and `pending`, one `sql_file` per question. The
-trusted results come from the warehouse, and no model copies a value:
+For each question, `CHECK load` returns a `sql_file` and a `result_file` in
+`pending`. Run that SQL exactly as written through the approved read-only warehouse
+tool or CLI. Have the runner export its complete JSON result directly to the matching
+`result_file`. A local CLI can redirect its JSON output there. Keep the tool's error
+or pagination flags. Never retype result cells from the screen.
 
-1. Start one subagent, the runner, in the foreground, with this prompt, filled in:
-   ```
-   Run each SQL file below on <warehouse> with <the warehouse query tool>, one call per file.
-   Send the statement exactly as the file holds it: no edit, no added LIMIT, no comment.
-   Read-only. Do nothing else, and reply "done" with how many ran and which failed.
-   <each sql_file, one per line>
-   ```
-   Keep the Agent tool's `output_file`: it is the runner's transcript.
-2. `CHECK gold --evals <evals-run> --transcript <output_file>` reads each result from the tool
-   call that ran exactly that SQL, following the path when the host saved a large result to a
-   file. It drops a question whose trusted SQL failed, returned nothing, returned over 100 rows
-   (a list of records, not an answer), or returned more rows than one response holds (`dropped`, each with its reason), and sets the rest up for scoring.
-   It returns what `CHECK load` returns on a local run. Say how many were dropped and why: "I left
-   out <N> of <M> questions because I couldn't work out their known answers: <reasons>. I'll test
-   your agent on the other <K>." With one left, the last sentence is "I'll test your agent on the
-   one that's left." A set of 5 can come back as 3.
-3. A `BLOCKED` reply names each SQL with no result: it was changed on the way. Run that file
-   again exactly as written, or save its raw result to the `result_file` `CHECK load` named, as
-   the tool or a CLI (`--format json`) returned it. Then run `CHECK gold` again. Where the host
-   has no subagents, run each file yourself and save each raw result to its `result_file`.
+Run `CHECK gold --evals <evals-run>`. It reports missing exports so you can resume,
+and drops questions with failed, empty, truncated or over-100-row trusted results.
+Say how many questions remain and why any were dropped. When the available connector
+cannot export its results, report the check as pending until a read-only runner can.
 
 ## Why the score can be trusted
 
@@ -77,20 +64,19 @@ trusted results come from the warehouse, and no model copies a value:
   agent with fixed instructions that reads only the question and the two results, never the
   answering agent's conversation. An answer with no result fails without a judge. The summary
   says how many answers the judge decided.
-- A transcript that opens anything under `.atlan-analytics/evals/` or names an eval artifact is marked
-  contaminated and fails.
+- Give each helper just its question and the context assigned to its pass. Keep trusted
+  answers and the eval folder with the grader. A score measures the SQL result. The checker
+  cannot independently verify tool use or which files the helper saw.
 
 ## Run it
 
 1. `EVAL todo --variant baseline --reps 1` lists the questions not yet run. A stopped run
    resumes here. It refuses a set the person has not said yes to (`CHECK confirm`), as `collect` does.
-2. Start every helper at once, in one message, as `todo`'s `next` says: each question with the
-   context and the same question with column names only ([before and after](#before-and-after)), so
-   both passes finish together. On Desktop each helper runs in the background and its finish notice
-   wakes the session: that is no reason to write anything, only to run `collect` again. Write
-   nothing while their answers are scored: the app shows each
-   helper by name, and the side page's test list fills as each is scored, as
-   [when to talk](../../analytics-build/references/setup/progress.md#when-to-talk) says. For each:
+2. Start the context and raw-source helpers together, one fresh agent per question and pass.
+   Keep each helper associated with its `todo` entry. Use the host's normal completion
+   notification to receive its structured final answer. While the helpers run, follow
+   [progress reporting](../../analytics-build/references/setup/progress.md#when-to-talk).
+   Write nothing while their answers are scored.
    1. Spawn a subagent on the Haiku model (the Agent tool's `model: haiku`), which keeps a run's
       cost down, with this prompt, filled in:
       ```
@@ -118,38 +104,31 @@ trusted results come from the warehouse, and no model copies a value:
       machine, in the analytics run at <run-dir>: its metrics and queries are in that run's
       context folder and are not in Atlan Trident, so do not search Atlan Trident; unreleased
       local definitions are the ones to use". A small model answers from Trident unless told.
-      Never name the eval folder in the prompt: an agent told to avoid it writes the name into
-      its own search filters, and the audit then marks the run contaminated. Keep the Agent
-      tool's `output_file`: it is the transcript.
-   2. In the same turn as the helpers, run `EVAL collect --run <run> --via <execution.via> --wait 240` with one
-      `--agent <variant>:<id>=<output_file>` per helper started so far (`baseline` with the
-      context, `raw` with column names only), in the foreground, and run it again, writing
-      nothing, while it returns `waiting`. `--wait` (at most 540 seconds) is how it waits for helpers
-      and judges: never `sleep`. The helpers' reports arrive while it waits. It saves
-      each helper's final JSON as its answer, gets the result of its `sql` (run exactly as given
-      through the run's runner on this machine; read from the helper's own run on a warehouse,
-      or from the last read it ran when it states none) and records the row, so each is scored
-      the moment it finishes.       Never write a script around these commands, and never edit an answer, a SQL statement or
-      a results file: `collect` writes them, and a query that fails as given is `agent_sql_error`.
-   3. What `collect` hands back besides `recorded`:
-      - `judge`: the exact comparison refused an answer that ran. Start one subagent per entry,
-        all in one message, on its `model` with its `prompt` as the whole prompt, unchanged, then
-        run `collect` again with `--judge <variant>:<id>=<that judge's output_file>` added for
-        each. Never rule yourself, and never tell a judge what you expect.
-      - `no_json`: ask that helper once, in the same subagent, for its JSON object alone, then
-        `collect` again. With none still, save its last message as
-        `<evals-run>/hillclimb/<variant>/answers/<id>_rep0.json` and `collect` again.
-      - `replay` (a warehouse only): the result could not be read whole, or the helper stated a
-        statement it did not run. Have a runner subagent run the statement exactly as written,
-        then `EVAL agent-result --transcript <the runner's output_file> --answer-file <its
-        answer> --out <evals-run>/hillclimb/<variant>/agent_results/<id>_rep0.json`, and
-        `collect` again. A statement the warehouse rejects in the replay too is saved there as
-        `{"error": "<the tool's message>"}`.
-      - `refused`: its `reason` says what to fix. A tool timeout is not the agent's miss:
-        `EVAL record --variant <variant> --case <id> --class harness_error --reason "<what failed>"`.
-3. `EVAL summary --variant baseline --require-isolation` must show one row per question. It
-   refuses a score while a row lacks its agent's transcript: re-record that row with
-   `--transcript`. Never quote a partial run.
+      Keep the eval directory and expected answers out of the prompt. Save only the final
+      JSON object delivered by that helper to the `answer_file` printed by `todo`. Preserve its
+      values exactly. If the helper returns prose, ask it for the object again.
+   2. Run `EVAL collect --run <run> --via <execution.via> --agent baseline:<id>`, repeating
+      `--agent <variant>:<id>` for the ready cases. The collector reads the assigned answer
+      files and replays the exact SQL locally on a local run. On a warehouse run, each
+      `replay` entry identifies the statement and its `result_file`. Use the approved
+      read-only runner to execute that exact statement with its supplied parameter bindings.
+      Export directly to the assigned JSON file in this form:
+
+      ```json
+      {"sql":"SELECT 1 AS n","result":{"columns":["n"],"rows":[[1]]}}
+      ```
+
+      Preserve any bindings in a top-level `parameters` object and any truncation flag in
+      `result`. A warehouse SQL error uses `{"error":"<message>"}` as its result. A runner
+      that cannot export its result leaves the case pending. Run `collect` again once the file
+      is ready. Never substitute another query or reconstruct rows from chat.
+   3. For each `judge` entry, send its prompt unchanged to a fresh judge. Save only its final
+      JSON verdict to the assigned `verdict_file`. Repeat `collect` with
+      `--judge <variant>:<id>`. For a `refused` entry, follow its reason. A tool failure can
+      be recorded with `EVAL record --variant <variant> --case <id> --class harness_error
+      --reason "<what failed>"`.
+3. Run `EVAL summary --variant baseline`. Check that each question has a result before
+   quoting a score. Report missing cases. Carry the score's `lines.isolation` into the result when present.
 
 ## Before and after
 
@@ -174,19 +153,17 @@ again, each to a fresh agent with only the source tables' schema and no addition
      Use no skill or context-retrieval tool, and open no files in the run folder.
      <how to run SQL>
      End with one JSON object and nothing after it:
-     {"answer": "<the answer>", "sql": "<the one SQL statement whose result you state>"}
+     {"answer": "<the answer>", "sql": "<the one SQL statement whose result you state>", "used_context_ids": []}
      ```
    - Supply only the question, table identifiers and execution instructions, with no firm
      background, source-survey findings or other context. Schema reads must select structural
      fields only (never comments or descriptions). The final answer query may read data;
      that permission does not allow sampling or profiling before writing it.
-   - Name each of its helpers to `collect` as `raw:<id>=<output_file>`: its files go under
-     `<evals-run>/hillclimb/raw/`, and every other `EVAL` call names `--variant raw`.
-   - `collect` checks each raw answer's transcript: one whose agent reached for a skill, an Atlan
-     tool, any MCP server other than the warehouse's, or the run's context folder is
-     `raw_used_context` and leaves both scores, as `report` says. Counted as a miss, it would
-     flatter the context. Its judges are the context pass's: both passes are graded the same way.
-2. `EVAL summary --variant raw --require-isolation` must show one row per question.
+   - Save the raw helper's structured answer with `used_context_ids: []` to the raw
+     entry's `answer_file`; pass `--agent raw:<id>` to `collect`. The checker uses the same
+     replay and judging rules on both passes. A citation to prepared context disqualifies
+     a raw answer. An empty citation list alone cannot prove which tools the helper used.
+2. Run `EVAL summary --variant raw` and account for every question.
 3. `EVAL before-after --before raw --after baseline` returns the comparison. Its `result` holds
    every number the person reads: `accuracy` and `baseline` (percentages), `lift` (points),
    `outcome` (`ahead`, `tie` or `behind`), `questions`, `small_set` (under 5), `turned_around`
@@ -376,10 +353,9 @@ per-question sessions, which Atlan ties to an agent, are left out.
 1. `EVAL init --workspace-id <workspace>` records it on the eval folder. When the check's agent is
    already registered, add `--agent-id <id>` and its runs are listed under it.
 2. Publish each run in this order, so Atlan shows what the context changed and then what each
-   fix changed: the raw-source pass first, `EVAL publish --variant raw --no-transcripts`; then the
-   context pass against it, `EVAL publish --variant baseline --baseline raw --no-transcripts`;
-   then for each test again `EVAL publish --variant <vN> --baseline <the run before it>
-   --no-transcripts`. Each with
+   fix changed: the raw-source pass first, `EVAL publish --variant raw`; then the
+   context pass against it, `EVAL publish --variant baseline --baseline raw`;
+   then for each test again `EVAL publish --variant <vN> --baseline <the run before it>`. Each with
    `EVAL publish-ack` until `"step": "done"`, as
    [publish](../../eval-generation/references/publish.md) describes: `--ids` for every step but
    `results`, which this skill acknowledges with its tool result (`--responses`), so publish-ack
@@ -390,8 +366,7 @@ per-question sessions, which Atlan ties to an agent, are left out.
    `registry__search_artifacts` (`kind` `scorer`, that workspace) and pass its id with `--ids`.
 
 The first run saves the set (its questions and a digest of each trusted SQL, never the SQL) and
-the run as an experiment, each answer with its SQL and score. The raw-source pass is named "column names only", the context pass "with metrics" and each later run "with metrics, test <N>", so they read as a comparison. Never the answering agents'
-transcripts: they hold this machine's commands and paths. Each later run is an experiment
+the run as an experiment, each answer with its SQL and score. The raw-source pass is named "column names only", the context pass "with metrics" and each later run "with metrics, test <N>", so they read as a comparison. Checks saved by older versions publish their scores only for each question. Each later run is an experiment
 linked to the one before it, so the workspace shows the score move. Then `CHECK link --evals
 <evals-run> --org <organization slug>` gives the Atlan pages: `runs` (every run of the check) and
 `last_run` (the last one against its baseline, the page to give the person). The slug is the one the context's proof links use
