@@ -68,6 +68,13 @@ _TYPE_COLS = ("query_type", "statement_type")
 _OK_STATUS = {"success", "succeeded", "finished"}
 
 
+def _typed_cell(cell):
+    """One data_typed_array cell: its single typed value ({"str": "2"}), or None for {}."""
+    if isinstance(cell, dict) and cell:
+        return next(iter(cell.values()))
+    return None
+
+
 def _records(value) -> list:
     """Rows as dicts from any shape a warehouse tool, CLI or export returns them in."""
     if isinstance(value, str):
@@ -91,6 +98,11 @@ def _records(value) -> list:
     result = value.get("result") if isinstance(value.get("result"), dict) else {}
     cols = value.get("columns") or ((value.get("manifest") or {}).get("schema") or {}).get("columns")
     rows = value.get("rows") if isinstance(value.get("rows"), list) else (value.get("data_array") or result.get("data_array"))
+    # Databricks' SQL MCP connector returns PROTOBUF_ARRAY results as data_typed_array:
+    # one {"values": [{"str": "..."}, {}, ...]} per row, where an empty cell is NULL.
+    typed = value.get("data_typed_array") or result.get("data_typed_array")
+    if rows is None and isinstance(typed, list) and all(isinstance(r, dict) for r in typed):
+        rows = [[_typed_cell(c) for c in (r.get("values") or [])] for r in typed]
     # Snowflake's SQL API, as its MCP connector returns it: column names under
     # resultSetMetaData.rowType and rows as arrays under data, inside result_set or at the top.
     sf = value.get("result_set") if isinstance(value.get("result_set"), dict) else value
@@ -1311,6 +1323,17 @@ def selftest() -> dict:
         cmd_querylog(argparse.Namespace(src=[str(t / "snow.json")], dst=str(snow), append=False, limit=5000))
         ok("querylog reads a Snowflake connector result saved by the host",
            read_jsonl(snow) == [{"sql": "select 9 from t", "exec": 4, "users": 2}])
+        (t / "dbx-typed.json").write_text(json.dumps({"statement_id": "s", "status": {"state": "SUCCEEDED"},
+            "manifest": {"format": "PROTOBUF_ARRAY", "schema": {"columns": [{"name": "sql"}, {"name": "exec"},
+                                                                         {"name": "users"}]}},
+            "result": {"data_typed_array": [{"values": [{"str": "select 8 from t"}, {"str": "6"}, {"str": "2"}]},
+                                            {"values": [{"str": "select 7 from t"}, {"str": "1"}, {}]}]}}))
+        typed = t / "typed.jsonl"
+        cmd_querylog(argparse.Namespace(src=[str(t / "dbx-typed.json")], dst=str(typed), append=False, limit=5000))
+        typed_log = {r["sql"]: r for r in read_jsonl(typed)}
+        ok("querylog reads the Databricks SQL connector's data_typed_array result",
+           len(typed_log) == 2 and typed_log["select 8 from t"] == {"sql": "select 8 from t", "exec": 6, "users": 2}
+           and typed_log["select 7 from t"]["exec"] == 1)
         cmd_querylog(argparse.Namespace(src=[str(t / "export.csv")], dst=str(out), append=True, limit=5000))
         ok("querylog --append merges the next page", len(read_jsonl(out)) == 4 and read_jsonl(out)[0]["exec"] == 7)
         (t / "err.json").write_text(json.dumps({"isError": True, "content": [{"type": "text", "text": "permission denied"}]}))
