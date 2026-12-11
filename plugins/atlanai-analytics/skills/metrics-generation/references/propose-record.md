@@ -12,7 +12,7 @@ read the records under `improvements/metric/`.
 
 For a published metric, compare each ready record's `subject_id` and its field replacements
 with the drafted block edits. Compare each target and replacement value, including affected
-examples. A matching fix from an earlier plugin version or accuracy check already has an
+examples. A matching fix from an earlier plugin version already has an
 owner review. Give its name and file ID so the person can open it in metrics.
 
 If a proposal with an empty `subject_id` already proposes this `subject_name`, or the same
@@ -40,17 +40,3 @@ the definition's `version`. Studio sets the version when the person creates the 
 
 If no warehouse tool could test its SQL, or a table or column is assumed, say so in the
 `rationale`.
-
-## A refused save during an accuracy check
-
-Only the `accuracy-check` skill uses a file for an edit
-its user approved but could not save. For that file, keep the metric's `subject_id` and
-`subject_name`, `subject_kind` `metric`, `base_version_ordinal` and the head's
-`definition_sha256` as `base_content_hash`. Include `improvement_status` `ready`,
-`requested_by` `Atlan`, a one-line `summary`, the missed questions as `evidence.runs` and
-one change per field:
-
-`{"id": "chg_1", "op": {"op": "replace_field", "path": "<definition field, dotted>", "value": <its new value>}, "rationale": "...", "evidence": {"run_count": <questions showing it>}}`
-
-Skip an existing ready proposal with the same subject and change. Keep question text only
-in the evidence. Studio sets the version when the owner applies the change.

@@ -44,10 +44,8 @@ failed and, when the set gave a note, the question's `question_spec` in
 
 ## Apply the picked fixes
 
-The fixes ticked are the yes through the next score: apply only those, in order, then test the
-same questions again and ask nothing more until the score, unless a Trident write is refused. A
-question marked to reword stays in the set and in the score until its wording changes; say so in
-one line beside the next score. With nothing ticked, or Keep the score, end the check as usual.
+A question marked to reword stays in the set and in the score until its wording changes; say so
+in one line beside the next score. With nothing ticked, or Keep the score, end the check as usual.
 Never raise saved queries with the person.
 
 - **Context on this machine:** run `EDIT --evals <evals-run> --fix <n>` for each picked fix n, in order, as
@@ -56,21 +54,20 @@ Never raise saved queries with the person.
   A `next` of kind `judgement` (no number the check sees moved) asks you to check the change addresses the
   miss: say so in one line, or go back to the fixes card. A failing check keeps the old rule and is refused with its way
   on in `next`: do that, never the same edit again.
-- **Context in Atlan:** a ticked fix is the approval to apply and release it here. For each metric:
-  read its head (`registry__get_artifact`, `properties: []`) for `etag` and `version_ordinal`;
-  `ACC version --evals <evals-run> --run <run> --metric <name> --head-version <version_ordinal>`
-  gives the new version; send `registry__append_artifact_version` with that `metadata` as printed
-  and `if_match` the head's `etag`, then `registry__release_artifact` to `latest` unless the
-  workspace released it; then make the same change on this machine with `EDIT`. A refusal leaves
-  the change for its owner: write the proposal with `registry__create_artifact` as
-  `metrics-generation`'s proposal record describes (the missed questions as `evidence.runs`), give
-  the link to the proposal (`suggestion=<file id>`) and ask "Did you approve the fix in metrics?"
-  (Approved, test again; Not now). After approval, release and make the local change.
+  The fixes ticked are the yes through the next score. Test the same questions again and ask
+  nothing more until the score.
+- **Published metrics in Atlan Trident:** for each picked metric fix, use
+  `/analytics-agent:metrics-generation propose` and its workflow for a published metric. Use the
+  registered agent's Atlan Trident session that read the metric. If the check ran only in this
+  harness, ask for a qualifying session as that workflow describes. Use the missed questions
+  from that session as evidence and draft the block changes against the current head. Link the
+  agent's issue if it already carries the same fix. Otherwise preview and file an issue-mode
+  metric fix through the proposal workflow. Give the issue link and point to its paired test
+  for a calculation change. The metric's owner can review the fix and test, then accept and
+  release the fix from the metric page. End this accuracy check at the handoff.
 
 ## Test again
 
-[Test again](run.md#test-again) on the same eval folder, naming the new `version_ordinal`. When a
-question that uses the changed metric gets worse, withdraw that release with
-`registry__withdraw_release` and say so; a question on another metric that gets worse is the next
-fix's miss. With a miss left, the score ends the turn on its `reply_line` again. The result adds
-one line per version a fix released: "<metric> version <v> is released in <workspace>."
+For a fix on this machine, [test again](run.md#test-again) on the same eval folder, naming the new
+`version_ordinal`. A question on another metric that gets worse is the next fix's miss. With a
+miss left, the score ends the turn on its `reply_line` again.
