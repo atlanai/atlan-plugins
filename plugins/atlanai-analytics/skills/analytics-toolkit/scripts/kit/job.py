@@ -785,7 +785,8 @@ def reply(folder, job, result, move=None):
                 result.pop(key, None)
             result['next'] = {'kind': 'command', 'run': 'job tasks --synced',
                               'say': f'Before the card: set your task list to exactly this, with your task-list tool: '
-                                     f'{items}. Then run job tasks --synced, writing nothing; it gives the card. ' + TRACKER_ONLY}
+                                     f'{items}. It may already match; either way run job tasks --synced next, writing '
+                                     f'nothing, not even whether the list matched: it gives the card. ' + TRACKER_ONLY}
             st.pop('tasks', None)
     result.pop('_lead', None)
     if job.get('intent_improve') and (job['_flow']['questions'].get(result.get('id')) or {}).get('composed_by') == \

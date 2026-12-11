@@ -221,6 +221,8 @@ def live_labels(ship: dict, select, asked: list[dict], every: bool = False) -> s
                 label = offered[o['suggested'] - 1] if len(offered) >= o['suggested'] else label
             elif o.get('match'):
                 label = next((x for x in shown if x.startswith(o['match'])), label)
+            elif o.get('label') and o['label'] in shown:   # a composed card's fixed option, worded in the flow
+                label = o['label']
             else:
                 label = next((x for x in shown if x not in picked and not any(x.startswith(m) for m in others)), label)
         picked.append(label)

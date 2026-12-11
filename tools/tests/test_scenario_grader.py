@@ -2118,5 +2118,16 @@ class AcrossRuns(unittest.TestCase):
         self.assertEqual((agg['status'], agg['evidence']), ('n/a', 'no step selects where to keep it'))
 
 
+
+class RunnerClicksTheFixedLabel(unittest.TestCase):
+    """claude-1 (2026-12-10): a composed card's option worded in flow.json has a label and no match; the runner fell back
+    to the first option shown and answered "Ask it yourself" for Done."""
+
+    def test_a_composed_cards_fixed_option_is_clicked_by_its_label(self):
+        from grader.expect import shipped, live_labels
+        spec = yaml.safe_load((SCENARIOS / 'demo-improve-first-time' / 'scenario.yaml').read_text())
+        asked = [{'label': 'Ask it yourself'}, {'label': 'Open in Atlan'}, {'label': 'Done'}]
+        self.assertEqual(live_labels(shipped(spec, ROOT / 'plugins'), 'demo.improve.next.done', asked), 'Done')
+
 if __name__ == '__main__':
     unittest.main()

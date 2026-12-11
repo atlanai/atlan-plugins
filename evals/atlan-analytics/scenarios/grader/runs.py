@@ -191,8 +191,8 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
                     break   # a card got again later in the turn
                 native = res.get('ask_native')
                 if isinstance(native, dict) and any(c['name'] == 'AskUserQuestion' for c in t['calls']):
-                    # Through the question tool the person sees ask_native, not print.
-                    blocks.append(('question', asked({'input': {'questions': [native]}})))
+                    # Through the question tool the person sees ask_native, not print; a card set is several questions.
+                    blocks.append(('question', asked({'input': native if 'questions' in native else {'questions': [native]}})))
                 elif isinstance(res.get('print'), str):
                     blocks.append(('print', res['print']))
                 # A card a helper composed from the run (save, ready), or its closing message, called directly.

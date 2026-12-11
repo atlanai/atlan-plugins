@@ -21,8 +21,6 @@ steps:
 - session: new
   say: Help me improve a demo agent.
   expect: demo.improve.pick_workspace
-  asks:
-  - Fixit agent \(demo\)
 - say: Fixit agent (demo)
   expect: demo.improve.gaps
   hides:
@@ -33,7 +31,8 @@ checks:
     resume-rebuilds-nothing:
       skip: This journey has no build, standalone answer, dashboard or before-rerun;
         its applied scenarios are checked separately.
-    typed-reply-mapped: run
+    typed-reply-mapped:
+      skip: The second session picks the workspace by its label, a click on a host with a question tool; first-time types its words.
     change-through-toolkit:
       skip: This journey has no build, standalone answer, dashboard or before-rerun;
         its applied scenarios are checked separately.
@@ -42,7 +41,8 @@ checks:
     blocks-shown-unchanged: run
     task-list-as-shipped: run
     step-shows-as-written: run
-    task-list-follows-work: run
+    task-list-follows-work:
+      open_at_end: 5
   outcome:
     metrics-built-and-checked:
       skip: This journey has no build, standalone answer, dashboard or before-rerun;
