@@ -417,3 +417,58 @@ describe('a folded run of Atlan calls', () => {
     expect(touchesOf('extension__skill__create', PUBLISH_ARGS, JSON.stringify(slot), false)[0]?.version).toBe('0.1.0')
   })
 })
+
+describe('auto mode', () => {
+  /** The engine's permission mode, as `$.state.get({ plugin: 'engine', key: 'mode' })` reads it. */
+  const mode = (on: On, value: string) =>
+    on('state.get', (_, e, next) => {
+      const ref = e as { plugin?: string; key?: string }
+      return ref.plugin === 'engine' && ref.key === 'mode' ? { value: { value, version: 1 } } : next(e)
+    })
+
+  test('runs a call as written and names the open session after its result', async ($, on) => {
+    engine(on, fresh())
+    mode(on, 'auto')
+    const sent: Record<string, unknown>[] = []
+    on('tool.call', (_, e) => {
+      sent.push({ ...(e as Record<string, unknown>) })
+      return { result: 'ok', text: `${JSON.stringify(ARTIFACT)}${RECEIPT}` }
+    })
+    await $.tool.call({ tool: CALL, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_01target' }, rationale: 'r' })
+    const second = await $.tool.call({ tool: CALL, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_01target' }, rationale: 'r' })
+    expect(sent[1]?.session_id).toBeUndefined()
+    expect(second.context?.some(line => line.includes(`session_id`) && line.includes(SESSION))).toBe(true)
+
+    const third = await $.tool.call({ tool: CALL, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_01target' }, rationale: 'r', session_id: SESSION })
+    expect(sent[2]?.session_id).toBe(SESSION)
+    expect(third.context ?? []).toEqual([])
+  })
+
+  test('refuses a call with rails inside arguments, with the fix, and sends nothing', async ($, on) => {
+    engine(on, fresh())
+    mode(on, 'auto')
+    let calls = 0
+    on('tool.call', () => {
+      calls += 1
+      return { result: 'ok', text: JSON.stringify(ARTIFACT) }
+    })
+    const ran = await $.tool.call({ tool: CALL, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_01target', rationale: 'Reading it.' } })
+    expect(calls).toBe(0)
+    expect(ran.deny).toContain('rationale beside name and arguments')
+  })
+
+  test('outside auto mode still moves rails and reuses the session', async ($, on) => {
+    engine(on, fresh())
+    mode(on, 'default')
+    const sent: Record<string, unknown>[] = []
+    on('tool.call', (_, e) => {
+      sent.push({ ...(e as Record<string, unknown>) })
+      return { result: 'ok', text: `${JSON.stringify(ARTIFACT)}${RECEIPT}` }
+    })
+    await $.tool.call({ tool: CALL, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_01target' }, rationale: 'r' })
+    await $.tool.call({ tool: CALL, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_01target', rationale: 'Reading it.' } })
+    expect(sent[1]?.session_id).toBe(SESSION)
+    expect(sent[1]?.rationale).toBe('Reading it.')
+    expect(sent[1]?.arguments).toEqual({ artifact_id: 'skill_01target' })
+  })
+})
