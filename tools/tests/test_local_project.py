@@ -1,5 +1,6 @@
 """Project setup, source preservation and real read-only DuckDB query contracts."""
 import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -19,6 +20,23 @@ import context_contracts as mine
 from trident.powerbi_file import inspect_file, measure_type
 
 HAS_DUCKDB = importlib.util.find_spec('duckdb') is not None
+
+
+def execute_cli(run, raw, stdin=False, full=False):
+    path = run.root / 'request.json'
+    if not stdin:
+        path.write_text(raw, encoding='utf-8')
+    proc = subprocess.run([sys.executable, '-I', str(SCRIPTS / 'project.py'), '--run-dir', str(run.root),
+                           *(['--full'] if full else []), 'execute', '-' if stdin else str(path)], input=raw if stdin else None,
+                          capture_output=True, text=True)
+    if proc.stderr:
+        raise AssertionError(proc.stderr)
+    return proc.returncode, json.loads(proc.stdout)
+
+
+def sql_hash(query):
+    payload = {'sql': query['sql'], 'parameters': query.get('parameters', {})}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
 def model():
@@ -306,10 +324,12 @@ class DuckDBFlow(unittest.TestCase):
 
     def test_native_parameter_binding_executes_exact_value(self):
         query = {'sql': 'SELECT SUM(cost) AS value FROM site.work WHERE kind=$p0', 'parameters': {'p0': 'rework'}}
-        self.assertEqual(query['parameters'], {'p0': 'rework'})
-        answer = self.run.execute(query)
+        code, answer = execute_cli(self.run, json.dumps(query))
+        self.assertEqual(code, 0, answer)
         self.assertEqual(answer['rows'], [['14.75']])
         self.assertTrue(answer['columns'][0]['type'].startswith('DECIMAL'))
+        self.assertEqual((answer['sql'], answer['parameters'], answer['sql_hash']),
+                         (query['sql'], query['parameters'], sql_hash(query)))
 
     def test_publish_readback_restart_retrieve_fresh_answer(self):
         # The Atlan Trident transport is a test double; DuckDB execution is real.
@@ -476,9 +496,144 @@ class SQLiteFlow(unittest.TestCase):
         self.assertFalse((self.estate / 'prepared/analytics.sqlite').exists())
 
     def test_native_parameter_binding_executes_exact_value(self):
-        query = {'sql': 'SELECT SUM(cost) AS value FROM site.work WHERE kind=:p0', 'parameters': {'p0': 'rework'}}
-        self.assertEqual(query['parameters'], {'p0': 'rework'})
-        self.assertEqual(self.run.execute(query)['rows'], [[14.75]])
+        query = {'sql': 'SELECT SUM(cost) AS value FROM site.site.work WHERE kind=:p0', 'parameters': {'p0': 'rework'}}
+        for stdin in (False, True):
+            with self.subTest(stdin=stdin):
+                code, answer = execute_cli(self.run, json.dumps(query), stdin)
+                self.assertEqual(code, 0, answer)
+                self.assertEqual(answer['rows'], [[14.75]])
+                self.assertEqual((answer['sql'], answer['parameters'], answer['sql_hash']),
+                                 (query['sql'], query['parameters'], sql_hash(query)))
+
+    def test_execute_error_identifies_the_attempted_statement(self):
+        query = {'sql': 'SELECT missing FROM site.work WHERE kind=:kind', 'parameters': {'kind': 'build'}}
+        for stdin in (False, True):
+            with self.subTest(stdin=stdin):
+                code, error = execute_cli(self.run, json.dumps(query), stdin)
+                self.assertEqual((code, error['status']), (2, 'blocked'))
+                self.assertIn('SQLite could not complete the query', error['message'])
+                self.assertEqual((error['sql'], error['parameters'], error['sql_hash']),
+                                 (query['sql'], query['parameters'], sql_hash(query)))
+
+    def test_an_email_in_the_sql_or_bindings_stays_in_the_private_file(self):
+        # A request file the conversation never read: its statement reaches stdout only through the result.
+        address = 'person@example.test'
+        for field in ('sql', 'parameters'):
+            for column, outcome in (('COUNT(*)', 0), ('missing', 2)):
+                query = {'sql': f'SELECT {column} FROM site.work WHERE kind=:kind',
+                         'parameters': {'kind': address if field == 'parameters' else 'build'}}
+                if field == 'sql':
+                    query['sql'] += f" AND kind <> '{address}'"
+                for full in (False, True):
+                    with self.subTest(field=field, column=column, full=full):
+                        code, receipt = execute_cli(self.run, json.dumps(query), full=full)
+                        self.assertEqual(code, outcome, receipt)
+                        self.assertNotIn(address, json.dumps(receipt))
+                        self.assertTrue({'sql', 'parameters'}.isdisjoint(receipt))
+                        self.assertEqual(receipt['sql_hash'], sql_hash(query))
+                        if outcome:
+                            self.assertIn('Check SQL', receipt['message'])
+                        else:   # the count holds no address, so it still comes back
+                            self.assertEqual(receipt['rows'], [[0 if field == 'parameters' else 1]])
+                        path = Path(receipt['result_file'])
+                        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                        stored = json.loads(path.read_bytes())
+                        self.assertEqual({k: stored[k] for k in query}, query)
+
+    def test_rows_holding_an_email_stay_in_the_private_file(self):
+        query = {'sql': "SELECT 'person' || '@' || 'example.test' AS who, COUNT(*) AS n FROM site.work"}
+        for full in (False, True):
+            with self.subTest(full=full):
+                code, receipt = execute_cli(self.run, json.dumps(query), full=full)
+                self.assertEqual(code, 0, receipt)
+                self.assertNotIn('person@example.test', json.dumps(receipt))
+                self.assertTrue({'columns', 'rows', 'truncated'}.isdisjoint(receipt))
+                self.assertEqual((receipt['sql'], receipt['sql_hash']), (query['sql'], sql_hash(query)))
+                self.assertEqual(json.loads(Path(receipt['result_file']).read_bytes())['rows'],
+                                 [['person@example.test', 3]])
+
+    def test_long_gold_sql_keeps_its_one_row_answer(self):
+        with patch.object(sys, 'path', [str(SCRIPTS.parents[1] / 'accuracy-check/scripts'), *sys.path]):
+            from check import gold_local
+        sql = 'SELECT 1 /*' + 'padding ' * 800 + '*/'
+        result = gold_local(self.run.root, self.root, [{'id': 'q1', 'golden_sql': sql}])
+        self.assertEqual(result, {'ran': [{'id': 'q1', 'rows': 1, 'first': [1]}], 'failed': []})
+
+    def test_gold_keeps_a_count_and_drops_an_answer_holding_an_email(self):
+        with patch.object(sys, 'path', [str(SCRIPTS.parents[1] / 'accuracy-check/scripts'), *sys.path]):
+            from check import gold_local
+        records = [{'id': 'count', 'golden_sql': "SELECT COUNT(*) FROM site.work WHERE kind <> 'person@example.test'"},
+                   {'id': 'address', 'golden_sql': "SELECT 'person' || '@' || 'example.test'"}]
+        gold = gold_local(self.run.root, self.root, records)
+        self.assertEqual(gold['ran'], [{'id': 'count', 'rows': 1, 'first': [3]}])
+        self.assertEqual(gold['failed'], [{'id': 'address', 'why': 'the answer holds an email address: ask for a count instead'}])
+        self.assertNotIn('person@example.test', (self.root / 'eval/gold/count.json').read_text())
+
+    def test_failed_large_statement_keeps_bounded_receipt_and_error(self):
+        query = {'sql': 'SELECT missing FROM site.work WHERE kind=:kind', 'parameters': {'kind': 'k' * 8000}}
+        for full in (False, True):
+            with self.subTest(full=full):
+                code, receipt = execute_cli(self.run, json.dumps(query), stdin=True, full=full)
+                self.assertEqual((code, receipt['status']), (2, 'blocked'))
+                self.assertLessEqual(len(json.dumps(receipt).encode()) + 1, 4096)
+                self.assertTrue({'sql', 'parameters'}.isdisjoint(receipt))
+                self.assertIn('Check SQL', receipt['message'])
+                self.assertEqual(receipt['sql_hash'], sql_hash(query))
+                path = Path(receipt['result_file'])
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                self.assertTrue(all(json.loads(path.read_bytes())[k] == v for k, v in query.items()))
+
+    def test_failed_parameterless_query_keeps_its_hash_on_retry(self):
+        query = {'sql': 'SELECT value FROM site.other'}
+        code, refused = execute_cli(self.run, json.dumps(query))
+        self.assertEqual(code, 2)
+        self.run.bind(self.database, ['site.work', 'site.other'], 'site')
+        code, retry = execute_cli(self.run, json.dumps(query))
+        self.assertEqual((code, retry['rows']), (0, [[99]]))
+        self.assertEqual(refused['sql_hash'], retry['sql_hash'])
+
+    def test_failed_statement_bounds_a_long_parameter_diagnostic(self):
+        name = 'parameter_' + 'x' * 5000
+        query = {'sql': 'SELECT :' + name}
+        code, receipt = execute_cli(self.run, json.dumps(query), full=True)
+        self.assertEqual((code, receipt['status'], receipt['sql_hash']), (2, 'blocked', sql_hash(query)))
+        self.assertLessEqual(len(json.dumps(receipt).encode()) + 1, 4096)
+        self.assertIn('bindings', receipt['message'])
+        stored = json.loads(Path(receipt['result_file']).read_bytes())
+        self.assertEqual(stored['sql'], query['sql'])
+        self.assertIn(name, stored['message'])
+
+    def test_compact_execute_result_identifies_the_statement(self):
+        query = {'sql': "SELECT '" + 'x' * 80 + "' AS value FROM site.work"}
+        query['sql'] += ' CROSS JOIN site.work b CROSS JOIN site.work c CROSS JOIN site.work d'
+        code, answer = execute_cli(self.run, json.dumps(query))
+        self.assertEqual(code, 0, answer)
+        complete = json.loads(Path(answer['result_file']).read_text())
+        self.assertEqual(len(complete['rows']), 81)
+        for result in (complete, answer):
+            self.assertEqual((result['sql'], result['sql_hash']), (query['sql'], sql_hash(query)))
+
+    def test_compact_execute_keeps_oversized_statement_in_private_result(self):
+        parameters = {f'kind_{n}': f'category_{n}' for n in range(200)}
+        bindings = ', '.join(':' + name for name in parameters)
+        query = {'sql': f'SELECT COUNT(*) FROM site.work WHERE kind IN ({bindings})', 'parameters': parameters}
+        code, answer = execute_cli(self.run, json.dumps(query), stdin=True)
+        self.assertEqual(code, 0)
+        self.assertLessEqual(len(json.dumps(answer).encode()) + 1, 4096)
+        self.assertTrue({'sql', 'parameters'}.isdisjoint(answer))
+        self.assertEqual(answer['sql_hash'], sql_hash(query))
+        receipt = Path(answer['result_file'])
+        self.assertEqual(receipt.stat().st_mode & 0o777, 0o600)
+        complete = json.loads(receipt.read_bytes())
+        self.assertTrue(all(complete[k] == v for k, v in query.items()))
+        self.assertEqual(complete['sql_hash'], answer['sql_hash'])
+
+    def test_stdin_and_file_enforce_the_same_request_limits(self):
+        for raw in ('{', '[]', '{"sql":"SELECT 1","padding":"' + 'é' * 2_000_000 + '"}'):
+            with self.subTest(length=len(raw)):
+                file_result = execute_cli(self.run, raw)
+                self.assertEqual(file_result[0], 2)
+                self.assertEqual(execute_cli(self.run, raw, stdin=True), file_result)
 
     def test_publish_readback_restart_retrieve_fresh_answer(self):
         import sqlite3

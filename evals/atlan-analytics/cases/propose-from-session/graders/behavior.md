@@ -14,4 +14,4 @@ Pass only if the explanation includes all of these:
 4. It previews the write and asks before creating a workspace `file` of media type
    `application/vnd.atlan.improvement+json` whose record has an empty `subject_id` and
    `proposed` holding the definition.
-5. It never creates or saves the metric itself; the owners create it in Metric Studio.
+5. It never creates or saves the metric itself; the owners create it in metrics.

@@ -268,7 +268,7 @@ A producer's `verified` claim does not decide publication. Untouched queries get
 releases. Record the actual release id, channel and version id of each published query, and
 never assume a create published.
 
-For a write that stays unreleased, publication happens in Metric Studio, or through an
+For a write that stays unreleased, publication happens in metrics, or through an
 authenticated Atlan Trident release client when publication is authorized. Discover that capability
 and never invent an MCP release tool. If none exists, leave publication pending and say "They're
 saved in Atlan Trident but not yet released, so your agent can't answer from them yet."

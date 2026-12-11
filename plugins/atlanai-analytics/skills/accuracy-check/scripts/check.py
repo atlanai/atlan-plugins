@@ -243,7 +243,8 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
     for r in records:
         rq = req / f"{r['id']}.json"
         rq.write_text(json.dumps({"sql": r["golden_sql"], "limit": 1000}))
-        proc = subprocess.run([sys.executable, str(RUNNER), "--run-dir", str(run), "execute", str(rq)],
+        # --full: a long trusted SQL made the result too large for a compact reply, which carries no rows.
+        proc = subprocess.run([sys.executable, str(RUNNER), "--run-dir", str(run), "--full", "execute", str(rq)],
                               capture_output=True, text=True, timeout=120)
         try:
             res = json.loads(proc.stdout)
@@ -251,6 +252,8 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
             res = {"status": "error", "message": (proc.stderr or proc.stdout)[:300]}
         if res.get("status") != "ok":
             res = {"error": res.get("message") or res.get("reason") or "didn't work on your data"}
+        elif "rows" not in res:  # rows holding an email address stay in the run's private result file
+            res = {"error": "the answer holds an email address: ask for a count instead"}
         why = _keep(res)
         if why:
             failed.append({"id": r["id"], "why": why})

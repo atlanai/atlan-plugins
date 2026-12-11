@@ -42,7 +42,8 @@ plugin when the dispatcher reports missing module files.
   on this machine, or save them to Atlan Trident?"). Then show the definition and its check status
   and stop.
 
-Every operation needs a survey. With none in the run, run `source-survey` `inventory` first.
+For `propose` on a published metric, start with [the proposal workflow](references/propose.md).
+Other operations need a survey. With none in the run, run `source-survey` `inventory` first.
 
 ## Operations
 
