@@ -1,0 +1,305 @@
+[
+  {
+    "name": "a_filter_with_no_operator_rule_refuses",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c5",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "units_sold",
+          "aggregation": "sum",
+          "formula": null,
+          "formula_language": null
+        }
+      ],
+      "filters": [
+        {
+          "stage": "dimension",
+          "column": "channel",
+          "op": "regex_match",
+          "value": "RET.*",
+          "scope": "ws",
+          "evidence": "visual-usage"
+        }
+      ],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "",
+    "expect_coverage": "refused",
+    "rules_used": [
+      "agg.sum"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "channel",
+        "units_sold"
+      ]
+    }
+  },
+  {
+    "name": "grouped_sum_with_context_filter",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c1",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "department"
+      ],
+      "measures": [
+        {
+          "name": "units_sold",
+          "aggregation": "sum",
+          "formula": null,
+          "formula_language": null
+        }
+      ],
+      "filters": [
+        {
+          "stage": "context",
+          "column": "channel",
+          "op": "eq",
+          "value": "RETAIL",
+          "scope": "ws",
+          "evidence": "visual-usage"
+        }
+      ],
+      "top_n": 10,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.department,\n       SUM(t.units_sold) AS units_sold\nFROM   (\n    SELECT *\n    FROM   retail.fct_sales\n    WHERE  channel = 'RETAIL'\n  ) t\nGROUP BY t.department\nORDER BY units_sold DESC\nLIMIT 10",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "agg.sum",
+      "op.eq"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "channel",
+        "department",
+        "units_sold"
+      ]
+    }
+  },
+  {
+    "name": "join_reaches_a_grouping_column",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c3",
+      "warehouse_tables": [
+        "retail.fct_sales",
+        "retail.dim_dept"
+      ],
+      "group_by": [
+        "department_name"
+      ],
+      "measures": [
+        {
+          "name": "units_sold",
+          "aggregation": "sum",
+          "formula": null,
+          "formula_language": null
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "department_key",
+          "to_table": "retail.dim_dept",
+          "to_column": "department_key",
+          "cardinality": "M:1",
+          "kind": "relationship"
+        }
+      ]
+    },
+    "expect_sql": "SELECT j1.department_name,\n       SUM(t.units_sold) AS units_sold\nFROM   retail.fct_sales t\nLEFT JOIN retail.dim_dept j1 ON j1.department_key = t.department_key\nGROUP BY j1.department_name",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "agg.sum"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "department_key",
+        "units_sold"
+      ],
+      "retail.dim_dept": [
+        "department_key",
+        "department_name"
+      ]
+    }
+  },
+  {
+    "name": "multi_value_filter_becomes_an_in_list",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c6",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "units_sold",
+          "aggregation": "sum",
+          "formula": null,
+          "formula_language": null
+        }
+      ],
+      "filters": [
+        {
+          "stage": "dimension",
+          "column": "season_code",
+          "op": "in",
+          "value": [
+            "AW25",
+            "SS25"
+          ],
+          "scope": "ws",
+          "evidence": "visual-usage"
+        }
+      ],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT SUM(t.units_sold) AS units_sold\nFROM   retail.fct_sales t\nWHERE  t.season_code IN ('AW25', 'SS25')",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "agg.sum",
+      "op.in"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "season_code",
+        "units_sold"
+      ]
+    }
+  },
+  {
+    "name": "sql_measure_joins_each_role_on_every_key_column",
+    "dialect": "snowflake",
+    "unit": {
+      "unit_id": "sv-domestic-legs",
+      "warehouse_tables": [
+        "TRAVEL.OPS.FCT_LEG"
+      ],
+      "group_by": [],
+      "filters": [],
+      "top_n": null,
+      "measures": [
+        {
+          "name": "domestic_legs",
+          "aggregation": null,
+          "formula_language": "sql",
+          "home_table": "leg",
+          "formula": "COUNT_IF(dep.COUNTRY = arr.COUNTRY AND leg.STATUS <> 'leg.void')"
+        }
+      ],
+      "join_graph": [
+        {
+          "from_table": "TRAVEL.OPS.FCT_LEG",
+          "from_column": "DEP_CODE",
+          "to_table": "TRAVEL.OPS.DIM_PORT",
+          "to_column": "CODE",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "name": "leg_dep",
+          "from_role": "leg",
+          "to_role": "dep",
+          "columns": [
+            {
+              "from_column": "DEP_CODE",
+              "to_column": "CODE"
+            },
+            {
+              "from_column": "DEP_REGION",
+              "to_column": "REGION"
+            }
+          ]
+        },
+        {
+          "from_table": "TRAVEL.OPS.FCT_LEG",
+          "from_column": "ARR_CODE",
+          "to_table": "TRAVEL.OPS.DIM_PORT",
+          "to_column": "CODE",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "name": "leg_arr",
+          "from_role": "leg",
+          "to_role": "arr",
+          "columns": [
+            {
+              "from_column": "ARR_CODE",
+              "to_column": "CODE"
+            },
+            {
+              "from_column": "ARR_REGION",
+              "to_column": "REGION"
+            }
+          ]
+        }
+      ]
+    },
+    "logical": {
+      "leg": "TRAVEL.OPS.FCT_LEG",
+      "dep": "TRAVEL.OPS.DIM_PORT",
+      "arr": "TRAVEL.OPS.DIM_PORT"
+    },
+    "columns": {
+      "TRAVEL.OPS.FCT_LEG": [
+        "dep_code",
+        "dep_region",
+        "arr_code",
+        "arr_region",
+        "status"
+      ],
+      "TRAVEL.OPS.DIM_PORT": [
+        "code",
+        "region",
+        "country"
+      ]
+    },
+    "expect_sql": "SELECT COUNT_IF(j1.COUNTRY = j2.COUNTRY AND t.STATUS <> 'leg.void') AS domestic_legs\nFROM   TRAVEL.OPS.FCT_LEG t\nLEFT JOIN TRAVEL.OPS.DIM_PORT j1 ON j1.CODE = t.DEP_CODE AND j1.REGION = t.DEP_REGION\nLEFT JOIN TRAVEL.OPS.DIM_PORT j2 ON j2.CODE = t.ARR_CODE AND j2.REGION = t.ARR_REGION",
+    "expect_coverage": "translated",
+    "rules_used": []
+  },
+  {
+    "name": "time_intelligence_is_declared_not_approximated",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c4",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "Units Sold LY",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[units_sold]), SAMEPERIODLASTYEAR('Date'[Date]))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "",
+    "expect_coverage": "refused",
+    "rules_used": [
+      "dax.calculate"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "units_sold"
+      ]
+    }
+  }
+]
