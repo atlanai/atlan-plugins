@@ -150,42 +150,39 @@ class DashboardPublication(unittest.TestCase):
             self.pub.next("another-plan")
 
 
-class HostTranscripts(unittest.TestCase):
-    def parse(self, events):
-        import analytics_eval
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "transcript.jsonl"
-            path.write_text("\n".join(json.dumps(e) for e in events))
-            return analytics_eval.parse_transcript(path)
-
-    def test_codex_answer_and_read_tools_are_retained(self):
-        result = self.parse([
-            {"type": "item.completed", "item": {"type": "mcp_tool_call", "id": "call_demo",
-             "tool": "mcp__call_read_tool", "arguments": {"name": "registry__get_artifact", "arguments": {"artifact_id": "metric_demo", "channel": "latest"}}, "result": {"value": 1}}},
-            {"type": "item.completed", "item": {"type": "agent_message", "text": "An answer"}},
-        ])
-        self.assertGreater(result["assistant_messages"], 0)
-        self.assertEqual(result["tool_calls"], 1)
-        self.assertEqual(result["contaminated"], [])
-
-    def test_codex_shell_and_gold_reads_are_contaminated(self):
-        for item in [
-            {"type": "command_execution", "command": "cat eval/answers.jsonl"},
-            {"type": "mcp_tool_call", "tool": "registry__get_artifact", "arguments": {"artifact_id": "dataset_record_synthetic12345"}},
-        ]:
-            self.assertTrue(self.parse([{"type": "item.completed", "item": item}])["contaminated"])
-
-    def test_codex_rollout_functions_and_no_tool_flags(self):
+class IsolatedQuestionOutputs(unittest.TestCase):
+    def test_hosts_request_only_the_final_answer(self):
         import analytics_case
-        result = self.parse([{"type": "response_item", "payload": {"type": "function_call", "call_id": "c",
-                              "name": "exec_command", "arguments": '{"cmd":"cat answers.jsonl"}'}}])
-        self.assertTrue(result["contaminated"])
         from unittest.mock import patch
-        with patch("analytics_case.shutil.which", return_value="/host/codex"):
-            args = analytics_case.command("codex", Path("/tmp/example"), Path("/tmp/example/answer.json"))
-        self.assertIn("--ignore-user-config", args)
-        self.assertIn("read-only", args)
-        self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", args)
+        with patch("analytics_case.shutil.which", side_effect=lambda host: "/host/" + host):
+            codex = analytics_case.command("codex", Path("/tmp/example"), Path("/tmp/example/answer.json"))
+            claude = analytics_case.command("claude", Path("/tmp/example"), Path("/tmp/example/answer.json"))
+        self.assertIn("--ignore-user-config", codex)
+        self.assertIn("read-only", codex)
+        self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", codex)
+        self.assertIn("--output-last-message", codex)
+        self.assertNotIn("--json", codex)
+        self.assertEqual(claude[claude.index("--output-format") + 1], "json")
+        self.assertNotIn("--verbose", claude)
+        self.assertIn("--no-session-persistence", claude)
+
+    def test_claude_run_saves_the_answer_and_receipt_only(self):
+        import analytics_case
+        import subprocess
+        from unittest.mock import patch
+        answer = {"answer": "Three", "sql": "select 3", "used_context_ids": [], "parameters": []}
+        result = subprocess.CompletedProcess(["claude"], 0, stdout=json.dumps(
+            {"type": "result", "structured_output": answer}), stderr="private diagnostic")
+        with tempfile.TemporaryDirectory() as folder, patch("analytics_case.shutil.which", return_value="/host/claude"), \
+                patch("analytics_case.subprocess.run", return_value=result):
+            output = Path(folder).resolve() / "answers"
+            context = [{"id": "metric_example", "release_id": "release_example", "definition": {}}]
+            record = analytics_case.run_case("claude", context, "How many?", output)
+            self.assertEqual({p.name for p in output.iterdir()}, {"run.json", "answer.json"})
+            self.assertEqual(json.loads((output / "answer.json").read_text())["answer"], "Three")
+            self.assertNotIn("private diagnostic", (output / "run.json").read_text())
+            self.assertNotIn("tools_used", json.loads((output / "run.json").read_text()))
+            self.assertNotIn("transcript", record)
 
     def test_question_runner_refuses_draft_and_gold_fields(self):
         import analytics_case
@@ -220,6 +217,43 @@ class LivePublicationContracts(unittest.TestCase):
         body = call["arguments"]["items"][0]
         self.assertNotIn("model_id", body)
         self.assertEqual(body["subject_kind"], "agent")
+
+    def test_legacy_run_exports_only_scores_and_leaves_old_traces_unread(self):
+        import analytics_eval as ev
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            pr = ev.Proj(folder)
+            variant = "baseline"
+            marker = "private-chat-sentinel"
+            ev.dump_json(pr.p("state.json"), {"slug": "check", "ids": {"workspace_id": "workspace_example",
+                "agent_id": "agent_example", "experiments": {variant: "experiment_example"},
+                "scorer_id": "scorer_example", "eval_dataset_id": "dataset_example"}})
+            ev.dump_json(pr.p("eval", "records.json"), {"one": "dataset_record_example"})
+            pr.p("eval", "cases.jsonl").write_text(json.dumps({"case_id": "one", "question": "How many?"}) + "\n")
+            row = {"prompt_id": "one", "prompt": marker, "rep": 0, "grade": {"pass": 1}, "class": "pass",
+                   "answer": marker, "sql": marker, "used_context_ids": [marker]}
+            vd = pr.vdir(variant)
+            (vd / "results.jsonl").write_text(json.dumps(row) + "\n")
+            ev.dump_json(vd / "traces" / "one_rep0.json", [{"role": "assistant", "content": marker}])
+            ev.dump_json(vd / "publish.json", {"sessions": {"one_rep0": {"id": "session_example"}},
+                "results": {}, "pending": {"step": "messages", "calls": [{"body": marker}]}})
+            original_open = Path.open
+
+            def guarded_open(path, *args, **kwargs):
+                if "traces" in path.parts:
+                    self.fail("Publishing opened a legacy trace")
+                return original_open(path, *args, **kwargs)
+
+            with patch.object(Path, "open", guarded_open):
+                result = ev.cmd_publish(SimpleNamespace(dir=folder, variant=variant, sessions_only=False,
+                    workspace=None, agent_id=None, resend=True, baseline=None))
+            self.assertEqual(result["step"], "results")
+            self.assertNotIn(marker, json.dumps(result))
+            item = result["calls"][0]["arguments"]["items"][0]
+            self.assertEqual(item["input"], {"question": "How many?"})
+            self.assertEqual(item["scores"], {"result_match": 1.0})
+            self.assertNotIn(marker, (vd / "publish.json").read_text())
 
 class ReleasedContextEvidence(unittest.TestCase):
     def test_host_citations_are_pinned_to_supplied_releases_and_deduplicated(self):

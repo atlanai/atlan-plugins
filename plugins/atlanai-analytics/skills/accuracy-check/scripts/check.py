@@ -7,7 +7,7 @@ from) and "note" (the rule the SQL encodes). A generated set and a brought one l
 
     python3 check.py start --project <project> [--run <run-dir>]
     python3 check.py load --project <project> --file <set.jsonl> [--run <run-dir>]
-    python3 check.py gold --evals <eval-dir> [--transcript <file> ...]
+    python3 check.py gold --evals <eval-dir>
     python3 check.py show --evals <eval-dir>
     python3 check.py confirm --evals <eval-dir>
     python3 check.py edit --evals <eval-dir> --question <number> --text "<new wording>"
@@ -21,8 +21,8 @@ project holds. `load` puts a set in a fresh eval folder in .atlan-analytics/eval
 trusted answer. On a run bound to a local database it runs each trusted SQL there and sets the
 questions up for scoring. On a warehouse run nothing on this machine can run SQL, so `load` writes
 each trusted SQL to a file and returns `pending_gold`: the host runs each one with the warehouse
-query tool, and `gold` reads the results (from the transcript of the agent that ran them, or from
-result files) and sets the questions up for scoring. `link` gives the Atlan pages of a saved check:
+query tool, which exports its result to the case's result file. `gold` reads those files and sets
+the questions up for scoring. `link` gives the Atlan pages of a saved check:
 the agent's runs and the last run. `next`, after the result, names what to add next from what the
 run could not read or left out. Every command prints one JSON object; exit 2 means something
 the person must supply. Standard library only.
@@ -45,6 +45,7 @@ import python_version  # noqa: E402
 python_version.require()
 
 from eval_runs import Blocked, execution, find_run, fix_problem, load, questions, questions_chip, questions_folder, run_of, set_key, use_case  # noqa: E402,F401  (fix_problem: ACC fixes)
+import analytics_eval as harness  # noqa: E402
 from run_facts import report_name  # noqa: E402
 import layout  # noqa: E402
 from accuracy import CHECK_TASKS, with_tasks  # noqa: E402  (this skill's own task-list items)
@@ -243,7 +244,7 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
     for r in records:
         rq = req / f"{r['id']}.json"
         rq.write_text(json.dumps({"sql": r["golden_sql"], "limit": 1000}))
-        proc = subprocess.run([sys.executable, str(RUNNER), "--run-dir", str(run), "execute", str(rq)],
+        proc = subprocess.run([sys.executable, str(RUNNER), "--run-dir", str(run), "--full", "execute", str(rq)],
                               capture_output=True, text=True, timeout=120)
         try:
             res = json.loads(proc.stdout)
@@ -261,39 +262,38 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
     return {"ran": out, "failed": failed}
 
 
-def gold_host(ev: pathlib.Path, records: list, transcripts: list) -> dict:
-    """Read each trusted SQL's result as the host ran it on the warehouse: a result file saved at
-    eval/gold-in/<id>.json (whatever shape the warehouse tool or CLI returned), else the result of
-    the tool call that ran exactly that SQL in one of the transcripts. No model copies a value."""
-    import analytics_eval as harness
-    gdir, inbox = ev / "eval" / "gold", ev / "eval" / "gold-in"
+def gold_host(ev: pathlib.Path, records: list) -> dict:
+    """Read only the query exports designated for this set by CHECK load."""
     out, failed, missing = [], [], []
     for r in records:
-        res, why, source = None, "no result came back", None
-        given = inbox / f"{r['id']}.json"
-        if given.is_file():
-            res, source = harness.normalize_result(given.read_text()), "file"
-        else:
-            for t in transcripts:
-                got, reason = harness.transcript_result(t, r["golden_sql"])
-                if got is not None:
-                    res, source = got, "transcript"
-                    break
-                why = reason
-        if res is None and re.search(r"truncated|capped the rows", why):
-            # It ran, and returned more rows than one response holds: too many to compare whole.
-            failed.append({"id": r["id"], "why": "too many rows to compare in one answer"})
-            continue
-        if res is None:  # the SQL was not run as written: not the question's fault, so it is not dropped
-            missing.append({"id": r["id"], "why": why})
-            continue
+        case = r["id"]
+        try:
+            harness.artifact_name(case)
+            given = harness.eval_path(ev, pathlib.Path("eval", "gold-in", f"{case}.json"))
+            if not given.is_file():
+                missing.append({"id": case, "why": "no query result file yet"})
+                continue
+            exported = harness.result_json(given)
+            # A plain connector export uses the case's assigned filename. A replay envelope
+            # additionally binds that result to the exact statement on the frozen question.
+            if isinstance(exported, dict) and "sql" in exported and "result" in exported:
+                res = harness.read_replay(given, r["golden_sql"])
+            else:
+                res = harness.saved_query_result(exported)
+        except (harness.Blocked, ValueError, OSError, TypeError, AttributeError) as exc:
+            raise Blocked(f"Cannot read the query export for {case}. Save the warehouse result "
+                          "as JSON at its assigned result_file, then run gold again.") from exc
         why = _keep(res)
         if why:
             failed.append({"id": r["id"], "why": why})
             continue
-        gold = {"columns": res.get("columns") or [], "rows": res["rows"], "source": source,
+        gold = {"columns": res.get("columns") or [], "rows": res["rows"], "source": "file",
                 "ran_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
-        dump(gdir / f"{r['id']}.json", gold)
+        try:
+            target = harness.eval_path(ev, pathlib.Path("eval", "gold", f"{case}.json"))
+        except harness.Blocked as exc:
+            raise Blocked(f"The gold output for {case} must stay in this eval folder.") from exc
+        dump(target, gold)
         out.append({"id": r["id"], "rows": len(gold["rows"]), "first": gold["rows"][0][:4]})
     return {"ran": out, "failed": failed, "missing": missing}
 
@@ -309,6 +309,7 @@ def stage(ev: pathlib.Path, slug: str) -> None:
 
 def read_set(src: pathlib.Path) -> list:
     rows = []
+    ids = set()
     for n, line in enumerate(src.read_text().splitlines(), 1):
         if not line.strip():
             continue
@@ -316,8 +317,16 @@ def read_set(src: pathlib.Path) -> list:
             r = json.loads(line)
         except json.JSONDecodeError:
             raise Blocked(f"{src.name} line {n} is not JSON.")
-        if not (r.get("question") and r.get("sql")):
+        if not isinstance(r, dict) or not all(isinstance(r.get(key), str) and r[key].strip()
+                                              for key in ("question", "sql")):
             raise Blocked(f"{src.name} line {n} needs a question and its SQL.")
+        try:
+            case = harness.artifact_name(str(r.get("id") or f"q{len(rows) + 1}"))
+        except harness.Blocked as exc:
+            raise Blocked(f"{src.name} line {n} needs an id suitable for a result filename.") from exc
+        if case.casefold() in ids:
+            raise Blocked(f"{src.name} line {n} repeats a question id.")
+        ids.add(case.casefold())
         rows.append(r)
     if not rows:
         raise Blocked(f"{src.name} holds no questions.")
@@ -522,6 +531,7 @@ def cmd_load(a) -> dict:
     # A warehouse run: the host runs each trusted SQL. Keep the plan so `gold` can finish it.
     dump(ev / "work" / "load.json", plan)
     pending = []
+    (ev / "eval" / "gold-in").mkdir(parents=True, exist_ok=True)
     for r in records:
         sql = ev / "eval" / "requests" / f"{r['id']}.sql"
         sql.parent.mkdir(parents=True, exist_ok=True)
@@ -529,9 +539,9 @@ def cmd_load(a) -> dict:
         pending.append({"id": r["id"], "sql_file": str(sql), "result_file": str(ev / "eval" / "gold-in" / f"{r['id']}.json")})
     return {"status": "pending_gold", "run": str(run), "evals": str(ev), "set": src.stem, "execution": how,
             "questions": len(records), "pending": pending,
-            "next": "Run each sql_file exactly as written with the warehouse query tool, then `check.py gold "
-                    "--evals <evals>` with the transcript of the agent that ran them, or with each raw result "
-                    "saved to its result_file."}
+            "next": "Run each sql_file exactly as written with the read-only warehouse tool or CLI. Export "
+                    "the complete JSON response directly to its result_file, then run `check.py gold --evals <evals>`. "
+                    "If the runner cannot export the result, report the check as pending."}
 
 
 def dropped_before(project: pathlib.Path, run: pathlib.Path, name: str) -> set:
@@ -553,14 +563,11 @@ def cmd_gold(a) -> dict:
         raise Blocked(f"No pending set in {ev}: run `check.py load` first.")
     if (ev / "work" / "spec.json").is_file():
         raise Blocked(f"The set in {ev} is already set up for scoring.")
-    for t in a.transcript or []:
-        if not pathlib.Path(t).is_file():
-            raise Blocked(f"No transcript at {t}.")
-    ran = gold_host(ev, plan["records"], a.transcript or [])
+    ran = gold_host(ev, plan["records"])
     if ran["missing"] and not a.allow_missing:
         raise Blocked("No result yet for " + "; ".join(f"{m['id']}: {m['why']}" for m in ran["missing"]) +
-                      ". Run each one's sql_file exactly as written and pass that transcript, or save its raw "
-                      "result to eval/gold-in/<id>.json, then run `gold` again.")
+                      ". Run each sql_file exactly as written and export the query result to its assigned "
+                      "result_file, then run `gold` again.")
     ran["failed"] += [{"id": m["id"], "why": "not tested: " + m["why"]} for m in ran["missing"]]
     return finish(ev, plan, ran)
 
@@ -933,7 +940,6 @@ def main(argv=None) -> int:
     c.set_defaults(func=cmd_load)
     c = s.add_parser("gold", help="a warehouse run: read the trusted results the host ran, ready to score")
     c.add_argument("--evals", required=True)
-    c.add_argument("--transcript", action="append", help="transcript of the agent that ran the trusted SQL")
     c.add_argument("--allow-missing", action="store_true",
                    help="drop a question whose trusted SQL has no result, instead of stopping")
     c.set_defaults(func=cmd_gold)

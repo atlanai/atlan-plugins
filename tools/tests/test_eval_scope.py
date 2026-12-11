@@ -70,19 +70,6 @@ class ScopeTest(unittest.TestCase):
             "metric_refs_by_vq": {"h-tix": ["tickets"]}}))
         return run
 
-    @staticmethod
-    def transcript(path: Path, calls: list) -> Path:
-        """A subagent transcript: each (sql, result text, is_error) as a tool call and its result."""
-        lines = []
-        for i, (sql, text, bad) in enumerate(calls):
-            lines.append({"type": "assistant", "message": {"role": "assistant", "content": [
-                {"type": "tool_use", "id": f"t{i}", "name": "mcp__wh__sql_exec_tool", "input": {"sql": sql}}]}})
-            lines.append({"type": "user", "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": f"t{i}", "is_error": bad,
-                 "content": [{"type": "text", "text": text}]}]}})
-        path.write_text("".join(json.dumps(l) + "\n" for l in lines))
-        return path
-
     def scope(self, *args) -> dict:
         out = subprocess.run([sys.executable, str(SCOPE), *args], capture_output=True, text=True)
         return json.loads(out.stdout)
@@ -896,7 +883,7 @@ class ScopeTest(unittest.TestCase):
         scope = json.loads((Path(res["gen"]) / "scope.json").read_text())
         self.assertEqual(scope["pool"]["h-tix"]["metrics"], ["tickets"])
 
-    def test_a_warehouse_set_waits_for_results_the_host_ran_and_reads_them_from_the_transcript(self) -> None:
+    def test_a_warehouse_set_accepts_only_its_assigned_result_files(self) -> None:
         wh = self.warehouse_run()
         sets = self.tmp / ".atlan-analytics" / "evals" / "sets"
         sets.mkdir(parents=True)
@@ -915,35 +902,31 @@ class ScopeTest(unittest.TestCase):
             **({"data": rows} if rows else {}),
             "resultSetMetaData": {"numRows": len(rows), "partitionInfo": [{"rowCount": len(rows)}],
                                   "rowType": [{"name": c} for c in cols]}}})
-        # a: Snowflake's own shape, whitespace differs. b: no rows. c: changed on the way. d: failed.
-        t = self.transcript(self.tmp / "runner.jsonl", [
-            ("select count(*) as n from t", snow(["N"], [["42"]]), False),
-            ("select count(*) from t where open", snow(["C"], []), False),
-            ("select wk, count(*) from t group by 1 limit 10", snow(["WK", "C"], [["w1", "3"]]), False),
-            ("select count(*) from reopens", "SQL compilation error", True)])
-        stuck = self.check("gold", "--evals", str(ev), "--transcript", str(t))
+        inbox = [Path(p["result_file"]) for p in res["pending"]]
+        inbox[0].parent.mkdir(parents=True, exist_ok=True)
+        inbox[0].write_text(snow(["N"], [["42"]]))
+        inbox[1].write_text(snow(["C"], []))
+        inbox[3].write_text(json.dumps({"error": "SQL compilation error"}))
+        stuck = self.check("gold", "--evals", str(ev))
         self.assertEqual(stuck["status"], "BLOCKED")
         self.assertIn("c:", stuck["reason"])
-        # c's raw result saved to its result file, as a host saves a large tool result; d's error too.
-        Path(res["pending"][2]["result_file"]).parent.mkdir(parents=True)
-        Path(res["pending"][2]["result_file"]).write_text(json.dumps([{"type": "text", "text": snow(["WK", "C"], [["w1", "3"], ["w2", "5"]])}]))
-        Path(res["pending"][3]["result_file"]).write_text(json.dumps({"error": "SQL compilation error"}))
+        inbox[2].write_text(snow(["WK", "C"], [["w1", "3"], ["w2", "5"]]))
         real_stage = check.stage
         check.stage = lambda ev, slug: None
         try:
             import argparse
-            done = check.cmd_gold(argparse.Namespace(evals=str(ev), transcript=[str(t)], allow_missing=False))
+            done = check.cmd_gold(argparse.Namespace(evals=str(ev), allow_missing=False))
         finally:
             check.stage = real_stage
         self.assertEqual((done["status"], done["questions"], sorted((d["id"], d["why"]) for d in done["dropped"])),
                          ("ok", 2, [("b", "returned nothing"), ("d", "SQL compilation error")]))
         gold = json.loads((ev / "eval" / "gold" / "a.json").read_text())
-        self.assertEqual((gold["columns"], gold["rows"], gold["source"]), (["N"], [["42"]], "transcript"))
+        self.assertEqual((gold["columns"], gold["rows"], gold["source"]), (["N"], [["42"]], "file"))
         self.assertEqual(json.loads((ev / "eval" / "gold" / "c.json").read_text())["rows"], [["w1", "3"], ["w2", "5"]])
         self.assertEqual([r["id"] for r in json.loads((ev / "work" / "spec.json").read_text())["records"]], ["a", "c"])
         self.assertEqual(self.check("gold", "--evals", str(ev))["status"], "BLOCKED")  # already set up
 
-    def test_snowflake_results_grade_and_a_context_folder_is_not_eval_data(self) -> None:
+    def test_snowflake_results_grade_only_when_complete(self) -> None:
         sys.path.insert(0, str(check.BUILD))
         import analytics_eval as harness
         snow = {"result_set": {"data": [["a", "10"]], "resultSetMetaData": {
@@ -952,22 +935,19 @@ class ScopeTest(unittest.TestCase):
         paged = {"result_set": {"data": [["a", "10"]], "resultSetMetaData": {
             "numRows": 900, "partitionInfo": [{}, {}], "rowType": [{"name": "K"}, {"name": "V"}]}}}
         self.assertEqual(harness.grade(paged, snow, "select 1")["class"], "incomplete")
-        # An agent runs its SQL across lines and states it on one: the same statement either way.
-        self.assertEqual(harness._sql_key("with a as (\n  select 1,\n  2\n)\nselect * from a;"),
-                         harness._sql_key("with a as (select 1, 2) select * from a"))
-        self.assertNotEqual(harness._sql_key("select a b from t"), harness._sql_key("select ab from t"))
-        # An answering agent that names no SQL, or a stand-in for it, is graded on the last read it ran.
-        ok = json.dumps({"columns": ["n"], "rows": [[7]]})
-        t = self.transcript(self.tmp / "agent.jsonl", [("select 1 as n", ok, False), ("select count(*) n from t", ok, False),
-                                                       ("select broken", "error", True)])
-        got, _ = harness.transcript_result(t, "<the SQL above, verbatim>", last_call=True)
-        self.assertEqual((got["source"], got["sql"], got["rows"]), ("transcript_last_call", "select count(*) n from t", [[7]]))
-        self.assertEqual(harness.transcript_result(t, "", last_call=True)[0]["sql"], "select count(*) n from t")
-        self.assertIsNone(harness.transcript_result(t, "<the SQL above, verbatim>")[0])  # never for trusted SQL
-        self.assertEqual(harness.transcript_result(t, "select 1 as n", last_call=True)[0]["source"], "transcript")
-        self.assertFalse(harness._EVAL_PATH.search("/p/.atlan-analytics/support-tickets/context/metrics.json"))
-        self.assertTrue(harness._EVAL_PATH.search("/p/.atlan-analytics/shop/eval/answers.jsonl"))
-        self.assertTrue(harness._EVAL_PATH.search("/p/.atlan-evals/support-tickets/eval/gold/a.json"))
+
+    def test_warehouse_exports_distinguish_query_errors_from_unrelated_data(self) -> None:
+        import analytics_eval as harness
+
+        status = {"status": {"state": "FAILED", "error": {"message": "SQL failed"}}}
+        self.assertIn("error", harness.saved_query_result(status))
+        with self.assertRaises(harness.Blocked):
+            harness.saved_query_result([{"role": "assistant", "content": "a message"}])
+        with self.assertRaises(harness.Blocked):
+            harness.saved_query_result({"result_file": "unrelated.json"})
+        rows = {"columns": ["n"], "rows": [[1]]}
+        wrapped = {"content": [{"type": "text", "text": json.dumps(rows)}], "has_more": True}
+        self.assertTrue(harness.saved_query_result(wrapped)["truncated"])
 
     def test_a_trusted_result_that_is_a_long_list_cannot_anchor_a_question(self) -> None:
         self.assertIsNone(check._keep({"rows": [[1]] * check.MAX_ROWS}))
@@ -1335,46 +1315,6 @@ class ScopeTest(unittest.TestCase):
         bad = self.tmp / "bad.jsonl"
         bad.write_text('{"question": "Total net revenue?"}\n')
         self.assertEqual(self.check("load", "--project", str(self.tmp), "--file", str(bad))["status"], "BLOCKED")
-
-
-class CodexHelperTranscripts(unittest.TestCase):
-    """Codex final round, PR 270 at 1d64d777, 2026-12-03: a check on Codex scored 0% with every answer right. Each
-    helper's rollout read as contaminated (its tool list, its task and each code-mode `exec` call as unknown writes)
-    and never finished (no `stop_reason`), so the model rewrote the transcripts and then the harness itself."""
-
-    def rollout(self, *calls: str) -> Path:
-        rows = [{"type": "session_meta", "payload": {"id": "t2", "parent_thread_id": "t1"}},
-                {"type": "response_item", "payload": {"type": "additional_tools", "role": "developer",
-                                                      "tools": [{"type": "custom", "name": "exec"}]}},
-                {"type": "response_item", "payload": {"type": "agent_message", "author": "/root", "recipient": "/root/q1",
-                                                      "content": [{"type": "input_text", "text": "Message Type: NEW_TASK"}]}}]
-        for n, code in enumerate(calls):
-            rows += [{"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "call_id": f"c{n}", "input": code}},
-                     {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": f"c{n}",
-                                                           "output": [{"type": "input_text", "text": "[{\"total\": 12}]"}]}}]
-        rows += [{"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [
-                     {"type": "output_text", "text": '{"answer": "12", "sql": "SELECT 12 AS total", "used_context_ids": []}'}]}},
-                 {"type": "event_msg", "payload": {"type": "task_complete", "last_agent_message": "{}"}}]
-        path = Path(tempfile.mkdtemp()) / "rollout.jsonl"
-        path.write_text("\n".join(json.dumps(r) for r in rows))
-        return path
-
-    def setUp(self) -> None:
-        sys.path.insert(0, str(ROOT / "plugins/atlanai-analytics/skills/analytics-build/scripts"))
-        import analytics_eval
-        self.ev = analytics_eval
-
-    def test_a_helper_that_ran_its_sql_through_the_runner_is_clean_and_finished(self) -> None:
-        path = self.rollout('text(await tools.exec_command({cmd:"python3 project.py --run-dir run_1 execute q.json"}))')
-        self.assertEqual(self.ev.parse_transcript(path)["contaminated"], [])
-        self.assertTrue(self.ev._finished(path))
-        self.assertEqual(self.ev._last_json(path, lambda o: isinstance(o.get("answer"), str))["answer"], "12")
-
-    def test_a_helper_that_reads_eval_files_or_patches_files_is_still_contaminated(self) -> None:
-        read = self.rollout('text(await tools.exec_command({cmd:"cat .atlan-analytics/evals/run_1/eval/answers.jsonl"}))')
-        patch = self.rollout('await tools.apply_patch("*** Begin Patch")')
-        self.assertTrue(self.ev.parse_transcript(read)["contaminated"])
-        self.assertTrue(self.ev.parse_transcript(patch)["contaminated"])
 
 
 if __name__ == "__main__":
