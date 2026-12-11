@@ -135,7 +135,8 @@
      "check": "agent check",
      "else": {
       "kind": "command",
-      "run": "agent prepare --sample {sample}"
+      "run": "agent prepare --sample {sample}",
+      "say": "It takes a few minutes. Write nothing while it runs, not even that it is still running: the next card follows it."
      }
     },
     {
@@ -143,7 +144,8 @@
      "check": "improvement check",
      "else": {
       "kind": "command",
-      "run": "agent prepare --sample {sample}"
+      "run": "agent prepare --sample {sample}",
+      "say": "It takes a few minutes. Write nothing while it runs, not even that it is still running: the next card follows it."
      }
     }
    ],
