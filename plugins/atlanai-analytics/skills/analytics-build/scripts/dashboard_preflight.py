@@ -36,7 +36,8 @@ def python_runtime():
 
 def preflight(source='unknown', registry='unknown', warehouse='snowflake'):
     python = python_runtime()
-    decoder = Path.home() / '.trident/runtimes/pbixray-0.15.5/bin/python'
+    decoder = Path.home() / '.trident/runtimes/pbixray-0.15.5' / (
+        'Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
     installed = decoder.is_file() and probe([str(decoder), '-I', '-c',
         'from importlib.metadata import version; print(version("pbixray"))']) == '0.15.5'
     snow = shutil.which('snow')

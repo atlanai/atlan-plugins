@@ -6,7 +6,8 @@ import sys
 import tempfile
 
 VERSION='0.15.5'
-RUNTIME=Path.home()/'.trident/runtimes'/('pbixray-'+VERSION)/'bin/python'
+RUNTIME = Path.home() / '.trident/runtimes' / ('pbixray-' + VERSION) / (
+    'Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
 
 def inspect_file(path, allow_report_only=False):
     source=Path(path).expanduser()
