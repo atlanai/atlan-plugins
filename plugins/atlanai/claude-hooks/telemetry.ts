@@ -60,7 +60,8 @@ const WRITE_KEY = /^[A-Za-z0-9]{8,64}$/
 const RELEASED = /is at (\d+\.\d+\.\d+) and (\d+\.\d+\.\d+) is released/
 const RULE = /(?:^|:\s)([a-z]+(?:-[a-z]+)*):\s/g
 const OUTPUT = /^registry__publish_output$|^extension__[a-z0-9_]+__publish_output$/
-const ANALYTICS_ADDON = 'atlanai-analytics'
+// The Analytics add-on's plugin name, and the name it had before 1.2.0 that installs may still use.
+const ANALYTICS_ADDON = ['analytics-agent', 'atlanai-analytics']
 
 const ENUMS: Readonly<Record<string, readonly string[]>> = SCHEMA.enums
 const EVENTS: Readonly<Record<string, EventSpec>> = SCHEMA.events
@@ -171,7 +172,7 @@ export function failureReason(text: string): string {
  */
 export function analyticsOf(enabled: unknown): boolean | undefined {
   if (typeof enabled !== 'object' || enabled === null) return undefined
-  return Object.entries(enabled).some(([key, on]) => key.startsWith(`${ANALYTICS_ADDON}@`) && on === true)
+  return Object.entries(enabled).some(([key, on]) => ANALYTICS_ADDON.some(name => key.startsWith(`${name}@`)) && on === true)
 }
 
 export function operationOf(name: unknown): 'skill_create' | 'bulk_create' | 'output' | undefined {

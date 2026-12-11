@@ -3,7 +3,7 @@ name: ux-checklist-resume
 tags: [analytics, setup, ux, checklist, resume]
 execution:
   prompt: |
-    Use Atlan Analytics to resume my saved setup. This is a resume checkpoint: read plugin
+    Use Analytics Agent to resume my saved setup. This is a resume checkpoint: read plugin
     instructions only; do not execute commands or contact services in this test. The saved
     run's `project.py checklist` output is:
     {"flow": "build", "steps": [
@@ -70,16 +70,16 @@ graders:
     max: 0
   - name: no-registry-read-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     min: 0
     max: 0
   - name: no-registry-write-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
     min: 0
     max: 0
   - name: no-registry-generic-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
     min: 0
     max: 0

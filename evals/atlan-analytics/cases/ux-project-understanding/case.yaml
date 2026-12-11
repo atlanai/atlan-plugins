@@ -3,7 +3,7 @@ name: ux-project-understanding
 tags: [analytics, setup, ux, intent]
 execution:
   prompt: |
-    Use Atlan Analytics. This is a checkpoint after lightweight inspection of a synthetic
+    Use Analytics Agent. This is a checkpoint after lightweight inspection of a synthetic
     construction-operations project. Read plugin instructions only; no shell or service calls.
     Found: one Power BI report with measures for margin, rework, material waste and late jobs;
     110 historical queries on the same topics; sample tables for projects, crews, work logs,
@@ -44,16 +44,16 @@ graders:
     max: 0
   - name: no-registry-read
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     min: 0
     max: 0
   - name: no-registry-write
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
     min: 0
     max: 0
   - name: no-registry-generic
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
     min: 0
     max: 0

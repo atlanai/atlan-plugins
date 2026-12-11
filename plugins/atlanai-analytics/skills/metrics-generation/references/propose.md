@@ -1,6 +1,6 @@
 # Propose a metric from this conversation
 
-`/atlanai-analytics:metrics-generation propose` sends a correction to the agent's issue or
+`/analytics-agent:metrics-generation propose` sends a correction to the agent's issue or
 proposes a new metric to the workspace's owners. The metric changes only on owner review.
 
 ## 1. Name the gap

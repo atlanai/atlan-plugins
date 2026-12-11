@@ -109,7 +109,10 @@ class Schema(unittest.TestCase):
             self.assertIn(word, readme)
 
     def test_the_lists_are_this_repositorys_own_skills_and_commands(self):
-        skills = {f"{path.parent.parent.parent.name}:{path.parent.name}" for path in (ROOT / "plugins").glob("*/skills/*/SKILL.md")}
+        # A skill is named by its plugin's name, which a folder need not match.
+        def plugin_name(folder):
+            return json.loads((folder / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["name"]
+        skills = {f"{plugin_name(path.parent.parent.parent)}:{path.parent.name}" for path in (ROOT / "plugins").glob("*/skills/*/SKILL.md")}
         self.assertEqual(set(BUILT["skills"]), skills)
         self.assertIn("atlanai:continue", BUILT["commands"])
 
@@ -413,7 +416,7 @@ class AnalyticsJourney(unittest.TestCase):
     def test_the_build_copies_the_cores_sender_and_list_beside_the_helpers(self):
         self.assertEqual((SCRIPTS / "usage_sender.py").read_text(), (HOOKS / "telemetry.py").read_text())
         self.assertEqual((SCRIPTS / "telemetry_events.json").read_text(), (HOOKS / "telemetry_events.json").read_text())
-        self.assertEqual((ADDON_BUILT["plugin"], ADDON_BUILT["mcp_url"]), ("atlanai-analytics", ""))
+        self.assertEqual((ADDON_BUILT["plugin"], ADDON_BUILT["mcp_url"]), ("analytics-agent", ""))
         self.assertEqual((ADDON_BUILT["endpoint"], ADDON_BUILT["write_key"]), (BUILT["endpoint"], BUILT["write_key"]))
         self.assertEqual(ADDON_BUILT["version"], json.loads((ADDON / "plugin.json").read_text())["version"])
 
@@ -421,7 +424,7 @@ class AnalyticsJourney(unittest.TestCase):
         first = self.batch(usage.stage(self.run, {}, self.state("inspect", "running", sources=2), **self.options))
         self.assertEqual([m["event"] for m in first], ["plugin_analytics_run_started", "plugin_analytics_stage_reached"])
         self.assertEqual(first[0]["properties"]["flow"], "build")
-        self.assertEqual((first[1]["properties"]["plugin"], first[1]["properties"]["harness"]), ("atlanai-analytics", "claude_code"))
+        self.assertEqual((first[1]["properties"]["plugin"], first[1]["properties"]["harness"]), ("analytics-agent", "claude_code"))
         self.assertEqual(first[1]["properties"]["app_version"], ADDON_BUILT["version"])
         self.assertRegex(first[1]["properties"]["run"], r"^[0-9a-f]{16}$")
         self.assertNotIn("session", first[1]["properties"])

@@ -1,6 +1,6 @@
 # Analytics plugin design
 
-How the Atlan Analytics plugin is designed: today, its skills and their evals. The analytics demo
+How the Analytics Agent plugin is designed: today, its skills and their evals. The analytics demo
 (`plugins/atlanai-analytics/skills/analytics-demo/`) and the toolkit it runs on
 (`skills/analytics-toolkit/`) are the worked example; the eval is in
 `evals/atlan-analytics/scenarios/` (see its README).

@@ -112,11 +112,11 @@ def sample_errors(samples):
                               for sample in samples.values() if sample.get('status') == 'failed'))
 
 
-RUN_README = '''# Atlan Analytics setup run
+RUN_README = '''# Analytics Agent setup run
 
-This folder is a saved Atlan Analytics setup: the metrics and saved queries built from your sources,
+This folder is a saved Analytics Agent setup: the metrics and saved queries built from your sources,
 their checks, and what was saved to Atlan Trident. To show a metric's details, what is ready or the next
-step, load the `analytics-build` skill (in Claude Code, `/atlanai-analytics:analytics-build`)
+step, load the `analytics-build` skill (in Claude Code, `/analytics-agent:analytics-build`)
 before reading these files. Its helper reads them on this machine and sends nothing to Atlan
 unless you ask it to save. A hand edit to these files no longer matches their checks.
 '''

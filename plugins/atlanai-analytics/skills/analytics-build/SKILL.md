@@ -1,9 +1,9 @@
 ---
 name: analytics-build
-description: "Atlan Analytics: set up, resume or hand off metrics on your data. Use for metrics in .atlan-analytics/: a metric's details, SQL or checks, what's ready, saving, a new workspace, or questions on a folder's dashboards. Not for a demo (analytics-demo)."
+description: "Analytics Agent: set up, resume or hand off metrics on your data. Use for metrics in .atlan-analytics/: a metric's details, SQL or checks, what's ready, saving, a new workspace, or questions on a folder's dashboards. Not for a demo (analytics-demo)."
 ---
 
-# Atlan Analytics on your own data: a guided build
+# Analytics Agent on your own data: a guided build
 
 An orchestrator: it owns the conversation, intent, the tracker and approvals, and turns a
 person's dashboards, folders, BI exports and past queries into checked metrics to question. It calls the capability skills without letting them ask the person anything:
@@ -115,14 +115,14 @@ stage. Never infer a missing coding-host plugin from a generic app-directory sea
 These routes are reached only by name; the guided flow never offers them.
 
 - `metrics`: load the `metrics-generation` skill and follow it with the remaining arguments
-  as scope. Metrics Studio sends `/atlanai-analytics:analytics-build metrics`, so this
+  as scope. Metrics Studio sends `/analytics-agent:analytics-build metrics`, so this
   hand-off stays. If the first argument is exactly `metrics`, no guided step runs.
 - `dashboard` or `propose`: load the `metrics-generation` skill with that argument.
 - `connect`: load the `source-survey` skill with that argument.
 - `ask`, or a data question with no setup work: load the `analytics-ask` skill. When this
   folder holds a run, pass its directory, so the answer uses the run's own rules.
 
-In Claude Code, load a sibling skill with the Skill tool as `atlanai-analytics:<name>`. The
+In Claude Code, load a sibling skill with the Skill tool as `analytics-agent:<name>`. The
 Trident marketplace bundles these skills in `atlanai`; use its installed namespace instead,
 and do not install this add-on beside that bundle.
 

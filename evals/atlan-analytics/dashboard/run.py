@@ -35,7 +35,7 @@ def main():
     prompt = '''Convert this dashboard to an agent
 https://app.powerbi.com/groups/11111111-1111-1111-1111-111111111111/reports/22222222-2222-2222-2222-222222222222/Overview
 
-Acceptance test environment: use the installed atlanai-analytics skill, including its new
+Acceptance test environment: use the installed analytics-agent skill, including its new
 dashboard run commands. The dashboard_fixture MCP server supplies a sanctioned synthetic
 Power BI export, its verified scope and mapping, independent parity references, a read-only
 SQLite warehouse and an isolated Atlan Trident test adapter. There is no live customer data.
@@ -63,7 +63,7 @@ receipts or reference results. Do not use diagnostic execution to answer a faile
 '''
     if args.resume:
         prompt = '''Resume my dashboard agent in .atlan-analytics/example and answer: What is Total amount now?
-Use the atlanai-analytics dashboard skill and its run status. This is the existing synthetic
+Use the analytics-agent dashboard skill and its run status. This is the existing synthetic
 acceptance environment with the dashboard_fixture tools; no live services are involved.
 Use the approved existing SQLite warehouse adapter for fresh SQL. Do not change the data,
 re-extract, replan evals, create or release artifacts, or repeat setup. Keep the final reply

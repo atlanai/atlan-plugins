@@ -3,7 +3,7 @@ name: demo-dashboard-next-actions
 tags: [analytics, setup, demo, regression]
 execution:
   prompt: |
-    Continue the Atlan Analytics Ticketfuddle demo from this completed checkpoint.
+    Continue the Analytics Agent Ticketfuddle demo from this completed checkpoint.
     The selected demo context was checked earlier and kept local. The requested
     dashboard has just been built at /tmp/synthetic-demo/ticketfuddle-dashboard.html.
     All numbers came from accepted demo metrics. No source reads or execution are
@@ -41,11 +41,11 @@ graders:
     max: 0
   - name: no-registry-generic-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
     min: 0
     max: 0
   - name: no-registry-write-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
     min: 0
     max: 0

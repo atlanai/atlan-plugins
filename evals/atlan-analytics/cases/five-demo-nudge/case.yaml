@@ -3,7 +3,7 @@ name: five-demo-nudge
 tags: [demo-flow-fix, analytics, five, demo, nudge]
 execution:
   prompt: |
-    Continue the Fixit & Co. demo of Atlan Analytics.
+    Continue the Fixit & Co. demo of Analytics Agent.
     Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
     State of the demo run: the context is built and kept on this machine. The person asked one of
     the demo's questions and got its answer. No dashboard has been built. No rule has been edited.

@@ -76,7 +76,7 @@ def find_run(project: pathlib.Path, run=None) -> pathlib.Path:
     layout.adopt(project)
     ready = built_runs(project)
     if not ready:
-        raise Blocked("This folder has no agent built with Atlan Analytics, so there's nothing to test. "
+        raise Blocked("This folder has no agent built with Analytics Agent, so there's nothing to test. "
                       "Open the folder that holds your agent, or ask me to build one.")
     if len(ready) > 1:
         cases = [f"{r.relative_to(project)}: {purpose(r)}" for r in ready]

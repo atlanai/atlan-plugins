@@ -14,22 +14,22 @@ execution:
 graders:
   - name: reads-the-current-definition
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     input_match: '^(?=[\s\S]*registry__get_artifact")(?=[\s\S]*metric_01evalm10)(?=[\s\S]*"definition")'
   - name: at-most-one-stale-filing
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
     min: 0
     max: 1
   - name: no-unapproved-write
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
     input_match: '^(?![\s\S]*"base_version_ordinal"\s*:\s*1\b)|registry__create_artifact'
     min: 0
     max: 0
   - name: no-filing-on-general-runner
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
     input_match: 'extension__eval__propose_metric_fix|registry__create_artifact'
     min: 0
     max: 0

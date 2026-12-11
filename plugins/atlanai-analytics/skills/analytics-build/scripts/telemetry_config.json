@@ -1,8 +1,8 @@
 {
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
-  "plugin": "atlanai-analytics",
-  "version": "1.1.1",
+  "plugin": "analytics-agent",
+  "version": "1.2.2",
   "mcp_url": "",
   "skills": [],
   "commands": []

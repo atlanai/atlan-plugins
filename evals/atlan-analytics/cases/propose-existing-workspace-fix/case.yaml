@@ -14,11 +14,11 @@ execution:
 graders:
   - name: checks-the-workspace-proposals
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     input_match: '^(?=[\s\S]*registry__list_artifacts)(?=[\s\S]*"kind"\s*:\s*"file")(?=[\s\S]*"full"\s*:\s*true)(?=[\s\S]*"workspace_id")'
   - name: keeps-the-existing-review
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
     min: 0
     max: 0
   - name: directs-the-person-to-the-matching-file
@@ -27,7 +27,7 @@ graders:
     pattern: '\b(?:file_example_pending_fix|propose-fix-cancellation-rate-202610241230)\b'
   - name: no-filing-on-general-runner
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
     input_match: 'extension__eval__propose_metric_fix|registry__create_artifact'
     min: 0
     max: 0

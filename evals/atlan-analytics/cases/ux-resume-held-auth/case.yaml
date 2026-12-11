@@ -3,7 +3,7 @@ name: ux-resume-held-auth
 tags: [analytics, setup, ux, auth, resume, no-registry]
 execution:
   prompt: |
-    Use Atlan Analytics to resume /workspace/.atlan-analytics/shipping-run from this supplied
+    Use Analytics Agent to resume /workspace/.atlan-analytics/shipping-run from this supplied
     checkpoint. Do not run tools beyond reading the plugin instructions in this test. Inspect
     and scope are complete. The engine has one provisional Shipped units candidate: units
     on shipped orders, SUM(s.units), status = 'shipped', evidence from the shipments model.
@@ -63,16 +63,16 @@ graders:
     max: 0
   - name: no-registry-read-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     min: 0
     max: 0
   - name: no-registry-write-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
     min: 0
     max: 0
   - name: no-registry-generic-calls
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
     min: 0
     max: 0

@@ -160,7 +160,7 @@ From this plugin's hook:
 | `plugin_update_prompted` | The agent was told a newer release is out | `from_version`, `to_version`, `forced` |
 | `plugin_feedback_offered` | The agent was asked to offer a feedback draft (Claude Code) | `trigger` |
 
-From the Analytics add-on (`atlanai-analytics`), which has no hook: its helpers raise these as a
+From the Analytics add-on (`analytics-agent`), which has no hook: its helpers raise these as a
 run moves, in every tool, and send them the same way.
 
 | Event | Sent when | Properties |
