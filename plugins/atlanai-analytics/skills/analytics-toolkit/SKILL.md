@@ -22,6 +22,7 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
 - A reply off the open card (a question it does not take, a request, a change) is a detour: `question aside <card> --typed -` with their words on stdin,
   handle it, then go back to the card its `next` names.
 - Never count the task list's steps aloud.
+- When `next` runs `account login`, set that Bash call's timeout to 200000 ms: it waits up to 180 seconds while the person approves the sign-in in their browser. Never show a sign-in address; the CLI opens the browser itself.
 - A `refused` result names the reason and the way forward: follow it, never work around it.
 
 How every Analytics Agent skill speaks to the person:

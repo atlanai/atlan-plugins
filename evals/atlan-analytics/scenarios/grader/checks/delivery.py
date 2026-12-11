@@ -270,7 +270,10 @@ def natives(t):
             except ValueError:
                 continue
             if isinstance(res, dict) and isinstance(res.get('ask_native'), dict):
-                out.append(res['ask_native'])
+                native = res['ask_native']
+                # A card set (one question per issue, asked in one call) holds its questions under `questions`
+                # (live-8, 2026-12-10: the fix cards read as "a card with no question").
+                out += native['questions'] if isinstance(native.get('questions'), list) else [native]
             break
     return out
 
@@ -285,7 +288,7 @@ def blocks_unchanged(r):
     for n, t in enumerate(r.ts, 1):
         text, changed, late = norm(t['shown']), [], []
         for kind, block in handed_over(t):
-            if kind in ('question', 'print'):   # questions: questions-from-cards-as-designed
+            if kind == 'question':   # questions: questions-from-cards-as-designed; fixed prints also count here
                 continue
             total += 1
             if norm(block) not in text:
@@ -300,7 +303,7 @@ def blocks_unchanged(r):
             first[n] = (False, late[:2])
     # The welcome, line for line: a reflowed welcome reads the same once spaces are joined (PR #166).
     welcome = {}
-    at = r.find(lambda st: '{sample.welcome}' in str(r.x['flow']['questions'][st['stop']].get('text', '')))
+    at = r.find(lambda st: '{sample.welcome}' in str(r.x['flow']['questions'].get(st['stop'], {}).get('text', '')))
     t = r.turn_at(at)
     if t is not None:
         shown = {line.strip() for line in t['shown'].splitlines()}
@@ -407,13 +410,17 @@ def task_progress(r):
                      if wholes[n - 1] is not None and k not in wholes[n - 1]]
             # Completed only once what completes it (flow.json `done_by`) has happened, in this turn or an earlier one.
             early = [f'turn {n}: "{k}" completed before {by}' for k in sorted(ticked[n - 1])
-                     if (by := done_by(r, k)) and not happened(r, by, n)]
-            if said or early:
-                steps[n] = (not late and not stale and not early, (late + stale + early)[:2] or 'the list follows the tracker')
-            behind += late + early
+                     if (by := done_by(r, k)) and not happened(r, by, n, k)]
+            # At each card the list is as the tracker last said: a change told once, then skipped on the way to the next
+            # card, left "Check whether your agent exists" open through the firm card and setup (Desktop, 2026-12-10).
+            stale_at_card = at_each_card(t, n)
+            if said or early or stale_at_card:
+                steps[n] = (not late and not stale and not early and not stale_at_card,
+                            (late + stale + early + stale_at_card)[:2] or 'the list follows the tracker')
+            behind += late + early + stale_at_card
             kept += stale
     return Result(creates and not back and not behind and not kept
-                  and done >= max(1, len(status) - r.limit('task-list-follows-work', 'open_at_end')),
+                  and done >= max(0, len(status) - r.limit('task-list-follows-work', 'open_at_end')),
                   f'{creates} tasks, {done} completed, off the tracker: {back[:2]}'
                   + (f'; behind the tracker: {"; ".join(behind[:3])}' if behind else '')
                   + (f'; not replaced at a new phase: {"; ".join(kept[:3])}' if kept else ''), steps=steps)
@@ -432,10 +439,25 @@ def done_by(r, item):
     return None
 
 
-def happened(r, by, upto):
-    """Whether a task's completer happened by the end of turn `upto`: its question picked, or its command run."""
+def happened(r, by, upto, item=None):
+    """Whether a task's completer happened by the end of turn `upto`: its question picked, its command run, or, for a
+    job fact, the toolkit's tracker reporting the item completed (the toolkit measures the fact; its results carry the
+    tracker, not the flag: every improve run read "completed before job:agent_lookup", 2026-12-10)."""
     kind, _, what = by.partition(':')
     commands = [c['input'].get('command', '') for t in r.ts[:upto] for c in t['calls'] if c['name'] == 'Bash']
+    if kind == 'job' and item and any(reported(t)[0].get(x) == 2 for t in r.ts[:upto] for x in reported(t)[0]
+                                      if start_of(x) == item):
+        return True
+    if kind == 'job':
+        for t in r.ts[:upto]:
+            for part in t['results']:
+                try:
+                    result = json.loads(result_text(part))
+                except (ValueError, TypeError):
+                    continue
+                if isinstance(result, dict) and result.get(what) is True:
+                    return True
+        return False
     if kind == 'question':
         return any(str(p).startswith(what + '.') for s in r.plan[:upto] for p in
                    (s.get('select') if isinstance(s.get('select'), list) else [s.get('select')])) or \
@@ -445,6 +467,39 @@ def happened(r, by, upto):
     verb, _, sub = what.partition(' ')[2].partition(' ')
     script = SCRIPTS.get(verb)
     return bool(script) and any(re.search(rf'{re.escape(script)}"?\s+{re.escape(sub)}\b', c) for c in commands)
+
+
+def at_each_card(t, n):
+    """Each question asked in a turn, against the list as it stood then: every item the tracker had last reported, at
+    that status. Calls in order; each result read as it came back."""
+    results = {p.get('tool_use_id'): p for p in t['results']}
+    listed, ids, tracker, out = {}, {}, {}, []
+    for c in t['calls']:
+        i = c.get('input') or {}
+        if c['name'] == 'TaskCreate':
+            ids[str(len(ids) + 1)] = start_of(i.get('subject', ''))
+            listed[start_of(i.get('subject', ''))] = 0
+        elif c['name'] == 'TaskUpdate' and i.get('status') in RANK:
+            listed[ids.get(str(i.get('taskId')), '')] = RANK[i['status']]
+        elif c['name'] == 'TodoWrite' or c['name'].endswith('update_plan'):
+            items = i.get('todos', i.get('items'))
+            if isinstance(items, list):
+                listed = {start_of(x.get('content', '')): RANK.get(x.get('status'), 0) for x in items}
+            elif i.get('advance'):   # Desktop's plan tool moves the first open item on by itself
+                first = next((k for k, v in listed.items() if v < 2), None)
+                if first is not None:
+                    listed[first] = 2
+                    nxt = next((k for k, v in listed.items() if v < 2), None)
+                    if nxt is not None:
+                        listed[nxt] = 1
+        elif c['name'] == 'AskUserQuestion' and listed:
+            off = [k for k, v in tracker.items() if k in listed and listed[k] != v]
+            if off:
+                out.append(f'turn {n}: at a card, "{off[0]}" {NAMES[listed[off[0]]]} on the list, {NAMES[tracker[off[0]]]} on the tracker')
+        if c.get('id') in results:
+            said = reported({'results': [results[c['id']]]})[0]
+            tracker.update({start_of(k): v for k, v in said.items()})
+    return out[:1]
 
 
 def start_of(item):
@@ -627,3 +682,43 @@ def tool_lines_shown(r, cards):
                     (f'; missing: {missing[0]}' if missing else ''))
     misses = [(n, e) for n, (ok, e) in steps.items() if not ok]
     return 'tool lines', not misses, misses, f'{len(steps)} card(s), lines from the tool', steps
+
+
+def chat_of(t):
+    """What the agent wrote as its own messages in a turn, not a question tool's text."""
+    return '\n\n'.join(x for kind, x in t.get('events', []) if kind == 'text')
+
+
+def asked_texts(t):
+    """The text of every question put through the question tool in a turn; with no question tool (Codex, plain chat),
+    the cards a tool handed over to print, as the person saw them."""
+    native = [str(q.get('question') or '') for c in t['calls'] if c['name'] == 'AskUserQuestion'
+              for q in c['input'].get('questions', []) if isinstance(q, dict)]
+    return native or [block for kind, block in handed_over(t) if kind in ('question', 'print') and norm(block) in norm(t['shown'])]
+
+
+@check('step-shows-as-written', 'delivery',
+       "What a step names is shown as the scenario says, in its turn: each `shows` pattern in a message of the agent's "
+       "own (a block printed before the card, never inside the question tool's text), each `asks` pattern in a question "
+       "tool's text, no `hides` pattern anywhere the person saw, and with `question_at_most`, the last question asked at "
+       "most that many lines (a picture belongs in a block, a question stays short)",
+       'a step names `shows`, `asks`, `hides` or `question_at_most`',
+       applies=lambda r: (any(k in s for s in r.spec['steps'] for k in ('shows', 'asks', 'hides', 'question_at_most')),
+                          'no step names what it shows'))
+def step_shows(r):
+    steps = {}
+    for n, (step, t) in enumerate(zip(r.spec['steps'], r.ts), 1):
+        if not any(k in step for k in ('shows', 'asks', 'hides', 'question_at_most')):
+            continue
+        chat, asks = chat_of(t), asked_texts(t)
+        bad = [f'not shown as a block: /{p}/' + (' (inside the card)' if any(re.search(p, a) for a in asks) else '')
+               for p in step.get('shows', []) if not re.search(p, chat)]
+        bad += [f'not in the card: /{p}/' for p in step.get('asks', []) if not any(re.search(p, a) for a in asks)]
+        bad += [f'shown: /{p}/' for p in step.get('hides', []) if re.search(p, t['shown'])]
+        if 'question_at_most' in step and asks:
+            lines = [x for x in asks[-1].splitlines() if x.strip()]
+            if len(lines) > step['question_at_most']:
+                bad.append(f'the question runs {len(lines)} lines (at most {step["question_at_most"]}): "{norm(lines[0])[:40]}"')
+        steps[n] = (not bad, bad[:3] or 'shown as written')
+    misses = [f'turn {n}: {e[0]}' for n, (ok, e) in steps.items() if not ok]
+    return Result(bool(steps) and not misses, misses[:6] or f'{len(steps)} step(s) shown as written', steps=steps)

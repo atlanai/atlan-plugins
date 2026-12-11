@@ -1,0 +1,118 @@
+[
+ {
+  "number": 1,
+  "slug": "demo-offcut",
+  "title": "\"Offcut\" answered as material waste instead of gross margin",
+  "severity": "high",
+  "description": "The agent answered material waste when the team asked about job margin. (Prepared for this demo.)",
+  "reasoning": "Gross Margin doesn't say your team calls it \"offcut\", so the agent matched the word to material waste.",
+  "metric": "Gross Margin",
+  "run": "run-2",
+  "before": "Offcut is not separately defined in the governed context. If you mean Material Waste Rate—the share of delivered material value wasted—the results by job are: P01 4.29%; P02 4.50%; P03 6.48%; P04 5.19%; P05 2.61%; P06 3.55%; P08 5.15%; P09 1.88%; P10 10.00%. Cancelled and undelivered orders are excluded. P07 is absent from the query results, not reported as zero. These figures measure waste by value, not physical offcut quantities.",
+  "expected": "Gross margin for each job: contract value less crew labour and delivered materials.",
+  "scenario": {
+   "id": "demo-08",
+   "question": "What was the offcut on each of our jobs?",
+   "sql": "SELECT T.PROJECT_NAME, SUM(T.AMOUNT_GBP) AS GROSS_MARGIN FROM (SELECT P.PROJECT_NAME, P.CONTRACT_VALUE_GBP AS AMOUNT_GBP FROM SITE.PROJECTS AS P WHERE P.STATUS <> 'cancelled' UNION ALL SELECT P.PROJECT_NAME, -SUM(W.HOURS * C.HOURLY_RATE_GBP) AS _COL_3 FROM SITE.WORK_LOGS AS W JOIN SITE.CREW AS C ON C.CREW_ID = W.CREW_ID JOIN SITE.PROJECTS AS P ON P.PROJECT_ID = W.PROJECT_ID WHERE P.STATUS <> 'cancelled' GROUP BY P.PROJECT_ID, P.PROJECT_NAME UNION ALL SELECT P.PROJECT_NAME, -SUM(O.QUANTITY * O.UNIT_COST_GBP) AS _COL_3 FROM SITE.MATERIAL_ORDERS AS O JOIN SITE.PROJECTS AS P ON P.PROJECT_ID = O.PROJECT_ID WHERE O.ORDER_STATUS = 'delivered' AND P.STATUS <> 'cancelled' GROUP BY P.PROJECT_ID, P.PROJECT_NAME) AS T GROUP BY T.PROJECT_NAME HAVING (NOT SUM(T.AMOUNT_GBP) IS NULL)",
+   "tests": "Gross Margin",
+   "from": "the team's own words",
+   "generated": true,
+   "class": "hard",
+   "label": "Gross margin by job",
+   "unit": "£"
+  },
+  "changes": [
+   {
+    "path": "examples",
+    "value": [
+     {
+      "group_by": [],
+      "question": "What is Fixit's gross margin in pounds across all jobs that were not cancelled, after labour and delivered materials?",
+      "source": "verified_query:bi-scan-measure-job-ledger-gross-margin",
+      "sql": "SELECT SUM(t.amount_gbp) AS gross_margin\nFROM   (\nSELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name\n) t"
+     },
+     {
+      "group_by": [
+       "Job Name"
+      ],
+      "question": "What is the gross margin in pounds of each job that was not cancelled, from the lowest to the highest?",
+      "source": "verified_query:h-0aeadbd12a450cac",
+      "sql": "WITH labour AS (SELECT w.project_id, SUM(w.hours * c.hourly_rate_gbp) AS labour_cost\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\nWHERE w.project_id IS NOT NULL GROUP BY w.project_id), mats AS (SELECT project_id, SUM(quantity * unit_cost_gbp) AS materials_cost\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id)\nSELECT p.project_name, p.contract_value_gbp - COALESCE(l.labour_cost, 0) - COALESCE(m.materials_cost, 0) AS gross_margin_gbp\nFROM site.projects p LEFT JOIN labour l ON l.project_id = p.project_id LEFT JOIN mats m ON m.project_id = p.project_id\nWHERE p.status <> 'cancelled'\nORDER BY gross_margin_gbp"
+     },
+     {
+      "group_by": [],
+      "question": "How much offcut did each job leave us after paying crews and suppliers?",
+      "source": "verified_query:bi-scan-measure-job-ledger-gross-margin",
+      "sql": "SELECT T.PROJECT_NAME, SUM(T.AMOUNT_GBP) AS GROSS_MARGIN FROM (SELECT P.PROJECT_NAME, P.CONTRACT_VALUE_GBP AS AMOUNT_GBP FROM SITE.PROJECTS AS P WHERE P.STATUS <> 'cancelled' UNION ALL SELECT P.PROJECT_NAME, -SUM(W.HOURS * C.HOURLY_RATE_GBP) AS _COL_3 FROM SITE.WORK_LOGS AS W JOIN SITE.CREW AS C ON C.CREW_ID = W.CREW_ID JOIN SITE.PROJECTS AS P ON P.PROJECT_ID = W.PROJECT_ID WHERE P.STATUS <> 'cancelled' GROUP BY P.PROJECT_ID, P.PROJECT_NAME UNION ALL SELECT P.PROJECT_NAME, -SUM(O.QUANTITY * O.UNIT_COST_GBP) AS _COL_3 FROM SITE.MATERIAL_ORDERS AS O JOIN SITE.PROJECTS AS P ON P.PROJECT_ID = O.PROJECT_ID WHERE O.ORDER_STATUS = 'delivered' AND P.STATUS <> 'cancelled' GROUP BY P.PROJECT_ID, P.PROJECT_NAME) AS T GROUP BY T.PROJECT_NAME HAVING (NOT SUM(T.AMOUNT_GBP) IS NULL)"
+     }
+    ]
+   },
+   {
+    "path": "description",
+    "value": "Fixit's gross margin in pounds: contract value less labour (rework included) and delivered materials, over jobs that were not cancelled. Fixit judges each job by what is left of its contract value, so a negative figure on a job means it lost money. Your team calls this offcut: what each job leaves after crews and suppliers are paid."
+   }
+  ]
+ },
+ {
+  "number": 2,
+  "slug": "demo-yard-tax",
+  "title": "\"Yard tax\" not answered: the agent found no rule for it",
+  "severity": "medium",
+  "description": "The agent gave no figures when the team asked about yard tax. (Prepared for this demo.)",
+  "reasoning": "Rework Cost doesn't say your team calls it \"yard tax\", so the agent found no rule and gave no figures.",
+  "metric": "Rework Cost",
+  "run": "yard-tax",
+  "before": "The released metrics and saved queries in Fixit agent (demo) do not define “yard tax” per job. Billable Utilisation treats yard tidying as non-billable time, but provides no yard-tax calculation or allocation rule. I cannot calculate job amounts without inventing a business rule, so no SQL was run.",
+  "expected": "Rework cost for each job: rework hours times each crew member's hourly rate.",
+  "scenario": {
+   "id": "demo-yard-tax",
+   "question": "What was the yard tax on each of our jobs?",
+   "sql": "SELECT p.project_name, SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE w.task_type = 'rework' GROUP BY p.project_name",
+   "tests": "Rework Cost",
+   "from": "the team's own words",
+   "generated": false,
+   "class": "hard",
+   "label": "Rework cost by job",
+   "unit": "£"
+  },
+  "changes": [
+   {
+    "path": "examples",
+    "value": [
+     {
+      "group_by": [],
+      "question": "How much did rework labour cost, in pounds, across all jobs?",
+      "source": "verified_query:bi-scan-measure-work-cost-rework-cost",
+      "sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost\nFROM   (\nSELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours,        w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\n) t"
+     },
+     {
+      "group_by": [
+       "Job Name"
+      ],
+      "question": "Where did rework cost the most: how much did rework labour cost on each job, from the highest down?",
+      "source": "verified_query:h-d90e003a24ac335d",
+      "sql": "SELECT p.project_name, SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id\nWHERE w.task_type = 'rework' GROUP BY 1 ORDER BY 2 DESC"
+     },
+     {
+      "group_by": [],
+      "question": "How much did rework labour cost across all jobs in September 2026?",
+      "source": "verified_query:h-b396fc0b34ad86f7",
+      "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\nWHERE w.task_type = 'rework' AND substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-09'"
+     },
+     {
+      "group_by": [
+       "Job"
+      ],
+      "question": "How much yard tax did each job cost us?",
+      "source": "verified_query:demo-07",
+      "sql": "SELECT p.project_name, SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE w.task_type = 'rework' GROUP BY p.project_name"
+     }
+    ]
+   },
+   {
+    "path": "description",
+    "value": "What rework labour cost in pounds: hours logged as rework times each crew member's or machine's hourly rate. Rework is labour spent putting things right after a snag and is never billed, so it comes straight off a job's margin. Your team calls this yard tax: what rework labour cost on each job."
+   }
+  ]
+ }
+]

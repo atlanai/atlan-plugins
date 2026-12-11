@@ -47,8 +47,20 @@ def scores(r):
 
 @check('score-rises-after-fix', 'outcome', "After the picked fix, the check's test again scores higher than its first run, "
        "and at least `last_at_least`, read from the run's own eval results", 'a step picks a fix on the fixes card',
-       applies=lambda r: (r.x['outcome']['fix_at'] is not None, 'no step picks a fix'), limits={'last_at_least': 0})
+       applies=lambda r: (r.x['outcome']['fix_at'] is not None or any(s.get('select') == 'demo.improve.fix.apply' for s in r.spec['steps']), 'no step picks a fix'), limits={'last_at_least': 0})
 def score_rises(r):
+    applied = sum(s.get('select') == 'demo.improve.fix.apply' for s in r.spec['steps'])
+    if applied:
+        job = json_of(r.path / 'project/.atlan-analytics/demo-job.json') or {}
+        rows = job.get('improve', {}).get('issues', [])
+        # One Apply step answers the whole card set, one change per issue: count the changes, not the steps (live-8,
+        # 2026-12-10: both changes held and the check read "2/1").
+        tested = [x for x in rows if x.get('released_version') and x.get('status') != 'skipped']
+        passed = [x for x in tested if x.get('status') == 'held' and x.get('after', {}).get('grade', {}).get('pass') == 1
+                  and x.get('after', {}).get('isolation') == 'verified' and x.get('after', {}).get('sql')]
+        return Result(bool(tested) and len(passed) == len(tested),
+                      f'{len(passed)}/{len(tested)} applied changes held with isolated SQL and released versions'
+                      if tested else 'no change applied: the job file holds no released change')
     found = scores(r)
     if not found:
         return Result(False, 'no scored check in the working folder')

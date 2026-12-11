@@ -65,6 +65,26 @@ def later_work(flow, qid, picked=()):
         kind, _, target = cond.partition(':')
         if kind == 'picked' and (target == qid or target.startswith(qid + '.')):
             runs.append(cmd)
+    for stage in flow['stages']['stages']:
+        item = next((q for q in stage.get('questions', []) if isinstance(q, dict) and q['id'] == qid), None)
+        if item:
+            # A fact check may lead to the card and be retried from it. It is not work authorized by the pick.
+            measured = move_commands(flow, stage.get('next'))
+            runs = [run for run in runs if run not in measured]
+            conditions = item['when'] if isinstance(item['when'], list) else [item['when']]
+            runs += [cmd for cmd, condition in flow['stages'].get('requires', {}).items()
+                     if '!' + condition in conditions]
+    # A prerequisite check measures the fact before its repair card, even when the card can retry it.
+    def repairs(req):   # an else is a move, or a list of moves of which the first whose when holds applies
+        found = req.get('else') or {}
+        return found if isinstance(found, list) else [found]
+
+    def checks(reqs):
+        return [cmd for req in reqs for cmd in ([req['check']] if req.get('check') else [])
+                + [c for repair in repairs(req) for c in checks(repair.get('requires', []))]]
+    measured = [cmd for group in flow['stages'].values() if isinstance(group, dict) and isinstance(group.get('requires'), list)
+                for cmd in checks(group['requires'])]
+    runs = [run for run in runs if run not in measured]
     out = {}
     for run in runs:
         words = run.split()
@@ -131,6 +151,8 @@ def expected_sequence_followed(r):
             missing_note = f'missing {missing[:2]}' + (f': ended on {other}, the card the toolkit handed over' if other else '')
             for e in ([missing_note] if missing else []) + ([f'asks after its question: {after[0][:60]!r}'] if after else []):
                 problems.append((f'turn {n} ({card}): {e}', e))
+        if t is not None and step.get('print_contains') and step['print_contains'] not in t['shown']:
+            problems.append((f'turn {n}: missing placeholder {step["print_contains"]!r}', 'missing step-1 placeholder'))
         if t is not None and not stop.get('end') and not stop.get('printed'):
             # The toolkit refusing the very card the step expects is the flow's own failure, even when the model then
             # does what the refusal names (Codex final round, PR 270 at 1d64d777, turn 6).
@@ -139,6 +161,10 @@ def expected_sequence_followed(r):
                 problems.append((f'turn {n}: {card}: the toolkit refused the expected card', 'the toolkit refused the expected card'))
             # No later step's work before the card is answered: a set's run before its card, a command of its moves.
             picked = step.get('select') if isinstance(step.get('select'), list) else [step.get('select')]
+            # A declared reasoning wait carries the card's prior choice into the typed reply.
+            if n > 1 and r.plan[n - 2]['expected'].get('end') and n > 2:
+                prior = r.plan[n - 2].get('select')
+                picked += prior if isinstance(prior, list) else [prior]
             work = later_work(flow, card, picked)
             for c in t['calls']:
                 cmd = c['input'].get('command', '') if c['name'] == 'Bash' else ''

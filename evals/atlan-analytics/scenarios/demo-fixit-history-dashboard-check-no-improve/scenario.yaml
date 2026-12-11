@@ -54,6 +54,7 @@ checks:
     questions-from-cards-as-designed: run
     blocks-shown-unchanged: run
     task-list-as-shipped: run
+    step-shows-as-written: run
     task-list-follows-work: run
   outcome:
     metrics-built-and-checked: run

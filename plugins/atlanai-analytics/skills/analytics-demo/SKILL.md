@@ -1,6 +1,6 @@
 ---
 name: analytics-demo
-description: "Guided Analytics Agent demo on made-up data: build an agent for a sample firm, save its metrics, ask it, then build a dashboard. Use when someone wants to try, see or learn Analytics Agent. Not for their own data (analytics-build)."
+description: "Build or improve a made-up firm's agent. Use when someone asks for an Analytics Agent demo or help me improve my agent, even without an agent yet. Not for building on their own data (analytics-build)."
 ---
 
 # Analytics Agent demo
@@ -8,8 +8,9 @@ description: "Guided Analytics Agent demo on made-up data: build an agent for a 
 ## Goal
 
 An agent for a made-up firm, built from its dashboard and past queries, kept where the person
-chooses, that has answered their question, with the next step theirs to pick. The demo fixes
-the intent: never ask what to build.
+chooses, that has answered their question, with the next step theirs to pick. Asked to improve an
+agent, an agent that answers better, each change tested before it reaches Atlan. The demo
+fixes the intent: never ask what to build.
 
 ## Principles
 
@@ -23,6 +24,8 @@ the intent: never ask what to build.
   - a change to an earlier choice ("use the past queries too", "save it to Atlan Trident instead", "try the
     other firm"): say what it would redo, then take them to the card that records that choice if the flow
     offers it again; otherwise say the demo can't change it mid-way and offer to carry on or start over;
+  - an improve request ("help me improve my agent", "my demo agent answers wrong"): `job start --intent improve`,
+    on a new job or mid-demo;
   - a different request: their own data goes to analytics-build, stop ends the job.
 - Reason where judgment is the work: answering a question, writing a card's sentence, turning their words into
   a rule change. Everything else is fixed by the flow.
@@ -38,7 +41,8 @@ the intent: never ask what to build.
 Load `analytics-toolkit` once and run its commands as it says.
 
 1. `job start --flow "<skill-dir>/flow.json" --samples "<skill-dir>/assets"`, where `<skill-dir>`
-   is this skill's directory. It starts the job, or resumes it where it stands.
+   is this skill's directory, with `--intent improve` for an improve request. It starts the job, or resumes it
+   where it stands.
 2. Do what the result's `next` says. A question: `question get <id>`, ask it, and on their reply
    `question choose <option-id>`.
 3. Carry on with each result's `next` until it is `stop`.

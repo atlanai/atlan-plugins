@@ -741,7 +741,7 @@ _EVAL_ID = re.compile(r"\b(?:dataset|dataset_record|experiment|experiment_result
 # which an answering agent must read; eval sets and checks live in .atlan-analytics/evals/
 # (.atlan-evals/ in earlier versions).
 _EVAL_PATH = re.compile(r"answers\.jsonl|\.atlan-analytics/(?:evals\b|[^/\s\"']+/(?:eval|hillclimb)\b)|\.atlan-evals|/eval/v1/"
-                        r"|gold_results", re.I)
+                        r"|gold_results|improve(?:-view)?\.json|[a-z_-]+-job\.json|trident/(?:issues|runs)\.json", re.I)
 _NARRATION = ("rationale", "objective", "description")
 
 
