@@ -216,7 +216,7 @@ This plugin has no hooks and ships no executable binaries.
   queries use, with counts. The names of people who ran past queries are never sent, and emails
   and UUIDs in past queries are replaced with `<redacted>` first. Saving test questions sends each
   question and a hash of its trusted SQL, never the SQL itself. Saving an accuracy check also
-  sends the scores and, for checks run with version 1.2.3 onward, the structured answers,
+  sends the scores and, for checks run with version 1.2.5 onward, the structured answers,
   their SQL and the identifiers of the definitions they cite. It never sends credentials or connection settings to Atlan.
 - **Starts:** a progress page served on `127.0.0.1` for this machine only, opened in your browser;
   and, when you check accuracy, helper agents in your own Claude Code or Codex session to answer
