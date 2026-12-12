@@ -1,0 +1,2035 @@
+[
+  {
+    "name": "dax_all_of_a_filtered_column_reads_the_rows_without_it",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "af",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel"
+      ],
+      "measures": [
+        {
+          "name": "Pct",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "DIVIDE(SUM(Sales[amount]), CALCULATE(SUM(Sales[amount]), ALL(Sales[channel])))"
+        }
+      ],
+      "filters": [
+        {
+          "column": "channel",
+          "op": "in",
+          "value": [
+            "ONLINE"
+          ],
+          "stage": "dimension"
+        }
+      ],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.channel,\n       SUM(t.amount) / NULLIF((MAX(c1.v)), 0) AS pct\nFROM   retail.fct_sales t\nCROSS JOIN (\n    SELECT SUM(t.amount) AS v\n    FROM   retail.fct_sales t\n  ) c1\nWHERE  t.channel IN ('ONLINE')\nGROUP BY t.channel",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.divide",
+      "dax.sum",
+      "op.in"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_calculate_containsstring_is_a_substring_filter",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c_cs",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "Gift Units",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[units_sold]), CONTAINSSTRING(Sales[product], \"gift\"), Sales[promo] = FALSE())"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT (SUM(CASE WHEN COALESCE(POSITION(LOWER('gift') IN LOWER(t.product)) > 0, FALSE) AND (t.promo = FALSE OR t.promo IS NULL) THEN t.units_sold END)) AS gift_units\nFROM   retail.fct_sales t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.containsstring",
+      "dax.sum"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "region",
+        "units_sold",
+        "units_received",
+        "product",
+        "promo",
+        "season"
+      ]
+    }
+  },
+  {
+    "name": "dax_calculate_filter_on_a_dimension_column_joins_it",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dim",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel"
+      ],
+      "measures": [
+        {
+          "name": "North Sales",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[amount]), Customer[region] = \"North\")"
+        },
+        {
+          "name": "Sport Sales",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[amount]), Category[department] = \"Sport\")"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "customer_key",
+          "to_table": "retail.dim_customer",
+          "to_column": "customer_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "product_key",
+          "to_table": "retail.dim_product",
+          "to_column": "product_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.dim_product",
+          "from_column": "category_key",
+          "to_table": "retail.dim_category",
+          "to_column": "category_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT t.channel,\n       (SUM(CASE WHEN UPPER(RTRIM(j1.region)) = 'NORTH' THEN t.amount END)) AS north_sales,\n       (SUM(CASE WHEN UPPER(RTRIM(j3.department)) = 'SPORT' THEN t.amount END)) AS sport_sales\nFROM   retail.fct_sales t\nLEFT JOIN retail.dim_customer j1 ON j1.customer_key = t.customer_key\nLEFT JOIN retail.dim_product j2 ON j2.product_key = t.product_key\nLEFT JOIN retail.dim_category j3 ON j3.category_key = j2.category_key\nGROUP BY t.channel",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_related_table_column",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ],
+      "retail.dim_customer": [
+        "customer_key",
+        "region"
+      ],
+      "retail.dim_product": [
+        "product_key",
+        "category_key",
+        "list_price"
+      ],
+      "retail.dim_category": [
+        "category_key",
+        "department"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_calculate_in_list_and_isblank",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c_in",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "North South Units",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[units_sold]), Sales[region] IN {\"North\", \"South\"} && NOT ISBLANK(Sales[season]))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.region)) IN ('NORTH', 'SOUTH') AND t.season IS NOT NULL THEN t.units_sold END)) AS north_south_units\nFROM   retail.fct_sales t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "region",
+        "units_sold",
+        "units_received",
+        "product",
+        "promo",
+        "season"
+      ]
+    }
+  },
+  {
+    "name": "dax_comments_are_not_code",
+    "dialect": "duckdb",
+    "unit": {
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [],
+      "unit_id": "cm",
+      "measures": [
+        {
+          "name": "North Sales",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "-- DISTINCTCOUNT(Sales[region]) was the old count\n/* CALCULATE(SUM(Sales[amount]),\n   Sales[region] = \"South\") */\nCALCULATE(SUM(Sales[amount]), // the current definition\n  Sales[region] = \"North\") -- = 95"
+        }
+      ]
+    },
+    "expect_sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.region)) = 'NORTH' THEN t.amount END)) AS north_sales\nFROM   retail.fct_sales t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "date_sk",
+        "amount",
+        "units_sold",
+        "units_received",
+        "region"
+      ]
+    }
+  },
+  {
+    "name": "dax_countblank_is_blank_when_there_are_none",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "cb",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel"
+      ],
+      "measures": [
+        {
+          "name": "Missing Amount",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "COUNTBLANK(Sales[amount])"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.channel,\n       NULLIF(COUNT(CASE WHEN t.amount IS NULL THEN 1 END), 0) AS missing_amount\nFROM   retail.fct_sales t\nGROUP BY t.channel",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.countblank"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_countrows_of_another_table_reads_that_table",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "cr",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "Customer Rows",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "COUNTROWS(Customer)"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT NULLIF(COUNT(*), 0) AS customer_rows\nFROM   retail.dim_customer t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.countrows"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_dateadd_through_an_integer_date_key",
+    "dialect": "snowflake",
+    "unit": {
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_budget",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sessions",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "product_key",
+          "to_table": "retail.dim_product",
+          "to_column": "product_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ],
+      "unit_id": "dk",
+      "warehouse_tables": [
+        "retail.fct_sales",
+        "retail.dim_date"
+      ],
+      "group_by": [
+        "month_start"
+      ],
+      "group_by_tables": [
+        "retail.dim_date"
+      ],
+      "measures": [
+        {
+          "name": "Sales",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUM(Sales[amount])"
+        },
+        {
+          "name": "Sales LM",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[amount]), DATEADD('Date'[calendar_date], -1, MONTH))"
+        }
+      ]
+    },
+    "expect_sql": "SELECT u.k1 AS month_start,\n       MAX(u.s1) AS sales,\n       (MAX(u.s2)) AS sales_lm\nFROM (\nSELECT j1.month_start AS k1,\n       SUM(t.amount) AS s1,\n       NULL AS s2\nFROM   retail.fct_sales t\nLEFT JOIN retail.dim_date j1 ON j1.date_sk = t.date_sk\nGROUP BY j1.month_start\n  UNION ALL\nSELECT c.k1 AS k1,\n       NULL AS s1,\n       SUM(t.amount) AS s2\nFROM   (\n  SELECT DISTINCT c.k1, s.calendar_date AS dt\n  FROM   (\n    SELECT d.month_start AS k1, d.calendar_date AS dt, LAG(d.calendar_date) OVER (PARTITION BY d.month_start ORDER BY d.calendar_date) AS prev\n    FROM   retail.dim_date d\n  ) c\n  JOIN retail.dim_date s ON s.calendar_date BETWEEN DATEADD(MONTH, -1, c.dt) AND CASE WHEN c.dt = LAST_DAY(c.dt) AND c.prev = DATEADD(DAY, -1, c.dt) THEN LAST_DAY(DATEADD(MONTH, -1, c.dt)) ELSE DATEADD(MONTH, -1, c.dt) END\n) c\nJOIN retail.dim_date kd ON kd.calendar_date = c.dt\nJOIN retail.fct_sales t ON t.date_sk = kd.date_sk\nGROUP BY c.k1\n) u\nGROUP BY u.k1",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_date_set_shift",
+      "engine.dax_date_set_through_key",
+      "engine.dax_time_dateadd",
+      "engine.dax_time_intelligence"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "date_sk",
+        "amount",
+        "product_key",
+        "online",
+        "order_id"
+      ],
+      "retail.fct_budget": [
+        "date_sk",
+        "budget"
+      ],
+      "retail.fct_sessions": [
+        "date_sk",
+        "sessions"
+      ],
+      "retail.dim_date": [
+        "date_sk",
+        "calendar_date",
+        "month_start"
+      ],
+      "retail.dim_product": [
+        "product_key",
+        "brand_flag"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "budget": "retail.fct_budget",
+      "sessions": "retail.fct_sessions",
+      "date": "retail.dim_date",
+      "product": "retail.dim_product"
+    },
+    "types": [
+      [
+        "date",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "date",
+        "month_start",
+        "dateTime"
+      ],
+      [
+        "date",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "sales",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "sales",
+        "online",
+        "string"
+      ],
+      [
+        "product",
+        "brand_flag",
+        "string"
+      ]
+    ]
+  },
+  {
+    "name": "dax_distinctcount_counts_the_blank",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dc",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "status"
+      ],
+      "measures": [
+        {
+          "name": "Customers",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "DISTINCTCOUNT(Sales[customer_key])"
+        },
+        {
+          "name": "Online Customers",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(DISTINCTCOUNT(Sales[customer_key]), Sales[channel] = \"ONLINE\")"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.status,\n       NULLIF(COUNT(DISTINCT t.customer_key) + MAX(CASE WHEN t.customer_key IS NULL THEN 1 ELSE 0 END), 0) AS customers,\n       (NULLIF(COUNT(DISTINCT CASE WHEN UPPER(RTRIM(t.channel)) = 'ONLINE' THEN t.customer_key END) + MAX(CASE WHEN (UPPER(RTRIM(t.channel)) = 'ONLINE') AND t.customer_key IS NULL THEN 1 ELSE 0 END), 0)) AS online_customers\nFROM   retail.fct_sales t\nGROUP BY t.status",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.distinctcount",
+      "engine.dax_count_blank",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_distinctcount_of_text_is_the_model_s_value",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "dct",
+      "warehouse_tables": [
+        "retail.dim_customer"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "Regions",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "DISTINCTCOUNT(Customer[region])"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT NULLIF(COUNT(DISTINCT UPPER(RTRIM(t.region))) + MAX(CASE WHEN UPPER(RTRIM(t.region)) IS NULL THEN 1 ELSE 0 END), 0) AS regions\nFROM   retail.dim_customer t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.distinctcount",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.dim_customer": [
+        "customer_key",
+        "region"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_divide_is_guarded",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c2",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "Sell Through Pct",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "DIVIDE(SUM(Sales[units_sold]), SUM(Sales[units_received]))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT SUM(t.units_sold) / NULLIF(SUM(t.units_received), 0) AS sell_through_pct\nFROM   retail.fct_sales t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.divide",
+      "dax.sum"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "units_received",
+        "units_sold"
+      ]
+    }
+  },
+  {
+    "name": "dax_divide_with_an_alternate_result",
+    "dialect": "duckdb",
+    "unit": {
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [],
+      "unit_id": "dv",
+      "measures": [
+        {
+          "name": "Sell Through",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "DIVIDE(SUM(Sales[units_sold]), SUM(Sales[units_received]), 0)"
+        },
+        {
+          "name": "South Sell Through",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(DIVIDE(SUM(Sales[units_sold]), SUM(Sales[units_received]), -1), Sales[region] = \"South\")"
+        }
+      ]
+    },
+    "expect_sql": "SELECT CASE WHEN COALESCE(SUM(t.units_received), 0) = 0 THEN 0 ELSE SUM(t.units_sold) / SUM(t.units_received) END AS sell_through,\n       (CASE WHEN COALESCE(SUM(CASE WHEN UPPER(RTRIM(t.region)) = 'SOUTH' THEN t.units_received END), 0) = 0 THEN -1 ELSE SUM(CASE WHEN UPPER(RTRIM(t.region)) = 'SOUTH' THEN t.units_sold END) / SUM(CASE WHEN UPPER(RTRIM(t.region)) = 'SOUTH' THEN t.units_received END) END) AS south_sell_through\nFROM   retail.fct_sales t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.divide",
+      "dax.sum",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "date_sk",
+        "amount",
+        "units_sold",
+        "units_received",
+        "region"
+      ]
+    }
+  },
+  {
+    "name": "dax_division_operator_is_ieee",
+    "dialect": "snowflake",
+    "unit": {
+      "unit_id": "dv",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel"
+      ],
+      "measures": [
+        {
+          "name": "Per Unit",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUM(Sales[amount]) / SUM(Sales[qty])"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.channel,\n       (CASE WHEN SUM(t.amount) IS NULL THEN NULL WHEN COALESCE(SUM(t.qty), 0) = 0 THEN CAST(CASE WHEN SUM(t.amount) > 0 THEN 'Infinity' WHEN SUM(t.amount) < 0 THEN '-Infinity' ELSE 'NaN' END AS DOUBLE) ELSE SUM(t.amount) / SUM(t.qty) END) AS per_unit\nFROM   retail.fct_sales t\nGROUP BY t.channel",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.divide_operator",
+      "dax.sum"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_keepfilters_intersects_with_the_row",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "kf",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel"
+      ],
+      "measures": [
+        {
+          "name": "Online Kept",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[amount]), KEEPFILTERS(Sales[channel] = \"ONLINE\" || Sales[qty] > 4))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.channel,\n       (SUM(CASE WHEN COALESCE(UPPER(RTRIM(t.channel)) = 'ONLINE', FALSE) OR COALESCE(t.qty > 4, FALSE) THEN t.amount END)) AS online_kept\nFROM   retail.fct_sales t\nGROUP BY t.channel",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_text_key"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_minx_over_a_constructor_skips_blanks",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c_mx",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "Lowest Average",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "VAR sold = AVERAGE(Sales[units_sold])\nVAR received = AVERAGE(Sales[units_received])\nRETURN MINX({sold, received}, [Value])"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT LEAST(COALESCE((AVG(t.units_sold)), (AVG(t.units_received))), COALESCE((AVG(t.units_received)), (AVG(t.units_sold)))) AS lowest_average\nFROM   retail.fct_sales t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.average",
+      "dax.minx"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "region",
+        "units_sold",
+        "units_received",
+        "product",
+        "promo",
+        "season"
+      ]
+    }
+  },
+  {
+    "name": "dax_never_blank_measure_by_a_dimension_lists_every_member",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "nb",
+      "warehouse_tables": [
+        "retail.fct_sales",
+        "retail.dim_customer"
+      ],
+      "group_by": [
+        "region"
+      ],
+      "measures": [
+        {
+          "name": "Sales0",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUM(Sales[amount]) + 0"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "customer_key",
+          "to_table": "retail.dim_customer",
+          "to_column": "customer_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ],
+      "group_by_tables": [
+        "retail.dim_customer"
+      ]
+    },
+    "expect_sql": "SELECT COALESCE(m0.g0, v.region) AS region,\n       COALESCE(v.sales0, COALESCE(NULL, 0) + 0) AS sales0\nFROM   (\n            SELECT DISTINCT j1.region AS g0\n            FROM   retail.dim_customer j1\n            UNION\n            SELECT NULL AS g0\n            FROM   retail.fct_sales t\n            LEFT JOIN retail.dim_customer j1 ON j1.customer_key = t.customer_key\n            WHERE  j1.customer_key IS NULL\n        ) m0\nFULL JOIN (\n    SELECT j1.region,\n           COALESCE(SUM(t.amount), 0) + 0 AS sales0\n    FROM   retail.fct_sales t\n    LEFT JOIN retail.dim_customer j1 ON j1.customer_key = t.customer_key\n    GROUP BY j1.region\n) v\n  ON  m0.g0 IS NOT DISTINCT FROM v.region",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.sum",
+      "engine.dax_blank_arithmetic",
+      "engine.value_on_empty_rows"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ],
+      "retail.dim_customer": [
+        "customer_key",
+        "region"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_prior_year_lookup_of_a_prior_year_lookup",
+    "dialect": "snowflake",
+    "unit": {
+      "warehouse_tables": [
+        "retail.fct_sales",
+        "retail.dim_date"
+      ],
+      "group_by": [
+        "retail_year"
+      ],
+      "group_by_tables": [
+        "retail.dim_date"
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ],
+      "unit_id": "lk2",
+      "measures": [
+        {
+          "name": "Sales LY",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[amount]), FILTER(ALL('Date'), 'Date'[calendar_date] IN VALUES('Date'[prior_year_date])))"
+        },
+        {
+          "name": "Sales LY of LY",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(CALCULATE(SUM(Sales[amount]), FILTER(ALL('Date'), 'Date'[calendar_date] IN VALUES('Date'[prior_year_date]))), FILTER(ALL('Date'), 'Date'[calendar_date] IN VALUES('Date'[prior_year_date])))"
+        }
+      ]
+    },
+    "expect_sql": "SELECT u.k1 AS retail_year,\n       (MAX(u.s1)) AS sales_ly,\n       ((MAX(u.s2))) AS sales_ly_of_ly\nFROM (\nSELECT c.k1 AS k1,\n       SUM(t.amount) AS s1,\n       NULL AS s2\nFROM   (\n  SELECT DISTINCT c.k1, s.date_sk AS dt\n  FROM   (\n    SELECT DISTINCT d.retail_year AS k1, d.prior_year_date AS dt\n    FROM   retail.dim_date d\n  ) c\n  JOIN retail.dim_date s ON s.calendar_date = c.dt\n) c\nJOIN retail.fct_sales t ON t.date_sk = c.dt\nGROUP BY c.k1\n  UNION ALL\nSELECT c.k1 AS k1,\n       NULL AS s1,\n       SUM(t.amount) AS s2\nFROM   (\n    SELECT x0.k1, x0.dt\n    FROM   (\n        SELECT DISTINCT c.k1, s.date_sk AS dt\n        FROM   (\n              SELECT x0.k1, x0.dt\n              FROM   (\n                  SELECT DISTINCT c.k1, s.date_sk AS dt\n                  FROM   (\n                        SELECT d.retail_year AS k1, d.date_sk AS dt\n                        FROM   retail.dim_date d\n                  ) c\n                  JOIN retail.dim_date v ON v.date_sk = c.dt\n                  JOIN retail.dim_date s ON s.calendar_date = v.prior_year_date\n              ) x0\n        ) c\n        JOIN retail.dim_date v ON v.date_sk = c.dt\n        JOIN retail.dim_date s ON s.calendar_date = v.prior_year_date\n    ) x0\n) c\nJOIN retail.fct_sales t ON t.date_sk = c.dt\nGROUP BY c.k1\n) u\nGROUP BY u.k1",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_date_set_chain",
+      "engine.dax_date_set_lookup",
+      "engine.dax_time_intelligence",
+      "engine.dax_time_lookup"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "date_sk",
+        "amount",
+        "units_sold",
+        "units_received",
+        "region"
+      ],
+      "retail.dim_date": [
+        "date_sk",
+        "calendar_date",
+        "prior_year_date",
+        "retail_year"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "date",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "date",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "date",
+        "prior_year_date",
+        "dateTime"
+      ],
+      [
+        "sales",
+        "date_sk",
+        "int64"
+      ]
+    ]
+  },
+  {
+    "name": "dax_prior_year_through_the_date_tables_own_mapping",
+    "dialect": "snowflake",
+    "unit": {
+      "warehouse_tables": [
+        "retail.fct_sales",
+        "retail.dim_date"
+      ],
+      "group_by": [
+        "retail_year"
+      ],
+      "group_by_tables": [
+        "retail.dim_date"
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ],
+      "unit_id": "lk",
+      "measures": [
+        {
+          "name": "Sales",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUM(Sales[amount])"
+        },
+        {
+          "name": "Sales LY",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[amount]), FILTER(ALL('Date'), 'Date'[calendar_date] IN VALUES('Date'[prior_year_date])))"
+        }
+      ]
+    },
+    "expect_sql": "SELECT u.k1 AS retail_year,\n       MAX(u.s1) AS sales,\n       (MAX(u.s2)) AS sales_ly\nFROM (\nSELECT j1.retail_year AS k1,\n       SUM(t.amount) AS s1,\n       NULL AS s2\nFROM   retail.fct_sales t\nLEFT JOIN retail.dim_date j1 ON j1.date_sk = t.date_sk\nGROUP BY j1.retail_year\n  UNION ALL\nSELECT c.k1 AS k1,\n       NULL AS s1,\n       SUM(t.amount) AS s2\nFROM   (\n  SELECT DISTINCT c.k1, s.date_sk AS dt\n  FROM   (\n    SELECT DISTINCT d.retail_year AS k1, d.prior_year_date AS dt\n    FROM   retail.dim_date d\n  ) c\n  JOIN retail.dim_date s ON s.calendar_date = c.dt\n) c\nJOIN retail.fct_sales t ON t.date_sk = c.dt\nGROUP BY c.k1\n) u\nGROUP BY u.k1",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_date_set_lookup",
+      "engine.dax_time_intelligence",
+      "engine.dax_time_lookup"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "date_sk",
+        "amount",
+        "units_sold",
+        "units_received",
+        "region"
+      ],
+      "retail.dim_date": [
+        "date_sk",
+        "calendar_date",
+        "prior_year_date",
+        "retail_year"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "date",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "date",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "date",
+        "prior_year_date",
+        "dateTime"
+      ],
+      [
+        "sales",
+        "date_sk",
+        "int64"
+      ]
+    ]
+  },
+  {
+    "name": "dax_removefilters_is_a_window_over_the_visual_rows",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "rf",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel",
+        "status"
+      ],
+      "measures": [
+        {
+          "name": "Pct Of Channels",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "DIVIDE(SUM(Sales[amount]), CALCULATE(SUM(Sales[amount]), REMOVEFILTERS(Sales[channel])))"
+        },
+        {
+          "name": "Avg Share",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "DIVIDE(AVERAGE(Sales[unit_price]), CALCULATE(AVERAGE(Sales[unit_price]), ALL(Sales[channel])))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.channel,\n       t.status,\n       SUM(t.amount) / NULLIF((SUM(SUM(t.amount)) OVER (PARTITION BY t.status)), 0) AS pct_of_channels,\n       AVG(t.unit_price) / NULLIF(((SUM(SUM(t.unit_price)) OVER (PARTITION BY t.status) / NULLIF(SUM(COUNT(t.unit_price)) OVER (PARTITION BY t.status), 0))), 0) AS avg_share\nFROM   retail.fct_sales t\nGROUP BY t.channel, t.status",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.average",
+      "dax.calculate.filter",
+      "dax.divide",
+      "dax.sum",
+      "engine.dax_context_window"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_same_period_last_year_by_month",
+    "dialect": "snowflake",
+    "unit": {
+      "unit_id": "ly",
+      "warehouse_tables": [
+        "retail.fct_sales",
+        "retail.dim_date"
+      ],
+      "group_by": [
+        "year",
+        "month"
+      ],
+      "measures": [
+        {
+          "name": "Sales",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUM(Sales[amount])"
+        },
+        {
+          "name": "Sales LY",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[amount]), SAMEPERIODLASTYEAR('Date'[date_key]))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "order_date",
+          "to_table": "retail.dim_date",
+          "to_column": "date_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ],
+      "group_by_tables": [
+        "retail.dim_date",
+        "retail.dim_date"
+      ]
+    },
+    "expect_sql": "SELECT u.k1 AS year,\n       u.k2 AS month,\n       MAX(u.s1) AS sales,\n       (MAX(u.s2)) AS sales_ly\nFROM (\nSELECT j1.year AS k1,\n       j1.month AS k2,\n       SUM(t.amount) AS s1,\n       NULL AS s2\nFROM   retail.fct_sales t\nLEFT JOIN retail.dim_date j1 ON j1.date_key = t.order_date\nGROUP BY j1.year, j1.month\n  UNION ALL\nSELECT c.k1 AS k1,\n       c.k2 AS k2,\n       NULL AS s1,\n       SUM(t.amount) AS s2\nFROM   (\n  SELECT DISTINCT c.k1, c.k2, s.date_key AS dt\n  FROM   (\n    SELECT d.year AS k1, d.month AS k2, d.date_key AS dt, LAG(d.date_key) OVER (PARTITION BY d.year, d.month ORDER BY d.date_key) AS prev\n    FROM   retail.dim_date d\n  ) c\n  JOIN retail.dim_date s ON s.date_key BETWEEN DATEADD(MONTH, -12, c.dt) AND CASE WHEN c.dt = LAST_DAY(c.dt) AND c.prev = DATEADD(DAY, -1, c.dt) THEN LAST_DAY(DATEADD(MONTH, -12, c.dt)) ELSE DATEADD(MONTH, -12, c.dt) END\n) c\nJOIN retail.fct_sales t ON t.order_date = c.dt\nGROUP BY c.k1, c.k2\n) u\nGROUP BY u.k1, u.k2",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_date_set_shift",
+      "engine.dax_time_intelligence",
+      "engine.dax_time_sameperiodlastyear"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ],
+      "retail.dim_date": [
+        "date_key",
+        "year",
+        "month"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_selectedvalue_counts_blank_as_a_value",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c_sv",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "season"
+      ],
+      "measures": [
+        {
+          "name": "Selected Region",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SELECTEDVALUE(Sales[region], \"Several\")"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.season,\n       CASE WHEN COUNT(DISTINCT t.region) = 1 AND COUNT(t.region) = COUNT(*) THEN MIN(t.region) WHEN COUNT(*) > 0 AND COUNT(t.region) = 0 THEN NULL ELSE 'Several' END AS selected_region\nFROM   retail.fct_sales t\nGROUP BY t.season",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.selectedvalue"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "region",
+        "units_sold",
+        "units_received",
+        "product",
+        "promo",
+        "season"
+      ]
+    }
+  },
+  {
+    "name": "dax_selectedvalue_of_a_dimension_reads_the_dimension",
+    "dialect": "duckdb",
+    "unit": {
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_budget",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sessions",
+          "from_column": "date_sk",
+          "to_table": "retail.dim_date",
+          "to_column": "date_sk",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "product_key",
+          "to_table": "retail.dim_product",
+          "to_column": "product_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ],
+      "unit_id": "sv",
+      "warehouse_tables": [
+        "retail.fct_budget"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "Budget",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "VAR b = SUM(Budget[budget]) VAR p = SELECTEDVALUE(Product[brand_flag]) RETURN SWITCH(TRUE(), p = \"Y\", BLANK(), b)"
+        }
+      ]
+    },
+    "expect_sql": "SELECT (CASE\n  WHEN UPPER(COALESCE(((SELECT CASE WHEN COUNT(DISTINCT h.brand_flag) + MAX(CASE WHEN h.brand_flag IS NULL THEN 1 ELSE 0 END) = 1 THEN MIN(h.brand_flag) ELSE NULL END FROM retail.dim_product h)), '')) = UPPER('Y') THEN NULL\n  ELSE (SUM(t.budget))\nEND) AS budget\nFROM   retail.fct_budget t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.blank",
+      "dax.sum",
+      "engine.dax_blank_comparison",
+      "engine.dax_selectedvalue_dimension",
+      "engine.dax_switch",
+      "engine.dax_text_comparison"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "date_sk",
+        "amount",
+        "product_key",
+        "online",
+        "order_id"
+      ],
+      "retail.fct_budget": [
+        "date_sk",
+        "budget"
+      ],
+      "retail.fct_sessions": [
+        "date_sk",
+        "sessions"
+      ],
+      "retail.dim_date": [
+        "date_sk",
+        "calendar_date",
+        "month_start"
+      ],
+      "retail.dim_product": [
+        "product_key",
+        "brand_flag"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "budget": "retail.fct_budget",
+      "sessions": "retail.fct_sessions",
+      "date": "retail.dim_date",
+      "product": "retail.dim_product"
+    },
+    "types": [
+      [
+        "date",
+        "calendar_date",
+        "dateTime"
+      ],
+      [
+        "date",
+        "month_start",
+        "dateTime"
+      ],
+      [
+        "date",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "sales",
+        "date_sk",
+        "int64"
+      ],
+      [
+        "sales",
+        "online",
+        "string"
+      ],
+      [
+        "product",
+        "brand_flag",
+        "string"
+      ]
+    ]
+  },
+  {
+    "name": "dax_sumx_with_related_reads_the_dimension_row",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "sx",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel"
+      ],
+      "measures": [
+        {
+          "name": "List Value",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUMX(Sales, Sales[qty] * RELATED(Product[list_price]))"
+        },
+        {
+          "name": "Big Lines",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SUMX(FILTER(Sales, Sales[qty] >= 3), Sales[amount])"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "product_key",
+          "to_table": "retail.dim_product",
+          "to_column": "product_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ]
+    },
+    "expect_sql": "SELECT t.channel,\n       SUM(t.qty * j1.list_price) AS list_value,\n       SUM(CASE WHEN COALESCE(COALESCE(t.qty, 0) >= 3, FALSE) THEN t.amount END) AS big_lines\nFROM   retail.fct_sales t\nLEFT JOIN retail.dim_product j1 ON j1.product_key = t.product_key\nGROUP BY t.channel",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.related",
+      "dax.sumx",
+      "engine.dax_blank_comparison",
+      "engine.dax_related_table_column",
+      "engine.dax_row_iterator"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ],
+      "retail.dim_product": [
+        "product_key",
+        "category_key",
+        "list_price"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_switch_matches_a_blank",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "sw",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel"
+      ],
+      "measures": [
+        {
+          "name": "Code",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "SWITCH(SUM(Sales[amount]), BLANK(), \"none\", 0, \"zero\", \"some\")"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.channel,\n       (CASE\n  WHEN SUM(t.amount) IS NULL THEN 'none'\n  WHEN SUM(t.amount) = 0 THEN 'zero'\n  ELSE 'some'\nEND) AS code\nFROM   retail.fct_sales t\nGROUP BY t.channel",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.blank",
+      "dax.sum",
+      "engine.dax_switch"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_userelationship_switches_the_join",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "ur",
+      "warehouse_tables": [
+        "retail.fct_sales",
+        "retail.dim_date"
+      ],
+      "group_by": [
+        "year"
+      ],
+      "measures": [
+        {
+          "name": "Sales By Ship",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "CALCULATE(SUM(Sales[amount]), USERELATIONSHIP(Sales[ship_date], 'Date'[date_key]))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "order_date",
+          "to_table": "retail.dim_date",
+          "to_column": "date_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        },
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "ship_date",
+          "to_table": "retail.dim_date",
+          "to_column": "date_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": false
+        }
+      ],
+      "group_by_tables": [
+        "retail.dim_date"
+      ]
+    },
+    "expect_sql": "SELECT j1.year,\n       (SUM(t.amount)) AS sales_by_ship\nFROM   retail.fct_sales t\nLEFT JOIN retail.dim_date j1 ON j1.date_key = t.ship_date\nGROUP BY j1.year",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.calculate.filter",
+      "dax.sum",
+      "engine.dax_userelationship"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ],
+      "retail.dim_date": [
+        "date_key",
+        "year",
+        "month"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  },
+  {
+    "name": "dax_year_to_date_by_month",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "ytd",
+      "warehouse_tables": [
+        "retail.fct_sales",
+        "retail.dim_date"
+      ],
+      "group_by": [
+        "year",
+        "month"
+      ],
+      "measures": [
+        {
+          "name": "Sales YTD",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "TOTALYTD(SUM(Sales[amount]), 'Date'[date_key])"
+        },
+        {
+          "name": "Sales FYTD",
+          "aggregation": null,
+          "formula_language": "dax",
+          "formula": "TOTALYTD(SUM(Sales[amount]), 'Date'[date_key], \"6-30\")"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": [
+        {
+          "from_table": "retail.fct_sales",
+          "from_column": "order_date",
+          "to_table": "retail.dim_date",
+          "to_column": "date_key",
+          "cardinality": "M:1",
+          "kind": "relationship",
+          "is_active": true
+        }
+      ],
+      "group_by_tables": [
+        "retail.dim_date",
+        "retail.dim_date"
+      ]
+    },
+    "expect_sql": "SELECT u.k1 AS year,\n       u.k2 AS month,\n       (MAX(u.s1)) AS sales_ytd,\n       (MAX(u.s2)) AS sales_fytd\nFROM (\nSELECT c.k1 AS k1,\n       c.k2 AS k2,\n       SUM(t.amount) AS s1,\n       NULL AS s2\nFROM   (\n  SELECT d.year AS k1, d.month AS k2, MIN(d.date_key) AS lo, MAX(d.date_key) AS hi\n  FROM   retail.dim_date d\n  GROUP BY d.year, d.month\n) c\nJOIN retail.dim_date s ON s.date_key BETWEEN CAST(DATE_TRUNC('year', c.hi) AS DATE) AND c.hi\nJOIN retail.fct_sales t ON t.order_date = s.date_key\nGROUP BY c.k1, c.k2\n  UNION ALL\nSELECT c.k1 AS k1,\n       c.k2 AS k2,\n       NULL AS s1,\n       SUM(t.amount) AS s2\nFROM   (\n  SELECT d.year AS k1, d.month AS k2, MIN(d.date_key) AS lo, MAX(d.date_key) AS hi\n  FROM   retail.dim_date d\n  GROUP BY d.year, d.month\n) c\nJOIN retail.dim_date s ON s.date_key BETWEEN CAST(CAST(DATE_TRUNC('year', CAST(c.hi + INTERVAL (6) MONTH AS DATE)) AS DATE) + INTERVAL (-6) MONTH AS DATE) AND c.hi\nJOIN retail.fct_sales t ON t.order_date = s.date_key\nGROUP BY c.k1, c.k2\n) u\nGROUP BY u.k1, u.k2",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "dax.sum",
+      "engine.dax_date_set_to_date",
+      "engine.dax_time_datesytd",
+      "engine.dax_time_intelligence"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "amount",
+        "qty",
+        "unit_price",
+        "customer_key",
+        "product_key",
+        "order_date",
+        "ship_date",
+        "channel",
+        "status",
+        "order_id"
+      ],
+      "retail.dim_date": [
+        "date_key",
+        "year",
+        "month"
+      ]
+    },
+    "table_of": {
+      "sales": "retail.fct_sales",
+      "customer": "retail.dim_customer",
+      "product": "retail.dim_product",
+      "category": "retail.dim_category",
+      "date": "retail.dim_date"
+    },
+    "types": [
+      [
+        "sales",
+        "channel",
+        "string"
+      ],
+      [
+        "sales",
+        "customer_key",
+        "int64"
+      ],
+      [
+        "customer",
+        "region",
+        "string"
+      ],
+      [
+        "date",
+        "date_key",
+        "dateTime"
+      ]
+    ]
+  }
+]

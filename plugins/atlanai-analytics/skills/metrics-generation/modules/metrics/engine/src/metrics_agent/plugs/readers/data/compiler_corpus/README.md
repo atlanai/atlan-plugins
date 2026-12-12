@@ -13,10 +13,19 @@ Every case is **synthetic**. A case derived from a customer workbook would carry
 structure into this repo, which the repo does not hold; promoting one is a deliberate step that
 synthesises it first.
 
-A file holds one case, or a list of related cases (`dax_large_model_patterns.json`: the
-patterns a large semantic model needed, each also value-checked on DuckDB in
-`tools/tests/test_compiler_unit_fallback.py`). The plugin directory caps a plugin's file count,
-so related cases share a file.
+A file holds a list of related cases, kept in name order, since the plugin directory caps a
+plugin's file count:
+
+- `dax.json`: DAX measures, one case per construct.
+- `dax_large_model_patterns.json`: the patterns a large semantic model needed, each also
+  value-checked on DuckDB in `tools/tests/test_compiler_unit_fallback.py`.
+- `tableau.json`: Tableau calculations, pills and table calculations.
+- `core.json`: what the compiler does whatever the formula language: filters, joins, grouping,
+  SQL measures and declared time intelligence.
+
+Add a case to the file for its language, or start a new file for a new group of related
+cases. A case's `name` is how a failure names it (`dax.json#<name>`), so keep names unique.
+A file that holds one object rather than a list is still read as one case.
 
 Each case pins the OUTPUT, not an intention:
 

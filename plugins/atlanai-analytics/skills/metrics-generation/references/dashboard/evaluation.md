@@ -4,7 +4,7 @@ Three distinct results appear in the experience:
 
 1. **Coverage:** captured measures and structurally valid definitions within the stated page/model scope. Structure does not prove semantics or access to underlying data.
 2. **Dashboard parity:** supplied report references versus observed answer results, bound to the exact capture, definition and context. This implementation compares scalars exactly, or numeric values within an explicitly supplied absolute tolerance. Types matter. Explicit `value:null` is an observed blank and can match another blank; an absent `value` is missing evidence, not blank. SQL actual observations require `executor:warehouse` and the current translation query hash. Missing/invalid references, stale definitions and mismatched contexts are unmeasured; execution errors are failed measured cases. Display all denominators.
-3. **Held-out question accuracy:** not implemented by this local parity tool. Display Not run. It requires an isolated answerer, a frozen held-out split, gold inaccessible to the answerer and transcript checks. Never infer it from parity or from a caller's “independent=true” flag.
+3. **Held-out question accuracy:** not implemented by this local parity tool. Display Not run. It requires an isolated answerer, a frozen held-out split, gold inaccessible to the answerer and independently verified separation of the inputs. Never infer it from parity or from a caller's “independent=true” flag.
 
 This add-on does not run an independent held-out evaluation.
 
