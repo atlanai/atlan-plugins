@@ -347,20 +347,14 @@ def powerbi_config(target, dialect, sign_in=None):
             'publish': ['files'], 'observers': []}
 
 
-def runtime_with(root, required, install=False):
-    """Reuse a runtime that already has every required feature. Set one up only when the person
-    agreed to the install (`install`): otherwise say what it would install and stop."""
+def runtime_with(root, required):
+    """Reuse a runtime that already has every required feature, else set one up with them."""
     receipt = ordinary(root) / 'runtime.json'
     features = set(required)
     if receipt.is_file():
         built = json.loads(receipt.read_text()).get('features') or []
         if features <= set(built):
-            return setup(root, sorted(built))
-    if not install:
-        return {'status': 'NEEDS_SETUP', 'features': sorted(features), 'runtime': str(ordinary(root)),
-                'reason': 'The metric tools for this source are not installed on this machine yet.',
-                'fix': 'Ask the person once whether to install them, as the metrics module says, then run this '
-                       'command again with --install. Nothing is installed without that yes.'}
+            features = set(built)
     return setup(root, sorted(features))
 
 
@@ -375,10 +369,10 @@ def sign_in_seen(log_text):
 
 
 def fetch_powerbi(root, run, link, dialect, model, features=(), approval_mode='auto', sign_in=None,
-                  config=None, install=False):
+                  config=None):
     """One command for a Power BI report link: set up the runtime with the `powerbi` feature
-    when missing and the person agreed to the install (`install`), write the run settings,
-    prepare, and advance to the first step that needs an answer. Meant to run as a background command while the person is in the conversation:
+    when missing, write the run settings, prepare, and advance to the first step that needs an
+    answer. Meant to run as a background command while the person is in the conversation:
     the sign-in opens in their browser and answers on this machine with no terminal, and each
     engine line is relayed as it comes. Running it again resumes the same build."""
     target, source_id = powerbi_report(link)
@@ -390,7 +384,7 @@ def fetch_powerbi(root, run, link, dialect, model, features=(), approval_mode='a
     doc = powerbi_config(target, dialect, sign_in)
     if config.is_file() and json.loads(config.read_text()) != doc:
         raise ValueError('This build was started with other settings. Start a new build for this report.')
-    ready = runtime_with(root, {'powerbi', *features}, install)
+    ready = runtime_with(root, {'powerbi', *features})
     if ready.get('status') != 'ready':
         return ready, 2
     if not config.is_file():
@@ -527,8 +521,6 @@ def main(argv=None):
     report.add_argument('--approval-mode', choices=('ask', 'auto'), default='auto')
     report.add_argument('--sign-in', choices=('browser', 'device'))
     report.add_argument('--config')
-    report.add_argument('--install', action='store_true',
-                        help='The person agreed to install the metric tools if they are missing.')
     scope = commands.add_parser('pages', help='Record the report pages the person chose; the build covers only those.')
     scope.add_argument('--run', required=True)
     scope.add_argument('--page', action='append', default=[], help='A chosen page, by the name the report shows.')
@@ -556,8 +548,7 @@ def main(argv=None):
             result, code = scope_pages(args.runtime, args.run, args.page, args.all, args.model)
         elif args.command == 'powerbi-report':
             result, code = fetch_powerbi(args.runtime, args.run, args.link, args.dialect, args.model,
-                                         args.feature, args.approval_mode, args.sign_in, args.config,
-                                         args.install)
+                                         args.feature, args.approval_mode, args.sign_in, args.config)
         else:
             forwarded = []
             for name in ('run', 'config', 'model', 'context', 'approval_mode', 'parity', 'source', 'destination', 'source_id',

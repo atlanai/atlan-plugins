@@ -72,14 +72,12 @@ estimate once the count going into it is known ("about 4 min").
 The scope is chosen before anything is checked, so item 3 inspects only what the person cares
 about.
 
-1. **Ask to install the reader** the moment the link's host or the file's extension says Power
-   BI, before any other question, unless a compatible runtime already has it: see
-   [the reader install](#the-reader-install). For a Power BI report link, the yes goes to
-   step 2's command as `--install`.
+1. **Start the reader install** the moment the link's host or the file's extension says Power
+   BI, before any question: see [the reader install](#the-reader-install). For a Power BI
+   report link, step 2's command installs it too: start that instead.
 2. **Sign in** where the link needs it, as [the interview](intent.md#a-link-that-needs-sign-in)
    says. Signing in is a conversation moment, so this session runs it, not a background helper.
-   For a Power BI report link it is one command that also installs the reader (with
-   `--install`, only after the person's yes), fetches the
+   For a Power BI report link it is one command that also installs the reader, fetches the
    report and translates its tiles: `ENGINE powerbi-report` with `--run <run-dir>/engine`, as
    [the metrics module](../../../metrics-generation/references/metrics-engine.md#power-bi-from-a-report-link)
    says. This session starts it as a background command (in Claude Code, Bash with
@@ -362,17 +360,15 @@ lines above.
 
 ## The reader install
 
-First reuse a compatible runtime: one under `.atlan-analytics/` built for this plugin version
-with those features, or the folder a refusal's `fix` names. That installs nothing and needs no
-question. Otherwise ask once, as soon as the link is recognised as Power BI: "To read your
-report I need to install a Power BI reader on this machine, in a private folder, from your
-package index, each package at a pinned version and checked against its hash. About a minute,
-once. Install it?" Nothing installs before a yes. On a yes, start `ENGINE setup` with
-`--feature powerbi` and the warehouse's own feature in a background helper, as
-[the metrics module](../../../metrics-generation/references/metrics-engine.md) says, while
-item 2's questions are asked. For a Power BI report link, pass `--install` to the sign-in
-command in section 1 instead, which installs the reader itself. On a no, install nothing: say
-that reading this report needs the reader, and stop there.
+Start installing the Power BI reader as soon as the link is recognised as Power BI, in a
+background helper, while item 2's questions are asked: `ENGINE setup` with `--feature powerbi`
+and the warehouse's own feature, as [the metrics module](../../../metrics-generation/references/metrics-engine.md)
+says. First reuse a compatible runtime: one under `.atlan-analytics/` built for this plugin
+version with those features, or the folder a refusal's `fix` names. Say one line while it
+installs: "Installing a Power BI reader on this machine so I can read your report. About a
+minute; then I'll list its pages."
+For a Power BI report link, the sign-in command in section 1 installs the reader itself, so no
+separate install starts.
 
 ## Written for a first-time builder
 

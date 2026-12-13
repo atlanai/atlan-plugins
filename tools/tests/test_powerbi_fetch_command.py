@@ -92,7 +92,6 @@ class OneCommand(unittest.TestCase):
         return invoke
 
     def fetch(self, invoke, features=(), **kwargs):
-        kwargs.setdefault('install', True)
         setup = mock.Mock(return_value={'status': 'ready', 'runtime': str(self.root)})
         with mock.patch.object(driver, 'setup', setup), mock.patch.object(driver, 'invoke', invoke):
             result = driver.fetch_powerbi(self.root, self.run_dir, CANONICAL + '/page?x=1', 'Snowflake',
@@ -142,24 +141,9 @@ class OneCommand(unittest.TestCase):
         blocked = {'status': 'BLOCKED', 'reason': 'synthetic'}
         with mock.patch.object(driver, 'setup', return_value=blocked), \
                 mock.patch.object(driver, 'invoke', self.fake_invoke()):
-            self.assertEqual(driver.fetch_powerbi(self.root, self.run_dir, CANONICAL, 'snowflake', 'm',
-                                                  install=True), (blocked, 2))
+            self.assertEqual(driver.fetch_powerbi(self.root, self.run_dir, CANONICAL, 'snowflake', 'm'),
+                             (blocked, 2))
         self.assertEqual(self.calls, [])
-
-    def test_without_the_persons_yes_nothing_is_installed(self):
-        (result, code), setup = self.fetch(self.fake_invoke(), features=['snowflake'], install=False)
-        setup.assert_not_called()
-        self.assertEqual(code, 2)
-        self.assertEqual(result['status'], 'NEEDS_SETUP')
-        self.assertEqual(result['features'], ['powerbi', 'snowflake'])
-        self.assertEqual(self.calls, [], 'nothing runs before the install is agreed')
-
-    def test_a_runtime_already_set_up_needs_no_yes(self):
-        self.root.mkdir()
-        (self.root / 'runtime.json').write_text(json.dumps({'features': ['powerbi']}))
-        (_, code), setup = self.fetch(self.fake_invoke(), install=False)
-        self.assertEqual(code, 3)
-        setup.assert_called_once_with(self.root, ['powerbi'])
 
     def test_the_command_line(self):
         fetch = mock.Mock(return_value=({'status': 'paused'}, 3))
@@ -172,7 +156,7 @@ class OneCommand(unittest.TestCase):
         self.assertEqual(code, 0, 'a pause at the first gate exits 0, so the app does not show it as failed')
         self.assertEqual(json.loads(out.getvalue())['status'], 'paused')
         fetch.assert_called_once_with(self.root, str(self.run_dir), CANONICAL, 'snowflake', 'm',
-                                      ['snowflake'], 'auto', None, None, False)
+                                      ['snowflake'], 'auto', None, None)
 
 
 class AttendedRelay(unittest.TestCase):

@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """evalgen.py: the eval engine as one command.
 
-    python3 evalgen.py [--install] --work <gen>/work <engine command> [args]
+    python3 evalgen.py --work <gen>/work <engine command> [args]
 
-Runs `eval_builder.cli` on the engine's own interpreter, in the eval folder's `runtime` beside `gen/`,
-with the engine on its path. When that interpreter is not set up yet it installs nothing and returns
-`needs_setup`: the person is asked once, and only with their yes does `--install` set it up
-(setup_runtime.py: one pinned, hash-checked package), after which it is reused. Its exit code
+Sets up the engine's own interpreter (setup_runtime.py, reused once it is ready) in the eval folder's
+`runtime`, beside `gen/`, then runs `eval_builder.cli` on it with the engine on its path. Its exit code
 is the engine's. One script, so a run never builds the command as a string: written as `E="env
 PYTHONPATH=... python -m ..."` and run as "$E", zsh read the whole string as one program name ("no such
 file or directory: env PYTHONPATH=...", Desktop session, PR 270 at 1c3b8ac1, 2026-12-04).
@@ -39,17 +37,10 @@ def command(python: str, argv: list[str]) -> tuple[list[str], dict]:
 
 
 def main(argv: list[str]) -> int:
-    install = argv[:1] == ["--install"]
-    argv = argv[1:] if install else argv
     if "--work" not in argv[:-1]:
         print(json.dumps({"status": "blocked", "message": "Pass --work <gen>/work, the drafting folder SCOPE inputs returns."}))
         return 2
-    runtime = runtime_of(argv[argv.index("--work") + 1])
-    ready = setup_runtime.setup(runtime) if install else setup_runtime.installed(runtime) or {
-        "status": "needs_setup", "runtime": str(runtime),
-        "message": "The eval tools aren't installed on this machine yet: one package, "
-                   f"{setup_runtime.pinned()}, from your package index, checked against its hash, into "
-                   f"{runtime}. Ask the person once; with their yes, run this command again with --install before --work."}
+    ready = setup_runtime.setup(runtime_of(argv[argv.index("--work") + 1]))
     if ready["status"] != "ready":
         print(json.dumps(ready))
         return 2
