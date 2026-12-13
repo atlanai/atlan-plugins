@@ -47,11 +47,13 @@ class EvalRuntimeTest(unittest.TestCase):
             seen.update(cmd=cmd, env=env)
             return subprocess.CompletedProcess(cmd, 0)
         ready = {"status": "ready", "python": "/venv/bin/python", "reused": True}
-        with mock.patch.object(evalgen.setup_runtime, "setup", return_value=ready) as setup, \
+        with mock.patch.object(evalgen.setup_runtime, "installed", return_value=ready) as installed, \
+                mock.patch.object(evalgen.setup_runtime, "setup") as setup, \
                 mock.patch.object(evalgen.subprocess, "run", side_effect=run):
             code = evalgen.main(["--work", str(work), "review", "--name", "fixit"])
         self.assertEqual(code, 0)
-        setup.assert_called_once_with(evals / "runtime")
+        installed.assert_called_once_with(evals / "runtime")
+        setup.assert_not_called()
         self.assertEqual(seen["cmd"], ["/venv/bin/python", "-m", "eval_builder.cli", "--work", str(work), "review", "--name", "fixit"])
         self.assertEqual(seen["env"]["PYTHONPATH"].split(os.pathsep)[0], str(evalgen.ENGINE))
         self.assertTrue((evalgen.ENGINE / "eval_builder" / "cli.py").is_file())
@@ -62,10 +64,26 @@ class EvalRuntimeTest(unittest.TestCase):
         with mock.patch.object(evalgen.setup_runtime, "setup", return_value=blocked), \
                 mock.patch.object(evalgen.subprocess, "run") as run, \
                 mock.patch("sys.stdout") as out:
-            code = evalgen.main(["--work", str(work), "review"])
+            code = evalgen.main(["--install", "--work", str(work), "review"])
         self.assertEqual(code, 2)
         run.assert_not_called()
         self.assertIn("blocked", "".join(c.args[0] for c in out.write.call_args_list))
+
+    def test_without_the_persons_yes_nothing_is_installed(self) -> None:
+        # The directory refuses a plugin that downloads and runs code the user did not start: the
+        # wrapper asks first, and only `--install` (sent after the person's yes) sets anything up.
+        work = Path(tempfile.mkdtemp()).resolve() / "evals" / "gen" / "run_1" / "work"
+        with mock.patch.object(evalgen.setup_runtime, "setup") as setup, \
+                mock.patch.object(evalgen.subprocess, "run") as run, \
+                mock.patch("sys.stdout") as out:
+            code = evalgen.main(["--work", str(work), "review"])
+        self.assertEqual(code, 2)
+        setup.assert_not_called()
+        run.assert_not_called()
+        result = json.loads("".join(c.args[0] for c in out.write.call_args_list))
+        self.assertEqual(result["status"], "needs_setup")
+        self.assertIn("sqlglot 30.20.0", result["message"])
+        self.assertIn("--install", result["message"])
 
     def test_every_result_that_names_the_engine_names_its_one_command(self) -> None:
         scope = (SKILL / "scripts/scope.py").read_text()

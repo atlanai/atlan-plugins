@@ -1,5 +1,5 @@
-# Constraints for every CI install (`pip install -c constraints.txt …`): the exact version of
-# every transitive dependency, so CI does not pick up a release on the day it is published.
+# The exact version of every transitive dependency, for CI and for the hash locks in locks/
+# (tools/lock_metrics_runtime.py), so nothing picks up a release on the day it is published.
 # Generated universally for Python 3.11-3.12, with nothing newer than 7 days before generation
 # (the release-age cooldown), from requirements.txt, the example plugs, pip-audit and PyYAML:
 #

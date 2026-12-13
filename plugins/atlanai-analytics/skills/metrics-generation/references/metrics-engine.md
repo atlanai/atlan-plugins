@@ -45,16 +45,21 @@ optional binary reader. A new source is a registered plug/reader, never a core e
 A source the person named needs its feature: for a Power BI link that is `powerbi`, set up as
 part of this procedure rather than skipped in favour of a browser capture.
 
-If the runtime is absent, announce its isolated, constrained initialization ("First I'll set
-up the tools that build metrics. They stay on this machine and are reused next time.") and run
-`ENGINE setup` as part of the requested workflow through the host permission controls, with one
-`--feature <name>` per required feature. It installs no Trident writer, glossary writer,
-observer or model SDK. Do not install everything to answer a local-file request.
-What it installs, for a person or a policy that asks before any install: a private Python
-environment in the runtime folder, holding the build tools and their dependencies, every
-version pinned by the plugin's constraints file, binary wheels only, from this machine's own
-package index; nothing outside that folder changes. Say that; never read the plugin's own files
-to find it out.
+**Nothing installs without the person's yes.** If the runtime is absent, ask once, in one line,
+before installing anything: "To build metrics I need to install the metric tools on this machine,
+in a private folder, from your package index, each package at a pinned version and checked
+against its hash. About a minute, once. Install them?" Only after a yes, run `ENGINE setup` as
+part of the requested workflow through the host permission controls, with one
+`--feature <name>` per required feature. On a no, install nothing: say which step needs the
+tools and stop that step. Reusing a compatible runtime installs nothing and needs no question.
+A command that returns `NEEDS_SETUP` installed nothing: ask the same question, and on a yes run
+it again with `--install`. Setup installs no Trident writer, glossary writer, observer or model
+SDK. Do not install everything to answer a local-file request.
+What it installs, for a person or a policy that asks: a private Python environment in the
+runtime folder, holding the build tools and their dependencies, each at the version and hashes
+the plugin's lock files pin, binary wheels only, from this machine's own package index; the
+plugin's own packages install from the plugin with no index; nothing outside that folder
+changes. Say that; never read the plugin's own files to find it out.
 
 An MCP tool visible in chat is not an installed input plug. Capture evidence through that
 authorized tool into the core's common file formats and use `local-files`, preserving custody
@@ -71,15 +76,16 @@ a failed semantic check cannot be converted into parse-only success.
 ### Power BI from a report link
 
 The `powerbi-fabric` plug fetches the report and its semantic model in one step, the richest
-input a run can have. One command does all of it: sets up the runtime with the `powerbi`
-feature when it lacks it (reusing one that has it), writes the run settings to
+input a run can have. One command does all of it: reuses a runtime with the `powerbi` feature,
+or sets one up when `--install` is passed after the person's yes (without it, a missing runtime
+returns `NEEDS_SETUP` and nothing installs), writes the run settings to
 `<run-dir>/private/engine-config.json` (the report in `targets`, `with_model: true`, no SQL
 check, `witness_mode: parse`, `publish: [files]`), prepares, signs in, fetches and advances to
 the first step that needs an answer:
 
 ```bash
 ENGINE powerbi-report --link "<the link as pasted>" --run <run-dir>/engine \
-  --dialect <warehouse dialect> --model <actual-model-id> [--feature <warehouse feature>]
+  --dialect <warehouse dialect> --model <actual-model-id> [--feature <warehouse feature>] [--install]
 ```
 
 **Run it as an ordinary background command**: in Claude Code, Bash with `run_in_background`; in

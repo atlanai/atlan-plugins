@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import venv
@@ -28,16 +29,32 @@ python_version.require()
 LOCK = pathlib.Path(__file__).resolve().parents[1] / "dependencies" / "evals.lock"
 
 
+def pinned() -> str:
+    """The lock's one package as `name version`, for the message that asks before installing it."""
+    name, version = re.search(r"^([A-Za-z0-9_.-]+)==([0-9.]+)", LOCK.read_text(), re.M).groups()
+    return f"{name} {version}"
+
+
 def interpreter(root: pathlib.Path) -> pathlib.Path:
     return root / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
-def setup(root: pathlib.Path) -> dict:
+def installed(root: pathlib.Path) -> dict | None:
+    """The ready runtime for this lock, or None: never installs anything."""
     lock = hashlib.sha256(LOCK.read_bytes()).hexdigest()
     receipt = root / "runtime.json"
     python = interpreter(root)
     if python.is_file() and receipt.is_file() and json.loads(receipt.read_text()).get("lock_sha256") == lock:
         return {"status": "ready", "python": str(python), "reused": True}
+    return None
+
+
+def setup(root: pathlib.Path) -> dict:
+    if ready := installed(root):
+        return ready
+    lock = hashlib.sha256(LOCK.read_bytes()).hexdigest()
+    receipt = root / "runtime.json"
+    python = interpreter(root)
     if root.is_symlink():
         return {"status": "blocked", "message": "The eval tools' folder must be an ordinary folder, not a link."}
     root.mkdir(parents=True, exist_ok=True)

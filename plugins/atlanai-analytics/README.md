@@ -108,16 +108,23 @@ Report a problem in [Issues](https://github.com/atlanai/atlan-plugins/issues). F
 
 This plugin has no hooks and ships no executable binaries.
 
-- **Runs:** the Python helpers bundled with its skills, a metrics runtime, and the eval tools, each
-  in its own virtual environment, with exact package versions pip installs from your package index
-  (PyPI unless pip is set otherwise). The eval tools' one package is also checked against its hash.
-  Reading a Power BI file uses a pinned, hash-checked PBIXRay environment in
-  `~/.trident/runtimes/`. It also calls these command-line tools when they're installed and you
-  choose them: `atlanai` (Atlan Trident, signed in as you), Snowflake's `snow` and Databricks'
-  `databricks`.
-- **When:** nothing runs when the plugin installs. A helper runs when you start the skill that uses
-  it, as a command in the conversation that you can see; the environments are set up the first
-  time a skill needs them.
+**One-time set-up.** Three tasks need their own Python environment. Each is installed once, only
+after you say yes when a skill asks, or when you run its command yourself. Every package it
+downloads is at a pinned version and checked against its hash, wheels only, from your package
+index (PyPI unless pip is set otherwise):
+
+| Set-up | Command (folder under `skills/`) | What it downloads |
+|---|---|---|
+| Metric tools | `metrics-generation/scripts/analytics_agent.py metrics --runtime <folder> setup --feature <name>` | The packages in `metrics-generation/modules/metrics/engine/locks/`: `base.txt` and one file per feature. The plugin's own packages then install from the plugin, with no index. |
+| Eval tools | `eval-generation/scripts/setup_runtime.py --runtime <folder>` | sqlglot 30.20.0, from `eval-generation/dependencies/evals.lock` |
+| Power BI file reader | `analytics-build/scripts/dashboard_runtime/scripts/setup_pbixray.py` (needs uv) | PBIXRay 0.15.5 and its dependencies, from `analytics-build/scripts/dashboard_runtime/dependencies/pbixray.lock`, into `~/.trident/runtimes/` |
+
+- **Runs:** the Python helpers bundled with its skills and the environments above. It also calls
+  these command-line tools when they're installed and you choose them: `atlanai` (Atlan Trident,
+  signed in as you), Snowflake's `snow` and Databricks' `databricks`.
+- **When:** nothing runs or installs when the plugin installs. A helper runs when you start the
+  skill that uses it, as a command in the conversation that you can see. Nothing is set up until
+  you agree.
 - **Reads:** the sources you pick, your warehouse through read-only statements (SELECT, WITH, SHOW
   or DESCRIBE, with a LIMIT on anything that returns rows), its query history when you build from
   past queries, and a Power BI workspace or Tableau site through its API when you point the plugin

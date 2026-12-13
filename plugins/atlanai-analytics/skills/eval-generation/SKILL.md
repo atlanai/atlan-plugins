@@ -35,9 +35,11 @@ Paths. Run each command as written, the whole command in the call itself, never 
 - `SCOPE` is `python3 "<evals-dir>/scripts/scope.py"`. `EVAL` is
   `python3 "<build-dir>/scripts/analytics_eval.py" <command> --dir "<gen>"`.
 - `EVALGEN` is `python3 "<evals-dir>/scripts/evalgen.py" --work "<gen>/work"` (`SCOPE inputs`
-  returns it as `evalgen`), one command: the first time it sets up the eval engine's own
-  interpreter in the eval folder's `runtime` (one pinned package; later it is reused), then runs
-  the engine on it. When it returns `blocked`, say its `message` and stop.
+  returns it as `evalgen`), one command that runs the engine on its own interpreter in the eval
+  folder's `runtime`. The first time, it installs nothing and returns `needs_setup`: ask the
+  person once, in one line, whether to install the eval tools (its `message` says what), and
+  only on a yes run the same command with `--install` before `--work`. It is reused after that.
+  When it returns `blocked`, say its `message` and stop.
 
 ## `generate`: use case first, metric aware
 

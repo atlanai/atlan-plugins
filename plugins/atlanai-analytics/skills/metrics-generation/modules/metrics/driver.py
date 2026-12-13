@@ -240,13 +240,16 @@ def _setup(root, features):
                     'runtime': str(root),
                     'fix': 'Try another Python 3.11 or 3.12 and a new folder. The failed folder is kept.'}
     python = _python(root)
-    constraints = str(source / 'constraints.txt')
-    commands = [[str(python), '-m', 'pip', '--quiet', '--disable-pip-version-check', 'install', '-c', constraints, '--only-binary=:all:',
-                 'setuptools', 'wheel'],
-                [str(python), '-m', 'pip', '--quiet', '--disable-pip-version-check', 'install', '--no-build-isolation', '-c', constraints,
-                 '--only-binary=:all:', str(source),
-                 *(str(source) + ('[pbix]' if name == 'pbix' else '[dev]') if name in ('pbix', 'test') else str(source / FEATURES[name])
-                   for name in selected)]]
+    # Everything downloaded is in the shipped hash locks: one exact version per package, checked
+    # against its hashes, wheels only, nothing resolved at install time (tools/lock_metrics_runtime.py
+    # writes them). The plugin's own packages then install from this folder with no index at all.
+    locks = ['base', *(name for name in selected if (source / 'locks' / f'{name}.txt').is_file())]
+    own = [str(source), *(str(source / FEATURES[name]) for name in selected if name not in ('pbix', 'test'))]
+    pip = [str(python), '-I', '-m', 'pip', '--quiet', '--disable-pip-version-check']
+    commands = [[*pip, 'install', '--require-hashes', '--no-deps', '--only-binary', ':all:',
+                 *(arg for name in locks for arg in ('-r', str(source / 'locks' / f'{name}.txt')))],
+                [*pip, 'install', '--no-index', '--no-deps', '--no-build-isolation', *own],
+                [*pip, 'check']]
     log = ordinary(root / 'install.log')
     with log.open('w') as handle:
         os.chmod(log, 0o600)
@@ -344,14 +347,20 @@ def powerbi_config(target, dialect, sign_in=None):
             'publish': ['files'], 'observers': []}
 
 
-def runtime_with(root, required):
-    """Reuse a runtime that already has every required feature, else set one up with them."""
+def runtime_with(root, required, install=False):
+    """Reuse a runtime that already has every required feature. Set one up only when the person
+    agreed to the install (`install`): otherwise say what it would install and stop."""
     receipt = ordinary(root) / 'runtime.json'
     features = set(required)
     if receipt.is_file():
         built = json.loads(receipt.read_text()).get('features') or []
         if features <= set(built):
-            features = set(built)
+            return setup(root, sorted(built))
+    if not install:
+        return {'status': 'NEEDS_SETUP', 'features': sorted(features), 'runtime': str(ordinary(root)),
+                'reason': 'The metric tools for this source are not installed on this machine yet.',
+                'fix': 'Ask the person once whether to install them, as the metrics module says, then run this '
+                       'command again with --install. Nothing is installed without that yes.'}
     return setup(root, sorted(features))
 
 
@@ -366,10 +375,10 @@ def sign_in_seen(log_text):
 
 
 def fetch_powerbi(root, run, link, dialect, model, features=(), approval_mode='auto', sign_in=None,
-                  config=None):
+                  config=None, install=False):
     """One command for a Power BI report link: set up the runtime with the `powerbi` feature
-    when missing, write the run settings, prepare, and advance to the first step that needs an
-    answer. Meant to run as a background command while the person is in the conversation:
+    when missing and the person agreed to the install (`install`), write the run settings,
+    prepare, and advance to the first step that needs an answer. Meant to run as a background command while the person is in the conversation:
     the sign-in opens in their browser and answers on this machine with no terminal, and each
     engine line is relayed as it comes. Running it again resumes the same build."""
     target, source_id = powerbi_report(link)
@@ -381,7 +390,7 @@ def fetch_powerbi(root, run, link, dialect, model, features=(), approval_mode='a
     doc = powerbi_config(target, dialect, sign_in)
     if config.is_file() and json.loads(config.read_text()) != doc:
         raise ValueError('This build was started with other settings. Start a new build for this report.')
-    ready = runtime_with(root, {'powerbi', *features})
+    ready = runtime_with(root, {'powerbi', *features}, install)
     if ready.get('status') != 'ready':
         return ready, 2
     if not config.is_file():
@@ -518,6 +527,8 @@ def main(argv=None):
     report.add_argument('--approval-mode', choices=('ask', 'auto'), default='auto')
     report.add_argument('--sign-in', choices=('browser', 'device'))
     report.add_argument('--config')
+    report.add_argument('--install', action='store_true',
+                        help='The person agreed to install the metric tools if they are missing.')
     scope = commands.add_parser('pages', help='Record the report pages the person chose; the build covers only those.')
     scope.add_argument('--run', required=True)
     scope.add_argument('--page', action='append', default=[], help='A chosen page, by the name the report shows.')
@@ -545,7 +556,8 @@ def main(argv=None):
             result, code = scope_pages(args.runtime, args.run, args.page, args.all, args.model)
         elif args.command == 'powerbi-report':
             result, code = fetch_powerbi(args.runtime, args.run, args.link, args.dialect, args.model,
-                                         args.feature, args.approval_mode, args.sign_in, args.config)
+                                         args.feature, args.approval_mode, args.sign_in, args.config,
+                                         args.install)
         else:
             forwarded = []
             for name in ('run', 'config', 'model', 'context', 'approval_mode', 'parity', 'source', 'destination', 'source_id',

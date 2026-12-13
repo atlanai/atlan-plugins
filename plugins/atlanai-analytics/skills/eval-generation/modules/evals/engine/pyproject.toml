@@ -1,6 +1,5 @@
-# Bundled with the skill so `uv sync` in this directory produces a working
-# `eval-builder` command. The skill documents commands; without this the skill is
-# instructions for software the reader does not have.
+# The eval engine's package metadata. The skill runs the engine from this folder on the
+# interpreter scripts/setup_runtime.py sets up (one pinned, hash-checked package).
 [project]
 name = "atlan-eval-agents"
 version = "0.1.0"
