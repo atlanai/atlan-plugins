@@ -24,13 +24,10 @@ the metric cards carry it as context. Who certified a data source is never writt
 
 ## Install
 
-From a clone of the repository, after the core (packages are not published to a package index):
-
-```bash
-pip install -e .
-pip install -e packages/metrics-agent-tableau
-metrics-agent plugs
-```
+The plugin's one-time metrics set-up installs it with `--feature tableau`, from this folder and
+with no package index; it needs nothing beyond the core's pinned, hash-checked `locks/base.txt`.
+The plugin README's set-up table has the command. It is not published to a package index.
+`metrics-agent plugs` lists it once installed.
 
 ## Environment variables
 

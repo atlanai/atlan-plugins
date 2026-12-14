@@ -1,6 +1,8 @@
+# Built with hatchling, which the runtime installs from locks/base.txt: unlike setuptools it adds no
+# startup (.pth) file to the environment it installs into.
 [build-system]
-requires = ["setuptools>=69", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "metrics-agent-postgres-example"
@@ -16,5 +18,9 @@ dependencies = ["metrics-agent", "psycopg==3.3.6"]
 [project.entry-points."metrics_agent.plugs"]
 postgres-direct = "metrics_agent_postgres:Direct"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+# Whatever a .gitignore above this folder says, the package ships the same files.
+[tool.hatch.build]
+ignore-vcs = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/metrics_agent_postgres"]

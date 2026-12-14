@@ -13,13 +13,9 @@ the core.
 
 ## Install
 
-From the root of this repository, into the same environment as `metrics-agent`:
-
-```bash
-pip install -e examples/plugs/postgres-direct
-```
-
-It installs `psycopg` and registers the plug under the `metrics_agent.plugs` entry point.
+The plugin's one-time metrics set-up installs it with `--feature postgres`, from this folder and
+with no package index, with `psycopg` at the pinned, hash-checked version in
+`locks/postgres.txt`. It registers the plug under the `metrics_agent.plugs` entry point.
 `metrics-agent plugs` lists it once installed.
 
 ## Environment

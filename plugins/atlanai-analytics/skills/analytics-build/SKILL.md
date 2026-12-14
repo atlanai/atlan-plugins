@@ -10,8 +10,7 @@ person's dashboards, folders, BI exports and past queries into checked metrics t
 `source-survey`, `metrics-generation` and `analytics-ask`. Before the first helper call, and
 on every resume, read [shared setup](references/setup.md): it defines `PROJECT`, the stage
 files and the review rule. This file sets their order and what the person sees.
-Read plugin files one per call. Run one helper per command and use what it prints as it is: no separators (zsh
-fails on `echo =====`), no scripts that cut it.
+Read plugin files one per call. No separators between commands (zsh fails on `echo =====`).
 
 For workspace access or creation questions, follow [workspace help](references/setup/workspace-access.md)
 and return. Even for an explanation, start no source inspection or publication.
@@ -50,6 +49,9 @@ answer is based on.
 
 I'll extract all the context I can from your dashboards and tables, add detailed information
 to it and validate it on your data.
+
+While building, I'll install the libraries in the plugin's README on this machine, once,
+each pinned and checked.
 
 First, where does your data live, and what do you want your agent to do?"
 

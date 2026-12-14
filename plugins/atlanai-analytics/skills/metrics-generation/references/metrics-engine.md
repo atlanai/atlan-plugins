@@ -51,9 +51,10 @@ up the tools that build metrics. They stay on this machine and are reused next t
 `--feature <name>` per required feature. It installs no Trident writer, glossary writer,
 observer or model SDK. Do not install everything to answer a local-file request.
 What it installs, for a person or a policy that asks before any install: a private Python
-environment in the runtime folder, holding the build tools and their dependencies, every
-version pinned by the plugin's constraints file, binary wheels only, from this machine's own
-package index; nothing outside that folder changes. Say that; never read the plugin's own files
+environment in the runtime folder, holding the build tools and their dependencies, each at the
+version and hashes the plugin's lock files pin, binary wheels only, from this machine's own
+package index; the plugin's own packages install from the plugin with no index; nothing outside
+that folder changes. Say that; never read the plugin's own files
 to find it out.
 
 An MCP tool visible in chat is not an installed input plug. Capture evidence through that
