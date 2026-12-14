@@ -39,6 +39,8 @@ def main() -> int:
     spec = yaml.safe_load((HERE / args.scenario / 'scenario.yaml').read_text())
     sheets = []
     for run in args.runs:
+        if (run / 'FAILED').exists():   # a run that did not run is said first, never read as a product result
+            print(f'NOT A VALID RUN  {run.name}: {(run / "FAILED").read_text().strip()}')
         sheet = grade(spec, run, args.plugins)
         (run / 'grades.json').write_text(json.dumps(sheet.as_json(), indent=1, ensure_ascii=False))
         sheets.append(sheet)

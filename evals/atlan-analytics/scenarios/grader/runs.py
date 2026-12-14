@@ -84,6 +84,7 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
     sessions = json_of(run / 'sessions.json') or []
     rows = [r for s in sessions for r in transcript(s)]
     out, current, seen, asks = [], None, set(), set()
+    answered_ids = set()
     for row in rows:
         content = (row.get('message') or {}).get('content')
         if row.get('isSidechain'):
@@ -93,8 +94,11 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
             out.append(current)
             continue
         # With a question tool the person's reply is the tool's answer, not a new message: it starts the next turn.
+        if isinstance(content, list):
+            content = [p for p in content if p.get('type') != 'tool_result' or p.get('tool_use_id') not in answered_ids]
         answer = answered(content, sent[len(out):len(out) + 1], asks)
         if answer is not None:
+            answered_ids.update(p.get('tool_use_id') for p in content if p.get('type') == 'tool_result' and p.get('tool_use_id') in asks)
             current = {'say': answer, 'text': [], 'calls': [], 'results': [], 'events': []}
             out.append(current)
             continue
@@ -106,7 +110,7 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
             continue
         for part in content:
             # A transcript can hold the same message twice; count each part once.
-            key = (row['message'].get('id'), part.get('id') or part.get('tool_use_id') or part.get('text', '')[:200])
+            key = (part.get('type'), part.get('id') or part.get('tool_use_id')) if part.get('type') in ('tool_use','tool_result') else (row['message'].get('id'), part.get('text', '')[:200])
             if key in seen:
                 continue
             seen.add(key)
@@ -119,6 +123,12 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
                 if part['name'] == 'AskUserQuestion':
                     asks.add(part.get('id'))
                     current['text'].append(asked(part))
+                    # The runner ends this step at the card. Its later session-close denial is cleanup,
+                    # not another user turn; do not grade the farewell it may provoke. A selected answer
+                    # still opens the next turn through answered() above.
+                    if (json_of(run / f'turn{len(out)}.json') or {}).get('ended_by') == 'asked':
+                        current = None
+                        break
             elif part.get('type') == 'tool_result':
                 current['results'].append(part)
     cost_before = {}
@@ -181,8 +191,8 @@ def handed_over(t: dict) -> list[tuple[str, str]]:
                     break   # a card got again later in the turn
                 native = res.get('ask_native')
                 if isinstance(native, dict) and any(c['name'] == 'AskUserQuestion' for c in t['calls']):
-                    # Through the question tool the person sees ask_native, not print.
-                    blocks.append(('question', asked({'input': {'questions': [native]}})))
+                    # Through the question tool the person sees ask_native, not print; a card set is several questions.
+                    blocks.append(('question', asked({'input': native if 'questions' in native else {'questions': [native]}})))
                 elif isinstance(res.get('print'), str):
                     blocks.append(('print', res['print']))
                 # A card a helper composed from the run (save, ready), or its closing message, called directly.

@@ -67,7 +67,7 @@ def files(samples, demo):
         if not path.is_file() or path == source / MANIFEST:
             continue
         relative = path.relative_to(source)
-        if relative.parts[0] == EVALS:
+        if relative.parts[0] in (EVALS, 'trident'):
             continue
         template = next((p for p in relative.parents if p.name.endswith(TEMPLATE_PARTS)), None)
         part = PART.fullmatch(relative.name)
@@ -180,12 +180,19 @@ def requests(samples, demo, run_dir):
     return result
 
 
-def on_offer(samples):
+def on_offer(samples, describe_with=None):
     out = []
     for demo in demos(samples):
         d = manifest(samples, demo)
+        if describe_with and d.get(describe_with, {}).get('available') is False:
+            continue
         if 'picker' in d:
-            out.append({'id': demo, **d['picker']})
+            row = {'id': demo, **d['picker']}
+            if describe_with:
+                if not isinstance(d.get(describe_with), dict) or not d[describe_with].get('description'):
+                    raise FlowError(f'{demo}: demo.json has no {describe_with} description.')
+                row['description'] = d[describe_with]['description']
+            out.append(row)
     return sorted(out, key=lambda d: d.get('order', 99))
 
 

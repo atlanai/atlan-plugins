@@ -79,6 +79,25 @@ class ShippedSets(unittest.TestCase):
                     self.assertEqual(len(got), 1, f"{r['id']}: one answer row")
                     self.assertEqual(len(got[0]), 1, f"{r['id']}: one answer value")
 
+    def test_improve_questions_return_the_requested_breakdown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            placed = kit.source.open_demo(SAMPLES, 'yard', folder)
+            run_dir = resolve_run(folder)
+            run = Project(run_dir)
+            run.survey(placed['working_folder'])
+            asked = kit.source.requests(SAMPLES, 'yard', run_dir)
+            run.prepare(json.loads(Path(asked['prepare']).read_text()))
+            with sqlite3.connect(':memory:') as db:
+                db.execute('ATTACH DATABASE ? AS site', (asked['database'],))
+                for issue in json.loads((SAMPLES / 'yard/trident/issues.json').read_text()):
+                    question = issue['scenario']['question']
+                    with self.subTest(question=question):
+                        result = db.execute(issue['scenario']['sql'])
+                        columns = [c[0].lower() for c in result.description]
+                        self.assertIn('crew_name' if 'crew member' in question else 'project_name', columns)
+                        self.assertTrue(result.fetchall())
+
     def test_each_hard_question_uses_a_house_word_the_build_cannot_read(self):
         # The owner, 2026-12-05: a hard question misses on the recommended build (dashboard and past queries) because
         # it uses the firm's own word for a metric, one no dashboard tile, past query or data value holds, so no built
@@ -86,7 +105,7 @@ class ShippedSets(unittest.TestCase):
         for demo in kit.source.demos(SAMPLES):
             with self.subTest(demo=demo):
                 built_from = ' '.join(p.read_bytes().decode('utf-8', 'ignore') for p in (SAMPLES / demo).rglob('*')
-                                      if p.is_file() and 'evals' not in p.relative_to(SAMPLES / demo).parts).lower()
+                                      if p.is_file() and not {'evals', 'trident'} & set(p.relative_to(SAMPLES / demo).parts)).lower()
                 hard = [r for r in shipped(demo) if r['class'] == 'hard']
                 self.assertEqual(sorted(LINGO[demo]), sorted(r['id'] for r in hard))
                 for r in hard:
@@ -100,6 +119,8 @@ class ShippedSets(unittest.TestCase):
             with self.subTest(demo=demo), tempfile.TemporaryDirectory() as tmp:
                 placed = kit.source.open_demo(SAMPLES, demo, Path(tmp).resolve())
                 self.assertFalse(list(Path(placed['working_folder']).rglob(SET)))
+                self.assertFalse((Path(placed['working_folder']) / 'trident').exists())
+                self.assertFalse(any(p.startswith('trident/') for p in kit.source.files(SAMPLES, demo)))
                 self.assertFalse(any(p.startswith('evals/') for p in kit.source.files(SAMPLES, demo)))
 
 

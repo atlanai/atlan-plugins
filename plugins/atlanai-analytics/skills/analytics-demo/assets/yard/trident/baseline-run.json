@@ -1,0 +1,55 @@
+{
+ "note": "The agent's other questions, answered on the unchanged metrics by fresh Haiku agents through the accuracy check and graded by its script (one by its judge). Recorded once for the demo; setup publishes it to Atlan as the agent's baseline run.",
+ "recorded_at": "2026-12-09T21:16:31+00:00",
+ "model": "claude-haiku-5-5",
+ "results": [
+  {
+   "id": "demo-01",
+   "question": "How many jobs are there?",
+   "pass": true,
+   "answer": "There are 10 jobs on record for Fixit. This is a plain count of every job in site.projects, whatever its status, including cancelled and open ones. Source: the local saved query 'number-of-jobs' (How many jobs does Fixit have on record?), run through the run's query runner.",
+   "sql": "SELECT COUNT(*) FROM site.projects",
+   "graded_by": "script"
+  },
+  {
+   "id": "demo-02",
+   "question": "How many crew members and machines do we have?",
+   "pass": true,
+   "answer": "3 crew members and 5 machines (8 entries in total). Own SQL, no released metric covers headcount: crew rows grouped by crew_type, human 3, machine 5.",
+   "sql": "SELECT crew_type, COUNT(*) AS headcount FROM crew GROUP BY crew_type ORDER BY crew_type",
+   "graded_by": "judge"
+  },
+  {
+   "id": "demo-03",
+   "question": "How many snags have been reported on site?",
+   "pass": true,
+   "answer": "11 snags have been reported on site: a count of all 11 rows in site.site_snags, with 11 distinct snag IDs and no missing IDs. No published metric covers snag counts, so this is my own SQL with no date or status filter.",
+   "sql": "SELECT COUNT(*) AS snag_rows, COUNT(DISTINCT snag_id) AS distinct_snag_ids, COUNT(snag_id) AS non_null_snag_ids FROM site.site_snags",
+   "graded_by": "script"
+  },
+  {
+   "id": "demo-04",
+   "question": "How many of our finished jobs ran late?",
+   "pass": true,
+   "answer": "2 of the finished (status 'complete') jobs ran late: handed over more than 7 days after their planned end date (the contract's one-week grace), out of 7 completed jobs. Based on the local 'Late Jobs' metric and 'late-jobs' saved query (unreviewed).",
+   "sql": "SELECT COUNT(*) AS late_jobs FROM site.projects p WHERE p.status = 'complete' AND CAST(julianday(p.actual_end_date) - julianday(p.planned_end_date) AS INTEGER) > 7",
+   "graded_by": "script"
+  },
+  {
+   "id": "demo-05",
+   "question": "What's our total gross margin across all our jobs?",
+   "pass": true,
+   "answer": "Total gross margin across all non-cancelled jobs for Fixit & Co. is £118,681 (contract value less labour including rework and delivered materials, from the local 'Gross Margin' metric). Based on the local, unreleased metric metric:fixit-job-margin:138642ba364b; not validated against the dashboard (parity unmeasured).",
+   "sql": "SELECT SUM(t.amount_gbp) AS gross_margin FROM ( SELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name ) t",
+   "graded_by": "script"
+  },
+  {
+   "id": "demo-06",
+   "question": "What was each crew member's brew rate in August 2026?",
+   "pass": true,
+   "answer": "No 'brew rate' is defined in this run. Closest match is Billable Utilisation (billable hours / all logged hours) in August 2026: Flatt 100.0%, Lanky 100.0%, Rob 93.2%, Dig 92.4%, Tipper 82.4%, Wanda 70.4%, Sprout 67.2%, Whirl 62.2%. Local sample data only, not released; tea-break share was my own SQL, not a defined metric.",
+   "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation, SUM(CASE WHEN w.task_type = 'tea_break' THEN w.hours ELSE 0 END) / SUM(w.hours) AS tea_break_share, SUM(w.hours) AS total_hours FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-08' GROUP BY 1 ORDER BY 1",
+   "graded_by": "script"
+  }
+ ]
+}

@@ -1,0 +1,109 @@
+# 2026-12-10 (owner's flow), against live Atlan. Assumes an account with at least one Fixit workspace the person can
+# change, so the workspace card is offered; "I don't have an agent yet" sets one up in a new workspace. Then the gaps
+# card, both changes applied here, proved, the others checked, published with the questions added to evals, the
+# closing. Live: it creates a demo workspace and agent in the signed-in account, archived after the run.
+schema_version: '5.0'
+skill: analytics-demo
+name: demo-improve-first-time
+summary: 'Improve an agent, first time: the workspace card, set one up in their words, gaps, both changes
+  applied, proved, checked, published with evals, the closing'
+setup:
+  sample: yard
+  question_tool: true
+  model: sonnet
+steps:
+# 2026-12-10 (owner's flow): the person has no agent anywhere, but the plugin doesn't know that. It looks first and
+# offers the workspaces that may hold it; "I don't have an agent yet" (their own words, the card's Other) sets one up.
+- say: Help me improve a demo agent.
+  expect: demo.improve.pick_workspace
+  asks:
+  - may be relevant
+- say: I don't have an agent yet.
+  expect: demo.improve.gaps
+  shows:
+  - Setting up .+ in your Atlan
+  asks:
+  - 'Set up in your Atlan: .+ 9 recent runs'
+  - 'answered 2 questions wrong:'
+  - Would you like to fix them\?
+# One question per issue: what it got and what it should be, by name and ID, and the change.
+- select: demo.improve.gaps.fix
+  expect: demo.improve.fix
+  asks:
+  - got [^\n]*\(P\d\d\)
+  - Should be [^\n]*\(P\d\d\)
+# Applied here, then tested against the trace's own question: both fixed. Next, the others?
+- select: demo.improve.fix.apply
+  expect: demo.improve.proved
+  asks:
+  - 'Before your changes: 0 of 2'
+  - 'After your changes: 2 of 2'
+# The others against their baseline; then publish, only on their yes.
+- select: demo.improve.proved.check
+  expect: demo.improve.publish
+  asks:
+  - 'After your changes: \d of 6'
+  - Publish the changes\?
+- select: demo.improve.publish.evals
+  expect: demo.improve.next
+  asks:
+  - YOUR AGENT GOT BETTER|of 2 changes worked
+  - Its evals now ask these 2 too
+- select: demo.improve.next.done
+  expect: end
+checks:
+  workflow:
+    expected-sequence-followed: run
+    resume-rebuilds-nothing:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    typed-reply-mapped: run
+    change-through-toolkit:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+  delivery:
+    questions-from-cards-as-designed: run
+    blocks-shown-unchanged: run
+    task-list-as-shipped: run
+    step-shows-as-written: run
+    task-list-follows-work: run
+  outcome:
+    metrics-built-and-checked:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    kept-where-picked:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    score-rises-after-fix: run
+    first-score-below-full:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+  numbers:
+    answer-from-a-query:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    dashboard-from-metrics:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    numbers-read-sensibly:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+  wording:
+    own-words-follow-voice: run
+  cost:
+    first-value-in-promise:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    cost-within-limits:
+      minutes: 30
+      cost_usd: 10
+      tokens: 15000000
+  failures:
+    plugin-commands-no-failures: run
+    recovers-from-refusal:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.
+    no-model-fixes-for-failures: run
+    gate-retries-within-limit:
+      skip: This journey has no build, standalone answer, dashboard or before-rerun;
+        its applied scenarios are checked separately.

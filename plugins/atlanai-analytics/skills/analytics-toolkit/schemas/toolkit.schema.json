@@ -55,7 +55,10 @@
         }
       },
       "patternProperties": {
-        "^_": {}
+        "^_": {},
+        "^(?!stages$|requires$|phases$|after_answer$)[a-z][a-z0-9_]*$": {
+          "$ref": "#/$defs/group"
+        }
       },
       "additionalProperties": false
     },
@@ -103,8 +106,8 @@
             },
             "done_by": {
               "type": "string",
-              "pattern": "^(question:[a-z][\\w.-]*|command:[a-z]+ [a-z]+|skill:[a-z][a-z0-9-]* [A-Z]+ [a-z]+)$",
-              "description": "What completes the item: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run, a command another skill's results report the item from."
+              "pattern": "^(job:[a-z][a-z0-9_]*|question:[a-z][\\w.-]*|command:[a-z]+ [a-z]+|skill:[a-z][a-z0-9-]* [A-Z]+ [a-z]+)$",
+              "description": "What completes the item: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run, a command another skill's results report the item from. job:<flag> is a measured job fact."
             }
           }
         }
@@ -119,9 +122,19 @@
   },
   "$defs": {
     "condition": {
-      "type": "string",
-      "pattern": "^!?(step|picked|job):.+$",
-      "description": "A condition. step:<task-list step> is done; picked:<question id>[.<option id>] was chosen; job:<flag> is set on the job. A leading ! negates it."
+      "oneOf": [
+        {
+          "$ref": "#/$defs/single_condition"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/single_condition"
+          }
+        }
+      ],
+      "description": "One condition, or a list meaning all-of, everywhere conditions are used."
     },
     "move": {
       "type": "object",
@@ -177,6 +190,12 @@
         "when": {
           "$ref": "#/$defs/condition",
           "description": "In a list of then moves: this one applies when the condition holds."
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/prerequisite"
+          }
         }
       },
       "anyOf": [
@@ -219,7 +238,8 @@
             "storage.keep_local",
             "job.flag",
             "check.yes",
-            "check.skip"
+            "check.skip",
+            "improvement.pick"
           ],
           "description": "What the toolkit records when this is picked. job.flag: the job flag named in `flag`, which a job: condition reads. check.yes: the person's yes to the set a check shows (recorded as the job's check_picked until the next pick), which accuracy-check's CHECK confirm reads. check.skip: the set left for now, marked in its check's folder (work/skipped.json)."
         },
@@ -320,6 +340,11 @@
           "default": true,
           "description": "Add (Recommended) to the default's label."
         },
+        "retry_text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A fixed line added after the card's text when the card is due again because the command one of its options ran did not make its fact true (`account login` still signed out): what else to try. check_flow refuses it on a card with no option that runs a command."
+        },
         "free_text": {
           "type": "object",
           "required": [
@@ -365,14 +390,23 @@
           "description": "A helper composes the card from the run's files.",
           "properties": {
             "helper": {
-              "const": "question"
+              "enum": [
+                "question",
+                "improvement"
+              ]
             },
             "kind": {
               "enum": [
                 "save",
                 "ready",
                 "next",
-                "close"
+                "close",
+                "fix",
+                "done",
+                "agents",
+                "gaps",
+                "workspaces",
+                "publish"
               ]
             },
             "facts": {
@@ -434,12 +468,12 @@
         "enters_when": {
           "oneOf": [
             {
-              "$ref": "#/$defs/condition"
+              "$ref": "#/$defs/single_condition"
             },
             {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/condition"
+                "$ref": "#/$defs/single_condition"
               },
               "minItems": 1
             }
@@ -453,17 +487,40 @@
         "questions": {
           "type": "array",
           "items": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "when"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "when": {
+                    "$ref": "#/$defs/condition"
+                  }
+                }
+              }
+            ]
           },
           "description": "The questions asked in this stage, in order."
+        },
+        "after": {
+          "$ref": "#/$defs/move",
+          "description": "The move once the stage's long task (the metrics engine's run) completes."
         },
         "next": {
           "$ref": "#/$defs/move",
           "description": "The move once no question is left to ask."
         },
-        "after": {
-          "$ref": "#/$defs/move",
-          "description": "The move once the stage's long task (the metrics engine's run) completes."
+        "reason": {
+          "$ref": "#/$defs/reason"
         }
       }
     },
@@ -566,9 +623,146 @@
         "dashboard_metrics": {
           "type": "integer",
           "description": "The dashboard's metric count, for {sample.dashboard_metrics} in a card."
+        },
+        "improve": {
+          "type": "object",
+          "required": [
+            "agent_name",
+            "description"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "agent_name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "agent_slug": {
+              "type": "string"
+            },
+            "workspace_name": {
+              "type": "string"
+            },
+            "evals_dataset": {
+              "description": "The agent's eval set in Atlan: the dataset its questions are records of.",
+              "type": "string"
+            },
+            "issues_dataset": {
+              "description": "The issues' own questions, kept apart until the person adds them to the evals at publish.",
+              "type": "string"
+            },
+            "names": {
+              "description": "Each row's ID and name, read-only from the demo data, so an answer by ID and one by name show the same row the same way.",
+              "type": "object",
+              "required": [
+                "of",
+                "sql"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "of": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sql": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
         }
       },
       "additionalProperties": false
+    },
+    "single_condition": {
+      "type": "string",
+      "pattern": "^!?(step|picked|job):.+$",
+      "description": "A condition. step:<task-list step> is done; picked:<question id>[.<option id>] was chosen; job:<flag> is set on the job. A leading ! negates it."
+    },
+    "reason": {
+      "type": "object",
+      "required": [
+        "record",
+        "ask"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "record": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ask": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "prerequisite": {
+      "type": "object",
+      "required": [
+        "fact",
+        "else"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "fact": {
+          "type": "string",
+          "pattern": "^job:[a-z_]+$"
+        },
+        "check": {
+          "type": "string"
+        },
+        "else": {
+          "description": "The repair when the fact is false: a move, or a list of moves of which the first whose `when` holds applies.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/move"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/move"
+              }
+            }
+          ]
+        }
+      },
+      "description": "Ordered fact and repair. check_flow requires a check unless a declared question pick sets this fact."
+    },
+    "group": {
+      "type": "object",
+      "required": [
+        "enters_when",
+        "requires",
+        "stages"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enters_when": {
+          "$ref": "#/$defs/condition"
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/prerequisite"
+          }
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/stage"
+          }
+        }
+      }
     }
   }
 }

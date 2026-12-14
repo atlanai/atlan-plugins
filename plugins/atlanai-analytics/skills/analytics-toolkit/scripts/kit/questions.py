@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import time
 
-from kit.flow import FlowError, fill, holds, options_of, then_of
+from kit.flow import FlowError, fill, holds, options_of, then_of, due_questions, pending_prerequisite
 from kit.job import back_to_open, current_stage, facts_file, is_widget, load_job, picked_sample, project, reply, save_job, steps
 from kit.source import on_offer
 
@@ -44,11 +44,33 @@ def card(qid, header, text, question, options, default=None, native=None, tail=N
                           **({'multiSelect': True} if multiple else {})},
            'print': printed,
            'options': [{'id': o['id'], 'label': o['label']} for o in options]}
-    if not options:   # a printed card that takes their words (a score that ends the turn): no question tool holds it
+    if not options:   # a printed card (a score, a closing message): its lines, no question tool
         del out['ask_native']
+    elif len(shown) < 2:
+        # A card asked of the person offers at least two options: with one, ask_native was dropped and the model only
+        # printed "Which agent should we improve?" (manual test, 2026-12-09). check_flow refuses such a card too.
+        raise FlowError(f'{qid} offers {len(shown)} option{"" if len(shown) == 1 else "s"}; a card asked of the person '
+                        'needs at least 2. Add an option to it in the flow (a "Not now" that stops, for one).')
     if default:
         out['default'] = default
     return out
+
+
+def card_set(qid, q, questions):
+    """Several questions asked in one question-tool call, one per issue: each its header, its lines and its options (with
+    a preview), and Other for their own words. Plain chat prints each in turn. The answers are recorded together."""
+    native = {'questions': [{'header': x['header'], 'question': x['question'], 'multiSelect': False,
+                             'options': [{k: o[k] for k in ('label', 'description', 'preview') if o.get(k)} for o in x['options']]}
+                            for x in questions]}
+    blocks = []
+    for x in questions:
+        shown = [f"{o['label']}: {o['description']}" + (f"\n{o['preview']}" if o.get('preview') else '') for o in x['options']]
+        blocks.append('\n'.join([x['header'], x['question']] + shown))
+    printed = '\n\n'.join(blocks + ['Reply for each: ' + ', '.join(o['label'] for o in questions[0]['options'])
+                                     + ', or say what to change instead.'])
+    return {'id': qid, 'ask_native': native, 'print': printed,
+            'questions': [{'issue': x['issue'], 'header': x['header']} for x in questions],
+            'options': [{'id': f"{qid}.{o['id']}", 'label': o['label']} for o in options_of(q) if not o.get('hidden')]}
 
 
 def last_line(text):
@@ -129,9 +151,10 @@ def text_given(qid, raw, key='text'):
 
 
 def with_ids(qid, q, given):
-    """Composed options with the flow's ids: the id of the flow option whose `match` starts the label, else its place."""
+    """Composed options with the flow's ids: the id the composer gave (an agent's sample), else the id of the flow option
+    whose `match` starts the label, else its place."""
     known = [o for o in options_of(q) if o.get('match')]
-    return [{'id': f"{qid}.{next((k['id'] for k in known if o['label'].startswith(k['match'])), i)}",
+    return [{'id': f"{qid}.{o.get('id') or next((k['id'] for k in known if o['label'].startswith(k['match'])), i)}",
              'label': o['label'], 'description': o.get('description', '')} for i, o in enumerate(given, 1)]
 
 
@@ -183,15 +206,7 @@ def get_question(folder, qid, free_text=None, options=None):
         raise FlowError(f'No question {qid}. Questions: {", ".join(k for k in questions if not k.startswith("_"))}.')
     done = steps(job, [])[0]
     stage = current_stage(job, done)
-    if qid not in stage.get('questions', []) and qid != job.get('expect'):
-        # The way forward with the reason (demo-off-script at fc1e83f6, turn 7: a refusal with none, and the model went
-        # on past it): the open card, else the stage's own next question.
-        open_card = job.get('expect') or next((x for x in stage.get('questions', [])
-                                               if x not in job['picks'] or stage.get('repeat')), None)
-        asks = ", ".join(stage.get("questions", [])) or "nothing"
-        raise FlowError(f'Not now: the job is at {stage["id"]}, which asks {asks}.'
-                        + (f' Show the card in next instead: question get {open_card}, and ask it.' if open_card else ''),
-                        {'kind': 'question', 'run': open_card} if open_card else None)
+    askable(job, qid, getting=True)
     demo = job.get('dataset')
     ctx = {}
     sample = picked_sample(job)
@@ -201,6 +216,9 @@ def get_question(folder, qid, free_text=None, options=None):
     # What the card still needs, said in one move: its composing command's result and its sentence. Asked one at a
     # time, each relay named stdin for its own part and the model went back and forth (walk at 75db274a, 2026-12-04).
     composed = q.get('text_from') or (q.get('options_from') == 'given' and q.get('composed_from'))
+    if q.get('composed_by', {}).get('helper') == 'improvement':
+        composed = False
+        again = False
     lacks = {k: v for k, v in (('needs_free_text', q.get('free_text') if not free_text and not again else None),
                                ('needs_options', composed if not options else None)) if v}
     if lacks:
@@ -216,13 +234,36 @@ def get_question(folder, qid, free_text=None, options=None):
         if c.get('facts') and demo:
             args += ['--data', facts_file(folder, job)]
         args += c.get('flags', [])
-        made = project(job.get('run_dir'), *args)
+        if c['helper'] == 'improvement':
+            from kit.improvement import compose
+            made = compose(job, c['kind'], q.get('question'))
+            if 'questions' in made:   # one question per issue, asked in one call
+                return asked(folder, job, qid, q, card_set(qid, q, made['questions']))
+        else:
+            made = project(job.get('run_dir'), *args)
+        # The card's fixed wording is the flow's (its header, question, and each option's label and description); the
+        # composer gives the run's text, any options from the run, and the values the fixed wording names (review of
+        # the improve journey, 2026-12-10: the gaps and publish options were written in Python).
+        values = made.get('values') or {}
+        fixed = [{'id': o['id'], 'label': fill(o['label'], values), 'description': fill(o.get('description', ''), values)}
+                 for o in options_of(q) if o.get('label') and c['helper'] == 'improvement']
+        if fixed:
+            made = {**made, 'options': (made.get('options') or []) + fixed}
+        if q.get('question') and c['helper'] == 'improvement' and 'options' in made:
+            made = {**made, 'question': fill(q['question'], values), 'header': q.get('header', made.get('header', ''))}
         if 'options' not in made:  # a message, not a question
+            job['last_card'] = qid
+            save_job(folder, job)
             return reply(folder, job, {'id': qid, 'print': made.get('text') or made.get('question', '')},
                          q.get('leads_to') or {'kind': 'stop'})
         opts = with_ids(qid, q, made['options'])
-        result = card(qid, made.get('header', ''), text_of(q.get('text', ''), ctx, sample), made['question'], opts,
-                      plain=made.get('plain'), again=again)
+        if q.get('options_from') == 'given' or c['helper'] == 'improvement':
+            job.setdefault('given', {})[qid] = [o['id'].rpartition('.')[2] for o in opts]
+        native = None
+        if q.get('max_native_options') and len(opts) > q['max_native_options']:
+            native = [o for o in opts if o['id'].rpartition('.')[2] not in q.get('overflow', [])][:q['max_native_options']]
+        result = card(qid, made.get('header', ''), made.get('text') or text_of(q.get('text', ''), ctx, sample), made['question'], opts,
+                      plain=made.get('plain'), native=native, tail=q.get('overflow_line') if native else None, again=again)
         return asked(folder, job, qid, q, result)
     if q.get('options_from') == 'given':
         opts, given_text, given_question, made_from = given_options(qid, q, options)
@@ -257,7 +298,10 @@ def get_question(folder, qid, free_text=None, options=None):
     if limit and len(opts) > limit:
         left_out = set(q.get('overflow', []))
         native = [o for o in opts if o['id'].rpartition('.')[2] not in left_out][:limit]
-    result = card(qid, q.get('header', ''), text_of(q.get('text', ''), ctx, sample), q.get('question', ''), opts, default, native,
+    text = text_of(q.get('text', ''), ctx, sample)
+    if q.get('retry_text') and qid in job.get('retry', []):   # back after its command failed: one line on what else to try
+        text = '\n\n'.join(x for x in (text, q['retry_text']) if x)
+    result = card(qid, q.get('header', ''), text, q.get('question', ''), opts, default, native,
                   q.get('overflow_line'), again=again)
     answer = last_answer_card(job) if qid == job['_flow']['stages'].get('after_answer') else None
     return asked(folder, job, qid, q, with_answer(result, answer))
@@ -269,7 +313,8 @@ def with_answer(result, answer):
     drawn as a widget never rides in a question as its code: the question tool shows it as raw HTML (Desktop session,
     PR 270 at 1c3b8ac1, 2026-12-04); the answer step drew the widget already."""
     if answer and not is_widget(answer):
-        result['ask_native']['question'] = answer + '\n\n' + result['ask_native']['question']
+        if 'ask_native' in result:
+            result['ask_native']['question'] = answer + '\n\n' + result['ask_native']['question']
         result['print'] = answer + '\n\n' + result['print']
     return result
 
@@ -278,17 +323,25 @@ def asked(folder, job, qid, q, result):
     """A card handed over: it stays open in the job (`expect`) until a pick, whatever comes between. A chip the last
     command handed over (`lead`) opens it, in either host."""
     job.pop('again', None)
+    job.pop('retry', None)
     lead = job.pop('lead', None)
+    if lead:
+        result['_lead'] = lead   # kept with the card: a card held back for the task list gives it back (job.reply)
     if lead and result.get('print') and not is_widget(lead):   # a widget's HTML a job saved earlier stays out
         if 'ask_native' in result:
             result['ask_native']['question'] = lead + '\n\n' + result['ask_native']['question']
         result['print'] = lead + '\n\n' + result['print']
     job['expect'] = qid
+    job['last_card'] = qid
     save_job(folder, job)
     return reply(folder, job, result, wait_for(qid, q, result))
 
 
 def wait_for(qid, q, card=None):
+    if (card or {}).get('questions'):
+        return {'kind': 'wait', 'say': 'ask it in one call; on their replies, record them all at once: '
+                + on_stdin(f'question choose {qid} --answers', 'JSON mapping each question\'s header to the option they '
+                           'picked or, where they typed their own words (Other), those words')}
     # By the card handed over, not the flow's own options: a composed card (the ready card's suggested questions) has
     # options the flow does not list, and got the printed card's say, --typed only (validation of PR 270 at bfa8f098).
     offered = (card or {}).get('options') if card is not None else [o for o in options_of(q) if not o.get('hidden')]
@@ -300,7 +353,10 @@ def wait_for(qid, q, card=None):
     if q.get('multiple'):
         say += f' (several picks together: question choose {qid}.<a>+<b>, in the order shown)'
     if q.get('typed'):
-        say += (f'; when they type their own words instead, question choose {qid} --typed; a change or comment that is no '
+        # Their words go to the toolkit even when they read as an option: Codex picked "No, set up a demo agent" for
+        # "I don't have an agent yet" itself (codex-9, 2026-12-10); --typed maps words that name an option to it.
+        say += (f'; when they type their own words instead, even words that mean one of its options, question choose {qid} '
+                f'--typed, never an option id for them; a change or comment that is no '
                 f'reply to it, question aside {qid} --typed; either with ' + on_stdin('--typed', 'their words'))
     else:
         say += ('; when they reply with anything else (a question, a request), '
@@ -344,32 +400,104 @@ def aside(folder, qid, typed):
     if q.get('typed'):   # their reply to this card belongs in choose --typed (demo-off-script at 418aa5eb, turn 8: a data question sent as an aside)
         detour += (f' This card takes their own words: if this is their reply to the card, use question choose {qid} '
                    f'--typed instead.')
+    if q.get('composed_by', {}).get('helper') == 'improvement':
+        result = get_question(folder, qid)
+        result.update(recorded=qid, aside=typed)
+        return result
     return reply(folder, job, {'recorded': qid, 'aside': typed, 'detour': detour},
                  back_to_open(job, f'after the detour, question get {qid} and ask it again'))
 
 
-def askable(job, qid):
+def askable(job, qid, getting=False):
     """A pick is recorded only on the open card or one the current stage asks: a pick of a card never asked moved the
     job on past the one open (audit #11, 2026-12-03)."""
-    stage = current_stage(job, steps(job, [])[0])
-    if qid != job.get('expect') and qid not in stage.get('questions', []):
-        open_card = job.get('expect')
-        raise FlowError(f'Not now: {qid} is not open; the job is at {stage["id"]}.'
-                        + (f' The open card is {open_card}: question get {open_card}, and ask it.' if open_card else ''),
+    done = steps(job, [])[0]
+    pending = pending_prerequisite(job, done)
+    if pending:
+        if pending['kind'] == 'question' and pending['run'] == qid:
+            return
+        raise FlowError(f"Not yet: {qid}. First {pending['run']}.", pending)
+    if job['_flow']['questions'][qid].get('composed_by') == {'helper':'improvement', 'kind':'done'}:
+        from kit.check import explanation_move
+        pending = explanation_move(job)
+        if pending:
+            raise FlowError('Explain the unchecked result before the done card.', pending)
+    stage = current_stage(job, done)
+    due = due_questions(stage, job, done)
+    conditional = any(isinstance(q, dict) for q in stage.get('questions', []))
+    open_card = (due[0] if due else None) if conditional else job.get('expect') or next(iter(due), None)
+    allowed = qid == open_card if conditional else qid == job.get('expect') or qid in stage.get('questions', [])
+    if not allowed:
+        reason = (f'Not now: the job is at {stage["id"]}; {qid} is not due.' if getting or conditional
+                  else f'Not now: {qid} is not open; the job is at {stage["id"]}.')
+        raise FlowError(reason
+                        + (f' Show question get {open_card} first.' if open_card else ' Run job state for the next move.'),
                         {'kind': 'question', 'run': open_card} if open_card else None)
 
 
-def choose(folder, option_id, evidence=None, typed=None):
+def choose_set(folder, job, option_id, typed, answers):
+    """The card set's answers, all recorded by one command. A single question's pick (`<card>.apply`) or its typed words
+    are its answer too. What each answer does comes next, one command at a time, from the toolkit."""
+    from kit.improvement import record_answers
+    qid, _, opt = option_id.rpartition('.') if option_id not in job['_flow']['questions'] else (option_id, '', '')
+    askable(job, qid)
+    require_read(job, qid)
+    asked = job.get('improve', {}).get('asked') or []
+    if answers is None:
+        if len(asked) != 1:
+            raise FlowError(f'{qid} asks {len(asked)} questions: record every answer at once, '
+                            + on_stdin(f'question choose {qid} --answers', 'JSON mapping each header to its answer'),
+                            {'kind': 'question', 'run': qid})
+        if typed is None and opt not in [o['id'] for o in options_of(job['_flow']['questions'][qid])]:
+            raise FlowError(f'{qid} has no option {opt!r}: pick Apply it or Skip, or pass their own words with --typed.')
+        answers = {str(asked[0]): typed if typed is not None else opt}
+    elif isinstance(answers, str):
+        try:
+            answers = json.loads(answers)
+        except ValueError:
+            raise FlowError('--answers is JSON: {"<question header>": "<the option picked or their own words>"}.') from None
+    record_answers(job, answers)
+    job['picks'][qid] = 'answered'
+    job.setdefault('picked_at', {})[qid] = time.time()
+    job.pop('expect', None)
+    save_job(folder, job)
+    return reply(folder, job, {'recorded': qid})
+
+
+def require_read(job, qid):
+    if job.get('last_card') != qid:
+        raise FlowError(f'Read question get {qid} before answering it.',
+                        {'kind': 'question', 'run': qid})
+
+
+def remeasure(job, qid):
+    """A prerequisite's card answered is that fact measured again: its check runs next, reading the answer (the workspace
+    card's pick, or their own words). Left measured false, the engine asked the same card again."""
+    for group in [g for g in job['_flow']['stages'].values() if isinstance(g, dict)]:
+        for req in group.get('requires') or []:
+            moves = req.get('else') if isinstance(req.get('else'), list) else [req.get('else')]
+            if req.get('check') and any(isinstance(m, dict) and m.get('run') == qid for m in moves):
+                job.setdefault('measured', {}).pop(req['fact'], None)
+
+
+def choose(folder, option_id, evidence=None, typed=None, answers=None):
     job = load_job(folder)
     job.pop('answered_last', None)   # a pick is the last step now: the answer card is not drawn again
     job.pop('free_text_for', None)   # a move's fixed sentence holds for the one question it leads to
     job.pop('again', None)
     questions = job['_flow']['questions']
+    set_card = questions.get(option_id.rpartition('.')[0] if option_id.rpartition('.')[0] in questions else option_id)
+    if (set_card or {}).get('composed_by') == {'helper': 'improvement', 'kind': 'fix'}:
+        return choose_set(folder, job, option_id, typed, answers)
+    if answers is not None:
+        raise FlowError(f'{option_id} asks one question: question choose <option id>.')
     if typed is not None:  # their own words instead of an option, where the question takes them
         q = questions.get(option_id)
+        if q is not None:
+            askable(job, option_id)
+            require_read(job, option_id)
         if q is None or not q.get('typed'):
             raise FlowError(f'{option_id} takes no typed reply; pick one of its options.')
-        askable(job, option_id)
         # A printed card's words are its options ("fix", "keep" after a score): the word typed is that pick.
         word = typed.strip().strip('."\'!').strip().lower()
         # The words of an option, or its id, are that pick, buttons or not: the score's "fix" or "keep" typed below its
@@ -379,6 +507,7 @@ def choose(folder, option_id, evidence=None, typed=None):
             return choose(folder, f"{option_id}.{named['id']}", evidence=typed)
         job['picks'][option_id] = 'typed'
         job.setdefault('typed', {})[option_id] = typed
+        remeasure(job, option_id)
         job.pop('expect', None)
         job.pop('check_picked', None)
         save_job(folder, job)
@@ -390,6 +519,7 @@ def choose(folder, option_id, evidence=None, typed=None):
     if q is None or qid.startswith('_'):
         raise FlowError(f'No question {qid}.')
     askable(job, qid)
+    require_read(job, qid)
     known = {o['id']: o for o in options_of(q)}
     if q.get('options_from') == 'given':
         # The ids the composed card offered; one not on it is refused. A fix's own option leads where the flow says
@@ -415,6 +545,7 @@ def choose(folder, option_id, evidence=None, typed=None):
     picked = known.get(opt) or known.get(opt.split('+')[0], {})
     job['picks'][qid] = opt
     job.setdefault('picked_at', {})[qid] = time.time()
+    remeasure(job, qid)
     job.pop('expect', None)
     # The person's yes to the set a check shows (its card's Test), read by accuracy-check's CHECK confirm from this job
     # file, kept until the next pick. Picking the check is not it: the owner wants one question before the set runs.
@@ -433,13 +564,16 @@ def choose(folder, option_id, evidence=None, typed=None):
         job.setdefault('evidence', {})[qid] = evidence
     if picked.get('sets') == 'sample':
         job['dataset'] = opt
+        if job.get('agent') and job['agent']['name'] != (picked_sample(job).get('improve') or {}).get('agent_name'):
+            job['agent'] = None
+            job['agent_ready'] = False
     effect = picked.get('effect')
     if effect == 'storage.keep_local' and job.get('run_dir'):
         project(job['run_dir'], 'journey', 'keep-local')
-    if effect == 'job.flag' and job.get('run_dir'):
+    if effect == 'job.flag':
         job[picked['flag']] = True
         job[picked['flag'] + '_at'] = time.time()   # what the flag starts is read from files written since
-        if picked.get('journey'):   # the run's journey records the step too, as the flow names it
+        if picked.get('journey') and job.get('run_dir'):   # the run's journey records the step too, as the flow names it
             project(job['run_dir'], 'journey', picked['journey']['step'], '--answer', picked['journey']['answer'])
     move = picked.get('leads_to') or q.get('leads_to')
     if move and move.get('then'):   # where the flow goes after this move: its first question is the open card

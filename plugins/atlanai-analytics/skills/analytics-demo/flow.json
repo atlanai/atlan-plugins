@@ -83,9 +83,172 @@
   },
   "phases": {
    "build": "picked:demo.setup.ready_to_build.start",
-   "check": "job:check_started"
+   "check": "job:check_started",
+   "improve": "job:intent_improve"
   },
-  "after_answer": "demo.ask.after_answer"
+  "after_answer": "demo.ask.after_answer",
+  "improve": {
+   "enters_when": "job:intent_improve",
+   "requires": [
+    {
+     "fact": "job:cli_available",
+     "check": "account check",
+     "else": {
+      "kind": "question",
+      "run": "demo.improve.install_cli"
+     }
+    },
+    {
+     "fact": "job:signed_in",
+     "check": "account check",
+     "else": {
+      "kind": "question",
+      "run": "demo.improve.sign_in"
+     }
+    },
+    {
+     "fact": "job:demo_workspace",
+     "check": "workspace check",
+     "else": {
+      "kind": "question",
+      "run": "demo.improve.pick_workspace"
+     }
+    },
+    {
+     "fact": "job:workspace_creation_allowed",
+     "check": "account access",
+     "else": {
+      "kind": "question",
+      "run": "demo.improve.create_access"
+     }
+    },
+    {
+     "fact": "job:workspace_edit_allowed",
+     "check": "account access",
+     "else": {
+      "kind": "question",
+      "run": "demo.improve.access"
+     }
+    },
+    {
+     "fact": "job:demo_agent",
+     "check": "agent check",
+     "else": {
+      "kind": "command",
+      "run": "agent prepare --sample {sample}",
+      "say": "It takes a few minutes. Write nothing while it runs, not even that it is still running: the next card follows it."
+     }
+    },
+    {
+     "fact": "job:improvements_ready",
+     "check": "improvement check",
+     "else": {
+      "kind": "command",
+      "run": "agent prepare --sample {sample}",
+      "say": "It takes a few minutes. Write nothing while it runs, not even that it is still running: the next card follows it."
+     }
+    }
+   ],
+   "stages": [
+    {
+     "id": "gaps",
+     "questions": [
+      "demo.improve.gaps"
+     ],
+     "done_when": [
+      "picked:demo.improve.gaps.fix"
+     ]
+    },
+    {
+     "id": "fix",
+     "questions": [
+      {
+       "id": "demo.improve.fix",
+       "when": "!job:fixes_applied"
+      }
+     ],
+     "done_when": [
+      "job:fixes_applied"
+     ],
+     "reason": {
+      "record": "improvement revise --issue {issue}",
+      "ask": "Turn their words into the team's word on the metric: one sentence added after its description that names the word and what it means (the ask skill matches a question's words against the synonyms a description lists), plus example questions in the team's words, each with the metric's trusted SQL. Nothing else changes, so the metric's numbers stay the same. Read the issue's run, the expected answer, the current description and examples, and what the agent answered after any earlier change. Pass changes as [{\"path\": \"description\", \"value\": \"<the current description unchanged, then your sentence>\"}, {\"path\": \"examples\", \"value\": <the current examples plus yours>}]. If their words would make the expected answer wrong or change the question, record a decline with improvement revise --issue {issue} --input - and JSON {decline: \"<one sentence explaining why>\"}."
+     }
+    },
+    {
+     "id": "check",
+     "next": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Confirmed check on the scenarios of the applied fixes still to test, with the changes staged here. No cards. Run toolkit check start, follow its execution, then toolkit check collect. Write nothing while the answers come in, not even how they stand: the result comes with the next card."
+     },
+     "done_when": [
+      "job:fixes_tested"
+     ],
+     "reason": {
+      "record": "check explain --scenario {scenario}",
+      "ask": "For each scenario that didn't hold, work out why from its after-run: did the agent read the changed metric at all; if it did, what in the definition still pointed it elsewhere; or is the expected answer itself in doubt. Use one plain sentence of at most 20 words, ending in a full stop, naming the cause and what to change next. Don't call a couldn't-test a failed fix."
+     }
+    },
+    {
+     "id": "proved",
+     "questions": [
+      {
+       "id": "demo.improve.done",
+       "when": "job:improve_open"
+      },
+      {
+       "id": "demo.improve.proved",
+       "when": "!job:improve_open"
+      }
+     ],
+     "done_when": [
+      "picked:demo.improve.proved"
+     ]
+    },
+    {
+     "id": "regress",
+     "next": {
+      "kind": "skill",
+      "run": "accuracy-check",
+      "say": "Your agent's other scenarios, compared with their previous run. No cards. Run toolkit regress start, follow its execution, then toolkit regress collect. Write nothing while the answers come in, not even how they stand: the result comes with the next card."
+     },
+     "done_when": [
+      "job:regress_settled"
+     ],
+     "reason": {
+      "record": "regress explain --scenario {scenario} --issue {issue}",
+      "ask": "This question was right in the previous run and is wrong now. From its answer and tool calls, decide whether a live change caused it: did the agent read a changed metric, and did the change point it wrong? Name that change's issue number, or none when the run never touched a changed metric (an unrelated miss). One plain sentence of at most 20 words, ending in a full stop."
+     }
+    },
+    {
+     "id": "publish",
+     "questions": [
+      "demo.improve.publish"
+     ],
+     "done_when": [
+      "job:publish_settled"
+     ]
+    },
+    {
+     "id": "done",
+     "questions": [
+      {
+       "id": "demo.improve.done",
+       "when": "job:improve_open"
+      },
+      {
+       "id": "demo.improve.next",
+       "when": "!job:improve_open"
+      }
+     ],
+     "next": {
+      "kind": "stop",
+      "print": "{closing}"
+     }
+    }
+   ]
+  }
  },
  "tasks": {
   "_about": "The task list's items, in order: <skill>.task.<id> and its wording, and what completes it (`done_by`: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run). The run gives each its status and may add a detail after the wording (': 10 tables', ' (about 3 min)'); `match` is the wording a shown item starts with when the run rewrites the rest. Each names its phase (stages.phases): the list holds only the current phase's items. The check's items (check_*, then fix_* once fixes are written) take their status from what completes each, worked out by the toolkit's job state: a pick, or the mark the command leaves in the check's folder.",
@@ -160,6 +323,48 @@
    "text": "Test again",
    "phase": "check",
    "done_by": "skill:accuracy-check ACC result"
+  },
+  "demo.task.sign_in": {
+   "text": "Validate sign-in",
+   "phase": "improve",
+   "done_by": "job:signed_in"
+  },
+  "demo.task.find_workspace": {
+   "text": "Find your demo workspace",
+   "match": "Find your demo workspace",
+   "phase": "improve",
+   "done_by": "job:demo_workspace"
+  },
+  "demo.task.find_agent": {
+   "text": "Find or set up the demo agent",
+   "match": "Find or set up the demo agent",
+   "phase": "improve",
+   "done_by": "job:improvements_ready"
+  },
+  "demo.task.gaps": {
+   "text": "Find gaps in your agent's recent runs",
+   "phase": "improve",
+   "done_by": "job:gaps_found"
+  },
+  "demo.task.fix": {
+   "text": "Fix what your agent got wrong",
+   "phase": "improve",
+   "done_by": "job:fixes_decided"
+  },
+  "demo.task.prove": {
+   "text": "Prove the changes fix the issues",
+   "phase": "improve",
+   "done_by": "job:fixes_proved"
+  },
+  "demo.task.regress": {
+   "text": "Check nothing else broke",
+   "phase": "improve",
+   "done_by": "job:regress_settled"
+  },
+  "demo.task.publish": {
+   "text": "Publish the changes",
+   "phase": "improve",
+   "done_by": "job:publish_settled"
   }
  },
  "questions": {
@@ -734,6 +939,344 @@
    "leads_to": {
     "kind": "stop"
    }
+  },
+  "demo.improve.sign_in": {
+   "header": "Sign in",
+   "text": "Improving an agent works on it in Atlan Trident, so I need you signed in to Atlan.",
+   "retry_text": "If your browser didn't open, run `atlanai auth login` in a terminal, then pick Sign me in again.",
+   "question": "Sign in now?",
+   "default": "sign_in",
+   "mark_default": false,
+   "options": [
+    {
+     "id": "sign_in",
+     "label": "Sign me in",
+     "description": "Opens Atlan's sign-in page in your browser. Approve it there and I'll carry on.",
+     "leads_to": {
+      "kind": "command",
+      "run": "account login",
+      "say": "run it with the Bash timeout set to 200000 ms: it waits up to 180 seconds while the person approves the sign-in in their browser"
+     }
+    },
+    {
+     "id": "stop",
+     "label": "Not now",
+     "description": "",
+     "leads_to": {
+      "kind": "stop"
+     }
+    }
+   ]
+  },
+  "demo.improve.pick_workspace": {
+   "header": "Workspace",
+   "composed_by": {
+    "helper": "improvement",
+    "kind": "workspaces"
+   },
+   "options_from": "given",
+   "leads_to": {
+    "kind": "command",
+    "run": "workspace check"
+   },
+   "typed": {
+    "kind": "command",
+    "run": "workspace check",
+    "say": "Their words say none of these holds their agent: workspace check sets the demo's agent up."
+   },
+   "options": [
+    {
+     "id": "new",
+     "leads_to": {
+      "kind": "command",
+      "run": "workspace check"
+     },
+     "label": "No, set up a demo agent",
+     "description": "I don't have one yet: set up the demo's agent in a new workspace."
+    }
+   ],
+   "question": "Is your agent in one of these?"
+  },
+  "demo.improve.gaps": {
+   "header": "Gaps",
+   "composed_by": {
+    "helper": "improvement",
+    "kind": "gaps"
+   },
+   "options_from": "given",
+   "default": "fix",
+   "options": [
+    {
+     "id": "fix",
+     "effect": "job.flag",
+     "flag": "gaps_found",
+     "label": "Fix them",
+     "description": "See the change proposed for each, one at a time."
+    },
+    {
+     "id": "stop",
+     "leads_to": {
+      "kind": "stop",
+      "print": "Stopped here. Your agent is set up in Atlan as it was."
+     },
+     "label": "Not now",
+     "description": "Stop here; your agent stays as it is."
+    }
+   ],
+   "question": "Would you like to fix them?"
+  },
+  "demo.improve.fix": {
+   "header": "Change",
+   "composed_by": {
+    "helper": "improvement",
+    "kind": "fix"
+   },
+   "default": "apply",
+   "options": [
+    {
+     "id": "apply",
+     "label": "Apply it",
+     "description": "Change this metric here and test it; nothing goes to Atlan until you publish.",
+     "leads_to": {
+      "kind": "command",
+      "run": "improvement apply --issue {issue}"
+     },
+     "match": "Apply it",
+     "effect": "improvement.pick"
+    },
+    {
+     "id": "skip",
+     "label": "Skip",
+     "description": "Leave this metric as it is.",
+     "leads_to": {
+      "kind": "command",
+      "run": "issue skip --issue {issue}"
+     },
+     "match": "Skip",
+     "effect": "improvement.pick"
+    }
+   ],
+   "typed": {
+    "kind": "command",
+    "run": "improvement revise --issue {issue} --input -",
+    "say": "Use the declared reason. Pass {metric, changes, reasoning} as JSON on stdin in a quoted heredoc."
+   }
+  },
+  "demo.improve.done": {
+   "header": "Done",
+   "composed_by": {
+    "helper": "improvement",
+    "kind": "done"
+   },
+   "options_from": "given",
+   "options": [
+    {
+     "id": "retry",
+     "leads_to": {
+      "kind": "command",
+      "run": "issue reopen --issue {issue}"
+     },
+     "effect": "improvement.pick",
+     "label": "Try another change",
+     "description": "Write a different change to {metric}, then test it again."
+    },
+    {
+     "id": "undo",
+     "leads_to": {
+      "kind": "command",
+      "run": "improvement undo --issue {issue}"
+     },
+     "effect": "improvement.pick",
+     "label": "Undo it",
+     "description": "Put {metric} back as it was."
+    },
+    {
+     "id": "keep",
+     "leads_to": {
+      "kind": "command",
+      "run": "issue keep --issue {issue}"
+     },
+     "effect": "improvement.pick",
+     "label": "Keep it as is",
+     "description": "Keep the change to {metric}."
+    }
+   ],
+   "question": "What should we do with this change?"
+  },
+  "demo.improve.proved": {
+   "header": "Next check",
+   "mark_default": false,
+   "question": "Check that nothing else broke?",
+   "default": "check",
+   "options": [
+    {
+     "id": "check",
+     "label": "Check the others",
+     "description": "Ask your agent's other questions again with the new metric versions. About 2 minutes."
+    },
+    {
+     "id": "stop",
+     "label": "Stop here",
+     "description": "Finish without checking the other questions.",
+     "leads_to": {
+      "kind": "command",
+      "run": "regress skip"
+     }
+    }
+   ]
+  },
+  "demo.improve.install_cli": {
+   "header": "Install",
+   "text": "The Atlan CLI is missing. Install it from https://app.atlan.com, then sign in with `atlanai auth login`.",
+   "question": "Ready to check again?",
+   "options": [
+    {
+     "id": "retry",
+     "label": "Check again",
+     "description": "Check the CLI and sign-in.",
+     "leads_to": {
+      "kind": "command",
+      "run": "account check"
+     }
+    },
+    {
+     "id": "stop",
+     "label": "Not now",
+     "description": "Finish here.",
+     "leads_to": {
+      "kind": "stop",
+      "print": "Finished here."
+     }
+    }
+   ]
+  },
+  "demo.improve.create_access": {
+   "header": "Access",
+   "mark_default": false,
+   "text": "Your Atlan account isn't allowed to create workspaces in Atlan Trident, so I can't set up the demo agent. Nothing was created. Ask an Atlan admin to let your account create workspaces.",
+   "question": "Check again?",
+   "options": [
+    {
+     "id": "retry",
+     "label": "Check again",
+     "description": "Check your access again, once it has changed.",
+     "leads_to": {
+      "kind": "command",
+      "run": "account access"
+     }
+    },
+    {
+     "id": "stop",
+     "label": "Not now",
+     "description": "Finish here.",
+     "leads_to": {
+      "kind": "stop",
+      "print": "Stopped. Nothing was set up in your Atlan."
+     }
+    }
+   ]
+  },
+  "demo.improve.access": {
+   "header": "Access",
+   "text": "You can read this workspace but can't change it. Ask its admin for edit access.",
+   "question": "Ready to check access again?",
+   "options": [
+    {
+     "id": "retry",
+     "label": "Check again",
+     "description": "Measure access again.",
+     "leads_to": {
+      "kind": "command",
+      "run": "account access"
+     }
+    },
+    {
+     "id": "stop",
+     "label": "Not now",
+     "description": "Finish here.",
+     "leads_to": {
+      "kind": "stop",
+      "print": "Finished here."
+     }
+    }
+   ]
+  },
+  "demo.improve.next": {
+   "header": "Next",
+   "composed_by": {
+    "helper": "improvement",
+    "kind": "next"
+   },
+   "options_from": "given",
+   "options": [
+    {
+     "id": "ask",
+     "leads_to": {
+      "kind": "stop",
+      "print": "Ask your question here, and I'll answer it from your agent's metrics in Atlan."
+     },
+     "label": "Ask it yourself",
+     "description": "{try}"
+    },
+    {
+     "id": "open",
+     "leads_to": {
+      "kind": "stop",
+      "print": "Open the agent with the link above."
+     },
+     "label": "Open in Atlan",
+     "description": "See the agent and its new metric versions."
+    },
+    {
+     "id": "done",
+     "leads_to": {
+      "kind": "stop",
+      "print": "Done."
+     },
+     "label": "Done",
+     "description": "Finish here."
+    }
+   ],
+   "question": "What next?"
+  },
+  "demo.improve.publish": {
+   "header": "Publish",
+   "composed_by": {
+    "helper": "improvement",
+    "kind": "publish"
+   },
+   "options_from": "given",
+   "default": "evals",
+   "options": [
+    {
+     "id": "evals",
+     "leads_to": {
+      "kind": "command",
+      "run": "improvement publish --evals"
+     },
+     "label": "Publish and add to evals",
+     "description": "Release {metrics}, and add the fixed {asked} to its evals."
+    },
+    {
+     "id": "publish",
+     "leads_to": {
+      "kind": "command",
+      "run": "improvement publish"
+     },
+     "label": "Publish the changes only",
+     "description": "Release the new versions of {metrics} in Atlan."
+    },
+    {
+     "id": "stop",
+     "leads_to": {
+      "kind": "command",
+      "run": "improvement unpublished"
+     },
+     "label": "Not now",
+     "description": "Nothing goes to Atlan; the tested changes stay here."
+    }
+   ],
+   "question": "Publish the changes?"
   }
  },
  "job": "demo"
