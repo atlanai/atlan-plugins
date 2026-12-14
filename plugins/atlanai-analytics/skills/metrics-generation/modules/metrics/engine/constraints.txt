@@ -1,12 +1,9 @@
-# Constraints for every CI install (`pip install -c constraints.txt …`): the exact version of
-# every transitive dependency, so CI does not pick up a release on the day it is published.
+# The exact version of every transitive dependency, for CI and for the hash locks in locks/
+# (tools/lock_metrics_runtime.py), so nothing picks up a release on the day it is published.
 # Generated universally for Python 3.11-3.12, with nothing newer than 7 days before generation
-# (the release-age cooldown), from requirements.txt, the example plugs, pip-audit and PyYAML:
-#
-#   uv pip compile <those inputs> --universal --python-version 3.11 \
-#       --exclude-newer <generation date minus 7 days> --no-header --no-annotate
-#
-# then minus the editable lines and pip itself. Generated 2026-10-13 (cutoff 2026-10-06).
+# (the release-age cooldown), from requirements.txt, the example plugs, pip-audit and PyYAML,
+# resolved by uv's compile command (universal, Python 3.11, exclude-newer set to the generation
+# date minus 7 days, no header or annotations), then minus the editable lines and pip itself. Generated 2026-10-13 (cutoff 2026-10-06).
 # Security update 2026-10-29 (cutoff 2026-10-22T14:00Z), every other line unchanged: the same
 # command with -P for pyatlan, authlib, databricks-sql-connector, oauthlib and the
 # opentelemetry packages, after moving their pins. Fixes CVE-2026-96760 and six more in authlib,

@@ -302,7 +302,7 @@ destination or a field.
 ## Layout
 
 ```
-src/metrics_agent/ the installable package (`pip install -e .`, command `metrics-agent`)
+src/metrics_agent/ the installable package (command `metrics-agent`)
   data/            the agent's own data files, shipped inside the package (`_paths.DATA`):
                    schemas/ (the contract surface) · agent_policy.yml
   lib/             policy · manifest · pii · redact · slugs · dialect · sqlshape · witness
@@ -354,11 +354,12 @@ tests/fixtures/    SYNTHETIC ONLY : no customer extract, no customer log, ever
 output/            git-ignored
 ```
 
-Nothing is published to a package index. Every package here installs from a clone by path:
-`pip install -c constraints.txt -r requirements-all.txt` is everything (and what CI installs),
-`pip install -e packages/<name>` one plug package. So no extra, doc, skill or message names one
-of this repository's packages for pip to fetch by name: on an index that name could belong to
-anyone (tests/test_packaging.py scans every `pip install` a user can read).
+Nothing is published to a package index. Every package here installs by path, through the
+plugin's metrics set-up: third-party packages from the hash locks in `locks/` (one exact version
+and its hashes each, written by the repository's `tools/lock_metrics_runtime.py` from
+`constraints.txt`), then this folder's own packages with no index. So no extra, doc, skill or
+message names one of this repository's packages for pip to fetch by name: on an index that name
+could belong to anyone. Move a pin in `constraints.txt`, then regenerate the locks.
 
 ## CLI convention
 

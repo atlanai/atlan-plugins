@@ -1,6 +1,8 @@
+# Built with hatchling, which the runtime installs from locks/base.txt: unlike setuptools it adds no
+# startup (.pth) file to the environment it installs into.
 [build-system]
-requires = ["setuptools>=69", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "metrics-agent-powerbi"
@@ -36,8 +38,12 @@ Issues = "https://github.com/atlanai/atlan-plugins/issues"
 [project.entry-points."metrics_agent.plugs"]
 powerbi-fabric = "metrics_agent_powerbi.plug:PowerBIFabric"
 
-[tool.setuptools.dynamic]
-version = { attr = "metrics_agent_powerbi.__version__" }
+[tool.hatch.version]
+path = "src/metrics_agent_powerbi/__init__.py"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+# Whatever a .gitignore above this folder says, the package ships the same files.
+[tool.hatch.build]
+ignore-vcs = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/metrics_agent_powerbi"]
