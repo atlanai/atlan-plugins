@@ -107,10 +107,9 @@ a repository the person names is an ordinary step; its name or layout never sele
 
 Use this host and its Atlan MCP connection. This chat is the talk-to-data agent; this add-on
 deploys or evaluates no separate agent, and says so in one line when asked.
-If Atlan Trident tools are missing or need sign-in, follow
-[connection recovery](references/auth-recovery.md) and resume the saved stage. If blocked,
-show local and published counts, one metric only and a details link. Never infer a missing
-host plugin from an app-directory search.
+For missing Atlan tools or sign-in, read [connection recovery](references/auth-recovery.md).
+If blocked, use sections 3 and 4. Lead with counts, show one metric, keep SQL in Details.
+Omit unknown holds. An app search cannot prove a plugin is missing.
 
 ## Explicit arguments
 

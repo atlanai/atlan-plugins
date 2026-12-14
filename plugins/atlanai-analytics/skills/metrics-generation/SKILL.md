@@ -92,6 +92,10 @@ missing or sign-in is required, follow
 
 ## What comes back
 
+For a proposal preview, stop after the workspace, one JSON block and the approval
+question. Include only a short business reason, source and prior check status in the
+rationale. Omit process notes, even about fields removed or deferred.
+
 Return to the caller, or show the person, for each definition this request made or changed:
 "<name>: <rule in plain words>. Counts <population>. From <source>. <Tested / Not tested / Held
 back, because <reason>>." A request about one metric returns that one; the side page lists the

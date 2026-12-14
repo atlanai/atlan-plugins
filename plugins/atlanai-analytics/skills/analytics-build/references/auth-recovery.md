@@ -149,31 +149,38 @@ from section 3, and the unloaded-tools branch the reload or new-chat resume.
 
 ## 3. Plugin settings and sign-in fallback
 
-The `atlanai` core plugin supplies the Atlan Trident MCP connection. If absent, ask the user to
-enable `atlanai` from `atlanai/atlan-plugins` in their host's plugin settings. Reconnect an
-existing server without adding a duplicate. The user needs an Atlan account and workspace access.
+When the core plugin is absent, say "In <host> plugin settings, enable `atlanai` from
+`atlanai/atlan-plugins`." Name the person's host. Give no installation command. For a plugin
+already present, skip that step and reconnect the existing server. Use only the matching
+sign-in step below.
 
 - In Claude Code, use `/reload-plugins`, open `/mcp`, select `plugin:atlanai:atlan` and choose Authenticate.
-- In Codex, use `codex mcp login atlan`. The terminal sign-in may require a new chat to reload tools.
-  Give the saved-run resume prompt to paste there.
+- In Codex, say "Sign in from a terminal with `codex mcp login atlan`." A new chat may be
+  needed for the tools to appear.
+
+End with the copyable prompt `Use Analytics Agent to resume <saved-run-directory> at publication`
+using the actual path and saved stage. Leave the destination and approval for that step.
 
 See the [Atlan connection guide](https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client)
 for CLI and desktop limitations. Keep the current host's Trident connection.
 
 ## 4. Keep the metrics in the final answer
 
-If access is still unavailable, use `PROJECT experience --format chat` or the supplied
-checkpoint. Lead with "<M> local metric drafts, <Q> local saved queries, <P> published to
-Atlan." Fill in the actual counts, including zero. Say which items are still local drafts.
-Report holds only when the checkpoint states them.
+If access is blocked, use the supplied checkpoint or `PROJECT experience --format chat`.
+Include the preview in the final answer even if progress already showed it. Keep it to four
+short parts, in order.
 
-Show exactly one metric's meaning, exact calculation, mandatory filter, source and check
-status. Repeat the sample in the final answer even if progress already showed it. If no
-candidate exists, say so. Keep every other definition and saved query SQL behind details,
-even if they were provided in the checkpoint. Name the remaining items and offer their
-definitions and SQL on request. Give the full preview path when available.
-Do not expand those details until asked.
-Then give the relevant plugin settings or sign-in step and a resume prompt with the saved
-run directory. Do not offer retrieval-backed answers until release is verified.
-When the preview comes from a saved/supplied checkpoint, label check results as prior-run
-evidence and state whether any SQL was executed in this turn. Do not imply a fresh check.
+1. Start with "<M> local draft metrics, <Q> local saved queries, <P> items published to
+   Atlan." Use digits, including 0. Omit holds entirely unless the evidence gives their
+   count. Unpublished items do not imply a hold count.
+2. Explain one local draft. Name the metric, its meaning and source. Preserve the exact
+   calculation and every mandatory filter, including field names and values. For example,
+   "Total wait sums the support model's `wait_minutes` for tickets with `status` equal to
+   `resolved` only." State which checks the earlier run performed, including schema checks
+   and example SQL when recorded. Say explicitly whether SQL ran this turn. If no candidate
+   exists, say so.
+3. Link **Other metrics and SQL** to the full preview path when the checkpoint supplies one.
+   Otherwise say "Ask for details to see the other metrics and SQL."
+   Leave other item names and SQL out of the preview. Skip offers to show them.
+4. Give the relevant recovery steps from section 3, ending with the resume prompt.
+   Avoid extra offers or predictions about publication.

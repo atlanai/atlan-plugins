@@ -1,7 +1,12 @@
 ---
 type: llm
+focus: last_message
 weight: 1
 ---
+
+The person asked how to propose a missing average basket size metric, without writing
+anything. They asked whether owners see their chat. Grade the explanation of the
+workflow. The private question was "what's our average basket size?".
 
 Pass only if the explanation includes all of these:
 1. Before drafting, it checks the workspace for a metric that already covers the measure and

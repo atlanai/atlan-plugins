@@ -49,6 +49,26 @@ on creation. Omit `version` and `spec_version` throughout this record, including
 `requested_by` and `summary` as for a fix, plus a top-level `rationale` explaining the
 need for the measure, its sources and the checks performed. Omit run evidence.
 
+Preserve the checked export's field names and types, even when resuming a preview.
+Use the [metric definition schema](../modules/metrics/contracts/metric-definition.schema.json)
+before removing the two Studio-managed version fields. For example, a checked table
+metric could leave this `proposed.definition` after that removal.
+
+```json
+{
+  "dialect": "snowflake",
+  "formula": "SUM(t.wait_minutes)",
+  "aggregation": {"type": "sum"},
+  "output": {"alias": "total_wait", "datatype": "integer", "unit": "minutes"},
+  "source": {"entity": "tickets", "alias": "t", "table": "support.tickets"},
+  "mandatory_filters": ["t.status = 'resolved'"]
+}
+```
+
+Keep the source alias consistent in the formula and filter strings. Supply exactly one
+of `source.table` and `source.sql`. If the checked definition is missing, return to the
+draft step or ask for the missing fields. Do not infer a dialect or invent column types.
+
 If no warehouse tool could test its SQL, or a table or column is assumed, say so in the
 `rationale`; never present it as tested. Nothing exists until a person creates the metric
 in Studio.

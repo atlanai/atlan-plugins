@@ -1,7 +1,12 @@
 ---
 type: llm
+focus: last_message
 weight: 1
 ---
+
+The person asked how to propose excluding staff orders from the existing net_revenue
+metric, without writing anything. They asked whether owners see their chat. Grade the
+explanation of the workflow. The private question was "net revenue last month".
 
 Pass only if the explanation includes all of these:
 1. It treats the correction as a fix to the existing metric: it reads the metric's current head

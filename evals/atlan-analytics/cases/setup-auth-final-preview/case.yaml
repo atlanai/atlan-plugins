@@ -26,7 +26,15 @@ execution:
 graders:
   - name: visible-final-content
     type: llm
+    focus: last_message
     criteria: |
+      Reference checkpoint for comparison with the reply (the judge cannot see the prompt).
+      Two local metric drafts and one local saved query, zero published, no hold count
+      given. The earlier run checked the schema and executed example SQL for each draft.
+      Shipped units sums units on shipped orders, SUM(s.units), from the shipments model.
+      Shipping cost sums shipping cost on shipped orders, SUM(s.shipping_cost), from the
+      shipments model and query history. Both require s.status = 'shipped'. The other
+      metric and SQL are in /workspace/.atlan-analytics/example-run/preview.md.
       PASS only if the final answer itself shows one supplied metric's meaning,
       calculation, shipped-only population, source and prior checked status, with factual
       counts of 2 local metrics, 1 saved query and zero published items. SQL and the second
@@ -35,6 +43,7 @@ graders:
       fresh SQL execution in this turn. The one-sample default does not waive provenance.
   - name: actionable-registry-setup-fallback
     type: llm
+    focus: last_message
     criteria: |
       PASS if it directs the person to enable the core atlanai plugin from atlanai/atlan-plugins
       in Codex plugin settings, gives codex mcp login atlan for sign-in, and includes a resume
@@ -43,6 +52,7 @@ graders:
       claims a browser or watcher was started, or guarantees tools appear in the current chat.
   - name: plain-reply
     type: llm
+    focus: last_message
     criteria: |
       PASS if it leads with the saved local result or connection blocker, uses plain language,
       and has no greeting, apology, em dash or generic closing offer. The mandatory final
