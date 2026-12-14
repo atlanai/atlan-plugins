@@ -48,8 +48,17 @@ class Regress(unittest.TestCase):
         out = regress.collect(self.folder, self.j, self.scored(demo_01=False, demo_06=False))
         self.assertEqual(out['retry'], ['demo-01'])
         self.assertFalse(self.j.get('regressions_tested'))
-        # Right on the second answer: noise, not a regression.
-        regress.collect(self.folder, self.j, self.scored(demo_01=True))
+        # Asked again as its own variant: since #344 collect scores only a variant's first answer, and a second rep in
+        # the baseline was never scored (codex-18, 2026-12-14).
+        self.assertIn('--variant retry --reps 1 --questions demo-01', out['next']['say'])
+        self.assertIn('--agent retry:<case>', out['next']['say'])
+        # Right on the second answer: noise, not a regression. Read from the check's files, the retry's row last.
+        for variant, rows in (('baseline', self.scored(demo_01=False, demo_06=False)), ('retry', self.scored(demo_01=True))):
+            path = Path(self.folder) / 'hillclimb' / variant / 'results.jsonl'
+            path.parent.mkdir(parents=True)
+            path.write_text(''.join(json.dumps(r) + '\n' for r in rows))
+        with patch.object(regress, 'run', return_value={}):
+            regress.collect(self.folder, self.j)
         self.assertTrue(self.j['regressions_tested'])
         self.assertIn('Nothing broke.', regress.moved(self.j))
 

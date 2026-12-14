@@ -211,9 +211,8 @@ def execute(folder, verb, scenario=None, text=None):
         summary=run([BUILD/'analytics_eval.py','summary','--dir',ev,'--variant','baseline'])
         if summary.get('rows') != len(check['issues']):
             raise FlowError('Finish every answer before collecting this check.')
-        paths=list(ev.glob('**/baseline/results.jsonl'))
-        if len(paths)!=1:raise FlowError('No unambiguous scored results for this check.')
-        records=[json.loads(l) for l in paths[0].read_text().splitlines() if l.strip()]
+        from kit.regress import scored_rows
+        records=scored_rows(ev)
         for row in issues(job):
             if row['number'] not in check['issues']:continue
             matches=[r for r in records if r.get('prompt_id')==row['scenario']['id']]
@@ -227,7 +226,7 @@ def execute(folder, verb, scenario=None, text=None):
             for r in untested:r['status']='applied'
             save_job(folder,job)
             only = ','.join(r['scenario']['id'] for r in untested)
-            return reply(folder,job,{'retry':[r['scenario']['id'] for r in untested]}, {'kind':'skill','run':'accuracy-check','say':collect_say(job, ev, f'Retry once: EVAL todo --dir "{{ev}}" --variant baseline --reps 1 --questions {only}', 'toolkit check collect')})
+            return reply(folder,job,{'retry':[r['scenario']['id'] for r in untested]}, {'kind':'skill','run':'accuracy-check','say':collect_say(job, ev, f'Retry once: EVAL todo --dir "{{ev}}" --variant retry --reps 1 --questions {only}', 'toolkit check collect')})
     from kit.improvement import save_proposal
     for row in issues(job):
         if row.get('proposal') and row.get('proposal_id'):

@@ -161,10 +161,7 @@ def collect(folder, job, scored=None):
     ev = Path(state['evals'])
     if scored is None:
         run([BUILD / 'analytics_eval.py', 'summary', '--dir', ev, '--variant', 'baseline'])   # result files: isolation unverifiable (#344)
-        paths = list(ev.glob('**/baseline/results.jsonl'))
-        if len(paths) != 1:
-            raise FlowError('No unambiguous scored results for this check.')
-        scored = [json.loads(line) for line in paths[0].read_text().splitlines() if line.strip()]
+        scored = scored_rows(ev)
     wanted = state.get('retry') or state['scenarios']
     for sid in wanted:
         found = [r for r in scored if r.get('prompt_id') == sid]
@@ -180,7 +177,7 @@ def collect(folder, job, scored=None):
         save_job(folder, job)
         return reply(folder, job, {'retry': broke},
                      {'kind': 'skill', 'run': 'accuracy-check',
-                      'say': collect_say(job, ev, f'Answer again once: EVAL todo --dir "{{ev}}" --variant baseline --reps 1 --questions {",".join(broke)}',
+                      'say': collect_say(job, ev, f'Answer again once: EVAL todo --dir "{{ev}}" --variant {RETRY} --reps 1 --questions {",".join(broke)}',
                                          'toolkit regress collect')})
     state.pop('retry', None)
     regress_facts(job); save_job(folder, job)
@@ -191,17 +188,30 @@ def collect(folder, job, scored=None):
     return reply(folder, job, {'lead': moved(job)})
 
 
+RETRY = 'retry'   # a question answered once more: collect scores only a variant's first answer since #344 (codex-18, 2026-12-14)
+
+
+def scored_rows(ev):
+    """Every scored answer of this check, first answers then the ones asked again, so a question's last row is its latest."""
+    paths = list(Path(ev).glob('**/baseline/results.jsonl'))
+    if len(paths) != 1:
+        raise FlowError('No unambiguous scored results for this check.')
+    again = Path(paths[0]).parent.parent / RETRY / 'results.jsonl'
+    return [json.loads(line) for p in (paths[0], again) if p.is_file() for line in p.read_text().splitlines() if line.strip()]
+
+
 def collect_say(job, ev, todo, then):
     """How the accuracy check runs for this stage, every command whole: a model left to fill in `EVAL collect` ran it
     without --run and --via (live, 2026-12-09). Answering agents run in the foreground: since #344 an answer reaches
     collect only as the object the model saves, and background agents left the turn waiting on finish notices that a
     person moving on never let arrive (2026-12-13)."""
     run = job['improve_run_dir']
+    variant = RETRY if f'--variant {RETRY}' in todo else 'baseline'
     return (f'Confirmed caller-owned check. Answer from the released snapshot in {run}/context on this machine; do not '
             f'search Atlan Trident. {todo.format(ev=ev)}, then a fresh answering agent per question, all started in one message in the '
             f'foreground (never run_in_background), so each returns its final JSON object as its result in this turn; save '
             f'only that object to the answer_file todo prints for it, then EVAL collect --dir "{ev}" --run "{run}" --via '
-            f'local --agent baseline:<case> for each (follow any judge step it asks for), then EVAL summary --dir "{ev}" --variant baseline. Context pass only. No set '
+            f'local --agent {variant}:<case> for each (follow any judge step it asks for), then EVAL summary --dir "{ev}" --variant {variant}. Context pass only. No set '
             f'or score cards, no ACC result. Then run {then} and follow its next: the result comes with the next card. Do not '
             f'read the expected answers into answering agents.')
 
