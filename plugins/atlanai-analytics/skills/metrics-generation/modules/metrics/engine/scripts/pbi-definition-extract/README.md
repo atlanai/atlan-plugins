@@ -17,7 +17,7 @@ tenant through the Fabric REST API, and writes two things per item: the decoded
 files exactly as the API returns them, and an `envelope.json` describing the
 response with the payloads stripped.
 
-Standard library only. Python 3.11+. No `pip install`, no dependencies.
+Standard library only. Python 3.11+. Nothing to install, no dependencies.
 
 ---
 

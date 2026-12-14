@@ -39,13 +39,10 @@ used as-is; the native window and overflow checks do not apply to a prepared sha
 
 ## Install
 
-From a clone of the repository, after the core (packages are not published to a package index):
-
-```bash
-pip install -e .
-pip install -e packages/metrics-agent-snowflake
-metrics-agent plugs
-```
+The plugin's one-time metrics set-up installs it with `--feature snowflake`, from this folder and
+with no package index; its dependencies are the pinned, hash-checked ones in
+`locks/snowflake.txt`. The plugin README's set-up table has the command. It is not published to a
+package index. `metrics-agent plugs` lists it once installed.
 
 ## Environment variables
 

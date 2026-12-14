@@ -3,7 +3,7 @@
 """Example plug: `postgres-direct`, a read-only postgres connection for the SQL check.
 
 A community example, not maintained with the core: it shows how small a SQL-check plug is.
-Install it with `pip install -e examples/plugs/postgres-direct`.
+The metrics set-up installs it with `--feature postgres`.
 """
 from __future__ import annotations
 
