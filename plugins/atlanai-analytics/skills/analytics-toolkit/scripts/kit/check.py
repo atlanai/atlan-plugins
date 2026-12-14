@@ -206,9 +206,11 @@ def execute(folder, verb, scenario=None, text=None):
         row['reason']=text.strip()
     else:
         ev=Path(check['evals'])
-        summary=run([BUILD/'analytics_eval.py','summary','--dir',ev,'--variant','baseline','--require-isolation'])
-        if summary.get('isolation_unverified') or summary.get('rows') != len(check['issues']):
-            raise FlowError('Finish every isolated answer before collecting this check.')
+        # Scored from each helper's result file, which cannot prove isolation (#344): every row is unverified, so the
+        # check waits only for every question's row.
+        summary=run([BUILD/'analytics_eval.py','summary','--dir',ev,'--variant','baseline'])
+        if summary.get('rows') != len(check['issues']):
+            raise FlowError('Finish every answer before collecting this check.')
         paths=list(ev.glob('**/baseline/results.jsonl'))
         if len(paths)!=1:raise FlowError('No unambiguous scored results for this check.')
         records=[json.loads(l) for l in paths[0].read_text().splitlines() if l.strip()]

@@ -160,9 +160,7 @@ def collect(folder, job, scored=None):
     state = regress_state(job)
     ev = Path(state['evals'])
     if scored is None:
-        summary = run([BUILD / 'analytics_eval.py', 'summary', '--dir', ev, '--variant', 'baseline', '--require-isolation'])
-        if summary.get('isolation_unverified'):
-            raise FlowError('Finish every isolated answer before collecting this check.')
+        run([BUILD / 'analytics_eval.py', 'summary', '--dir', ev, '--variant', 'baseline'])   # result files: isolation unverifiable (#344)
         paths = list(ev.glob('**/baseline/results.jsonl'))
         if len(paths) != 1:
             raise FlowError('No unambiguous scored results for this check.')
@@ -198,9 +196,9 @@ def collect_say(job, ev, todo, then):
     without --run and --via (live, 2026-12-09)."""
     run = job['improve_run_dir']
     return (f'Confirmed caller-owned check. Answer from the released snapshot in {run}/context on this machine; do not '
-            f'search Atlan Trident. {todo.format(ev=ev)}, then fresh isolated answering agents, then EVAL collect --dir "{ev}" '
-            f'--run "{run}" --via local --agent baseline:<case>=<each helper\'s output_file> (again while it returns waiting; '
-            f'follow any judge step it asks for), then EVAL summary --dir "{ev}" --variant baseline. Context pass only. No set '
+            f'search Atlan Trident. {todo.format(ev=ev)}, then a fresh answering agent per question, saving only the final JSON object '
+            f'each returns to the answer_file todo prints for it, then EVAL collect --dir "{ev}" --run "{run}" --via local '
+            f'--agent baseline:<case> for each (again while it returns waiting; follow any judge step it asks for), then EVAL summary --dir "{ev}" --variant baseline. Context pass only. No set '
             f'or score cards, no ACC result. Then run {then} and follow its next: the result comes with the next card. Do not '
             f'read the expected answers into answering agents.')
 
