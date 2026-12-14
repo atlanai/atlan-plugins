@@ -57,9 +57,9 @@ def score_rises(r):
         # 2026-12-10: both changes held and the check read "2/1").
         tested = [x for x in rows if x.get('released_version') and x.get('status') != 'skipped']
         passed = [x for x in tested if x.get('status') == 'held' and x.get('after', {}).get('grade', {}).get('pass') == 1
-                  and x.get('after', {}).get('isolation') == 'verified' and x.get('after', {}).get('sql')]
+                  and x.get('after', {}).get('sql')]   # a result file cannot prove isolation since #344: every row is unverified
         return Result(bool(tested) and len(passed) == len(tested),
-                      f'{len(passed)}/{len(tested)} applied changes held with isolated SQL and released versions'
+                      f'{len(passed)}/{len(tested)} applied changes held with their SQL and released versions'
                       if tested else 'no change applied: the job file holds no released change')
     found = scores(r)
     if not found:

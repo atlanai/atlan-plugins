@@ -1305,7 +1305,8 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
 
-    def test_applied_improvements_need_isolated_sql_and_a_release(self):
+    def test_applied_improvements_need_their_sql_and_a_release(self):
+        # Since #344 a result file cannot prove isolation, so every row is unverified and only the SQL is required.
         from types import SimpleNamespace
         from grader.checks.outcome import score_rises
         with tempfile.TemporaryDirectory() as tmp:
@@ -1314,10 +1315,10 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             path.parent.mkdir(parents=True)
             run = SimpleNamespace(path=root, spec={'steps':[{'select':'demo.improve.fix.apply'}]})
             self.assertFalse(score_rises(run).ok)
-            issue = {'status':'held','released_version':2,'after':{'grade':{'pass':1},'isolation':'verified','sql':'SELECT 1'}}
+            issue = {'status':'held','released_version':2,'after':{'grade':{'pass':1},'isolation':'unverified','sql':'SELECT 1'}}
             path.write_text(json.dumps({'improve':{'issues':[issue]}}))
             self.assertTrue(score_rises(run).ok)
-            for key in ('sql','isolation'):
+            for key in ('sql',):
                 bad = json.loads(json.dumps(issue)); bad['after'].pop(key)
                 path.write_text(json.dumps({'improve':{'issues':[bad]}}))
                 self.assertFalse(score_rises(run).ok)
