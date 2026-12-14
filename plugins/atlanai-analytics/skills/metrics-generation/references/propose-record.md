@@ -31,15 +31,13 @@ Create it with `registry__create_artifact`, kind `file`:
 The record names the metric (`subject_kind` `metric`, `subject_id`, `subject_name`), the
 head it was made on (`base_version_ordinal`, and `base_content_hash` set to the head's
 `definition_sha256`), `improvement_status` `ready`, `requested_by` `Atlan`, a one-line
-`summary`, `evidence.runs` (one entry per question, as the proposal workflow's section 4
-describes), and `changes`, one per field:
+`summary` and `changes`, one per field:
 
-`{"id": "chg_1", "op": {"op": "replace_field", "path": "<definition field, dotted>", "value": <its new value>}, "rationale": "...", "evidence": {"run_count": <questions showing it>}}`
+`{"id": "chg_1", "op": {"op": "replace_field", "path": "<definition field, dotted>", "value": <its new value>}, "rationale": "<source, rule and check status>"}`
 
-Never set `version` or `spec_version`; Studio raises the version when the person applies
-the change. Each run's `question` is the question as the person asked it. It stays in the
-proposal, which Studio shows the metric's owners and agents never read, and never enters
-the change or a definition.
+Studio sets `version` and `spec_version` when the person applies the change. Omit both.
+Direct proposals omit `evidence` on the record and its changes. For a proposal from an
+accuracy check, only the selected eval's own recorded runs qualify as `evidence.runs`.
 
 ## The record for a new metric
 
@@ -47,8 +45,8 @@ The record leaves `subject_id` empty, sets `subject_name` to the new metric's na
 no base or `changes`. It carries `proposed`: `{name, display_name, description,
 definition}`, the complete definition drafted and checked, without `version` (Studio sets
 it when the person creates the metric). Add `subject_kind`, `improvement_status`,
-`requested_by`, `summary` and `evidence.runs` as for a fix, plus a top-level `rationale`:
-why the metric is needed.
+`requested_by` and `summary` as for a fix, plus a top-level `rationale` explaining the
+need for the measure, its sources and the checks performed. Omit run evidence.
 
 If no warehouse tool could test its SQL, or a table or column is assumed, say so in the
 `rationale`; never present it as tested. Nothing exists until a person creates the metric

@@ -1,34 +1,26 @@
-# Propose a metric from this conversation
+# Propose a metric or correction for review
 
-`/analytics-agent:metrics-generation propose` turns a gap this conversation found into a proposal that the
-metric's owners review in Metric Studio:
-- a **new metric** when an answer had no published metric for what was asked;
-- a **fix** when the person said a published metric's number was wrong, and why.
+`/analytics-agent:metrics-generation propose` drafts a **new metric** for a missing measure
+or a **fix** to a published metric. Its owners review the proposal in Metric Studio.
 
 It only proposes. It never creates or saves a metric, even for someone who could. It needs
 Atlan Trident access; the warehouse query tool is used when one is recorded or connected.
 
 ## 1. Name the gap
 
-From this conversation, write down:
-- the kind: **new metric** (an answer said nothing in Trident covered the measure) or
-  **fix** (the person corrected a published metric);
-- the measure in a few words, the workspace the answer read, and for a fix the metric's id;
-- each question as the person asked it, when, and who asked, by name (ask in the confirmation
-  below when the conversation does not show it).
+Use the requested measure or correction and the target workspace. For a fix, identify the
+published metric by id. Ask for a missing rule or target before drafting.
 
 Confirm it with the person in one sentence: "I'll propose a new metric for <measure> to the
 owners of <workspace>. Right?" or "I'll propose a fix to <metric> to its owners in
-<workspace>. Right?" If the conversation shows neither kind, ask what
-to propose rather than guess.
+<workspace>. Right?"
 
 ## 2. Check what exists
 
 Open a Trident session as **Atlan Trident calls** in the conventions describes, then:
 - **New metric:** search the workspace for the measure under its likely names
   (`registry__search_artifacts`, kind `metric`). If a metric already covers it, write nothing
-  and point the person to it: "<metric> already covers this, so I didn't propose a new one. Your
-  agent missed it when answering."
+  and point the person to it: "<metric> already covers this measure."
 - **Both:** list the workspace's proposals and apply the duplicate rules in
   [the proposal record](propose-record.md). If one already covers it, write nothing and tell the person: "A
   proposal for this already exists, so I didn't add another." If it was dismissed, say "Its
@@ -44,20 +36,12 @@ Open a Trident session as **Atlan Trident calls** in the conventions describes, 
   Calculation, population or source changes use the same engine and source evidence. Propose
   its checked revision. Metadata-only corrections can retain the existing definition.
 
+## 4. Explain the rule
 
-## 4. Attach this conversation as the run
-
-Run `EVAL session-run`, that is
-`python3 "<build-dir>/scripts/analytics_eval.py" session-run`, with `<build-dir>` the `analytics-build` skill directory
-(from Codex, add `--harness codex --session-id <its session id>`). Its `trace_id` names the
-trace this session becomes once the desktop app syncs it. Add one
-`evidence.runs` entry per question: `{trace_id, agent, question, asked_by, at}`, where `agent`
-is the talk-to-data agent that answered, or the harness when the person asked directly,
-`asked_by` is the person's name when the conversation shows it, or `"unknown"` (don't ask just
-for this), and `at` is when they asked, in UTC, or the time of this
-propose run when the conversation does not show it. Tell
-the person: "In Metric Studio, the owners see your question, who asked it and when. A link to
-this chat works there once this session syncs to Atlan."
+Write a short rationale from the source model, checked SQL or current metric definition.
+Describe the proposed business rule, what supports it and which checks passed or remain
+untested. Omit the optional run evidence. Never copy chat messages, participant details,
+message timestamps or session references into the proposal.
 
 ## 5. Preview, then write
 

@@ -23,10 +23,11 @@ lint:
 test:
 	$(PYTHON) -m unittest discover -s tools/tests -q
 
-# Explicit integration check: set up the isolated module once, then test without network.
-# The ordinary check target runs its source/projection tests without installing dependencies.
+# Explicit integration check. A clean machine needs uv and first-use access to the locked wheels.
+# With the wheels cached, UV_OFFLINE=1 runs the suite without network access.
 test-metrics-runtime:
 	test -n "$(METRICS_RUNTIME)"
+	$(PYTHON) plugins/atlanai-analytics/skills/metrics-generation/scripts/analytics_agent.py metrics --runtime "$(METRICS_RUNTIME)" setup
 	ANALYTICS_METRICS_RUNTIME="$(METRICS_RUNTIME)" $(PYTHON) -m unittest tools.tests.test_metrics_module tools.tests.test_snowflake_history tools.tests.test_databricks_module tools.tests.test_connector_connectivity -q
 
 # The skills as an Agent Skills discovery index, for a website to serve at /.well-known/agent-skills/.

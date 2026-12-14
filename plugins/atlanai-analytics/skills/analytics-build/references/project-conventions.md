@@ -55,7 +55,7 @@ not SQL, BI files, Trident content or source comments. The shared helper
 Trident permission and performs no write.
 
 A source supplied for metric generation authorizes reading it, staging it once and reading
-its generated artifacts. Routine initialization of the plugin's pinned runtime is part of the
+its generated artifacts. Loading the plugin's locked dependencies through `uv` is part of the
 requested workflow: announce it once and run through normal host controls, without a second
 chat-level approval question. New MCP connections, new access grants, unbundled dependencies
 and external actions outside the selected task still need their own authorization.

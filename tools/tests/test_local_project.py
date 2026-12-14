@@ -66,7 +66,7 @@ class LocalProject(unittest.TestCase):
         # database: refused as "another source", it started a fresh run and told the person so.
         from project import ProjectError
         self.seed()
-        with patch('trident.powerbi_file.RUNTIME', self.root / 'missing-runtime'):
+        with patch.dict('os.environ', {'PATH': ''}):
             self.run.survey(self.estate / 'report.pbit')
             wider = self.run.survey(self.estate)
         self.assertEqual(len(wider['sources']), 3)
@@ -75,7 +75,7 @@ class LocalProject(unittest.TestCase):
         with self.assertRaises(ProjectError):
             self.run.survey(other)
         late = Project(self.estate / '.atlan-analytics' / 'late')
-        with patch('trident.powerbi_file.RUNTIME', self.root / 'missing-runtime'):
+        with patch.dict('os.environ', {'PATH': ''}):
             late.survey(self.estate / 'report.pbit')
         (late.root / 'engine-config.json').write_text('{}')
         with self.assertRaises(ProjectError, msg='once the build has started, its source stays'):
@@ -87,7 +87,7 @@ class LocalProject(unittest.TestCase):
         (self.estate / 'credentials.json').write_text('must not read')
         (self.estate / 'linked.bim').symlink_to(self.estate / 'model.bim')
         (self.estate / 'load.py').write_text('raise RuntimeError("must not execute")')
-        with patch('trident.powerbi_file.RUNTIME', self.root / 'missing-runtime'):
+        with patch.dict('os.environ', {'PATH': ''}):
             result = self.run.survey(self.estate)
         self.assertEqual(len(result['sources']), 3)
         bim = next(s for s in result['sources'] if s['path'] == 'model.bim')
@@ -99,6 +99,20 @@ class LocalProject(unittest.TestCase):
         self.assertEqual(len(inv['power_query']), 1)
         self.assertEqual([m['resolved_datatype'] for m in inv['measures']],
                          ['decimal', 'integer', 'decimal', None])
+
+    def test_binary_pbix_without_uv_keeps_report_pages_and_reports_the_missing_reader(self):
+        from dashboard_errors import public_error
+        source = self.estate / 'report.pbix'
+        with zipfile.ZipFile(source, 'w') as archive:
+            archive.writestr('DataModel', b'binary marker')
+            archive.writestr('Report/Layout', json.dumps({'sections': [{'name': 'Overview'}]}))
+        with patch.dict('os.environ', {'PATH': ''}):
+            inventory = inspect_file(source, allow_report_only=True)
+            with self.assertRaises(ValueError) as caught:
+                inspect_file(source)
+        self.assertFalse(inventory['model_metadata_available'])
+        self.assertEqual(inventory['pages'][0]['name'], 'Overview')
+        self.assertEqual(public_error(caught.exception)['code'], 'decoder_missing')
 
     def test_jsonl_intake_preserves_rows_for_the_engine(self):
         self.seed(); self.run.survey(self.estate)
@@ -387,6 +401,15 @@ class DuckDBFlow(unittest.TestCase):
         self.run.publication(readbacks())
         self.run.bind(self.database, ['site.work', 'site.other'])
         self.assertNotIn('publication', self.run.current())
+
+    def test_rebinding_removes_a_legacy_interpreter_without_changing_the_selected_data(self):
+        self.run.publication(readbacks())
+        state = self.run.current()
+        state['execution']['python'] = 'obsolete/venv/bin/python'
+        self.run.store.write(self.run.path, state)
+        self.run.bind(self.database, ['site.work'])
+        self.assertIn('publication', self.run.current())
+        self.assertNotIn('python', self.run.current()['execution'])
 
     def test_timeout_is_bounded_and_next_query_still_works(self):
         import subprocess

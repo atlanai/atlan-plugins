@@ -9,7 +9,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from local_data import DataError, safe_path, file_hash
+from local_data import DataError, safe_path, file_hash, worker_command, locked_runtime
 
 
 def prepare(root, sources, request):
@@ -53,12 +53,17 @@ def prepare(root, sources, request):
     with tempfile.TemporaryDirectory(prefix='.atlan-prepare-', dir=destination.parent) as temporary:
         staged = Path(temporary) / ('prepared' + destination.suffix.lower())
         payload = {'database': str(staged), 'tables': tables}
+        command, env = worker_command(__file__, staged)
         try:
-            process = subprocess.run([sys.executable, '-I', __file__, '--worker'],
+            process = subprocess.run(command, env=env,
                                      input=json.dumps(payload), capture_output=True, text=True,
                                      timeout=60)
         except subprocess.TimeoutExpired:
             raise DataError('Data preparation timed out. Select a smaller CSV scope.') from None
+        except OSError:
+            raise DataError(locked_runtime.failure()) from None
+        if process.returncode and env is not None:
+            raise DataError(locked_runtime.failure())
         if process.returncode or len(process.stdout) > 1_000_000:
             raise DataError('Data preparation failed. Check the selected CSVs and database runtime.')
         try:
@@ -122,7 +127,7 @@ def worker(payload):
     try:
         import duckdb
     except ImportError:
-        raise DataError('Select an existing approved Python runtime with DuckDB installed.') from None
+        raise DataError(locked_runtime.failure()) from None
     try:
         config = {'autoload_known_extensions': 'false', 'autoinstall_known_extensions': 'false',
                   'allow_community_extensions': 'false', 'threads': '1', 'memory_limit': '256MB',

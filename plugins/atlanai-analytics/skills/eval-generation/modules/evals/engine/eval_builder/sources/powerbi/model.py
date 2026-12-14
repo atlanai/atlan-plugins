@@ -15,7 +15,6 @@ measures, their partition source (M or DAX), and the relationships.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 import sys
@@ -23,6 +22,11 @@ import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+SCRIPT = Path(__file__).resolve()
+sys.path.insert(0, str(SCRIPT.parents[8]))
+import locked_runtime  # noqa: E402
+
 
 if TYPE_CHECKING:
     from eval_builder.sources.powerbi import tmdl
@@ -213,60 +217,13 @@ def read_json_part(raw: bytes) -> dict:
 # ---------------------------------------------------------------- .pbix
 
 PBIXRAY_VERSION = "0.15.5"
-MISSING_PBIX_DECODER = (f"Set up the pinned PBIXRay {PBIXRAY_VERSION} runtime as described under "
-                        "'Binary Power BI files' in skills/analytics-build/references/setup.md, then retry this .pbix.")
-
-
-def _installed_reader():
-    try:
-        from pbixray import PBIXRay
-    except (ImportError, OSError):
-        return None
-    return PBIXRay
-
-
-def _decoder_python() -> Path | None:
-    """Only use the decoder registered by the plugin's explicit, hash-checked setup."""
-    runtime = Path.home() / ".trident" / "runtimes" / f"pbixray-{PBIXRAY_VERSION}"
-    python = runtime / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-    receipt = runtime / "trident-runtime.json"
-    if runtime.is_symlink() or receipt.is_symlink() or not python.is_file():
-        return None
-    # eval_builder can also be installed on its own, outside the sibling skills.
-    source = Path(__file__).resolve()
-    skills = next((p for p in source.parents if p.name == "skills"), None)
-    if skills is None:
-        return None
-    lock = skills / "analytics-build/scripts/dashboard_runtime/dependencies/pbixray.lock"
-    try:
-        installed = json.loads(receipt.read_bytes())
-        lock_hash = hashlib.sha256(lock.read_bytes()).hexdigest()
-    except (OSError, ValueError):
-        return None
-    if (isinstance(installed, dict) and installed.get("pbixray") == PBIXRAY_VERSION
-            and installed.get("lock_sha256") == lock_hash):
-        return python
-    return None
-
-
-def _run_decoder(python: Path, argument: str, *, timeout: int) -> subprocess.CompletedProcess:
-    # The child loads this file directly. It needs the decoder's native extensions, while
-    # SQL generation stays in the eval environment with its own SQLGlot version.
-    return subprocess.run([str(python), "-I", "-B", str(Path(__file__).resolve()), argument],
-                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          timeout=timeout, check=False)
+MISSING_PBIX_DECODER = (f"Binary Power BI models require the plugin's pinned PBIXRay {PBIXRAY_VERSION} reader. "
+                        "Check uv and retry, or supply a Power BI project (.pbip).")
 
 
 def pbix_decoder_available() -> bool:
-    if _installed_reader() is not None:
-        return True
-    python = _decoder_python()
-    if python is None:
-        return False
-    try:
-        return _run_decoder(python, "--probe", timeout=30).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    """Check the launcher and lock only. The optional reader starts on an actual binary read."""
+    return locked_runtime.preflight() is None
 
 
 def from_pbix(path: Path) -> Model:
@@ -278,23 +235,18 @@ def from_pbix(path: Path) -> Model:
             return from_tmsl(read_json_part(z.read("DataModelSchema")))
         if "DataModel" not in names:
             raise ModelUnavailable("live connection: the .pbix has no embedded semantic model")
-    reader = _installed_reader()
-    if reader is not None:
-        return _binary_model(reader(str(path)))
-
-    python = _decoder_python()
-    if python is None:
-        raise ModelUnavailable(MISSING_PBIX_DECODER)
     try:
-        decoded = _run_decoder(python, str(path.absolute()), timeout=120)
-    except OSError:
+        cmd = locked_runtime.command(SCRIPT, [path.absolute()], ["pbix"])
+        decoded = subprocess.run(cmd, env=locked_runtime.environment(), stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
+    except (ValueError, OSError):
         raise ModelUnavailable(MISSING_PBIX_DECODER) from None
     except subprocess.TimeoutExpired:
-        raise ModelUnavailable("The installed Power BI decoder timed out reading the model.") from None
-    if decoded.returncode == 2:
-        raise ModelUnavailable(MISSING_PBIX_DECODER)
+        raise ModelUnavailable("The Power BI decoder timed out reading the model.") from None
+    if decoded.returncode == 3:
+        raise ModelUnavailable("The Power BI decoder could not read the embedded model.")
     if decoded.returncode:
-        raise ModelUnavailable("The installed Power BI decoder could not read the embedded model.")
+        raise ModelUnavailable(locked_runtime.failure())
     try:
         data = json.loads(decoded.stdout)
         for name, table in data["tables"].items():
@@ -303,7 +255,7 @@ def from_pbix(path: Path) -> Model:
         data["relationships"] = [Relationship(**rel) for rel in data["relationships"]]
         return Model(**data)
     except (ValueError, KeyError, TypeError, AttributeError):
-        raise ModelUnavailable("The installed Power BI decoder returned invalid model metadata.") from None
+        raise ModelUnavailable("The Power BI decoder returned invalid model metadata.") from None
 
 
 def _binary_model(x) -> Model:
@@ -382,22 +334,22 @@ def _summarize(v) -> str | None:
 
 def _decoder_main(argument: str) -> int:
     from contextlib import redirect_stdout
-    from importlib.metadata import PackageNotFoundError, version
+    from importlib.metadata import version
 
-    try:
-        if version("pbixray") != PBIXRAY_VERSION:
-            return 2
-    except PackageNotFoundError:
-        return 2
-    # Native readers may print diagnostics. Only the model belongs on the output stream.
+    locked_runtime.restore_cwd()
+    # The native reader can print diagnostics. Only the model belongs on the output stream.
     with redirect_stdout(sys.stderr):
-        reader = _installed_reader()
-        if reader is None:
+        try:
+            if version("pbixray") != PBIXRAY_VERSION:
+                return 2
+            from pbixray import PBIXRay
+        except (ImportError, OSError):
             return 2
-        if argument == "--probe":
-            return 0
-        with reader(argument) as x:
-            model = _binary_model(x)
+        try:
+            with PBIXRay(argument) as reader:
+                model = _binary_model(reader)
+        except Exception:  # Source diagnostics may include model values.
+            return 3
     json.dump(asdict(model), sys.stdout)
     return 0
 

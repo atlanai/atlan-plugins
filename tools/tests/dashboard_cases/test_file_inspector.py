@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 spec=importlib.util.spec_from_file_location('file_inspector',Path(__file__).resolve().parents[3]/'plugins/atlanai-analytics/skills/analytics-build/scripts/dashboard_runtime/scripts/inspect_powerbi.py')
@@ -30,10 +31,40 @@ class FileInventory(unittest.TestCase):
             with zipfile.ZipFile(path,'w') as archive:
                 archive.writestr('DataModel',b'opaque')
                 archive.writestr('Report/Layout','{"sections":[]}')
-            result=module.inspect(path)
+            with mock.patch.object(module.locked_runtime.shutil, 'which', return_value=None), \
+                    mock.patch.object(module.subprocess, 'run', side_effect=AssertionError('unexpected decoder')):
+                result=module.inspect(path)
+            self.assertEqual(result['binary_status'], 'runtime_not_installed')
             self.assertFalse(result['model_metadata_available'])
             self.assertEqual(result['counts']['measures'],0)
             self.assertIn('bulk',result['next_step'])
+
+    def test_only_binary_input_uses_the_locked_reader(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'example report.pbix'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('DataModel', b'binary marker')
+            with mock.patch.object(module.locked_runtime.shutil, 'which', return_value='/usr/bin/uv'), \
+                    mock.patch.object(module.subprocess, 'run', return_value=module.subprocess.CompletedProcess(
+                        [], 2, stderr='private index error')) as run:
+                result = module.inspect(path)
+                command = run.call_args.args[0]
+                self.assertEqual(command[command.index('--extra') + 1], 'pbix')
+                self.assertIn(str(path.absolute()), command)
+                self.assertEqual(result['binary_status'], 'runtime_not_installed')
+                self.assertNotIn('private index', json.dumps(result))
+                with zipfile.ZipFile(path, 'a') as archive:
+                    archive.writestr('DataModelSchema', json.dumps({'model': {'tables': []}}))
+                self.assertTrue(module.inspect(path)['model_metadata_available'])
+                run.assert_called_once()
+
+    def test_decoder_timeout_is_distinct_from_missing_uv(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'report.pbix'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('DataModel', b'binary marker')
+            with mock.patch.object(module, 'locked_inventory', side_effect=module.subprocess.TimeoutExpired([], 110)):
+                self.assertEqual(module.inspect(path)['binary_status'], 'binary_decode_timeout')
 
     def test_pbir_pages_and_filters_are_read_without_external_resources(self):
         with tempfile.TemporaryDirectory() as folder:

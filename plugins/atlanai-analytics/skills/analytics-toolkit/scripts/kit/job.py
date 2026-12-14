@@ -22,15 +22,15 @@ MANIFEST = 'demo.json'
 
 # ---------- running the run's helpers ----------
 
-def call(cmd, python=sys.executable):
+def call(cmd):
     """Run a helper script, writing no bytecode: its finished process."""
     # ATLAN_ANALYTICS_DRIVER: the engine's steps hand their chips over through `metrics step`, never `visual next`.
     env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'ATLAN_ANALYTICS_DRIVER': 'toolkit'}
-    return subprocess.run([python] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
+    return subprocess.run([sys.executable] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
 
 
-def run(cmd, python=sys.executable):
-    proc = call(cmd, python)
+def run(cmd):
+    proc = call(cmd)
     out = proc.stdout.strip()
     if proc.returncode != 0:
         raise FlowError((proc.stderr or out).strip()[-600:] or f'{cmd[0]} failed')
@@ -40,14 +40,17 @@ def run(cmd, python=sys.executable):
         return {'text': out}
 
 
-def project(run_dir, *args, python=sys.executable):
+def project(run_dir, *args):
     pre = ['--run-dir', run_dir] if run_dir else []
-    return run([BUILD / 'project.py', *pre, *args], python)
+    return run([BUILD / 'project.py', *pre, *args])
 
 
 def setup_runtime(runtime):
     """Set up the run's runtime in this folder (`source add` does, before the run exists)."""
-    run([ENGINE, 'metrics', '--runtime', runtime, 'setup'])
+    result = run([ENGINE, 'metrics', '--runtime', runtime, 'setup', '--new-run', '--demo'])
+    if result.get('status') != 'ready':
+        raise FlowError(result.get('reason') or 'The metric tools could not start.')
+    return result
 
 
 # ---------- the job record: the flow, the picks and the run, in the working folder ----------

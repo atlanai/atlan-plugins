@@ -126,7 +126,7 @@ def cmd_inputs(a) -> dict:
             "pool": verified, "tiles": sum(1 for p in pool.values() if p["source"] == "tile"),
             "past_queries": sum(1 for p in pool.values() if p["source"] == "unkept"),
             "splits": sum(1 for p in pool.values() if p["source"] == "split"),
-            "dialect": dialect, "tables": tables, "src": str(src), "runtime": str(layout.evals(project) / "runtime"),
+            "dialect": dialect, "tables": tables, "src": str(src),
             "evalgen": evalgen(str(ev))}
 
 
@@ -426,8 +426,7 @@ SCOPE = f'python3 "{pathlib.Path(__file__).resolve()}"'
 
 
 def evalgen(gen: str) -> str:
-    """EVALGEN as the one command to run: the engine's wrapper, never `env PYTHONPATH=... python -m ...` built as a string
-    (Desktop session, PR 270 at 1c3b8ac1, 2026-12-04: run as "$E", zsh read it as one program name)."""
+    """One command with quoted paths for the current drafting folder."""
     script = pathlib.Path(__file__).resolve().parent / "evalgen.py"
     return f'python3 "{script}" --work "{pathlib.Path(gen) / "work"}"'
 

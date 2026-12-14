@@ -11,12 +11,10 @@ the core.
 - Dialect: `postgres`
 - Every statement passes the core's read-only gate before it reaches the database.
 
-## Install
+## Runtime
 
-The plugin's one-time metrics set-up installs it with `--feature postgres`, from this folder and
-with no package index, with `psycopg` at the pinned, hash-checked version in
-`locks/postgres.txt`. It registers the plug under the `metrics_agent.plugs` entry point.
-`metrics-agent plugs` lists it once installed.
+The `postgres` feature loads this bundled reader from the plugin. Its dependencies are
+pinned in the plugin's `uv.lock`. The system must provide `libpq`.
 
 ## Environment
 

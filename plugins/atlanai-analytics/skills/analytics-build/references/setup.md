@@ -11,8 +11,8 @@ sample schema or database name. Explicit agent and evaluation modes remain separ
 `PROJECT` means `python3 "<skill-dir>/scripts/project.py" --run-dir "<run-dir>"`.
 Run each command as written, the whole command in the call itself, never kept in a shell variable. Write its
 request files inside `<run-dir>`: it refuses paths through a symlink, such as `/tmp` on macOS.
-Use the metrics engine's pinned Python 3.11/3.12 runtime for generation and CSV
-preparation. The project helper retains local checks and publication state.
+Use the same `PROJECT` command for CSV preparation. It selects locked dependencies
+automatically and retains local checks and publication state.
 The [local procedures](project.md) describe binding, preparation and complete release readbacks.
 Missing Atlan Trident access follows [connection recovery](auth-recovery.md): inspect the current
 host, start the host's sign-in when required, watch its native task and resume after a
@@ -64,12 +64,11 @@ run whose candidates were never shown in chat starts at Preview.
 
 ## Binary Power BI files
 
-Dashboard import and direct eval generation can read a binary `.pbix` offline with PBIXRay 0.15.5.
-On a new machine, the user or administrator runs the [one-time setup](../scripts/dashboard_runtime/scripts/setup_pbixray.py)
-with Python after approving installation. It requires uv and Python 3.12 and checks the package hashes
-against the plugin's lockfile. Retry the original report once setup completes.
-For a standalone inventory, run the [inspector](../scripts/dashboard_runtime/scripts/inspect_powerbi.py)
-with the decoder's interpreter and pass `<exact-file.pbix> --output <new-private-inventory.json>`.
+Dashboard import and direct eval generation load PBIXRay through `uv` when a `.pbix` contains
+an embedded binary model. The file is decoded locally. A live connection without an embedded
+model still needs the source model or workspace access. For a standalone inventory, use
+`python3` with the [inspector](../scripts/dashboard_runtime/scripts/inspect_powerbi.py)
+and pass `<exact-file.pbix> --output <new-private-inventory.json>`.
 
 ## Review the completed collection
 

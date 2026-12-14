@@ -3,16 +3,9 @@
 """Finding the installed BI readers: the one way the pipeline reaches one.
 
 A reader turns one BI tool's definition files into the common `bi_facts` format (the
-contract is `sockets.BIReader`). A package registers each reader under the entry-point group
-`metrics_agent.readers`, with the vendor name as the entry-point name:
-
-    [project.entry-points."metrics_agent.readers"]
-    tableau = "metrics_agent.plugs.readers.tableau:TableauReader"
-
-The core's own readers are registered exactly like that, in the core's pyproject.toml, so
-nothing here knows which readers exist: the `bi_vendor` choices in run.yml, the files the local-files
-plug collects, A1's parse and the lineage S0 bounds a run by all ask this module. Adding a BI
-tool is installing a package; no core file changes.
+contract is `sockets.BIReader`). The bundled registry lists each reader by vendor under
+`metrics_agent.readers`. The `bi_vendor` choices in run.yml, the files the local-files plug
+collects, A1's parse and the lineage S0 bounds a run by all ask this module.
 
 The same goes for compiling. A reader that compiles its formulas into SQL (`compile_unit`)
 brings its own vocabulary table and regression corpus, and A3 and the A3b gate reach them here:
@@ -22,9 +15,9 @@ the evidence sources a claim may cite for a formula (`lib/evidence.py`).
 from __future__ import annotations
 
 import pathlib
-from importlib import metadata
 from typing import Any
 
+from metrics_agent import _bundled
 from metrics_agent import sockets as S
 
 GROUP = "metrics_agent.readers"
@@ -37,7 +30,7 @@ class ReaderError(RuntimeError):
 
 def _entry_points() -> dict[str, Any]:
     found: dict[str, Any] = {}
-    for ep in metadata.entry_points(group=GROUP):
+    for ep in _bundled.entry_points(group=GROUP):
         other = found.get(ep.name)
         if other is not None and other.value != ep.value:
             raise ReaderError(f"BI reader {ep.name!r} is registered twice ({other.value} and "

@@ -13,7 +13,6 @@ import io
 import json
 from pathlib import Path
 import re
-import sys
 import zipfile
 
 from kit.flow import FlowError
@@ -189,12 +188,6 @@ def on_offer(samples):
     return sorted(out, key=lambda d: d.get('order', 99))
 
 
-def runtime_python(rt):
-    for cand in sorted(Path(rt).glob('**/bin/python3')):
-        return str(cand)
-    return sys.executable
-
-
 def add_sample(folder, demo):
     """Open a sample source, set up the engine runtime, survey, load and bind it, and record its intent."""
     folder = Path(folder).resolve()
@@ -206,11 +199,9 @@ def add_sample(folder, demo):
     if job.get('run_dir') and Path(job['run_dir']).is_dir() and job.get('dataset') == demo:
         return reply(folder, job, {'status': 'resumed', 'run_dir': job['run_dir']})
     m = manifest(root, demo)
+    rt = setup_runtime(folder / '.atlan-analytics' / 'runtime')['runtime']
     opened = open_demo(root, demo, folder)
     working = opened['working_folder']
-    rt = folder / '.atlan-analytics' / 'runtime'
-    setup_runtime(rt)
-    py = runtime_python(rt)
     run_dir = project(None, 'location', '--workspace', folder)['run_dir']
     project(run_dir, 'survey', working)
     project(run_dir, 'journey', job['name'])
@@ -218,12 +209,12 @@ def add_sample(folder, demo):
         project(run_dir, 'journey', 'tasks', '--answer', 'yes' if job.get('tasks_kept') else 'no')
     req = requests(root, demo, run_dir)
     if req.get('prepare'):
-        project(run_dir, 'prepare', req['prepare'], python=py)
+        project(run_dir, 'prepare', req['prepare'])
     project(run_dir, 'bind', req['database'], '--schema', req['schema'])
     project(run_dir, 'journey', 'domain', '--answer', m['intent']['focus'])
     project(run_dir, 'journey', 'purpose', '--answer', m['intent']['purpose'])
     job.update(dataset=demo, run_dir=run_dir, working_folder=working, bi=req.get('bi'), scope=req.get('scope'),
-               runtime=str(rt), python=py)
+               runtime=str(rt))
     save_job(folder, job)
     shown = chip(folder, job, 'sources')
     return reply(folder, job, {'status': 'ok', 'working_folder': working, 'run_dir': run_dir, 'tables': req.get('tables'),

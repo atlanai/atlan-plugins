@@ -1,117 +1,48 @@
 #!/usr/bin/env python3
-"""Regenerate the metrics runtime's hash locks from the engine's constraints file.
-
-    python3 tools/lock_metrics_runtime.py --exclude-newer YYYY-MM-DD
-
-The metrics runtime installs only what these locks list, each package at one version and
-checked against its hashes (`pip install --require-hashes --no-deps --only-binary :all:`).
-One lock per set-up feature: `base.txt` is the core engine plus the build tools that install
-the plugin's own packages (hatchling and what it needs); every other lock holds only what that
-feature adds to `base.txt`. Versions come from `engine/constraints.txt`, so a lock never moves
-a pin by itself. Packages it does not pin (the build tools) take the newest release
-published before --exclude-newer, which keeps the release-age cooldown: pass a date at least
-7 days back. Needs uv and network access; tools/tests/test_metrics_runtime_locks.py checks
-the result offline.
-"""
-from __future__ import annotations
-
+"""Refresh the Analytics Agent lock after the project and CI pins have been reviewed."""
 import argparse
-import pathlib
+from datetime import date, timedelta
+from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
+import tomllib
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
-LOCKS = ENGINE / 'locks'
-CONSTRAINTS = ENGINE / 'constraints.txt'
-# Build tools for the plugin's own packages, installed from the lock like everything else.
-# hatchling, not setuptools: setuptools adds a startup (.pth) file to the environment.
-BUILD = ['hatchling']
-OWN = {'metrics-agent', 'metrics-agent-snowflake', 'metrics-agent-powerbi', 'metrics-agent-tableau',
-       'metrics-agent-databricks', 'metrics-agent-postgres-example'}
-# Each set-up feature (metrics driver FEATURES) and the requirements it installs.
-GROUPS = {
-    'base': ['./'],
-    'snowflake': ['./packages/metrics-agent-snowflake'],
-    'powerbi': ['./packages/metrics-agent-powerbi'],
-    'tableau': ['./packages/metrics-agent-tableau'],
-    'databricks': ['./packages/metrics-agent-databricks'],
-    'postgres': ['./examples/plugs/postgres-direct'],
-    'pbix': ['./[pbix]'],
-    'test': ['./[dev]'],
-}
+PLUGIN = Path(__file__).resolve().parents[1] / 'plugins/atlanai-analytics'
+PINS = PLUGIN / 'skills/metrics-generation/modules/metrics/engine/constraints.txt'
 
 
-def norm(name: str) -> str:
-    return re.sub(r'[-_.]+', '-', name).lower()
+def versions(project):
+    lock = tomllib.loads((project / 'uv.lock').read_text())
+    return {(item['name'], item['version']) for item in lock['package'] if item['source'] != {'virtual': '.'}}
 
 
-def compile_(inputs: list[str], constraints: pathlib.Path, cutoff: str, hashes: bool) -> str:
-    with tempfile.NamedTemporaryFile('w', suffix='.in', dir=ENGINE, delete=False) as handle:
-        handle.write('\n'.join(inputs) + '\n')
-    try:
-        command = ['uv', 'pip', 'compile', handle.name, '-c', str(constraints), '--universal',
-                   '--python-version', '3.11', '--exclude-newer', cutoff,
-                   '--no-header', '--no-annotate', '--quiet']
-        if hashes:
-            command.append('--generate-hashes')
-        return subprocess.run(command, cwd=ENGINE, check=True, capture_output=True, text=True).stdout
-    finally:
-        pathlib.Path(handle.name).unlink()
-
-
-def entries(text: str) -> dict[str, list[str]]:
-    """Each package's blocks, a requirement line with its hash lines, keyed by normalised name.
-    A package can have more than one: numpy is pinned once per Python version."""
-    blocks: dict[str, list[str]] = {}
-    current = None
-    for line in text.splitlines():
-        if not line.strip() or line.lstrip().startswith('#'):
-            continue
-        if line[0].isspace():
-            if current:
-                blocks[current][-1] += '\n' + line.rstrip()
-            continue
-        match = re.match(r'([A-Za-z0-9][A-Za-z0-9._-]*)', line)
-        if not match or ' @ ' in line or line.startswith(('.', '/', '-e')):
-            current = None
-            continue
-        current = norm(match.group(1))
-        blocks.setdefault(current, []).append(line.rstrip())
-    return {k: v for k, v in blocks.items() if k not in OWN}
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--exclude-newer', required=True, help='release-age cutoff, YYYY-MM-DD')
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--exclude-newer', type=date.fromisoformat, required=True, metavar='YYYY-MM-DD')
     cutoff = parser.parse_args().exclude_newer
-    everything = sorted({r for group in GROUPS.values() for r in group}) + BUILD
-    full = entries(compile_(everything, CONSTRAINTS, cutoff, hashes=True))
-    pins = pathlib.Path(tempfile.mkdtemp()) / 'pins.txt'
-    pins.write_text(''.join(block.split('\n')[0].removesuffix(' \\') + '\n'
-                            for blocks in full.values() for block in blocks))
-    closures = {}
-    for name, inputs in GROUPS.items():
-        extra = BUILD if name == 'base' else []
-        closures[name] = set(entries(compile_(['./', *inputs, *extra], pins, cutoff, hashes=False)))
-    LOCKS.mkdir(exist_ok=True)
-    for name, closure in closures.items():
-        keep = closure if name == 'base' else closure - closures['base']
-        header = (f"# The metrics runtime's '{name}' packages: generated by tools/lock_metrics_runtime.py\n"
-                  f'# from constraints.txt with --exclude-newer {cutoff}. Do not edit by hand.\n')
-        if name != 'base':
-            header += '# Only what this feature adds to base.txt.\n'
-        lock = LOCKS / f'{name}.txt'
-        if not keep:
-            lock.unlink(missing_ok=True)
-            print(f'{name}: nothing beyond base, no lock')
-            continue
-        lock.write_text(header + ''.join(block + '\n' for k in sorted(keep) for block in full[k]))
-        print(f'{name}: {len(keep)} packages')
-    return 0
+    if cutoff > date.today() - timedelta(days=7):
+        parser.error('Choose a cutoff at least seven days ago.')
+    # Only the constraints of packages already in the project should participate.
+    # Keep temporary resolution settings out of the shipped manifest.
+    pins = [line for line in PINS.read_text().splitlines() if re.match(r'^[\w.-]+==', line)]
+    manifest = (PLUGIN / 'pyproject.toml').read_text()
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        project = work / 'pyproject.toml'
+        project.write_text(manifest + '\n[tool.uv]\nconstraint-dependencies = [\n'
+                           + ''.join(f'    "{pin}",\n' for pin in pins) + ']\n')
+        lock = ['uv', 'lock', '--no-build', '--no-python-downloads']
+        subprocess.run([*lock, '--exclude-newer', cutoff.isoformat()], cwd=work, check=True)
+        approved = versions(work)
+        # uv records the cutoff and constraints in its output. Refresh offline using
+        # the actual shipped manifest, and reject any change in resolved versions.
+        project.write_text(manifest)
+        subprocess.run([*lock, '--no-config', '--offline'], cwd=work, check=True)
+        if versions(work) != approved:
+            raise SystemExit('The unconfigured lock changed versions. Check the pins.')
+        (PLUGIN / 'uv.lock').write_bytes((work / 'uv.lock').read_bytes())
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    main()

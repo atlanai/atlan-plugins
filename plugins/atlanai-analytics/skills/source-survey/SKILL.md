@@ -68,7 +68,7 @@ The person commits to names, so a wrong focus costs one question and not a gener
 4. Add two or three questions the names would answer, phrased as things to learn and worded
    from the sources. No period, cause or number the sources do not hold.
 5. Label every one "Found in your sources. No SQL written or tested yet." Do not preview
-   SQL, run the engine or install its runtime for this operation.
+   SQL, run the engine or load its dependencies for this operation.
 
 ### `readiness`: one of three answers
 

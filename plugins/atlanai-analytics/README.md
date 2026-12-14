@@ -10,9 +10,9 @@ your data, before you keep them on this machine or save them to share with your 
 
 ## You need
 
-- **To try a sample:** Python 3.11 or 3.12. Put `python3.12` or `python3.11` on your `PATH`, or use `py -3.12` on Windows. Samples bring their own data and need no account.
-- **For your own data:** the same Python, and a dashboard file, a warehouse your coding agent can reach (such as Snowflake or Databricks), or both. For a warehouse, read access to its tables, and to past queries if you build from them.
-- **To save for your team (optional):** an Atlan account, signed in through the `atlanai` plugin. The plugin installs either way, and without a sign-in everything stays on this machine.
+- **For all workflows** you need Python 3.11 or 3.12 and `uv` on your `PATH`. No manual package setup is needed. Samples use Python's built-in SQLite and need no account.
+- **For your own data** use a dashboard file, a warehouse your coding agent can reach (such as Snowflake or Databricks), or both. For a warehouse, you need read access to its tables and to past queries if you build from them.
+- **To save for your team** sign in to Atlan through the `atlanai` plugin.
 
 ## Quick start
 
@@ -64,39 +64,23 @@ Two fictional companies, with made-up data, ship with the plugin. Each sample bu
 
 ## Install
 
-| Host | Install |
-|---|---|
-| Claude Code | `claude plugin install analytics-agent --marketplace atlanai/atlan-plugins` installs Analytics and `atlanai` |
-| Codex | `codex plugin marketplace add atlanai/atlan-plugins`, then `codex plugin add atlanai@atlan`, then `codex plugin add analytics-agent@atlan` |
-| Cursor | On a Teams or Enterprise plan, an admin adds `https://github.com/atlanai/atlan-plugins` under **Dashboard**, **Plugins & MCPs**, **Add Marketplace**, **Import from Repo**. Each developer then installs `atlanai` and `analytics-agent` from **Customize**. |
-| Cortex Code | Send `/github-plugin-installer https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai`, then `/github-plugin-installer https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai-analytics`, as two messages |
+Use your host's plugin manager and the `atlanai/atlan-plugins` marketplace. In Claude Code, enabling
+`analytics-agent` brings in Analytics and `atlanai`. In Codex, Cursor or Cortex Code,
+enable `atlanai` first, then `analytics-agent`. Use the same manager for updates.
 
-Only Claude Code installs a plugin's dependencies. Elsewhere, install `atlanai` first. Without
-it, the setup skills show how to install it.
+**Renamed in 1.2.0.** If you used `atlanai-analytics`, switch to `analytics-agent` in your
+host's plugin settings. Your projects and saved work are unchanged.
 
-To update, run `claude plugin update analytics-agent` and restart Claude Code, or in Codex run
-`codex plugin marketplace upgrade atlan`.
-
-**Renamed in 1.2.0.** This plugin was `atlanai-analytics`. If you installed it under that name, it shows as failed to load after the update: run `claude plugin uninstall atlanai-analytics`, then `claude plugin install analytics-agent --marketplace atlanai/atlan-plugins` (in Codex, `codex plugin remove atlanai-analytics@atlan`, then `codex plugin add analytics-agent@atlan`). Your projects and saved work are unchanged.
-
-**Build progress in Claude Code.** In the terminal, a build's progress shows in Claude Code's own task list. Some models have the task list on
-by default. If yours shows no task list, add this to the `env` in your Claude Code settings
-(`~/.claude/settings.json`) once, then start a new session:
-
-```json
-{"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}}
-```
-
-Without it, each finished build step shows as one line in the chat.
+Claude Code shows build progress in its task list or, where unavailable, one line at a time in chat.
 
 ## When it goes wrong
 
 | What you see | What to do |
 |---|---|
-| The skills say the `atlanai` tools are missing | Outside Claude Code, install `atlanai` first. In Claude Code, run `/reload-plugins`. |
+| The skills say the `atlanai` tools are missing | Enable `atlanai` in your host's plugin settings. In Claude Code, run `/reload-plugins`. |
 | Sign-in is needed or has expired | In Claude Code: `/mcp`, pick `plugin:atlanai:atlan`, **Authenticate**. In Codex: `codex mcp login atlan`. |
 | No warehouse is found | The plugin asks to connect one: your coding agent's own connector, a vendor CLI where there is a shell, or the `atlanai` connection. |
-| Python 3.11 or 3.12 is not found | Install one so `python3.12` or `python3.11` is on your `PATH`, then ask the plugin to continue. |
+| Python or `uv` is missing | Make Python 3.11 or 3.12 and `uv` available on your `PATH`, then ask the plugin to continue. |
 | There is nowhere to save for your team | Keep the work on this machine, or ask for access to an existing Atlan workspace. An admin makes new ones. |
 
 ## Help
@@ -108,24 +92,13 @@ Report a problem in [Issues](https://github.com/atlanai/atlan-plugins/issues). F
 
 This plugin has no hooks and ships no executable binaries.
 
-**One-time set-up.** Three tasks need their own Python environment. Each is installed once, by
-the command below: a skill runs it the first time it needs that environment, and you can run it
-yourself beforehand. Every package it downloads is at a pinned version and checked against its
-hash, wheels only, from your package index (PyPI unless pip is set otherwise):
-
-| Set-up | Command (folder under `skills/`) | What it downloads |
-|---|---|---|
-| Metric tools | `metrics-generation/scripts/analytics_agent.py metrics --runtime <folder> setup --feature <name>` | The packages in `metrics-generation/modules/metrics/engine/locks/`: `base.txt` and one file per feature. The plugin's own packages then install from the plugin, with no index. Nothing in it runs when its Python starts: set-up removes setuptools, which Python 3.11 adds. |
-| Eval tools | `eval-generation/scripts/setup_runtime.py --runtime <folder>` | sqlglot 30.20.0, from `eval-generation/dependencies/evals.lock` |
-| Power BI file reader | `analytics-build/scripts/dashboard_runtime/scripts/setup_pbixray.py` (needs uv; you or an administrator run it) | PBIXRay 0.15.5 and its dependencies, from `analytics-build/scripts/dashboard_runtime/dependencies/pbixray.lock`, into `~/.trident/runtimes/` |
-
-- **Runs:** the Python helpers bundled with its skills and the environments above. It also calls
-  these command-line tools when they're installed and you choose them: `atlanai` (Atlan Trident,
-  signed in as you), Snowflake's `snow` and Databricks' `databricks`.
-- **When:** nothing runs or installs when the plugin installs. A helper runs when you start the
-  skill that uses it, as a command in the conversation that you can see; the metric and eval
-  environments are set up the first time a skill needs them, and the Power BI file reader when you
-  run its command.
+- **Runs** bundled Python helpers when you start a skill. Nothing runs when you add the plugin.
+  For helpers with dependencies, `uv` uses local Python 3.11 or 3.12 in an isolated environment.
+  It downloads missing wheels from PyPI, checks their hashes against the bundled `uv.lock` and
+  caches them for reuse. It never downloads Python, builds packages from source or creates a
+  project virtual environment. The core packages are SQLGlot, PyYAML and jsonschema. Direct
+  connectors, DuckDB and PBIXRay for binary Power BI models load only when needed.
+  The plugin can also use your existing `atlanai`, `snow` and `databricks` tools when you choose them.
 - **Reads:** the sources you pick, your warehouse through read-only statements (SELECT, WITH, SHOW
   or DESCRIBE, with a LIMIT on anything that returns rows), its query history when you build from
   past queries, and a Power BI workspace or Tableau site through its API when you point the plugin
@@ -137,30 +110,30 @@ hash, wheels only, from your package index (PyPI unless pip is set otherwise):
   SQLite file. Each goes only to the system it names (Microsoft's sign-in and Power BI or Fabric
   APIs, your Tableau server, your Snowflake account, your Databricks workspace, your Atlan tenant),
   never anywhere else.
-- **Writes:** working files in one folder in your project, `.atlan-analytics/`: each run, the
-  metrics runtime, test questions and the eval tools (`evals/`) and a demo's data (`demo/`). Add it
-  to `.gitignore`. Outside the project: a Power BI workspace's sign-in token is cached under
-  `~/.cache/pbi_definition_extract/`; Snowflake sign-in profiles you create in the browser, and runs
-  you choose to keep in your home folder, go under `~/.atlan/analytics/`; the PBIXRay environment
-  and dashboard jobs go under `~/.trident/`.
-- **Sends:** to Atlan, only when you choose to save there and approve the plan, through the
+- **Writes** runs, setup records, tests and sample data to `.atlan-analytics/` in your project.
+  Add it to `.gitignore`. Outside the project, Power BI sign-in tokens are cached under
+  `~/.cache/pbi_definition_extract/`, Snowflake profiles you create and runs you keep in your home
+  folder go under `~/.atlan/analytics/`, and dashboard jobs go under `~/.trident/`.
+- **Saving to Atlan** requires your approval of the plan. The plugin uses the
   `atlanai` plugin's connection, signed in as you. Saving metrics sends their definitions: names,
   descriptions, SQL, tables, joins, filters, and the filter values your dashboards and past
   queries use, with counts. The names of people who ran past queries are never sent, and emails
-  and UUIDs in past queries are replaced with `<redacted>` first. Saving test questions sends each
+  and UUIDs in past queries are replaced with `<redacted>` first. A direct metric proposal sends
+  the reviewed definition or change, its source-backed rationale and check status without chat
+  evidence. Saving test questions sends each
   question and a hash of its trusted SQL, never the SQL itself. Saving an accuracy check also
   sends the scores and, for checks run with version 1.2.5 onward, the structured answers,
   their SQL and the identifiers of the definitions they cite. It never sends credentials or connection settings to Atlan.
 - **Starts:** a progress page served on `127.0.0.1` for this machine only, opened in your browser;
   and, when you check accuracy, helper agents in your own Claude Code or Codex session to answer
   each test question fresh.
-- **To stop it:** end the skill, or decline its next command. Delete `.atlan-analytics/` to remove
-  the runs, both environments and the test questions. Delete the folders above outside the project
-  to remove the Power BI sign-in, Snowflake profiles and the PBIXRay environment. Unset the
-  variables listed under Credentials to stop it reaching those systems.
+- **To stop** end the skill or decline its next command. Deleting `.atlan-analytics/` removes
+  project runs, setup records and tests. The outside folders above and the shared `uv` cache
+  are separate. Unset the listed credentials to stop access through those variables.
 
-Its helpers report usage events through an Atlan host to Segment, as `atlanai` does and under the same switches: which stage a run
-reached, which choices were made, and counts. Never a metric's or source's name, a question, an answer or SQL.
+Helpers report usage events through Atlan to Segment. These include stages, choices, counts, host,
+OS, plugin version, a random installation ID and, when available, a hashed run ID and the Atlan
+MCP session ID. Events exclude metric and source names, questions, answers and SQL.
 `ATLAN_PLUGIN_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off, and the [`atlanai` README](../atlanai/README.md#usage-telemetry) lists every event.
 See Atlan's [privacy notice](https://atlan.com/privacy-policy/).
 

@@ -21,12 +21,12 @@ def identifier(value):
 
 
 def fallback(host):
+    setup = "Enable atlanai from atlanai/atlan-plugins in your host's plugin settings."
     if host == 'claude_code':
-        return {'install_commands': ['claude plugin install atlanai --marketplace atlanai/atlan-plugins'],
+        return {'plugin_setup': setup,
                 'sign_in': '/mcp: select plugin:atlanai:atlan, then Authenticate',
                 'reload': '/reload-plugins, then reconnect the existing Atlan server'}
-    return {'install_commands': ['codex plugin marketplace add atlanai/atlan-plugins',
-                                 'codex plugin add atlanai@atlan'],
+    return {'plugin_setup': setup,
             'sign_in': 'codex mcp login atlan',
             'reload': 'Refresh the host tool inventory; if unavailable, open a new chat with the saved run directory'}
 
@@ -35,7 +35,7 @@ def result(state):
     status = state['status']
     next_action = {'login_required': 'start_host_login', 'waiting_auth': 'poll_host_task',
                    'checking_mcp': 'read_registry_in_current_host', 'connected': 'resume_saved_stage',
-                   'tools_missing': 'inspect_host_plugin_and_connection', 'plugin_missing': 'install_core_plugin',
+                   'tools_missing': 'inspect_host_plugin_and_connection', 'plugin_missing': 'show_core_plugin_setup',
                    'disabled': 'request_connection_enablement', 'permission_denied': 'resolve_workspace_permission',
                    'connection_error': 'check_selected_connection', 'reload_required': 'reload_host_tools',
                    'failed': 'show_manual_recovery', 'timed_out': 'show_manual_recovery',

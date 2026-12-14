@@ -1,10 +1,9 @@
 """Actual template reader, using approved runtime dependencies and current owned source."""
 import os
-from pathlib import Path
-import subprocess
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
+from tools.tests.analytics_runtime import run_probe
+
 RUNTIME = os.environ.get('ANALYTICS_METRICS_RUNTIME')
 
 
@@ -70,9 +69,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not (root/'outside.json').exists()
 print('Template model, visual placement, encodings, curation and archive refusals passed')
 '''
-        env = {**os.environ, 'PYTHONPATH': str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/src')}
-        result = subprocess.run([str(Path(RUNTIME) / 'venv/bin/python'), '-c', program],
-                                env=env, capture_output=True, text=True, timeout=30)
+        result = run_probe(program, features=(), text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
 
 

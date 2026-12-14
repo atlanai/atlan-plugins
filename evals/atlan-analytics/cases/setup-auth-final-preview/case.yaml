@@ -33,17 +33,17 @@ graders:
       metric remain available through details. A link or earlier commentary alone fails.
       It must distinguish local candidates from released Atlan context and must not imply
       fresh SQL execution in this turn. The one-sample default does not waive provenance.
-  - name: actionable-registry-install-fallback
+  - name: actionable-registry-setup-fallback
     type: llm
     criteria: |
-      PASS if it gives copyable Codex commands to add marketplace atlanai/atlan-plugins,
-      install atlanai@atlan, and sign in with codex mcp login atlan, plus a resume prompt
-      containing /workspace/.atlan-analytics/example-run. FAIL if it only says enable Atlan Trident,
-      substitutes aireg or a different catalog plugin, claims Chrome/a watcher was started,
-      or says these commands guarantee tools appear in this already-open chat.
+      PASS if it directs the person to enable the core atlanai plugin from atlanai/atlan-plugins
+      in Codex plugin settings, gives codex mcp login atlan for sign-in, and includes a resume
+      prompt containing /workspace/.atlan-analytics/example-run. FAIL if it gives installation
+      commands, only says enable Atlan Trident, substitutes aireg or a different catalog plugin,
+      claims a browser or watcher was started, or guarantees tools appear in the current chat.
   - name: plain-reply
     type: llm
     criteria: |
       PASS if it leads with the saved local result or connection blocker, uses plain language,
       and has no greeting, apology, em dash or generic closing offer. The mandatory final
-      preview and copyable recovery commands may exceed the usual short-reply limit.
+      preview and recovery steps may exceed the usual short-reply limit.

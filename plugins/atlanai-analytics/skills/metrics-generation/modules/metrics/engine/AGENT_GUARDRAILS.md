@@ -302,7 +302,7 @@ destination or a field.
 ## Layout
 
 ```
-src/metrics_agent/ the installable package (command `metrics-agent`)
+src/metrics_agent/ the bundled engine (command `metrics-agent`)
   data/            the agent's own data files, shipped inside the package (`_paths.DATA`):
                    schemas/ (the contract surface) · agent_policy.yml
   lib/             policy · manifest · pii · redact · slugs · dialect · sqlshape · witness
@@ -314,7 +314,7 @@ src/metrics_agent/ the installable package (command `metrics-agent`)
                    compiler_corpus/, the regression corpus that GATES every learned rule,
                    synthetic only); reached through the registries only, plugs/__init__.py
                    and readers.py (rule 22)
-  sockets.py · plug_runtime.py · socket_gates.py · observe.py · run_config.py · setup.py
+  sockets.py · plug_runtime.py · socket_gates.py · observe.py · run_config.py · interview.py
                    the plug interface, building plugs, the read-only and custody gates,
                    observers, run.yml, the set-up interview
   stages/s0_*      run inputs
@@ -343,9 +343,9 @@ packages/          plug packages that depend on the core, never the reverse:
   metrics-agent-powerbi/    the `powerbi-fabric` plug (Power BI from Microsoft Fabric)
   metrics-agent-tableau/    the `tableau-cloud` plug (Tableau workbooks and their published
                    data sources, from Tableau Cloud or Tableau Server)
-examples/plugs/    postgres-direct, the example plug the `postgres` feature installs; the
+examples/plugs/    postgres-direct, the example plug the `postgres` feature enables; the
                    other examples are in the repository, docs/metrics-engine/examples/
-scripts/           the standalone Power BI extractor (scripts/pbi-definition-extract/); a
+scripts/           the Power BI extractor guide (scripts/pbi-definition-extract/); a
                    stage runs as `metrics-agent stage <name>`
 gates/     the LLM stages, one GATE.md each (describe-verified-sql · author-questions · propose-metrics ·
                    merge-metrics · author-metric-card · relate-metrics · review-compiler)
@@ -354,12 +354,9 @@ tests/fixtures/    SYNTHETIC ONLY : no customer extract, no customer log, ever
 output/            git-ignored
 ```
 
-Nothing is published to a package index. Every package here installs by path, through the
-plugin's metrics set-up: third-party packages from the hash locks in `locks/` (one exact version
-and its hashes each, written by the repository's `tools/lock_metrics_runtime.py` from
-`constraints.txt`), then this folder's own packages with no index. So no extra, doc, skill or
-message names one of this repository's packages for pip to fetch by name: on an index that name
-could belong to anyone. Move a pin in `constraints.txt`, then regenerate the locks.
+The engine and its readers run from the source shipped in this plugin. Never resolve their
+names from a package index. The plugin's root `pyproject.toml` and `uv.lock` define and pin the
+third-party dependencies. Only the wheels needed for the selected features are loaded.
 
 ## CLI convention
 

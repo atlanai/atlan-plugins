@@ -1,0 +1,18 @@
+[project]
+name = "analytics-agent-runtime"
+version = "1.0.0"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "jsonschema==4.26.0",
+    "PyYAML==6.0.3",
+    # The eval engine relies on the SQLGlot 30.20 optimizer and scope API.
+    "sqlglot==30.20.0",
+]
+
+[project.optional-dependencies]
+databricks = ["databricks-sdk==0.158.0", "databricks-sql-connector==4.7.0"]
+duckdb = ["duckdb==1.5.6"]
+pbix = ["pbixray==0.15.5"]
+postgres = ["psycopg==3.3.6"]
+powerbi = ["azure-identity==1.27.0"]
+snowflake = ["snowflake-connector-python==4.8.1"]

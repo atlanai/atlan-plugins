@@ -45,7 +45,7 @@ environment values or credential files. Check CLI help before using a version-sp
 
 | Observation | Recovery |
 | --- | --- |
-| Core `atlanai` plugin absent | Show the core-plugin installation commands below; install only within existing authorization. |
+| Core `atlanai` plugin absent | Direct the user to their host's plugin settings as described below. |
 | Plugin or selected server disabled | State that it is disabled and request enablement through the host. Do not override user/managed controls or reinstall a duplicate server. Enabling it is the one next action: give no install, sign-in or Authenticate step, which are for a missing or signed-out connection, and no menu path you have not seen. |
 | OAuth/sign-in required | Start the browser sign-in and bounded background watch below. |
 | Plugin enabled but tools missing | Refresh/reconnect the host's tool inventory. Absence alone is not proof of expired credentials. |
@@ -147,38 +147,18 @@ watching and its limit in minutes ("for up to 10 minutes"), never a stage code (
 recorded state (`registry_ready`). The timeout branch gives this host's manual sign-in command
 from section 3, and the unloaded-tools branch the reload or new-chat resume.
 
-## 3. Manual installation and sign-in fallback
+## 3. Plugin settings and sign-in fallback
 
-Here Atlan Trident means the **Atlan Trident core plugin, `atlanai`**, which supplies the MCP
-connection used by Analytics. If it is already installed, reconnect it; do not add a second
-raw MCP server or a different plugin named `atlan`. Show commands as copyable text.
+The `atlanai` core plugin supplies the Atlan Trident MCP connection. If absent, ask the user to
+enable `atlanai` from `atlanai/atlan-plugins` in their host's plugin settings. Reconnect an
+existing server without adding a duplicate. The user needs an Atlan account and workspace access.
 
-Claude Code terminal:
+- In Claude Code, use `/reload-plugins`, open `/mcp`, select `plugin:atlanai:atlan` and choose Authenticate.
+- In Codex, use `codex mcp login atlan`. The terminal sign-in may require a new chat to reload tools.
+  Give the saved-run resume prompt to paste there.
 
-```bash
-claude plugin install atlanai --marketplace atlanai/atlan-plugins
-```
-
-Then `/reload-plugins` in Claude Code, `/mcp`, select `plugin:atlanai:atlan`, and Authenticate.
-Older clients without `--marketplace` can use `/plugin marketplace add atlanai/atlan-plugins`
-followed by `/plugin install atlanai@atlan`. The user needs an Atlan account/workspace invitation.
-
-Codex terminal:
-
-```bash
-codex plugin marketplace add atlanai/atlan-plugins
-codex plugin add atlanai@atlan
-codex mcp login atlan
-```
-
-Reuse an already configured `atlan` marketplace. These commands sign in the terminal; they do
-not make tools appear in a chat that is already open, so say a new chat may be needed and give
-the saved-run resume prompt to paste there. CLI/desktop connection limitations are described in
-the [Atlan connection guide](https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client).
-Installing the separate `aireg` CLI is not a substitute for loading Trident tools in the
-current harness. If the user specifically wants that CLI, use the official
-[Atlan Trident CLI guide](https://platform.atlan.com/tools/brain/index) and its current installer;
-do not install it automatically as an authentication workaround.
+See the [Atlan connection guide](https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client)
+for CLI and desktop limitations. Keep the current host's Trident connection.
 
 ## 4. Keep the metrics in the final answer
 
@@ -186,7 +166,7 @@ If access is still unavailable, run `PROJECT experience --format chat` and inclu
 sample with its check status and factual local/published counts in the final answer. Show
 that one sample only: name the other metrics and queries, and leave their rules and SQL for a
 details ask, even when the checkpoint supplied them. Add the
-one missing action, relevant host-specific installation/sign-in instructions and the saved-run
+one missing action, relevant plugin settings or sign-in instructions and the saved-run
 resume step. Details expose SQL, source and checks without dumping them by default. Repeat
 the sample even if it appeared in commentary; progress may collapse. A file link supplements
 it. Say "Your agent is saved on this machine. Sign in to save it to Atlan Trident." rather than a machine status token. If

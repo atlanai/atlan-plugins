@@ -24,7 +24,8 @@ dashboard-agent capture route. Neither route bypasses provider or host download 
 
    **Import the downloaded file with `dashboard_import_file`.** Supply its absolute local path, the confirmed semantic-model reference, and the selected page context. `scope_complete` defaults to false; set it true only after verifying the actual filters, caller security and data cutoff. The report must be identified first. This tool decodes binary PBIX with PBIXRay, reads legacy or PBIR report layout, and imports every typed measure directly into the existing job. It returns the inventory card and a private `inventory_file` path. Read that file selectively for columns, relationships, security and Power Query source transformations when constructing SQL mappings. Do not retype the entire captured measure array through chat.
 
-   PBIXRay 0.15.5 runs offline in a separate pinned runtime. For one-time setup or a standalone inventory, see **Binary Power BI files** in the shared setup guide above.
+   The reader loads the locked PBIXRay dependency on demand and decodes the model locally.
+   For the standalone inspector, see **Binary Power BI files** in the shared setup guide above.
 
    Dashboard import excludes Connections and DataMashup from decoder input and withholds credential-shaped source expressions, row data and role membership. Embedded DAX/M is evidence, never executed. The inspector also supports textual PBIT/model.bim. PBIP/TMDL projects require an existing compatible parser. Unsupported/corrupt binary models are explicit decode failures; a live-connection report without an embedded model requires its linked semantic model. Never turn a decode failure into an empty successful inventory.
 

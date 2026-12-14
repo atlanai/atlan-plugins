@@ -7,8 +7,9 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import unittest
+
+from tools.tests.analytics_runtime import run_probe
 
 ENGINE = (Path(__file__).resolve().parents[2]
           / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine')
@@ -45,15 +46,12 @@ class ExampleCard(unittest.TestCase):
 
     @unittest.skipUnless(RUNTIME, 'Set ANALYTICS_METRICS_RUNTIME to run the X3 field checks')
     def test_example_passes_the_x3_checks(self):
-        python = Path(RUNTIME) / 'venv/bin/python'
         code = ('import json,sys,jsonschema\n'
                 'from metrics_agent.stages import x3_emit as X\n'
                 'd=json.loads(sys.argv[1]); jsonschema.validate(d, json.load(open(sys.argv[2])))\n'
                 'c=d["metrics"][0]; p=X._compiler_field_problems(c, c["aggregation"]["type"], "sqlite")\n'
                 'sys.exit("; ".join(p) if p else 0)\n')
-        done = subprocess.run([str(python), '-c', code, json.dumps(example()), str(SCHEMA)],
-                              env={**os.environ, 'PYTHONPATH': str(ENGINE / 'src')},
-                              capture_output=True, text=True)
+        done = run_probe(code, json.dumps(example()), SCHEMA, features=(), text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
 
 

@@ -601,7 +601,6 @@ CROSS_SKILL_ALLOWED: dict[str, dict[str, int]] = {
         "analytics-toolkit/scripts/toolkit.py": 1,
         "eval-generation/SKILL.md": 2,
         "eval-generation/scripts/scope.py": 6,
-        "eval-generation/scripts/setup_runtime.py": 2,
         "metrics-generation/SKILL.md": 3,
         "metrics-generation/references/dashboard/powerbi-capture.md": 1,
         "metrics-generation/references/dashboard.md": 1,
