@@ -16,6 +16,9 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
   cards. Tell the person which prerequisite is missing. Never search other locations,
   change `PATH`, install anything or retry with a binary outside `PATH`.
   Resume the saved job with the original command once the prerequisite is available.
+- For missing packages only, stop and tell the person to run `/analytics-agent:setup` with
+  the named choices, or select the setup skill in their host. Never start setup for them.
+  Normal commands use cached packages offline. Resume the saved step after preparation.
 - Run each helper command on its own and read all it returns: a script or filter of yours drops its chip.
 - A result with a block (`show_first`, a card's `print`) says how to relay it in `relay`: do
   exactly that. `needs_free_text` wants one sentence of yours, like its example, passed back with

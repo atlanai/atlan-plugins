@@ -361,7 +361,7 @@ lines above.
 For a Power BI report link, `ENGINE powerbi-report` selects the reader. For a workspace link,
 `ENGINE powerbi-extract` does the same. Add only the required warehouse feature as described in
 [the metrics module](../../../metrics-generation/references/metrics-engine.md).
-For a binary `.pbix`, the dashboard reader loads PBIXRay on demand. For a standalone
+For a binary `.pbix`, the dashboard reader uses cached PBIXRay. For a standalone
 inventory, use the [inspector](../../scripts/dashboard_runtime/scripts/inspect_powerbi.py)
 as described in [Binary Power BI files](../setup.md#binary-power-bi-files).
 

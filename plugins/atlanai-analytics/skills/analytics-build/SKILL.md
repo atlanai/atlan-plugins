@@ -16,8 +16,8 @@ For workspace access or creation questions, follow [workspace help](references/s
 and return. Even for an explanation, start no source inspection or publication.
 
 Then read [shared conventions](references/conventions.md): audit sessions, task
-authorization, privacy and status reporting. Reads of the selected source, runtime
-setup and generated files are ordinary task steps. Once a publication
+authorization, privacy and status reporting. Reading selected sources and generated files
+uses cached packages. Never start package setup for the person. Once a publication
 destination is chosen, show the checked plan and publish only after the person approves that
 concrete plan. Respect explicit draft or review requests.
 
@@ -50,7 +50,7 @@ answer is based on.
 I'll extract all the context I can from your dashboards and tables, add detailed information
 to it and validate it on your data.
 
-If a library is missing, uv downloads the version pinned by the plugin, checks it and caches it on this machine.
+If a required package is missing, I'll pause and show you how to prepare it.
 
 First, where does your data live, and what do you want your agent to do?"
 

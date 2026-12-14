@@ -6,10 +6,12 @@ isolated interpreter. Only the wheel cache, never that interpreter path, is reus
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parent
 EXTRAS = frozenset({"duckdb", "snowflake", "powerbi", "pbix", "databricks", "postgres"})
@@ -54,6 +56,30 @@ def installed_python() -> str:
     return str(path)
 
 
+def require_python() -> None:
+    """On older system Python, launch this bundled CLI once with a supported local Python."""
+    if sys.version_info >= (3, 11):
+        return
+    # project.py is also imported by the toolkit. Restart the original bundled entry
+    # point once, before it reads stdin, creates a job or starts any project work.
+    entry = Path(getattr(sys.modules['__main__'], '__file__', None) or '').resolve()
+    fix = PYTHON_HELP
+    if (entry.suffix == '.py' and ROOT / 'skills' in entry.parents
+            and not os.environ.get('ATLAN_ANALYTICS_RELAUNCHED')):
+        try:
+            python = installed_python()
+            env = dict(os.environ, ATLAN_ANALYTICS_RELAUNCHED='1')
+            raise SystemExit(subprocess.call([python, '-E', '-s', '-B', str(entry), *sys.argv[1:]], env=env))
+        except ValueError as error:
+            fix = str(error)
+        except OSError:
+            fix = failure()
+    print(json.dumps({'status': 'blocked',
+                      'message': 'These helpers need Python 3.11 or later. The current version is %d.%d.' % sys.version_info[:2],
+                      'fix': fix}))
+    raise SystemExit(2)
+
+
 def fingerprint() -> str:
     digest = hashlib.sha256()
     for name in ("pyproject.toml", "uv.lock"):
@@ -67,36 +93,115 @@ def fingerprint() -> str:
 def command(script: Path, args, features=()) -> list[str]:
     """Select extras by fixed name and execute a Python file inside this plugin."""
     script = Path(script).resolve()
-    if not script.is_relative_to(ROOT / "skills") or script.suffix != ".py" or not script.is_file():
+    if (not script.is_relative_to(ROOT / "skills") or script.is_relative_to(ROOT / "skills/setup")
+            or script.suffix != ".py" or not script.is_file()):
         raise ValueError("Choose a bundled Analytics Agent script.")
     return _command(features) + [str(script), *map(str, args)]
 
 
-def _command(features) -> list[str]:
+def metrics_features(features, *, demo=False) -> list[str]:
+    """Samples use SQLite. Real metric projects also need the local DuckDB engine."""
+    selected = set(features)
+    if not selected <= EXTRAS | {"tableau"}:
+        raise ValueError("Unknown Analytics Agent feature.")
+    if not demo:
+        selected.add("duckdb")
+    return sorted(selected)
+
+
+def _project_args() -> list[str]:
     problem = preflight()
     if problem:
         raise ValueError(problem)
+    return [
+        "uv", "run", "--directory", str(ROOT), "--project", str(ROOT),
+        "--frozen", "--isolated", "--no-dev", "--no-build", "--no-config", "--no-python-downloads",
+    ]
+
+
+def _extras(features) -> list[str]:
     # Tableau's connector needs only Python's standard library.
     selected = set(features) - {"tableau"}
     if not selected <= EXTRAS:
         raise ValueError("Unknown Analytics Agent feature.")
-    return [
-        "uv", "run", "--directory", str(ROOT), "--project", str(ROOT),
-        "--frozen", "--isolated", "--no-dev", "--no-build", "--no-config", "--no-python-downloads",
-        *(item for feature in sorted(selected) for item in ("--extra", feature)),
-    ]
+    return [item for feature in sorted(selected) for item in ("--extra", feature)]
+
+
+def _command(features) -> list[str]:
+    """Every normal launch must work without a package source, including cache misses."""
+    return _project_args() + ["--offline"] + _extras(features)
+
+
+class CacheMiss(ValueError):
+    """The frozen project needs a wheel missing from the local cache."""
+
+
+def _probe(argv, features, *, verify=False) -> dict[str, str]:
+    script = ROOT / "runtime_check.py"
+    if not script.is_file() or script.is_symlink():
+        raise ValueError(_PROJECT_HELP)
+    online = "--offline" not in argv
+    args = sorted(set(features) - {"tableau"})
+    if online:
+        args = ["--prime"]
+    elif verify:
+        args.insert(0, "--verify")
+    try:
+        result = subprocess.run(
+            [*argv, str(script), *args], env=environment(),
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=300,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError(failure()) from None
+    if result.returncode:
+        group = (result.stdout or "").strip()
+        if group == "libpq":
+            raise ValueError("PostgreSQL needs the system libpq library. Make it available and retry setup.")
+        if group in EXTRAS | {"core"}:
+            raise ValueError(f"The {group} packages could not load. Check system requirements and retry setup.")
+        code = failure_code(result.stderr)
+        if code == "runtime_network":
+            if online:
+                raise ValueError("Setup could not fetch a package from PyPI. Check network access and retry setup.")
+            raise CacheMiss(message(code, features=features))
+        raise ValueError(message(code))
+    if online:
+        return {}
+    try:
+        info = json.loads(result.stdout or "{}")
+    except ValueError:
+        raise ValueError(failure()) from None
+    if not isinstance(info, dict) or not all(isinstance(info.get(key), str)
+                                             for key in ("python", "platform", "machine")):
+        raise ValueError(failure())
+    return {key: info[key] for key in ("python", "platform", "machine")}
+
+
+def prepare(features) -> dict[str, str]:
+    """Only the user-invoked setup skill may populate the cache. Its target is fixed."""
+    _probe(_project_args() + _extras(features), features)
+    # An ephemeral or disabled cache must never be reported as ready.
+    try:
+        return inspect_cache(features)
+    except CacheMiss:
+        raise ValueError("Setup could not reuse the packages offline. Check that uv can keep a local cache.") from None
+
+
+def inspect_cache(features) -> dict[str, str]:
+    return _probe(_command(features), features, verify=True)
+
+
+def check_ready(features) -> str | None:
+    try:
+        _probe(_command(features), features)
+    except ValueError as exc:
+        return str(exc)
+    return None
 
 
 def check_attended(features) -> str | None:
     """Check the frozen environment before a command that streams live sign-in prompts."""
-    try:
-        result = subprocess.run(
-            _command(features) + ["--", "python", "-c", "pass"], env=environment(),
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
-        )
-    except OSError:
-        return failure()
-    return failure(result.stderr) if result.returncode else None
+    return check_ready(features)
 
 
 def environment() -> dict[str, str]:
@@ -122,10 +227,8 @@ FAILURES = {
         "uv crashed while starting the Analytics Agent tools. "
         "Update uv using your environment's approved installation method, then retry."
     ),
-    "runtime_network": (
-        "uv could not reach the package source for an uncached wheel. "
-        "Use an approved connection to the package source or a cache with the required wheels."
-    ),
+    "runtime_network": "Type /analytics-agent:setup once, then retry.",
+    "runtime_integrity": "A package did not match its locked hash. Stop setup and report the mismatch.",
     "runtime_wheel": (
         "A locked dependency has no compatible wheel for this OS, CPU architecture or Python version. "
         "Retry in an environment supported by that feature."
@@ -140,6 +243,8 @@ def failure_code(stderr: str | bytes | None = None) -> str:
     detail = (stderr or "").lower()
     if "panicked at" in detail and ("tokio executor failed" in detail or "uv/src/" in detail.replace("\\", "/")):
         return "runtime_uv_crash"
+    if "hash mismatch" in detail or "does not match the expected hash" in detail:
+        return "runtime_integrity"
     if any(marker in detail for marker in (
         "no wheels with a matching", "no wheel with a matching", "no compatible wheel",
         "doesn't have a source distribution or wheel for the current platform",
@@ -147,7 +252,8 @@ def failure_code(stderr: str | bytes | None = None) -> str:
     )):
         return "runtime_wheel"
     if any(marker in detail for marker in (
-        "network connectivity is disabled", "network is unreachable",
+        "network connectivity is disabled", "network is unreachable", "not found in the cache",
+        "error sending request for url", "failed to download", "failed to fetch",
         "failed to lookup address information", "dns error", "could not resolve host",
         "connection refused", "connection timed out", "proxy connect", "proxy denied",
     )):
@@ -155,6 +261,15 @@ def failure_code(stderr: str | bytes | None = None) -> str:
     return "runtime_start_failed"
 
 
-def failure(stderr: str | bytes | None = None) -> str:
+def message(code, *, features=()) -> str:
+    """Render only known package names, even for a diagnostic received from another process."""
+    if code == "runtime_network":
+        groups = set(features) & EXTRAS
+        if groups:
+            return f"Type /analytics-agent:setup {' '.join(sorted(groups))} once, then retry."
+    return FAILURES.get(code, FAILURES["runtime_start_failed"])
+
+
+def failure(stderr: str | bytes | None = None, *, features=()) -> str:
     # Never echo uv's raw diagnostics, which may include authenticated package index URLs.
-    return FAILURES[failure_code(stderr)]
+    return message(failure_code(stderr), features=features)

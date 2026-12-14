@@ -58,7 +58,7 @@ answer is based on.
 I'll extract all the context I can from your dashboards and tables, add detailed information
 to it and validate it on your data.
 
-If a library is missing, uv downloads the version pinned by the plugin, checks it and caches it on this machine.
+If a required package is missing, I'll pause and show you how to prepare it.
 
 First, where does your data live, and what do you want your agent to do?"
 

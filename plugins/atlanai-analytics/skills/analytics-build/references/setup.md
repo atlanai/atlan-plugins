@@ -11,8 +11,8 @@ sample schema or database name. Explicit agent and evaluation modes remain separ
 `PROJECT` means `python3 "<skill-dir>/scripts/project.py" --run-dir "<run-dir>"`.
 Run each command as written, the whole command in the call itself, never kept in a shell variable. Write its
 request files inside `<run-dir>`: it refuses paths through a symlink, such as `/tmp` on macOS.
-Use the same `PROJECT` command for CSV preparation. It selects locked dependencies
-automatically and retains local checks and publication state.
+Use the same `PROJECT` command for CSV preparation. It selects cached dependencies
+offline and retains local checks and publication state.
 The [local procedures](project.md) describe binding, preparation and complete release readbacks.
 Missing Atlan Trident access follows [connection recovery](auth-recovery.md): inspect the current
 host, start the host's sign-in when required, watch its native task and resume after a
@@ -64,8 +64,9 @@ run whose candidates were never shown in chat starts at Preview.
 
 ## Binary Power BI files
 
-Dashboard import and direct eval generation load PBIXRay through `uv` when a `.pbix` contains
-an embedded binary model. The file is decoded locally. A live connection without an embedded
+Dashboard import and direct eval generation use cached PBIXRay when a `.pbix` contains
+an embedded binary model. If the package is missing, pause for the person to select `pbix`
+in Analytics Agent setup. The file is decoded locally. A live connection without an embedded
 model still needs the source model or workspace access. For a standalone inventory, use
 `python3` with the [inspector](../scripts/dashboard_runtime/scripts/inspect_powerbi.py)
 and pass `<exact-file.pbix> --output <new-private-inventory.json>`.

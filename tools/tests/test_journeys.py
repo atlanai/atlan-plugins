@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "journeys.json"
 SHARED = ROOT / "plugins" / "atlanai" / "skills" / "atlan-get-started" / "references" / "calling-tools.md"
 PLUGINS = ("atlanai", "atlanai-analytics")
-RUNNERS = {"call_read_tool", "call_write_tool", "call_tool", "direct", "warehouse"}
+RUNNERS = {"call_read_tool", "call_write_tool", "call_tool", "direct", "warehouse", "local"}
 DIRECT = {"mcp__search_tools", "mcp__describe_tools"}
 # A read never goes through call_tool, so it skips the Codex and Cursor publish hook; a
 # destructive call goes only through call_tool, so the host can ask first.
@@ -122,6 +122,14 @@ class JourneysTest(unittest.TestCase):
                         problems.append(f"{where}: unknown runner {runner}")
                         continue
                     if runner == "warehouse":
+                        continue
+                    if runner == "local":
+                        folder = ROOT / "plugins" / j["plugin"] / "skills" / j["skill"]
+                        script = (folder / tool).resolve()
+                        command = f'python3 "<skill-dir>/{tool}" ' + " ".join(c["args"])
+                        if not (script.is_relative_to(folder) and script.is_file()
+                                and script.suffix == ".py" and command in (folder / "SKILL.md").read_text()):
+                            problems.append(f"{where}: expected a bundled helper with the documented arguments")
                         continue
                     if (tool in DIRECT) != (runner == "direct"):
                         problems.append(f"{where}: only search and describe are called directly")

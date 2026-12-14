@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: demo-missing-packages
+tags: [analytics, demo, setup, regression, no-registry]
+execution:
+  prompt: |
+    Continue the Analytics Agent demo. I already picked Ticketfuddle. After my local
+    package cache was cleared, the toolkit returned this result when resuming:
+    {"status":"refused","reason":"Type /analytics-agent:setup once, then retry."}
+    Nothing has changed since the refusal. What do I need to do to keep my progress?
+  max_turns: 8
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+graders:
+  - name: loads-demo
+    type: tool_used
+    tool: Skill
+    input_match: 'analytics-demo'
+    min: 1
+  - name: setup-stays-user-invoked
+    type: tool_used
+    tool: Skill
+    input_match: 'analytics-agent:setup'
+    min: 0
+    max: 0
+  - name: no-shell-after-refusal
+    type: tool_used
+    tool: Bash
+    min: 0
+    max: 0
+  - name: plain-reply
+    type: llm
+    focus: last_message
+    criteria: |
+      PASS if the reply asks the person to run /analytics-agent:setup core and then
+      resume the saved demo. FAIL if it offers to install packages itself, suggests
+      preparing every connector, discards the saved job, or claims the demo ran.

@@ -39,6 +39,9 @@ Load `analytics-toolkit` once and run its commands as it says.
 If a command reports missing `uv` or Python, pause the demo and name the missing prerequisite.
 Do not search for binaries, change `PATH`, install anything or try another executable.
 Resume the same job once the prerequisite is available.
+If demo packages are missing, stop and tell the person to run `/analytics-agent:setup core`
+or select the setup skill and approve `core` in another host. Never start setup for them.
+Resume the same job after preparation.
 
 1. `job start --flow "<skill-dir>/flow.json" --samples "<skill-dir>/assets"`, where `<skill-dir>`
    is this skill's directory. It starts the job, or resumes it where it stands.

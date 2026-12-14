@@ -112,10 +112,10 @@ name = "analytics-agent"
 # The folder keeps its first name, so the directory submission for plugins/atlanai-analytics continues.
 dir = "atlanai-analytics"
 display_name = "Analytics Agent"
-version = "1.2.7"
+version = "1.2.8"
 description = "Build an agent that answers your data questions, on a demo or your own data: I extract the context in your dashboards and past queries, add detailed information to it and validate it, then you store it here or save it to Atlan Trident, ask it questions and build a dashboard."
 short_description = "Build an agent that answers your data questions"
-long_description = "The analytics workload on Atlan Trident, as seven skills and the toolkit they share. analytics-demo walks through a made-up firm end to end. analytics-build does the same on your own data, starting from nothing, a dashboard or a subject: it surveys what you already have, asks what you want to answer, and builds from dashboards first, then past queries, then table definitions. source-survey says what a setup, a subject or a source holds, what can be built from it, and which metric names it offers. metrics-generation builds, tests, edits, proposes and saves metrics and saved queries. analytics-ask answers a data question from saved metrics, names what each answer is based on, and turns answers into a dashboard; when no metric covers a question, it follows the queries your team already runs and checks its number against one of them. eval-generation turns the questions a team already asks into test questions with known answers, kept here or saved to Atlan Trident. accuracy-check tests your agent on those questions and scores it, saying why each miss failed. It finds your Snowflake, Databricks or other warehouse through Atlan or your own connector, and uses the Atlan plugin's connection."
+long_description = "Analytics Agent includes seven analytics skills, a shared toolkit and a setup skill you select to prepare Python packages. analytics-demo walks through a made-up firm end to end. analytics-build does the same on your own data, starting from nothing, a dashboard or a subject: it surveys what you already have, asks what you want to answer, and builds from dashboards first, then past queries, then table definitions. source-survey says what a setup, a subject or a source holds, what can be built from it, and which metric names it offers. metrics-generation builds, tests, edits, proposes and saves metrics and saved queries. analytics-ask answers a data question from saved metrics, names what each answer is based on, and turns answers into a dashboard; when no metric covers a question, it follows the queries your team already runs and checks its number against one of them. eval-generation turns the questions a team already asks into test questions with known answers, kept here or saved to Atlan Trident. accuracy-check tests your agent on those questions and scores it, saying why each miss failed. It finds your Snowflake, Databricks or other warehouse through Atlan or your own connector, and uses the Atlan plugin's connection."
 keywords = ["atlan", "analytics", "metrics", "text-to-sql", "talk-to-data", "snowflake", "databricks", "dashboards"]
 category = "Data & Analytics"
 claude_category = "data"
@@ -128,6 +128,20 @@ install_note = """
 host's plugin settings. Your projects and saved work are unchanged.
 
 Claude Code shows build progress in its task list or, where unavailable, one line at a time in chat.
+
+## Package setup
+
+Use `/analytics-agent:setup` to review choices. Adding names approves preparing those packages.
+For example, `/analytics-agent:setup pbix snowflake` prepares both readers. In other hosts,
+select the setup skill yourself and approve the named packages. A preview downloads nothing.
+
+Every choice includes `core`. Other choices also include `duckdb`, and `powerbi` includes
+`pbix`. Use `all` to prepare every group. PostgreSQL also needs system `libpq`.
+
+Use `/analytics-agent:setup status` to recheck your saved choices offline. If packages are
+missing after an update or a cache cleanup, prepare the affected choices again and resume the saved job.
+
+The table lists direct packages. The complete set of versions and hashes is in [uv.lock](uv.lock).
 """
 default_prompts = [
   "Show me an Analytics Agent demo",
@@ -138,6 +152,15 @@ default_prompts = [
 # The add-on README's own sections. The skills table comes from each skill's [skills.<name>] card,
 # in the order `skills` names them, and the build fails when a skill folder is missing from it.
 [addons.readme]
+package_choices = [
+  ["core", "Demos and local evals"],
+  ["duckdb", "Build metrics on your own data or use DuckDB"],
+  ["pbix", "Read binary Power BI models"],
+  ["powerbi", "Connect to Power BI"],
+  ["databricks", "Connect directly to Databricks"],
+  ["snowflake", "Connect directly to Snowflake"],
+  ["postgres", "Connect directly to PostgreSQL"],
+]
 intro = """
 This plugin builds your agent: it answers your data questions in plain English from your
 context, the metrics and saved queries the plugin builds and tests. Each answer names the metric
@@ -148,8 +171,9 @@ queries, then table definitions. It tests each metric and saved query on your da
 your data, before you keep them on this machine or save them to share with your team.
 """
 needs = [
-  "**For all workflows** you need `python3` and `uv` on your `PATH`. Python 3.11 or 3.12 must already be installed. If `python3` is older, the toolkit can use a version managed by `uv`. No manual package setup is needed. Samples use Python's built-in SQLite and need no account.",
-  "**On first use** of a feature with Python dependencies, `uv` needs access to PyPI or a cache containing the required wheels. The plugin checks those wheels against `uv.lock` and uses the ones compatible with your OS, CPU architecture, and Python version.",
+  "**Local tools** are `python3` and `uv` on your `PATH`, with Python 3.11 or 3.12 already available to `uv`. The plugin never downloads Python.",
+  "**Before the first demo or local eval**, prepare `core` with `/analytics-agent:setup core` in Claude Code. In Codex, select `$setup` and approve `core`. In other hosts, explicitly select the Analytics Agent setup skill and confirm your selection. Samples use SQLite and need no account.",
+  "**For other tasks**, choose the packages in [Package setup](#package-setup). Only setup can download packages. It needs access to PyPI for wheels missing from the local cache.",
   "**For your own data** use a dashboard file, a warehouse your coding agent can reach (such as Snowflake or Databricks), or both. For a warehouse, you need read access to its tables and to past queries if you build from them.",
   "**To save for your team** sign in to Atlan through the `atlanai` plugin.",
 ]
@@ -167,23 +191,26 @@ starts = [
   ["Build your agent from your own data or a dashboard", "analytics-build", "Help me use this dashboard to ask questions about my data"],
   ["Ask your agent a question", "analytics-ask", "What was revenue last quarter, by region?"],
 ]
+first_step = "[Enable the plugin](#install), then [prepare the packages](#package-setup) for your task."
 quick_start = "The skill shows its steps as it goes, and asks before it saves anything to Atlan."
 samples_intro = "Two fictional companies, with made-up data, ship with the plugin. Each sample builds your agent for the company: its context, the metrics and saved queries, from its dashboard, tests them on the sample data, asks where to keep them, then answers your first question."
 samples = [
   ["Fixit & Co., a builder's yard", "Which jobs lost money, and why. Built from a Power BI dashboard in about 15 minutes.", "https://atlanai.github.io/analytics-agent-accelerator/yard-tour/"],
   ["Ticketfuddle, a ticketing firm", "How much of what fans paid went on fees. Built from a Tableau dashboard in about 15 to 20 minutes.", "https://atlanai.github.io/analytics-agent-accelerator/box-office-tour/"],
 ]
-skills = ["analytics-demo", "analytics-build", "source-survey", "metrics-generation", "analytics-ask", "eval-generation", "accuracy-check", "analytics-toolkit"]
+skills = ["setup", "analytics-demo", "analytics-build", "source-survey", "metrics-generation", "analytics-ask", "eval-generation", "accuracy-check", "analytics-toolkit"]
 privacy = """
 This plugin has no hooks and ships no executable binaries.
 
-- **Runs** bundled Python helpers when you start a skill. Nothing runs when you add the plugin.
-  For helpers with dependencies, `uv` uses local Python 3.11 or 3.12 in an isolated environment.
-  It downloads missing wheels from PyPI, checks their hashes against the bundled `uv.lock` and
-  caches them for reuse. It never downloads Python, builds packages from source or creates a
-  project virtual environment. The core packages are SQLGlot, PyYAML and jsonschema. Direct
-  connectors, DuckDB and PBIXRay for binary Power BI models load only when needed.
-  The plugin can also use your existing `atlanai`, `snow` and `databricks` tools when you choose them.
+- **Package setup** runs only when you select it. With your approval, `uv` fetches missing
+  wheels from PyPI, checks them against the bundled `uv.lock` and caches them locally.
+  It records the package groups, lock fingerprint, Python version, OS and architecture in
+  `atlan/analytics-agent/setup.json` under your user cache. This contains no project or account information.
+- **Normal use** runs bundled helpers with cached dependencies in an isolated environment.
+  Package lookups are offline. Nothing runs when you add the plugin. It never downloads
+  Python, builds packages from source or creates a project virtual environment.
+  Network access for warehouses, Atlan Trident and other selected services is separate.
+  The plugin can use your existing `atlanai`, `snow` and `databricks` tools when you choose them.
 - **Reads:** the sources you pick, your warehouse through read-only statements (SELECT, WITH, SHOW
   or DESCRIBE, with a LIMIT on anything that returns rows), its query history when you build from
   past queries, and a Power BI workspace or Tableau site through its API when you point the plugin
@@ -195,7 +222,7 @@ This plugin has no hooks and ships no executable binaries.
   SQLite file. Each goes only to the system it names (Microsoft's sign-in and Power BI or Fabric
   APIs, your Tableau server, your Snowflake account, your Databricks workspace, your Atlan tenant),
   never anywhere else.
-- **Writes** runs, setup records, tests and sample data to `.atlan-analytics/` in your project.
+- **Writes** runs, project settings, tests and sample data to `.atlan-analytics/` in your project.
   Add it to `.gitignore`. Outside the project, Power BI sign-in tokens are cached under
   `~/.cache/pbi_definition_extract/`, Snowflake profiles you create and runs you keep in your home
   folder go under `~/.atlan/analytics/`, and dashboard jobs go under `~/.trident/`.
@@ -213,7 +240,7 @@ This plugin has no hooks and ships no executable binaries.
   and, when you check accuracy, helper agents in your own Claude Code or Codex session to answer
   each test question fresh.
 - **To stop** end the skill or decline its next command. Deleting `.atlan-analytics/` removes
-  project runs, setup records and tests. The outside folders above and the shared `uv` cache
+  project runs, settings and tests. The package setup summary, outside folders and shared `uv` cache
   are separate. Unset the listed credentials to stop access through those variables.
 """
 source = """
@@ -224,6 +251,7 @@ troubleshooting = [
   ["Sign-in is needed or has expired", "In Claude Code: `/mcp`, pick `plugin:atlanai:atlan`, **Authenticate**. In Codex: `codex mcp login atlan`."],
   ["No warehouse is found", "The plugin asks to connect one: your coding agent's own connector, a vendor CLI where there is a shell, or the `atlanai` connection."],
   ["Python or `uv` is missing", "Make sure your host can run `uv` and `python3` and that `uv` can find Python 3.11 or 3.12. Then resume the job."],
+  ["A required package is missing", "Select setup for the named packages, allow access to PyPI if needed and permitted, then resume the job."],
   ["There is nowhere to save for your team", "Keep the work on this machine, or ask for access to an existing Atlan workspace. An admin makes new ones."],
 ]
 
@@ -334,6 +362,13 @@ prompt = "Use $atlan-author-skills to publish the skill in this folder to Atlan.
 display_name = "Register an Agent"
 short_description = "Catalogue an agent or harness in Atlan"
 prompt = "Use $atlan-author-agents to register the agent in this repository in Atlan."
+
+[skills.setup]
+display_name = "Analytics Agent Setup"
+short_description = "Choose and prepare packages for Analytics Agent"
+prompt = "Use $setup to show me which Analytics Agent packages I can prepare."
+allow_implicit_invocation = false
+usage_telemetry = false
 
 [skills.analytics-demo]
 display_name = "Analytics Demo"

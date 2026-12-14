@@ -1,0 +1,182 @@
+"""Package preparation has one user-selected online action. All other paths stay offline."""
+import contextlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from unittest import mock
+
+PLUGIN = Path(__file__).resolve().parents[2] / "plugins/atlanai-analytics"
+SKILL = PLUGIN / "skills/setup"
+SCRIPT = SKILL / "scripts/prepare.py"
+SPEC = importlib.util.spec_from_file_location("analytics_package_setup", SCRIPT)
+setup = importlib.util.module_from_spec(SPEC)
+with mock.patch.object(sys, "path", sys.path.copy()):
+    SPEC.loader.exec_module(setup)
+    import runtime_check
+
+runtime = setup.locked_runtime
+INFO = {"python": "3.12.1", "platform": "linux", "machine": "x86_64"}
+OK = subprocess.CompletedProcess([], 0, json.dumps(INFO), "")
+MISS = subprocess.CompletedProcess([], 1, "", "Network connectivity is disabled: private detail")
+
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(folder)}))
+        self.enterContext(mock.patch.object(runtime.shutil, "which", return_value="/existing/uv"))
+        self.enterContext(mock.patch.object(runtime, "installed_python", return_value=sys.executable))
+        self.run_uv = self.enterContext(mock.patch.object(subprocess, "run", return_value=OK))
+        self.path = setup.summary_path()
+
+    def cli(self, *args, code=0):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(setup.main(args), code)
+        return json.loads(output.getvalue())
+
+    def commands(self):
+        return [call.args[0] for call in self.run_uv.call_args_list]
+
+    def test_profile_names_are_fixed_and_independent_of_project_contents(self):
+        self.assertEqual(setup.features(["core"]), [])
+        self.assertEqual(setup.features(["core", "pbix", "pbix"]), ["duckdb", "pbix"])
+        self.assertEqual(setup.features(["powerbi"]), ["duckdb", "pbix", "powerbi"])
+        self.assertEqual(setup.features(["all"]), sorted(runtime.EXTRAS))
+        self.assertEqual(set(runtime_check.IMPORTS), runtime.EXTRAS | {"core"})
+        for args in ([], ["--app", "core"], ["--apply"], ["--apply", "--with"],
+                     ["--apply", "snowflake postgres"], ["--plan", "core", "--apply", "all"],
+                     ["--status", "--apply", "core"]):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                setup.main(args)
+        self.run_uv.assert_not_called()
+        self.assertFalse(self.path.exists())
+
+    def test_preview_names_direct_pins_and_never_launches_a_project(self):
+        result = self.cli("--plan", "databricks", "powerbi")
+        self.assertEqual(result["source"], "PyPI")
+        self.assertEqual(result["groups"], ["core", "databricks", "duckdb", "pbix", "powerbi"])
+        manifest = tomllib.loads((PLUGIN / "pyproject.toml").read_text())["project"]
+        expected = manifest["dependencies"].copy()
+        for group in result["groups"][1:]:
+            expected += manifest["optional-dependencies"][group]
+        self.assertEqual(result["direct_packages"], expected)
+        self.assertEqual(self.cli("--plan", "all")["system_requirements"], ["libpq"])
+        self.run_uv.assert_not_called()
+        self.assertFalse(self.path.exists())
+
+    def test_apply_only_primes_named_groups_then_verifies_with_the_network_disabled(self):
+        result = self.cli("--apply", "databricks")
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(result["groups"], ["core", "databricks", "duckdb"])
+        online, offline = self.commands()
+        probe = str(PLUGIN / "runtime_check.py")
+        self.assertEqual(online, [arg for arg in runtime._command(["databricks", "duckdb"])
+                                  if arg != "--offline"] + [probe, "--prime"])
+        self.assertEqual(offline, runtime._command(["databricks", "duckdb"])
+                         + [probe, "--verify", "databricks", "duckdb"])
+        for flag in ("--frozen", "--no-dev", "--isolated", "--no-build", "--no-config", "--no-python-downloads"):
+            self.assertIn(flag, online)
+        self.assertEqual(json.loads(self.path.read_text()), {
+            "features": ["databricks", "duckdb"], "fingerprint": runtime.fingerprint(), **INFO})
+        with self.assertRaises(ValueError):
+            runtime.command(SCRIPT, ["--apply", "all"])
+
+    def test_adding_a_connector_never_downloads_an_earlier_selection(self):
+        self.cli("--apply", "snowflake")
+        self.cli("--apply", "pbix")
+        self.assertNotIn("snowflake", self.commands()[2])
+        self.assertNotIn("snowflake", self.commands()[3])
+        before = self.path.read_bytes()
+        result = self.cli("--status")
+        self.assertIn("--offline", self.commands()[-1])
+        self.assertEqual(result["groups"], ["core", "duckdb", "pbix", "snowflake"])
+        self.assertEqual(before, self.path.read_bytes())
+
+    def test_missing_or_stale_summary_cannot_select_online_packages(self):
+        self.assertFalse(self.cli("--status")["recorded"])
+        self.assertFalse(self.path.exists())
+        self.assertIn("--offline", self.commands()[0])
+        self.cli("--apply", "snowflake")
+        self.run_uv.reset_mock()
+        with mock.patch.object(runtime, "fingerprint", return_value="updated"):
+            self.assertEqual(self.cli("--status", code=2)["status"], "stale")
+            self.run_uv.assert_not_called()
+            self.cli("--apply", "core")
+            self.assertEqual(json.loads(self.path.read_text())["features"], [])
+        for invalid in ("[", '{"features":["--with"]}', '{"features":[{}]}'):
+            self.path.write_text(invalid)
+            self.assertFalse(self.cli("--status")["recorded"])
+            self.assertIn("--offline", self.commands()[-1])
+            self.assertNotIn("--extra", self.commands()[-1])
+
+    def test_cache_eviction_and_a_failed_repair_do_not_destroy_the_last_summary(self):
+        self.cli("--apply", "pbix")
+        before = self.path.read_bytes()
+        self.run_uv.return_value = MISS
+        missing = self.cli("--status", code=2)
+        self.assertIn("/analytics-agent:setup", missing["reason"])
+        self.assertIn("pbix", missing["reason"])
+        self.assertIn("--offline", self.commands()[-1])
+        failed = self.cli("--apply", "pbix", code=2)
+        self.assertIn("PyPI", failed["reason"])
+        self.assertNotIn("private", str(failed))
+        self.assertEqual(before, self.path.read_bytes())
+
+    def test_success_requires_a_second_isolated_launch_and_working_system_libraries(self):
+        for failure, expected in ((MISS, "cache"), (subprocess.CompletedProcess([], 1, "libpq\n", ""), "libpq")):
+            with self.subTest(expected=expected):
+                self.run_uv.side_effect = [OK, failure]
+                failed = self.cli("--apply", "postgres", code=2)
+                self.assertIn(expected, failed["reason"])
+                self.assertFalse(self.path.exists())
+
+    def test_integrity_failure_is_not_a_network_retry(self):
+        self.run_uv.return_value = subprocess.CompletedProcess([], 1, "", "Failed to download: hash mismatch, private detail")
+        result = self.cli("--apply", "core", code=2)
+        self.assertIn("locked hash", result["reason"])
+        self.assertNotIn("private", result["reason"])
+        self.assertFalse(self.path.exists())
+        self.run_uv.assert_called_once()
+
+    def test_missing_uv_and_python_stop_before_any_download(self):
+        with mock.patch.object(runtime.shutil, "which", return_value=None):
+            self.assertIn("uv on PATH", self.cli("--apply", "core", code=2)["reason"])
+        with mock.patch.object(runtime, "installed_python", side_effect=ValueError(runtime.PYTHON_HELP)):
+            self.assertEqual(self.cli("--apply", "core", code=2)["reason"], runtime.PYTHON_HELP)
+        self.assertFalse(self.path.exists())
+        self.run_uv.assert_not_called()
+
+
+class SetupBoundary(unittest.TestCase):
+    def test_only_explicit_setup_uses_cache_preparation(self):
+        text = (SKILL / "SKILL.md").read_text()
+        frontmatter = text.split("---", 2)[1]
+        self.assertIn("disable-model-invocation: true", frontmatter)
+        self.assertIn("user-invocable: true", frontmatter)
+        self.assertIn("allow_implicit_invocation: false", (SKILL / "agents/openai.yaml").read_text())
+        for path in PLUGIN.rglob("*.py"):
+            source = path.read_text(encoding="utf-8")
+            if path != SCRIPT:
+                self.assertNotIn("locked_runtime.prepare(", source, path)
+            if path != PLUGIN / "locked_runtime.py":
+                self.assertNotIn("locked_runtime._project_args(", source, path)
+        for path in (PLUGIN / "skills").rglob("*.md"):
+            if SKILL not in path.parents:
+                self.assertNotIn("scripts/prepare.py", path.read_text(encoding="utf-8"), path)
+
+    def test_import_checks_never_expose_native_module_errors(self):
+        def load(module):
+            if module == "psycopg":
+                raise ImportError("private path: libpq library not found")
+
+        with mock.patch.object(runtime_check.importlib, "import_module", side_effect=load), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(runtime_check.main(["postgres"], verify=True), 1)
+        self.assertEqual(output.getvalue(), "libpq\n")

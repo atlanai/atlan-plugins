@@ -83,7 +83,7 @@ def public_error(exc):
         code = 'local_io' if isinstance(exc, OSError) else 'invalid_request'
     stage, message, action, retry = ERRORS[code]
     if code == 'decoder_start_failed':
-        action = locked_runtime.FAILURES.get(getattr(exc, 'runtime_issue', None), action)
+        action = locked_runtime.message(getattr(exc, 'runtime_issue', None), features=['pbix'])
     result = {'status': 'needs_attention', 'code': code, 'stage': stage,
             'message': message, 'next_action': action, 'retry': retry,
             'progress_preserved': True, 'other_usable_metrics': 'continue'}

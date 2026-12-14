@@ -51,8 +51,12 @@ than choosing silently.
 
 ## Safety
 
-- Use local Python 3.11 or 3.12 and `uv` on `PATH`. Helpers load the locked dependencies
-  automatically through normal host controls. The plugin never downloads Python.
+- Helpers load cached packages offline. Warehouse and Atlan Trident access are separate.
+  If a package is missing, preserve the job and tell the person to run `/analytics-agent:setup`
+  with the named choices, or explicitly select the setup skill in another host. Stop there.
+  Never start package setup for them. Resume the saved step after preparation.
+- If `python3` or `uv` is missing from `PATH` or `uv` cannot find a local Python 3.11 or 3.12,
+  report the missing prerequisite and stop. Package setup cannot supply either tool.
   The helpers run natively on macOS, Linux and Windows. On Windows,
   run every `python3 …` command in these files as `py -3.12 …` (or `py -3.11`, or `python`
   when that is 3.11 or 3.12). Never ask to install WSL or change the operating system.

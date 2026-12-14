@@ -43,9 +43,13 @@ For a direct source, add one `--feature <name>` per required reader, choosing fr
 `powerbi`, `tableau`, `databricks`, `postgres` and `pbix`. Use `powerbi` for a Power BI link
 and `pbix` for embedded binary models. The `postgres` reader also needs system `libpq`.
 
-Use local Python 3.11 or 3.12 and `uv` on `PATH`. Announce once that `uv` downloads and
-caches missing libraries. It uses the plugin's `pyproject.toml` and `uv.lock`, checks wheel
-hashes and runs the bundled source in isolation. It never downloads Python or builds from source.
+`ENGINE setup` records the project's features locally. It cannot prepare missing packages.
+The engine uses cached dependencies offline. It can still reach the selected data sources.
+If `uv` or compatible Python is missing, name the prerequisite and stop. If packages are
+missing, tell the person to run `/analytics-agent:setup` with the named choices, or select
+the setup skill in their host. For samples use `core`, for ordinary builds `duckdb`, and
+for direct connectors the matching choice. Tableau needs no extra package beyond `duckdb`.
+Never run package setup for the person. Resume the saved step after preparation.
 
 An MCP tool visible in chat is not an installed input plug. Capture evidence through that
 authorized tool into the core's common file formats and use `local-files`, preserving custody
@@ -273,7 +277,7 @@ manual walkthrough uses `ask`; an established mode carries through resume. Both 
 quality gates active. Authored answers are work for this assistant, not customer approvals.
 
 Follow the shared project authorization record for publication. Read-selected-file access,
-packaged runtime initialization and generated-file reads are ordinary task steps. A selected
+local engine configuration and generated-file reads are ordinary task steps. A selected
 Atlan destination authorizes in-scope creates; an explicit draft-only request defers writes.
 Ask only for missing facts, a changed target/source scope or unauthorized definition revisions.
 The host's auto/bypass settings remain host-owned. No engine flag grants filesystem access,

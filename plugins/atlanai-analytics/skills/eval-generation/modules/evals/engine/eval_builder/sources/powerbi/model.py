@@ -218,12 +218,12 @@ def read_json_part(raw: bytes) -> dict:
 
 PBIXRAY_VERSION = "0.15.5"
 MISSING_PBIX_DECODER = (f"Binary Power BI models require the plugin's pinned PBIXRay {PBIXRAY_VERSION} reader. "
-                        "Check uv and retry, or supply a Power BI project (.pbip).")
+                        "Check uv, type /analytics-agent:setup pbix and retry, or supply a Power BI project (.pbip).")
 
 
 def pbix_decoder_available() -> bool:
-    """Check the launcher and lock only. The optional reader starts on an actual binary read."""
-    return locked_runtime.preflight() is None
+    """Check the optional reader offline only when a report needs a binary decoder."""
+    return locked_runtime.check_ready(["pbix"]) is None
 
 
 def from_pbix(path: Path) -> Model:
@@ -246,7 +246,7 @@ def from_pbix(path: Path) -> Model:
     if decoded.returncode == 3:
         raise ModelUnavailable("The Power BI decoder could not read the embedded model.")
     if decoded.returncode:
-        raise ModelUnavailable(locked_runtime.failure(decoded.stderr))
+        raise ModelUnavailable(locked_runtime.failure(decoded.stderr, features=["pbix"]))
     try:
         data = json.loads(decoded.stdout)
         for name, table in data["tables"].items():

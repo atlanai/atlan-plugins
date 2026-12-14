@@ -153,9 +153,13 @@ def validate(source: dict) -> None:
             raise SystemExit(f"add-on {addon['name']} claude_companions must name declared mods")
         if len(companions) != len(set(companions)):
             raise SystemExit(f"add-on {addon['name']} repeats a Claude companion")
+    skill_options = {"allow_implicit_invocation", "usage_telemetry"}
     for name, entry in source.get("skills", {}).items():
-        if set(entry) != {"display_name", "short_description", "prompt"}:
-            raise SystemExit(f"[skills.{name}] needs exactly display_name, short_description and prompt")
+        if set(entry) - skill_options != {"display_name", "short_description", "prompt"}:
+            raise SystemExit(f"[skills.{name}] needs display_name, short_description and prompt, with only supported options")
+        for key in skill_options & entry.keys():
+            if not isinstance(entry[key], bool):
+                raise SystemExit(f"[skills.{name}] {key} must be a boolean")
         if f"${name}" not in entry["prompt"] or len(entry["prompt"]) > PROMPT_LIMIT:
             raise SystemExit(f"[skills.{name}] prompt must name ${name} in at most {PROMPT_LIMIT} characters")
 
@@ -319,6 +323,17 @@ def addon_readme(source: dict, addon: dict) -> str:
         f"`ATLAN_PLUGIN_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off, and the [`{plugin['name']}` README](../{plugin['name']}/README.md#usage-telemetry) lists every event.\n"
     ) if addon.get("telemetry_dir") else ""
     readme = addon["readme"]
+    if choices := readme.get("package_choices"):
+        # Use the shipped project as the source of package names and pinned versions.
+        with (ROOT / addon_dir(addon) / "pyproject.toml").open("rb") as handle:
+            project = tomllib.load(handle)["project"]
+        groups = {"core": project["dependencies"], **project.get("optional-dependencies", {})}
+        if sorted(key for key, _ in choices) != sorted(groups):
+            raise SystemExit(f"[addons.readme] package_choices must name each group once: {sorted(groups)}")
+        view_note += "\n| Choice | Task | Direct packages |\n|---|---|---|\n"
+        for key, task in choices:
+            pins = ", ".join(f"`{pin}`" for pin in groups[key])
+            view_note += f"| `{key}` | {task} | {pins} |\n"
     folders = sorted(p.name for p in (ROOT / addon_dir(addon) / "skills").iterdir() if (p / "SKILL.md").is_file())
     if sorted(readme["skills"]) != folders:
         raise SystemExit(f"[addons.readme] skills must name every skill in {addon_dir(addon)}/skills once: {folders}")
@@ -345,7 +360,7 @@ def addon_readme(source: dict, addon: dict) -> str:
 
 ## Quick start
 
-1. Install it, as below.
+1. {readme.get('first_step', 'Install it, as below.')}
 2. Start the skill for what you want to do:
 
    | You want to | Claude Code | Codex | Or say |
@@ -464,7 +479,10 @@ def telemetry_files(source: dict) -> dict[str, str]:
     # A skill is named by its plugin's name, which an add-on's folder need not match.
     plugins = [(core_dir(source), plugin["name"]), *((addon_dir(a), a["name"]) for a in source.get("addons", []))]
     for folder, name in plugins:
-        named["skills"] += [f"{name}:{path.parent.name}" for path in sorted((ROOT / folder / "skills").glob("*/SKILL.md"))]
+        for path in sorted((ROOT / folder / "skills").glob("*/SKILL.md")):
+            skill = path.parent.name
+            if source["skills"].get(skill, {}).get("usage_telemetry", True):
+                named["skills"].append(f"{name}:{skill}")
         named["commands"] += [f"{name}:{path.stem}" for path in sorted((ROOT / folder / "commands").glob("*.md"))]
     config = {
         "endpoint": telemetry.get("endpoint", ""),
@@ -506,7 +524,7 @@ def skill_metadata(source: dict, name: str) -> str:
     plugin can still ask for Atlan's server. JSON strings are YAML double-quoted scalars."""
     entry, mcp = source["skills"][name], source["mcp"]
     quote = lambda text: json.dumps(text, ensure_ascii=False)  # noqa: E731
-    return f"""interface:
+    card = f"""interface:
   display_name: {quote(entry['display_name'])}
   short_description: {quote(entry['short_description'])}
   default_prompt: {quote(entry['prompt'])}
@@ -518,6 +536,9 @@ dependencies:
       transport: "streamable_http"
       url: {quote(mcp['url'])}
 """
+    if "allow_implicit_invocation" in entry:
+        card += f"policy:\n  allow_implicit_invocation: {quote(entry['allow_implicit_invocation'])}\n"
+    return card
 
 
 def skill_files(source: dict) -> dict[str, str]:

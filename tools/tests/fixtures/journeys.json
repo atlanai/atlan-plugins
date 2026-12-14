@@ -1346,6 +1346,41 @@
    ]
   },
   {
+   "id": "analytics-package-setup",
+   "plugin": "atlanai-analytics",
+   "skill": "setup",
+   "title": "Prepare the selected packages and verify them offline",
+   "route": "The person starts setup and confirms core. Preview the pinned packages, prepare them, then use status for later offline checks.",
+   "calls": {
+    "cold": [
+     {
+      "tool": "scripts/prepare.py",
+      "runner": "local",
+      "args": ["--plan", "core"]
+     },
+     {
+      "tool": "scripts/prepare.py",
+      "runner": "local",
+      "args": ["--apply", "core"]
+     }
+    ],
+    "warm": [
+     {
+      "tool": "scripts/prepare.py",
+      "runner": "local",
+      "args": ["--status"]
+     }
+    ]
+   },
+   "budget": {
+    "cold": 2,
+    "warm": 1
+   },
+   "budget_note": "Only local helper calls. No Atlan or warehouse calls.",
+   "targets": null,
+   "measured": null
+  },
+  {
    "id": "analytics-demo-save",
    "plugin": "atlanai-analytics",
    "skill": "analytics-demo",
@@ -1393,7 +1428,7 @@
     "warm": 1
    },
    "mode": "demo",
-   "budget_note": "Download, data load, generation and checks run locally and are not counted.",
+   "budget_note": "Data load, generation and checks run locally and are not counted.",
    "targets": null,
    "measured": null
   },

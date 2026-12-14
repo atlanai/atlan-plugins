@@ -206,8 +206,11 @@ class PreflightAndErrors(unittest.TestCase):
     def test_preflight_resolves_python_without_using_default_or_authenticating(self,which,probe):
         which.side_effect=lambda name: '/approved/'+name
         probe.side_effect=lambda cmd: '[3,9,6]' if cmd[0]==sys.executable else '[3,12,1]' if 'python3.' in cmd[0] else None
-        result=dashboard_preflight.preflight()
+        with patch.object(dashboard_preflight.locked_runtime, 'check_ready',
+                          side_effect=AssertionError('no binary model selected')):
+            result=dashboard_preflight.preflight()
         self.assertEqual(result['checks']['python']['version'],'3.12.1')
+        self.assertEqual(result['checks']['decoder']['status'], 'not_checked')
         self.assertFalse(result['network_auth_performed'])
         self.assertEqual(result['checks']['registry']['status'],'unknown')
         self.assertFalse(any('login' in c.args[0] for c in probe.call_args_list))

@@ -53,6 +53,7 @@ def probe_python():
 
 def preflight(source='unknown', registry='unknown', warehouse='snowflake'):
     python = python_runtime()
+    # A report may contain only text metadata. Probe PBIXRay only on a binary read.
     decoder_problem = locked_runtime.preflight()
     snow = shutil.which('snow')
     if not snow:
@@ -65,7 +66,7 @@ def preflight(source='unknown', registry='unknown', warehouse='snowflake'):
         compatible = bool(help_text and '--connection' in help_text and '--format' in help_text)
     checks = {
         'python': python,
-        'decoder': {'status': 'needs_setup' if decoder_problem else 'available', 'required_for': 'binary_pbix',
+        'decoder': {'status': 'needs_setup' if decoder_problem else 'not_checked', 'required_for': 'binary_pbix',
                     'action': decoder_problem},
         'source': {'status': 'host_confirmed' if source != 'unknown' else 'needs_access', 'transport': source,
                    'action': None if source != 'unknown' else 'Open the supplied report using an authorized browser/connector, or supply its model export.'},

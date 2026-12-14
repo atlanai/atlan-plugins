@@ -1,0 +1,123 @@
+"""Preview, explicitly prepare or check the Analytics Agent package cache."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+import locked_runtime
+
+CHOICES = sorted(locked_runtime.EXTRAS | {"core", "all"})
+
+
+def features(names):
+    selected = set(names)
+    if not selected or not selected.issubset(CHOICES):
+        raise ValueError("Choose a listed package group.")
+    if "all" in selected:
+        return sorted(locked_runtime.EXTRAS)
+    selected.discard("core")
+    if "powerbi" in selected:
+        selected.add("pbix")
+    return locked_runtime.metrics_features(selected) if selected else []
+
+
+def plan(groups):
+    import tomllib
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    packages = project["dependencies"].copy()
+    for name in groups:
+        packages.extend(project["optional-dependencies"][name])
+    return {"status": "plan", "groups": ["core", *groups], "source": "PyPI",
+            "direct_packages": packages, "lock": "uv.lock", "wheels_only": True,
+            "system_requirements": ["libpq"] if "postgres" in groups else []}
+
+
+def summary_path():
+    base = Path(os.environ.get("XDG_CACHE_HOME", ""))
+    if not base.is_absolute():
+        if sys.platform == "darwin":
+            base = Path.home() / "Library/Caches"
+        elif os.name == "nt" and Path(os.environ.get("LOCALAPPDATA", "")).is_absolute():
+            base = Path(os.environ["LOCALAPPDATA"])
+        else:
+            base = Path.home() / ".cache"
+    return base / "atlan/analytics-agent/setup.json"
+
+
+def read_summary(path):
+    # A previous selection is a hint for offline status only. Never feed it to prepare().
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if (isinstance(data, dict) and isinstance(data.get("features"), list)
+                and set(data["features"]) <= locked_runtime.EXTRAS):
+            return data
+    except (OSError, ValueError, TypeError, RecursionError):
+        pass
+    return {}
+
+
+def save_summary(path, data):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+        json.dump(data, tmp, sort_keys=True)
+    os.replace(tmp.name, path)
+
+
+def run(args):
+    problem = locked_runtime.preflight()
+    if problem:
+        raise ValueError(problem)
+    locked_runtime.installed_python()
+    if args.plan:
+        return plan(features(args.plan))
+
+    path = summary_path()
+    previous = read_summary(path)
+    fingerprint = locked_runtime.fingerprint()
+    if args.status:
+        if previous and previous.get("fingerprint") != fingerprint:
+            return {"status": "stale", "reason": "Packages changed. Type /analytics-agent:setup to review them."}
+        groups = sorted(set(previous.get("features", [])))
+        info = locked_runtime.inspect_cache(groups)
+        return {"status": "ready", "groups": ["core", *groups], "recorded": bool(previous), **info}
+
+    groups = features(args.apply)
+    info = locked_runtime.prepare(groups)
+    identity = {"fingerprint": fingerprint, **info}
+    known = set(groups)
+    if all(previous.get(key) == value for key, value in identity.items()):
+        known.update(previous["features"])
+    save_summary(path, {**identity, "features": sorted(known)})
+    return {"status": "ready", "groups": ["core", *groups], **info}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--plan", nargs="+", choices=CHOICES)
+    action.add_argument("--apply", nargs="+", choices=CHOICES)
+    action.add_argument("--status", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        result = run(args)
+    except ValueError as exc:
+        result = {"status": "blocked", "reason": str(exc)}
+    except OSError:
+        result = {"status": "blocked", "reason": "Check access to the plugin and your user cache, then retry."}
+    print(json.dumps(result))
+    return 0 if result["status"] in ("plan", "ready") else 2
+
+
+if __name__ == "__main__":
+    locked_runtime.require_python()
+    sys.exit(main())

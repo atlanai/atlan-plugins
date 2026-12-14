@@ -35,9 +35,10 @@ Paths. Run each command as written, the whole command in the call itself, never 
 - `SCOPE` is `python3 "<evals-dir>/scripts/scope.py"`. `EVAL` is
   `python3 "<build-dir>/scripts/analytics_eval.py" <command> --dir "<gen>"`.
 - `EVALGEN` is `python3 "<evals-dir>/scripts/evalgen.py" --work "<gen>/work"` (`SCOPE inputs`
-  returns it as `evalgen`). It uses the plugin's locked packages through uv. The first run
-  may fetch missing wheels. Binary Power BI models use the locked PBIXRay reader on demand.
-  When it returns `blocked`, say its `message` and stop.
+  returns it as `evalgen`). It loads cached packages offline. Local evals use `core` and
+  embedded binary Power BI models need `pbix`. When it returns `blocked`, say its `message`
+  and stop. Only for missing packages, direct the person to the setup skill with the named
+  choices. Never run setup for them. Resume the saved step after preparation.
 
 ## `generate`: use case first, metric aware
 

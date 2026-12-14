@@ -137,10 +137,28 @@ class OneCommand(unittest.TestCase):
         driver.write(self.root / 'runtime.json', receipt)
         with (mock.patch.object(driver, 'snapshot', return_value=({'commit': 'test'}, 'test')),
               mock.patch.object(driver.locked_runtime, 'preflight', return_value=None),
+              mock.patch.object(driver.locked_runtime, 'check_ready', return_value=None) as check,
               mock.patch.object(driver, 'invoke', self.fake_invoke())):
             _, code = driver.fetch_powerbi(self.root, self.run_dir, CANONICAL, 'snowflake', 'm')
         self.assertEqual(code, 3)
+        check.assert_called_once_with(receipt['features'])
         self.assertEqual(json.loads((self.root / 'runtime.json').read_text()), receipt)
+
+    def test_missing_connector_keeps_the_previous_receipt_and_does_not_begin_sign_in(self):
+        receipt = {'module': 'metrics', 'commit': 'test', 'source_sha256': 'test',
+                   'features': ['duckdb', 'tableau']}
+        driver.write(self.root / 'runtime.json', receipt)
+        with (mock.patch.object(driver, 'snapshot', return_value=({'commit': 'test'}, 'test')),
+              mock.patch.object(driver.locked_runtime, 'preflight', return_value=None),
+              mock.patch.object(driver.locked_runtime, 'check_ready', return_value='Set up Power BI.') as check,
+              mock.patch.object(driver, 'invoke', self.fake_invoke())):
+            result, code = driver.fetch_powerbi(self.root, self.run_dir, CANONICAL, 'snowflake', 'm')
+        check.assert_called_once_with(['duckdb', 'powerbi', 'tableau'])
+        self.assertEqual((code, result['status'], result['reason']), (2, 'BLOCKED', 'Set up Power BI.'))
+        self.assertEqual(json.loads((self.root / 'runtime.json').read_text()), receipt)
+        self.assertFalse((self.root / 'source').exists())
+        self.assertFalse(self.run_dir.parent.exists())
+        self.assertEqual(self.calls, [])
 
     def test_a_blocked_setup_is_returned_as_it_is(self):
         blocked = {'status': 'BLOCKED', 'reason': 'synthetic'}

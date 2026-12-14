@@ -16,7 +16,7 @@ Do not ask the person to repeat a supplied folder or business question.
 
 `PROJECT` below means `python3 "<skill-dir>/scripts/project.py" --run-dir
 "<project>/.atlan-analytics/<slug>"`. Use the same command for CSV preparation and later queries.
-When a task needs DuckDB, the helper selects the locked reader through `uv`.
+When a task needs DuckDB, the helper selects its cached reader through `uv`.
 Prepare missing data as section 2 describes. Do not add dependencies or run
 unreviewed repository code simply because a README recommends it.
 The helper only writes local state; Atlan Trident operations use the existing Atlan MCP connection.
@@ -62,7 +62,7 @@ what is usable. It discovers PBIX/PBIT/BIM, history exports, SQL files, rowset d
 model candidates and local databases. Unsupported files remain visible with a reason.
 Inspect the saved source inventories under the run's `context/`; they retain table partitions
 and source DAX. A BIM supporting the same report is a sidecar, not another dashboard.
-The reader loads PBIXRay automatically for binary Power BI models only.
+The reader uses cached PBIXRay for embedded binary Power BI models only.
 
 Before authoring, tell the user what was found and how it will be used. For example, only
 when supported by the survey: "I found one Power BI report, 110 past queries and five
@@ -106,8 +106,9 @@ databases and user edits. For Parquet or transformations beyond this helper, kee
 visible and use an already approved loader only after reviewing its side effects; otherwise
 hold execution for that source. Do not improvise a custom loader or agent application.
 
-If Python 3.11 or 3.12 or `uv` is unavailable on `PATH`, preserve the survey and report the
-missing prerequisite. For a dependency error, show the helper's recovery step and stop.
+Preserve the survey on failure. If `uv` or a compatible Python is missing, report that
+prerequisite and stop. For a missing package, relay the helper's setup guidance and stop.
+Only the person may start package setup. Resume the saved step after recovery.
 
 When one database clearly matches the selected estate, state the selection and run
 `PROJECT bind "<absolute database>"` (`.sqlite` or `.duckdb`). For SQLite add `--schema <name>`

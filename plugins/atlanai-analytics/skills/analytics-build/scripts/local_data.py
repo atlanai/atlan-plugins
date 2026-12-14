@@ -166,7 +166,7 @@ def _call_worker(binding, request, timeout):
     except OSError:
         raise DataError(locked_runtime.failure()) from None
     if proc.returncode and env is not None:
-        raise DataError(locked_runtime.failure(proc.stderr))
+        raise DataError(locked_runtime.failure(proc.stderr, features=["duckdb"]))
     if proc.returncode or len(proc.stdout) > 4_000_000:
         raise DataError('Local execution failed or exceeded the result limit. Narrow the query.')
     try:

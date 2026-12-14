@@ -10,14 +10,15 @@ your data, before you keep them on this machine or save them to share with your 
 
 ## You need
 
-- **For all workflows** you need `python3` and `uv` on your `PATH`. Python 3.11 or 3.12 must already be installed. If `python3` is older, the toolkit can use a version managed by `uv`. No manual package setup is needed. Samples use Python's built-in SQLite and need no account.
-- **On first use** of a feature with Python dependencies, `uv` needs access to PyPI or a cache containing the required wheels. The plugin checks those wheels against `uv.lock` and uses the ones compatible with your OS, CPU architecture, and Python version.
+- **Local tools** are `python3` and `uv` on your `PATH`, with Python 3.11 or 3.12 already available to `uv`. The plugin never downloads Python.
+- **Before the first demo or local eval**, prepare `core` with `/analytics-agent:setup core` in Claude Code. In Codex, select `$setup` and approve `core`. In other hosts, explicitly select the Analytics Agent setup skill and confirm your selection. Samples use SQLite and need no account.
+- **For other tasks**, choose the packages in [Package setup](#package-setup). Only setup can download packages. It needs access to PyPI for wheels missing from the local cache.
 - **For your own data** use a dashboard file, a warehouse your coding agent can reach (such as Snowflake or Databricks), or both. For a warehouse, you need read access to its tables and to past queries if you build from them.
 - **To save for your team** sign in to Atlan through the `atlanai` plugin.
 
 ## Quick start
 
-1. Install it, as below.
+1. [Enable the plugin](#install), then [prepare the packages](#package-setup) for your task.
 2. Start the skill for what you want to do:
 
    | You want to | Claude Code | Codex | Or say |
@@ -54,6 +55,7 @@ Two fictional companies, with made-up data, ship with the plugin. Each sample bu
 
 | Skill | Use it to | Try |
 |---|---|---|
+| `setup` | Choose and prepare packages for Analytics Agent | *"Show me which Analytics Agent packages I can prepare."* |
 | `analytics-demo` | Build your agent on made-up data, step by step | *"Show me how this works on a sample use case."* |
 | `analytics-build` | Build your agent on your own data, step by step | *"Set up this project so I can ask questions about its data."* |
 | `source-survey` | See what data, dashboards and past queries you can build from | *"Tell me what this folder's dashboards and past queries cover."* |
@@ -74,6 +76,30 @@ host's plugin settings. Your projects and saved work are unchanged.
 
 Claude Code shows build progress in its task list or, where unavailable, one line at a time in chat.
 
+## Package setup
+
+Use `/analytics-agent:setup` to review choices. Adding names approves preparing those packages.
+For example, `/analytics-agent:setup pbix snowflake` prepares both readers. In other hosts,
+select the setup skill yourself and approve the named packages. A preview downloads nothing.
+
+Every choice includes `core`. Other choices also include `duckdb`, and `powerbi` includes
+`pbix`. Use `all` to prepare every group. PostgreSQL also needs system `libpq`.
+
+Use `/analytics-agent:setup status` to recheck your saved choices offline. If packages are
+missing after an update or a cache cleanup, prepare the affected choices again and resume the saved job.
+
+The table lists direct packages. The complete set of versions and hashes is in [uv.lock](uv.lock).
+
+| Choice | Task | Direct packages |
+|---|---|---|
+| `core` | Demos and local evals | `jsonschema==4.26.0`, `PyYAML==6.0.3`, `sqlglot==30.20.0` |
+| `duckdb` | Build metrics on your own data or use DuckDB | `duckdb==1.5.6` |
+| `pbix` | Read binary Power BI models | `pbixray==0.15.5` |
+| `powerbi` | Connect to Power BI | `azure-identity==1.27.0` |
+| `databricks` | Connect directly to Databricks | `databricks-sdk==0.158.0`, `databricks-sql-connector==4.7.0` |
+| `snowflake` | Connect directly to Snowflake | `snowflake-connector-python==4.8.1` |
+| `postgres` | Connect directly to PostgreSQL | `psycopg==3.3.6` |
+
 ## When it goes wrong
 
 | What you see | What to do |
@@ -82,6 +108,7 @@ Claude Code shows build progress in its task list or, where unavailable, one lin
 | Sign-in is needed or has expired | In Claude Code: `/mcp`, pick `plugin:atlanai:atlan`, **Authenticate**. In Codex: `codex mcp login atlan`. |
 | No warehouse is found | The plugin asks to connect one: your coding agent's own connector, a vendor CLI where there is a shell, or the `atlanai` connection. |
 | Python or `uv` is missing | Make sure your host can run `uv` and `python3` and that `uv` can find Python 3.11 or 3.12. Then resume the job. |
+| A required package is missing | Select setup for the named packages, allow access to PyPI if needed and permitted, then resume the job. |
 | There is nowhere to save for your team | Keep the work on this machine, or ask for access to an existing Atlan workspace. An admin makes new ones. |
 
 ## Help
@@ -93,13 +120,15 @@ Report a problem in [Issues](https://github.com/atlanai/atlan-plugins/issues). F
 
 This plugin has no hooks and ships no executable binaries.
 
-- **Runs** bundled Python helpers when you start a skill. Nothing runs when you add the plugin.
-  For helpers with dependencies, `uv` uses local Python 3.11 or 3.12 in an isolated environment.
-  It downloads missing wheels from PyPI, checks their hashes against the bundled `uv.lock` and
-  caches them for reuse. It never downloads Python, builds packages from source or creates a
-  project virtual environment. The core packages are SQLGlot, PyYAML and jsonschema. Direct
-  connectors, DuckDB and PBIXRay for binary Power BI models load only when needed.
-  The plugin can also use your existing `atlanai`, `snow` and `databricks` tools when you choose them.
+- **Package setup** runs only when you select it. With your approval, `uv` fetches missing
+  wheels from PyPI, checks them against the bundled `uv.lock` and caches them locally.
+  It records the package groups, lock fingerprint, Python version, OS and architecture in
+  `atlan/analytics-agent/setup.json` under your user cache. This contains no project or account information.
+- **Normal use** runs bundled helpers with cached dependencies in an isolated environment.
+  Package lookups are offline. Nothing runs when you add the plugin. It never downloads
+  Python, builds packages from source or creates a project virtual environment.
+  Network access for warehouses, Atlan Trident and other selected services is separate.
+  The plugin can use your existing `atlanai`, `snow` and `databricks` tools when you choose them.
 - **Reads:** the sources you pick, your warehouse through read-only statements (SELECT, WITH, SHOW
   or DESCRIBE, with a LIMIT on anything that returns rows), its query history when you build from
   past queries, and a Power BI workspace or Tableau site through its API when you point the plugin
@@ -111,7 +140,7 @@ This plugin has no hooks and ships no executable binaries.
   SQLite file. Each goes only to the system it names (Microsoft's sign-in and Power BI or Fabric
   APIs, your Tableau server, your Snowflake account, your Databricks workspace, your Atlan tenant),
   never anywhere else.
-- **Writes** runs, setup records, tests and sample data to `.atlan-analytics/` in your project.
+- **Writes** runs, project settings, tests and sample data to `.atlan-analytics/` in your project.
   Add it to `.gitignore`. Outside the project, Power BI sign-in tokens are cached under
   `~/.cache/pbi_definition_extract/`, Snowflake profiles you create and runs you keep in your home
   folder go under `~/.atlan/analytics/`, and dashboard jobs go under `~/.trident/`.
@@ -129,7 +158,7 @@ This plugin has no hooks and ships no executable binaries.
   and, when you check accuracy, helper agents in your own Claude Code or Codex session to answer
   each test question fresh.
 - **To stop** end the skill or decline its next command. Deleting `.atlan-analytics/` removes
-  project runs, setup records and tests. The outside folders above and the shared `uv` cache
+  project runs, settings and tests. The package setup summary, outside folders and shared `uv` cache
   are separate. Unset the listed credentials to stop access through those variables.
 
 Helpers report usage events through Atlan to Segment. These include stages, choices, counts, host,

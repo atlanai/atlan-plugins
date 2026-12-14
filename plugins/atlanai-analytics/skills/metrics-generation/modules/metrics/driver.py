@@ -188,9 +188,7 @@ def runtime_features(root, commit):
 
 def _setup(root, features, *, demo=False):
     root = ordinary(root)
-    requested = set(_features(features))
-    if not demo:
-        requested.add('duckdb')
+    requested = set(locked_runtime.metrics_features(_features(features), demo=demo))
     problem = locked_runtime.preflight()
     if problem:
         return {'status': 'BLOCKED', 'reason': problem, 'runtime': str(root)}
@@ -202,6 +200,10 @@ def _setup(root, features, *, demo=False):
         raise RuntimeMismatch('The sample needs its own metric tools.', root, sha)
     # A later operation can add a connector without dropping the ones used by existing runs.
     selected = sorted(requested.union(previous or []))
+    # The receipt records the chosen features, not whether their wheels are still available.
+    problem = locked_runtime.check_ready(selected)
+    if problem:
+        return {'status': 'BLOCKED', 'reason': problem, 'runtime': str(root)}
     if previous != selected:
         unpack(root / 'source')
         write(path, {'module': 'metrics', 'commit': sha, 'source_sha256': sha, 'features': selected})
@@ -250,7 +252,7 @@ def _invoke(root, command, args):
         if isinstance(response, dict):
             return response, proc.returncode
     # Launcher errors can contain package-source URLs. Do not log or echo either stream.
-    return {'status': 'BLOCKED', 'reason': locked_runtime.failure(proc.stderr)}, 2
+    return {'status': 'BLOCKED', 'reason': locked_runtime.failure(proc.stderr, features=features)}, 2
 
 
 GUID = re.compile(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')

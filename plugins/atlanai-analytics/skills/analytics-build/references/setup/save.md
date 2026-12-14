@@ -113,7 +113,7 @@ at an error.
 | Signed in, but no workspace to save to | "You're signed in, but you have no workspace yet. Your Atlan admin can add you to one. Meanwhile, your agent works here." |
 | A save is refused or stops part-way | "12 of 19 saved, and nothing saved is lost. Atlan refused the other 7." Then the one reason the result gave, and whether to retry. |
 | Counts differ from a colleague's run | "Saved queries built from past queries can differ between builds. Compare the metrics from your dashboard's tiles instead." |
-| Git, Python or `uv` is missing | The missing prerequisite, followed by "Then ask me to set up Analytics Agent again, and I'll pick up here." |
+| Git, Python or `uv` is missing | Name the missing prerequisite and stop. Ask the person to resume this job when it is available. |
 
 In every case the run can still end on the question list, answered from the context on this machine.
 
