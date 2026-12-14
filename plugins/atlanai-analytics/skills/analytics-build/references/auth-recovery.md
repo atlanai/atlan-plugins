@@ -1,5 +1,6 @@
 # Recover the Atlan Trident connection and resume
 
+Use only for the Atlan operation the person selected. Skip all probes for local work.
 Keep ownership of the analytics run. A missing connection must not discard candidates,
 hide their preview or require the user to type "continue" after a successful sign-in.
 Use the existing core plugin, `atlanai`, and its selected Atlan MCP connection. A search of
@@ -13,7 +14,7 @@ The parent owns the actual host background task, browser step and MCP readiness 
 ## 1. Identify the actual failure
 
 Look for the current host's prefixed Atlan search/describe/read runners. If tools are deferred,
-discover them through the host's tool inventory. If available, make one small read through
+discover them through the host's tool inventory. Reuse a successful task read. If a readiness check was requested, make one small read through
 `mcp__call_read_tool`: `registry__list_workspaces` with `{"kind":"user_default"}` and the
 existing session, or the original task objective on the first call. A successful read proves
 this host can reach Trident; it does not grant publication or workspace write permission.
@@ -47,7 +48,7 @@ environment values or credential files. Check CLI help before using a version-sp
 | --- | --- |
 | Core `atlanai` plugin absent | Direct the user to their host's plugin settings as described below. |
 | Plugin or selected server disabled | State that it is disabled and request enablement through the host. Do not override user/managed controls or reinstall a duplicate server. Enabling it is the one next action: give no install, sign-in or Authenticate step, which are for a missing or signed-out connection, and no menu path you have not seen. |
-| OAuth/sign-in required | Start the browser sign-in and bounded background watch below. |
+| OAuth/sign-in required | Ask before starting browser sign-in and the bounded background watch below. |
 | Plugin enabled but tools missing | Refresh/reconnect the host's tool inventory. Absence alone is not proof of expired credentials. |
 | Trident responds with permission denied | Preserve the run and resolve the selected workspace's access; do not repeat OAuth or switch identities. |
 | Connection error | Give one retry for that selected endpoint; preserve candidates and show the manual recovery if it persists. |
@@ -65,8 +66,9 @@ start multiple OAuth flows. Keep the returned `attempt_id` for later observation
 
 ## 2. Open the sign-in page and watch the host login task
 
-When sign-in is needed, tell the user why and where first: "Opening Atlan sign-in in your
-browser so your agent can be saved there. I'll carry on once you're signed in." Launch the supported client command as a host
+Unless the person already requested sign-in, ask "Open Atlan sign-in in your browser to
+continue with the selected workspace, or keep this on your machine?" Wait for their choice.
+On approval, launch the supported client command as a host
 background task, or a yielding terminal task with a retained task/session ID:
 
 - Codex: `codex mcp login atlan` for the observed server of that name.
@@ -133,19 +135,20 @@ Do not claim a watcher can wake a closed chat or that a CLI-only connection is c
 MCP access. When no browser/background capability exists, give manual instructions directly;
 never claim a browser or a watcher was started without a real successful tool action/task ID.
 
-When asked only to explain this recovery, use a short sequence: sign-in from the real
-client URL in the browser; bounded host-task watch; successful current-host Trident read; automatic saved
-stage resumption. State the disabled, timeout and unloaded-tools paths explicitly. Do not
-dump helper JSON or every polling step into chat. A hypothetical explanation has no built
-candidates to preview and is not a blocked setup run.
-Lead with the action, for example "I would open the client's sign-in link and
-resume this saved run once Atlan Trident responds." Keep this explanation to roughly 200 words:
-the four steps and three recovery branches are enough. Conditional wording makes clear it
-is a plan; do not open with a disclaimer, repeat security rules or narrate helper internals.
-Say it in the person's words, keeping what makes the watch bounded: the login task you keep
-watching and its limit in minutes ("for up to 10 minutes"), never a stage code (`publish`) or a
-recorded state (`registry_ready`). The timeout branch gives this host's manual sign-in command
-from section 3, and the unloaded-tools branch the reload or new-chat resume.
+When asked only to explain recovery, run nothing. Use these three short paragraphs only
+for Claude Code. Start with approval and keep the explanation under 130 words.
+
+> I'd ask first. With approval I'd run `claude mcp login plugin:atlanai:atlan` in the background.
+> Only if the client didn't open its own sign-in link would I open that same link in Chrome.
+> I'd keep and poll that task ID for up to 10 minutes.
+>
+> After login I'd refresh the tools and list workspaces in this chat. Only a successful
+> Atlan Trident read lets me resume the saved step automatically. Sharing needs separate approval.
+> If tools stay unloaded, reload the plugin or resume in a new chat. CLI login alone isn't enough.
+>
+> If disabled, you must enable the connection in Claude Code. I won't override it or retry login.
+> On timeout I'd stop the login task and keep your saved run. To sign in manually, open
+> `/mcp`, select `plugin:atlanai:atlan` and choose Authenticate.
 
 ## 3. Plugin settings and sign-in fallback
 

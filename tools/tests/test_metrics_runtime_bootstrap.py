@@ -167,9 +167,9 @@ class RuntimeBootstrap(unittest.TestCase):
         cases = [
             (101, "thread 'main' panicked at uv/src/lib.rs:2409:10:\nTokio executor failed", 'uv crashed'),
             (1, "Network connectivity is disabled, but the requested data wasn't found in the cache",
-             '/analytics-agent:setup duckdb'),
+             'building metrics on your data. Type /analytics-agent:setup,'),
             (1, "Failed to download a wheel: dns error: failed to lookup address information",
-             '/analytics-agent:setup duckdb'),
+             'building metrics on your data. Type /analytics-agent:setup,'),
             (1, 'The package has no wheels with a matching Python ABI tag', 'no compatible wheel'),
             (2, "Distribution can't be installed because it is marked as `--no-build` but has no binary distribution",
              'no compatible wheel'),
@@ -194,7 +194,7 @@ class RuntimeBootstrap(unittest.TestCase):
             self.assertIn('--offline', launch.call_args.args[0])
             self.assertTrue(launch.call_args.kwargs['capture_output'])
             self.assertEqual(code, 2)
-            self.assertIn('/analytics-agent:setup duckdb', reply['reason'])
+            self.assertIn('building metrics on your data. Type /analytics-agent:setup,', reply['reason'])
 
     def test_attended_prepare_keeps_sign_in_timeout(self):
         driver.setup(self.root, [])

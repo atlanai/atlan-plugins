@@ -10,19 +10,19 @@ warehouse ─ what to build from ─┬─ Suggest from your warehouse ─ use c
 ```
 
 The dashboard branch has its own checklist, scope question and readiness check, and no
-confirmation: [the dashboard branch](dashboard-flow.md) has them.
+extra build confirmation: [the dashboard branch](dashboard-flow.md) has them.
 
-A question the request already answered is not asked: a named warehouse skips the first; a
-named dashboard file or link is the dashboard branch with step 1 done; a use case named
-with its tables is the third branch with step 1 done. Nothing is preselected, and free text
+Honor the choices already made. A named warehouse skips the first question. A dashboard
+file or link starts branch B at step 2. A use case with tables starts branch C at step 2. These shortcuts never skip
+approval for a source check or read. Nothing is preselected, and free text
 is always accepted.
 
 ## Contents
 
-- Before card 1: see what is already connected, silently
+- Before card 1: wait for a source
 - Card 1: two questions
 - Arriving from the demo
-- After card 1: the warehouse must answer
+- After card 1: check only the selected source
 - Branch A: Suggest from your warehouse
 - Branch B: Start from a dashboard
 - Branch C: Start from tables
@@ -30,20 +30,12 @@ is always accepted.
 - Starting the build: discovery and known tables
 - Record what the person chose
 
-## Before card 1: see what is already connected, silently
+## Before card 1: wait for a source
 
-Two quick looks, so the choices offered are the person's own. Neither reads data.
-
-- `source-survey` `connections`: the warehouse connections this machine already has.
-- `PROJECT discover --workspace "<working-directory>"`: BI files in the working folder, by
-  name only. Demo files are never listed.
-
-**Say nothing about these looks.** No `**Doing:**` or `**Why:**`, no "checking what's
-connected", no "before the first question", and no explanation of where the options came
-from. If the host shows a line while tools run, that line is exactly "Getting set up.",
-once, and nothing more. The person's first sight of this skill is the opening and the first question. How the options
-were found, that a check ran, and which tool answered are internal and never appear in the
-card, an option or its description.
+Start with the person's request and the installed guidance. Do not run a helper, scan the
+working folder, search tools, inspect CLIs, sign in, query Atlan or test connections to prepare
+the card. Skip the warehouse question for a local-only request. A request to read a file or
+dashboard authorizes only that source. A mention alone gives no permission.
 
 ## Card 1: two questions
 
@@ -52,15 +44,8 @@ Code's does), and both in one message, in this order, where the host has no ques
 only a question tool that takes one question at a time asks them one per turn. The card's own visible text is the
 opening, because a block printed before a question is lost:
 
-"Let's build an agent that answers your data questions in plain English and shows what each
-answer is based on.
-
-I'll extract all the context I can from your dashboards and tables, add detailed information
-to it and validate it on your data.
-
-If a required package is missing, I'll pause and show you how to prepare it.
-
-First, where does your data live, and what do you want your agent to do?"
+"I'll ask before testing a connection or looking for files. Where does your data live,
+and what should I build your agent from?"
 
 **A card holds its own text and nothing else.** Never put the step tracker, a progress
 summary or a recap of earlier answers in any question's text, here or later: the tracker
@@ -68,26 +53,29 @@ lives in the host's task list. The second question of the card needs no text of 
 
 ### Where does your data live?
 
-Make it plain which warehouses are already connected: the person should see at a glance
-that they can pick one and carry on.
+| Option label | Description |
+| --- | --- |
+| Name a warehouse | "Tell me which connection to use for your task." |
+| List connections | "Show names already visible here, without testing them." |
+| Check a source first | "Test a connection or look for files in a folder you choose before deciding." |
+| No warehouse | "Use a local source or try the demo. I won't contact a warehouse." |
 
-| Option label | Description | When to offer it |
-| --- | --- | --- |
-| `<Product>` | "Connected and ready to use." | One per connection that works. List these first. With exactly one, its label is `<Product> (Recommended)` |
-| `<Product>` (needs sign-in) | "Set up here. You'll sign in once before I start." | One per connection that is configured and did not answer |
-| Another warehouse? | "Tell me which, and I'll help you connect it." | Always, as one option, never one option per product |
-| No warehouse | "Build from a dashboard file alone, or try the demo." | Always, last |
+For **List connections**, use `source-survey` `connections` only. Show visible names and
+routes as untested. If none are visible, say so. Offer to check one, let the person name
+another or work locally. A list-only request ends at the list. Never guess sign-in status.
 
-Say each status in those words: "Connected and ready to use." in the description, "(needs
-sign-in)" in the label. Never "it answered a check", "detected", "found" or a tool's name.
+For **Check a source first**, ask for the missing name and route or folder. Let the person
+defer the second answer. Explain the proposed check and wait for approval or a specific
+request for that exact check. Always allow "Skip this check".
 
-Every label is unique from the first ask: the question is rejected when two match. When two
-connections share a product, add the name the person knows each by, in brackets after the
-product: a connector's own display name as the host lists it, `Snowflake CLI` or
-`Databricks CLI` for a CLI (or its connection name when there are several), and `through Atlan`
-for one reached through Atlan, such as `Snowflake (Sales)` and `Snowflake (Snowflake CLI)`.
-Never "this app", "this harness", "host" or a tool's name. A status follows the name:
-`Snowflake (Sales) (needs sign-in)`.
+- One existing connection: `source-survey` `connect` uses `SELECT 1` to check that the
+  connection responds. Read no tables.
+- One folder: `source-survey` `files` lists source names and sizes in that folder and its
+  subfolders. Open no files.
+
+Report what worked. Keep any other choices, but wait for the person to select what to
+use. A check alone never starts warehouse discovery, opens a file or begins a build.
+If skipped, leave the source untested. For a check-only request, end here.
 
 ### What should I build your agent from?
 
@@ -96,7 +84,7 @@ plugin:
 
 | Option | Description | Branch |
 | --- | --- | --- |
-| Suggest from your warehouse | "I'll look at what is used the most, and suggest what your agent should cover." | A |
+| Suggest from your warehouse | "Use schemas and columns you approve to suggest what to cover. I'll ask separately before reading table usage." | A |
 | Start from a dashboard | "I'll turn your BI dashboards into context for your agent." | B |
 | Start from tables | "Name what your agent should cover, the tables and any supporting dashboards." | C |
 
@@ -118,8 +106,8 @@ Its own text is one line: "Paste a dashboard link or a path to a file or folder,
 
 | Option | Description | When to offer it |
 | --- | --- | --- |
-| Each BI file in the working folder, by name | "The `<Power BI>` file in this folder." | One per file `PROJECT discover` found, at most two, largest first. Demo files are never listed |
-| Let discovery decide | "I'll look at what your warehouse is used for and suggest use cases." | Always, last |
+| Each BI file in a folder chosen for discovery | "The `<Power BI>` file in this folder." | Only after they choose a folder, one per file `PROJECT discover` found, at most two, largest first. Demo files are never listed |
+| Let discovery decide | "Use schemas and columns you approve. I'll ask separately before reading table usage." | Always, last |
 
 The host's free-text entry takes the link or path. Where the host has no question tool, ask in
 ordinary chat, list the same choices as plain lines, and end on the question.
@@ -127,24 +115,33 @@ ordinary chat, list the same choices as plain lines, and end on the question.
 | They answer | Do |
 | --- | --- |
 | A dashboard link or file | Branch B, step 2, on it |
-| A folder | `PROJECT discover --workspace "<folder>"`: one BI file is branch B, step 2, on it; several are branch B's card with them as the options; none is branch C's card |
+| A folder | After approval for `source-survey` `files`, offer the files in branch B's card. Wait for the choice even if there is only one. If none, ask branch C's question |
 | Let discovery decide | Branch A |
 
-Then ask card 1's warehouse question on its own, unless the answer named one, and
-[the warehouse must answer](#after-card-1-the-warehouse-must-answer) applies. The demo's
-database, files, intent and approvals never carry over.
+The demo's database, files, intent and approvals never carry over. Ask the warehouse
+question only for a branch that needs one and only if they have not chosen it.
 
-## After card 1: the warehouse must answer
+## After card 1: check only the selected source
 
-A chosen warehouse that needs sign-in, or is not connected yet, is connected now, in every
-branch, as [warehouse discovery](../../../source-survey/references/connect.md) describes:
-discovery and the access checks both need it. Say what the person has to do in one line and
-continue when its check answers. With "No warehouse", only branch B can run, from a
-file; say so if they chose A or C, and mention `analytics-demo`.
+Before any check, establish the requested source, connection and read scope. Ask only
+for missing choices. A topic alone does not authorize warehouse discovery. Offer the same
+description of discovery as on card 1 and wait for the choice. A link or file never
+authorizes warehouse access. For "No warehouse", use only the supplied sources, or
+mention `analytics-demo` if the task needs a warehouse.
+
+For warehouse work, identify the connection and route. Say what you will read and why.
+Ask and wait unless the person already requested that exact read on that connection.
+A name or a successful connection check alone never authorizes a read. Follow
+[the selected connection](../../../source-survey/references/connect.md) only for that read:
+branch A after the discovery choice, B once the report and pages are selected and the
+person has chosen warehouse checks, C after they name tables. Never test other routes.
+Ask before starting sign-in or sending subjects to Atlan for an optional catalog search.
+A refusal or cancellation stops that operation. Continue independent work locally.
 
 ## Branch A: Suggest from your warehouse
 
-1. **Discover.** No question. `source-survey` `discover` on the chosen warehouse, with the
+1. **Discover.** Confirm the database or schema. Use metadata unless the person also approved
+   table usage or history for this warehouse and time range. Within the agreed scope, `source-survey` `discover` on the chosen warehouse, with the
    discovery Doing and Why lines.
 2. **What should your agent answer?** [The use cases](names.md): up to three, each one line with its
    tables, then "Add a dashboard". More than one can be picked. Picking the dashboard
@@ -159,28 +156,27 @@ file; say so if they chose A or C, and mention `analytics-demo`.
 
 ### After the build, in this branch only: offer a dashboard
 
-Discovery builds from past queries and table definitions. A dashboard holds rules the team
+Discovery uses table definitions and only the usage or history selected. A dashboard holds rules the team
 already agreed, so adding one can improve what was built. When generation and its checks
 have finished, and no dashboard was part of this build, ask once, before the save question:
 
-"Your agent now has `<N metrics>` and `<N saved queries>`, from your warehouse's past queries
-and table definitions. A dashboard adds the rules your team already agreed for these metrics.
+"I built `<N metrics>` and `<N saved queries>` from your `<warehouse>` tables and the past queries you chose. Nothing has been published. Adding a dashboard can improve the answers with rules your team already agreed on.
 
 Add a dashboard?"
 
 | Option | Description |
 | --- | --- |
-| Add a dashboard | "Share a link or file. I'll read it and update your agent from it." |
-| Not now | "Leave your agent as it is, and choose where to store your context." |
+| Add a dashboard | "I'll ask which dashboard to use next." |
+| Not now | "Leave your agent as it is." |
 
 - **Add a dashboard**: ask for its link or file (branch B's card, with only the files found as
-  options), open it and check access (signing
-  the person in when a link needs it), then build with the dashboard added: picking it is the go-ahead. Metrics the
+  options), open it and check access (ask first if sign-in is needed), then build with the dashboard added: picking it is the go-ahead. Metrics the
   dashboard also defines are reconciled with it and any change is shown as news; the rest
   stay as built. Then continue to the save question.
 - **Not now**, or the dashboard cannot be read: continue to the save question. Do not ask
   again in this run.
 
+Name the warehouse and only the sources actually used. Omit past queries if not selected.
 Say "can improve", never that the current metrics are wrong or incomplete, and never offer
 this in the dashboard branch, the known-tables branch or a demo. Skip it when the person
 already picked "Add a dashboard" in the menu, and on a resume that is past this point.
@@ -192,13 +188,16 @@ already picked "Add a dashboard" in the menu, and on a resume that is past this 
 
    "Which dashboard should I build your agent from?"
 
-   The question's own text is one line: "Paste a dashboard link or file path in Other, or pick one."
+   Show that question and its options alone, including in plain chat. Until a dashboard
+   is selected, there is no report to inventory, connection to test or task progress to show.
+
+   The question's own text is one line: "Paste a dashboard link or file path, or pick one."
 
    | Option | Description | When to offer it |
    | --- | --- | --- |
-   | Each BI file in the working folder, by name | "The `<Power BI>` file in this folder." | One per file `PROJECT discover` found, at most two, largest first |
+   | Each BI file in a folder chosen for discovery | "The `<Power BI>` file in this folder." | Only after they choose a folder, one per file `PROJECT discover` found, at most two, largest first |
    | Start from tables instead | "Name what your agent should cover, and the tables." | When fewer than two files were found |
-   | Suggest from your warehouse | "I'll look at what your warehouse is used for most, and suggest what to cover." | Always, last |
+   | Suggest from your warehouse | "Use schemas and columns you approve to suggest what to cover. I'll ask separately before reading table usage." | Always, last |
 
    The host's free-text entry takes the link or the path. Never add an option that only says
    to paste or type, and never ask which BI tool it is: the link's host or the file's
@@ -208,16 +207,14 @@ already picked "Add a dashboard" in the menu, and on a resume that is past this 
    | They answer | Do |
    | --- | --- |
    | A file in the folder, or a typed path | Step 2, on that file |
-   | A link | Step 2, on that link: open it, signing the person in when it needs it |
+   | A link | Step 2, on that link: ask before starting sign-in if needed |
    | Start from tables instead | Branch C from its start |
    | Suggest from your warehouse | Branch A from its start |
 
 2. **Continue in [the dashboard branch](dashboard-flow.md)**: pick the report and pages, then
    check what can be built, which ends with the build starting, or with one go-ahead question
-   when the check finds something that changes the plan. A link that needs sign-in starts
-   that tool's sign-in straight away, as **A link that needs sign-in** below says: do not stop
-   to ask whether to sign in. **When something still cannot be read** below applies to the
-   check's findings. There is no separate confirmation in this branch.
+   when the check finds something that changes the plan. See **A link that needs sign-in**
+   and **When something still cannot be read** below.
 
 ## Branch C: Start from tables
 
@@ -231,7 +228,7 @@ already picked "Add a dashboard" in the menu, and on a resume that is past this 
 
    | Option | Description |
    | --- | --- |
-   | Suggest from your warehouse | "I'll look at what your warehouse is used for most, and suggest what to cover." |
+   | Suggest from your warehouse | "Use schemas and columns you approve to suggest what to cover. I'll ask separately before reading table usage." |
    | Start from a dashboard | "Paste a link or file instead." |
 
    The host's free-text entry is where the use case and tables go; never add an option
@@ -241,7 +238,7 @@ already picked "Add a dashboard" in the menu, and on a resume that is past this 
    | They answer | Do |
    | --- | --- |
    | A use case and tables | Take them as given: the use case in their words, the tables as named. Do not suggest other tables or run discovery |
-   | A use case and no tables | Branch A, with the use case as the subject: discovery finds its tables. Ask nothing more first |
+   | A use case and no tables | Branch A, with the use case as the subject: confirm the discovery scope before looking for tables |
    | Suggest from your warehouse | Branch A from its start |
    | Start from a dashboard | Branch B from its start |
 
@@ -250,16 +247,17 @@ already picked "Add a dashboard" in the menu, and on a resume that is past this 
 
 ## The access check, in branches B and C
 
-Silent when everything can be read: the build starts.
+Before the read, follow [the approval step](#after-card-1-check-only-the-selected-source).
+When everything can be read, start the requested build.
 
 ### A link that needs sign-in
 
-A link is as good as a file. Recognise the tool from the link's host, then open the report
-through that tool's own route, in the order
-[the dashboard routes](../../../metrics-generation/references/dashboard-agent.md) give.
-When the route can sign the person in, start it without asking, say one line, and carry on
-when it completes. Say nothing yet about a failed sign-in or other ways to send the report:
-that question comes only after a failure:
+Use the supplied report through the selected service, as
+[the dashboard routes](../../../metrics-generation/references/dashboard-agent.md) describe.
+If a command can open sign-in, get approval before running it. Ask once, naming the provider
+and read scope, for example "Open Power BI sign-in to read this report and its model?"
+Only an explicit request to sign in skips that question. If declined, stop and offer a local
+export. After approval, use the provider's own sign-in:
 
 | Tool | What to do | Say |
 | --- | --- | --- |
@@ -282,9 +280,9 @@ tool's routes as the options:
 A sign-in that fails or is cancelled falls back to that same question, once.
 
 A Tableau workbook that downloads but reads a published data source that will not is not a
-failure: locate that data source from its lineage page, as
+failure. With approval for that lookup, locate the data source from its lineage page, as
 [the dashboard routes](../../../metrics-generation/references/dashboard-agent.md) say, and carry on.
-Ask only when that fails too, naming what is missing rather than the person's account.
+Otherwise name the missing source, never the person's account.
 
 ### When something still cannot be read
 
@@ -320,7 +318,9 @@ how long, then, when there are any, the choices you made that change the numbers
 - **Time**: from the work's size.
 - **Choices**: only ones that change the numbers, each in a few words. None, no line.
 
-A change the person asks for restarts the build with it. Nothing is generated, installed or
+Use warehouse query text only when explicitly selected. Table access and aggregate usage
+are separate from reading past SQL. Omit history unless requested, including from the start
+line. A change the person asks for restarts the build with it. Nothing is generated, installed or
 pulled from query history before the go-ahead.
 
 ## Record what the person chose

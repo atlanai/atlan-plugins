@@ -17,7 +17,9 @@ import sys
 
 SCRIPT = Path(__file__).resolve()
 ENGINE = SCRIPT.parents[1] / "modules" / "evals" / "engine"
+sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(SCRIPT.parents[3]))
+from eval_builder import local_run  # noqa: E402
 import locked_runtime  # noqa: E402
 
 # uv and the engine can both exit with 1 or 2. Forward the engine's diagnostics
@@ -63,6 +65,15 @@ def _features(argv: list[str]) -> list[str]:
     args = argv[:index] + argv[index + 2:]
     if not args or "--help" in args or "-h" in args:
         return []
+    # Match the engine's last --work, including an override after the subcommand.
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False, exit_on_error=False)
+    parser.add_argument("--work", type=Path)
+    try:
+        flags, _ = parser.parse_known_args(argv)
+    except argparse.ArgumentError:
+        return []  # The engine will report invalid input.
+    if flags.work and local_run(flags.work):
+        return []
     inputs = {"--from-files", "--from-sigma", "--from-bi", "--from-powerbi"}
     if args[0] == "build" and not any(arg.partition("=")[0] in inputs for arg in args):
         return ["snowflake"]
@@ -104,7 +115,6 @@ def main(argv: list[str]) -> int:
 
 def _run_engine(argv: list[str]) -> int:
     locked_runtime.restore_cwd()
-    sys.path.insert(0, str(ENGINE))
     from eval_builder.cli import main as run_engine
 
     sys.stderr.write(ENGINE_STARTED)

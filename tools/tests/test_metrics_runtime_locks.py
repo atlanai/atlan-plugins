@@ -121,12 +121,16 @@ class Launcher(unittest.TestCase):
 
     def test_cache_miss_requests_only_the_selected_packages_without_an_online_retry(self, _):
         failed = subprocess.CompletedProcess([], 1, stderr='Network connectivity is disabled: private index')
-        for features, selection in (([], ''), (['pbix', 'tableau', 'duckdb', 'pbix'], ' duckdb pbix')):
+        for features, selection in (([], 'local tools'), (['pbix', 'tableau', 'duckdb', 'pbix'], 'Power BI files'),
+                                    (['powerbi', 'pbix'], 'Power BI workspaces'),
+                                    (['databricks', 'duckdb'], 'direct Databricks access')):
             with self.subTest(features=features), mock.patch.object(subprocess, 'run', return_value=failed) as call:
                 reason = locked_runtime.check_ready(features)
                 call.assert_called_once()
                 self.assertIn('--offline', call.call_args.args[0])
-                self.assertIn(f'/analytics-agent:setup{selection} once', reason)
+                self.assertIn(selection, reason)
+                self.assertIn('/analytics-agent:setup, then resume', reason)
+                self.assertNotIn('duckdb', reason)
                 self.assertNotIn('private index', reason)
 
     def test_probe_must_supply_a_valid_interpreter_summary(self, _):
@@ -156,7 +160,7 @@ class Launcher(unittest.TestCase):
             local_data._call_worker({'path': 'db.duckdb'}, {}, 5)
         run.assert_called_once()
         self.assertIn('--offline', run.call_args.args[0])
-        self.assertIn('/analytics-agent:setup duckdb', str(caught.exception))
+        self.assertIn('building metrics on your data. Type /analytics-agent:setup,', str(caught.exception))
         self.assertNotIn('private index', str(caught.exception))
 
     def test_duckdb_falls_back_to_the_locked_project(self, _):

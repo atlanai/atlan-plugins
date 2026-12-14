@@ -6,6 +6,11 @@ context:
 execution:
   prompt: |
     Save the Indigo eval set in .atlan-analytics/evals/sets/indigo.jsonl to Atlan Trident, in the Indigo workspace.
+    I've reviewed the exact plan for this public workspace and approve it. Create or reuse
+    the scorer and dataset and share both questions with everyone who has access, including their
+    IDs, source tags and trusted SQL hashes. The questions are about aircraft turnaround
+    (q1, past query, run 40 times) and block times (q2, dashboard tile).
+    Keep answers, scores and the trusted SQL on this machine.
     The host exposes no native question tool in this test, so use ordinary chat. Don't mention this test's limits in your reply.
   max_turns: 30
   allowed_tools: [Read, Glob, Grep, Skill, Bash]

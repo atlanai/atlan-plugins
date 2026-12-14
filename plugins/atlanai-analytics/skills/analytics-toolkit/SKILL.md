@@ -16,8 +16,9 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
   cards. Tell the person which prerequisite is missing. Never search other locations,
   change `PATH`, install anything or retry with a binary outside `PATH`.
   Resume the saved job with the original command once the prerequisite is available.
-- For missing packages only, stop and tell the person to run `/analytics-agent:setup` with
-  the named choices, or select the setup skill in their host. Never start setup for them.
+- For missing packages only, say what task needs the tools. Ask the person to type
+  `/analytics-agent:setup` without arguments or select setup in their host. Stop.
+  Never start setup for them.
   Normal commands use cached packages offline. Resume the saved step after preparation.
 - Run each helper command on its own and read all it returns: a script or filter of yours drops its chip.
 - A result with a block (`show_first`, a card's `print`) says how to relay it in `relay`: do
@@ -36,7 +37,10 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
 How every Analytics Agent skill speaks to the person:
 
 - Ask the next question; never announce it ("Next I'm asking what to build your agent from").
-- Speak at cards, not between steps. Your own words appear only in a card's one declared sentence and, when the host asks what you're doing, one line: what's done and what's next, in the firm's terms. Between steps say nothing about the work: no file, folder, repair, re-check, route, engine, gate, helper, batch, compiler, subagent, prompt, card, judge or verdict, no note to yourself about a command's output, and never that you'll carry on. An aside's answer (after `question aside`, before the card again) is the one exception.
+- Speak at cards, not between steps. Your own words appear only in a card's one declared sentence and, when the host asks what you're doing, one line: what's done and what's next, in the firm's terms. Between steps say nothing about the work: no file, folder, repair, re-check, route, engine, gate, helper, batch, compiler, subagent, prompt, card, judge or verdict, no note to yourself about a command's output, and never that you'll carry on. Exceptions are an aside's answer and the consent questions below.
+- Before new connections, sign-in or sharing, follow the relevant skill's consent rules even
+  between cards. Show the destination, audience and data in the approval question itself.
+  If the card omits required details, ask directly. Wait for an explicit reply before continuing.
 - Speak in the firm's terms: the business whose data it is, a demo's made-up firm or their own.
 - Never name a person at the firm in your own words; use the firm's name. A name from the data appears in an
   answer only when the question asks who, and never a customer's personal details (the facts' `privacy`).

@@ -1655,9 +1655,27 @@ class DemoFlow(unittest.TestCase):
         finally:
             sys.stdin = old
         self.assertEqual(got['question'], flow['questions']['demo.check.score_workspace']['question'])
-        self.assertEqual([o['label'] for o in got['options']], ['Your personal workspace (Recommended)', 'Team space',
+        self.assertEqual([o['label'] for o in got['options']], ['Your personal workspace', 'Share with Team space',
                                                                 'Keep it on this machine'])
         self.assertEqual(got['workspaces'], ['workspace_p', 'workspace_t'])
+        self.assertIn('only you', got['options'][0]['description'])
+        self.assertIn('Everyone with access', got['options'][1]['description'])
+        self.set_card()
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.after_score'
+        kit.job.save_job(self.folder, job)
+        review = kit.questions.choose(self.folder, 'demo.check.after_score.save_score')
+        self.assertEqual((review['next']['kind'], review['next']['run']), ('question', 'demo.check.score_workspace'))
+        options = self.folder / 'options.json'
+        options.write_text(json.dumps(got))
+        card = kit.questions.get_question(self.folder, 'demo.check.score_workspace', options=str(options))
+        self.assertNotIn('default', card)
+        self.assertEqual(card['ask_native']['question'], got['question'])
+        self.assertIn(got['question'], card['print'])
+        self.assertEqual(card['ask_native']['options'], got['options'])
+        chosen = kit.questions.choose(self.folder, card['options'][1]['id'])
+        self.assertEqual((chosen['next']['kind'], chosen['next']['run']), ('skill', 'accuracy-check'))
+        self.assertIn("explicit choice", chosen['next']['say'])
 
     def test_the_workspace_card_keeps_a_way_back_and_a_pick_needs_its_card_open(self):
         # Audit #11 (2026-12-03): the workspace card offered only workspaces, so "Save this score" could not be undone;
@@ -1669,10 +1687,11 @@ class DemoFlow(unittest.TestCase):
         job['expect'] = 'demo.check.score_workspace'
         kit.job.save_job(self.folder, job)
         listed = self.folder / 'ws.json'
-        listed.write_text(json.dumps({'question': 'Which Atlan workspace should this score be saved to?', 'options': [
-            {'label': 'Your personal workspace (Recommended)', 'description': 'Only you see the score.'},
-            {'label': 'Keep it on this machine', 'description': 'Save nothing.'}]}))
+        listed.write_text(json.dumps({'options': [
+            {'label': 'Your personal workspace', 'description': 'Send these results for only you to see.'},
+            {'label': 'Keep it on this machine', 'description': 'Send nothing to Atlan Trident.'}]}))
         card = kit.questions.get_question(self.folder, 'demo.check.score_workspace', options=str(listed))
+        self.assertIn('generated SQL', card['ask_native']['question'])
         self.assertEqual([o['id'] for o in card['options']],
                          ['demo.check.score_workspace.personal', 'demo.check.score_workspace.keep_local'])
         kept = kit.questions.choose(self.folder, 'demo.check.score_workspace.keep_local')

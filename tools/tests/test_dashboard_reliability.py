@@ -214,6 +214,31 @@ class PreflightAndErrors(unittest.TestCase):
         self.assertFalse(result['network_auth_performed'])
         self.assertEqual(result['checks']['registry']['status'],'unknown')
         self.assertFalse(any('login' in c.args[0] for c in probe.call_args_list))
+        self.assertEqual(result['checks']['warehouse']['status'], 'not_checked')
+        self.assertNotIn('snow', [call.args[0] for call in which.call_args_list])
+
+    @patch('dashboard_preflight.python_runtime', return_value={'status': 'available'})
+    @patch('dashboard_preflight.locked_runtime.preflight', return_value=None)
+    @patch('dashboard_preflight.shutil.which', return_value='/approved/snow')
+    @patch('dashboard_preflight.probe', return_value='--connection --format')
+    def test_cli_support_only_for_selected_transport_and_no_auth(self, probe, which, *_):
+        for selection in ({}, {'warehouse': 'existing_adapter'}):
+            result = dashboard_preflight.preflight(source='file', **selection)
+            self.assertEqual(result['checks']['warehouse']['authenticated'], 'not_checked')
+            self.assertEqual(result['checks']['registry']['status'], 'unknown')
+            self.assertIsNone(result['next_setup_action'])
+        which.assert_not_called()
+        probe.assert_not_called()
+        warehouse = dashboard_preflight.preflight(warehouse='snowflake')['checks']['warehouse']
+        which.assert_called_once_with('snow')
+        probe.assert_called_once_with(['/approved/snow', 'sql', '--help'])
+        self.assertEqual(warehouse['status'], 'available')
+        self.assertEqual(warehouse['authenticated'], 'not_checked')
+
+        which.return_value = None
+        warehouse = dashboard_preflight.preflight(warehouse='snowflake')['checks']['warehouse']
+        self.assertEqual(warehouse['status'], 'needs_setup')
+        probe.assert_called_once()
 
 
 if __name__ == '__main__':

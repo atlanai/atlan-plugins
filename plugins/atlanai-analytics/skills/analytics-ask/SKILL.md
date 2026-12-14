@@ -24,8 +24,8 @@ you meant something else."
 
 ## 2. Find the definitions
 
-1. Open a session as **Atlan Trident calls** in the conventions describes, with the question
-   as the `objective`. Its first call is step 2's search; send nothing else until it returns.
+1. For a managed lookup, use a brief task `objective`, never the full prompt. Start with
+   step 2’s search as **Atlan Trident calls** describes. Wait for its result.
 2. Search released metrics in every workspace at once: call
    `extension__metric__search_metrics` with the measure and its business nouns as `query`,
    `semantic: true`, `include_definition: true`, `definition_view: "compact"`,
@@ -49,7 +49,7 @@ you meant something else."
      with its exact `name`, the `workspace_id` that hit carries (required with a name),
      `include_definition: true` and `definition_view: "compact"`. Never answer from the
      definition attached to another hit.
-   - **The warehouse**, unless this conversation already holds it: step 3 below.
+   - **The warehouse**, only if selected for this read, as step 3 says.
    - **Saved queries**, only when no semantic hit measures it or the person asks for one:
      `extension__metric__search_queries` with `query`, `limit: 5`, `include_sql: false` and the
      metric's `workspace_id` when you have one. Then fetch the SQL of the one query you will use
@@ -65,8 +65,8 @@ you meant something else."
    `registry__get_artifact` and `channel: "latest"`; a missing or withdrawn release never falls
    back to a head. Keep each returned id, `version_id`, `release_id` and `channel`.
 
-**Nothing found** is an answer too: write your own SQL as [past queries first](references/past-queries.md)
-says, and step 5's **Based on** says so.
+**Nothing found** is an answer too. Ask before searching [past queries](references/past-queries.md).
+If declined, skip history. When writing your own SQL, say so under **Based on**.
 
 ## 3. Reach the data
 
@@ -76,14 +76,10 @@ never by opening its database file.
 This is an available data connection; do not ask for Snowflake or a new MCP server. Keep
 the binding across turns; use fresh released definitions and query results.
 
-Find the warehouse query tool with steps 0 to 2 of
-[warehouse discovery](../source-survey/references/connect.md): a record this conversation
-or a project holds, then a SQL tool behind Atlan (`mcp__search_tools`), then the harness's own
-connectors. Hold what you find, or that there is none, for the conversation.
-
-With no warehouse tool, do not stop or run the rest of discovery for a one-off
-question. Open with "I can't reach your warehouse through Atlan. An Atlan admin can add it
-from the Atlan Store." Then offer the smallest thing that answers it:
+Use only the warehouse selected for this question or project, as
+[warehouse discovery](../source-survey/references/connect.md) describes. If unclear, ask
+which one to use, with an option to skip. Never probe other connections or switch routes.
+If the person skips or the chosen tool is unavailable, offer:
 - **Run the SQL yourself**: "I'll write it from the definition for you to run." Use its
   dialect ([warehouses](../source-survey/references/warehouses.md));
 - **Paste a result**: "Paste a query result here, or attach a CSV export."
@@ -125,8 +121,8 @@ Lead with the answer in one or two sentences: the number, its definition and win
 good ÷ answered ratings, Q2 2026: 94.1%"). Then, in the layout of
 [definition links](references/definition-links.md):
 - **Based on**: always, one line per metric or saved query used, linked to its page in Atlan Trident,
-  never a bare id in prose or caveats. Resolve the organization automatically through the
-  authenticated self-profile; never ask for its slug or URL. With no metric: "My own SQL. No
+  when a verified link is available. Otherwise cite its name. Ask before any optional
+  profile or CLI lookup. Never ask for a slug or URL. With no metric: "My own SQL. No
   metric in Atlan covers <measure>. I assumed <formula and filters>.";
 - **Good to know**: an unreviewed query, a partial window, an assumption about the question, or
   which source answered when two conflicted, and why (the conventions' **Source of truth**);

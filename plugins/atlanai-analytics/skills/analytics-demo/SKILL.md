@@ -1,6 +1,6 @@
 ---
 name: analytics-demo
-description: "Guided Analytics Agent demo on made-up data: build an agent for a sample firm, save its metrics, ask it, then build a dashboard. Use when someone wants to try, see or learn Analytics Agent. Not for their own data (analytics-build)."
+description: "Guide an Analytics Agent demo with sample data, metrics and dashboards. Use when someone wants to try or learn Analytics Agent, resume a demo or recover a paused sample after a setup error. Not for their own data (analytics-build)."
 ---
 
 # Analytics Agent demo
@@ -13,6 +13,9 @@ the intent: never ask what to build.
 
 ## Principles
 
+- Keep the sample local. Skip remote checks unless the person chooses a hosted step.
+  Choosing Atlan Trident allows workspace selection only. Follow the sharing skill's preview
+  and approval rules, even between cards. Wait for approval before writing.
 - Read state, then act. Each result's `state` says where the job stands; never rely on memory.
 - The toolkit decides where the flow goes. Do what each result's `next` says, and go back to the flow only
   through it.
@@ -39,9 +42,12 @@ Load `analytics-toolkit` once and run its commands as it says.
 If a command reports missing `uv` or Python, pause the demo and name the missing prerequisite.
 Do not search for binaries, change `PATH`, install anything or try another executable.
 Resume the same job once the prerequisite is available.
-If demo packages are missing, stop and tell the person to run `/analytics-agent:setup core`
-or select the setup skill and approve `core` in another host. Never start setup for them.
-Resume the same job after preparation.
+For missing packages, including a reported refusal, stop before any further calls.
+In Claude Code, reply only "The demo needs a few local tools. Type `/analytics-agent:setup`
+and reply 'Just the demo' to the plan. Then come back here and say 'resume' to continue
+the same demo."
+In another host, ask them to select setup. Never add arguments or start setup for them.
+Keep the same job. Do not promise saved progress unless the job confirmed it.
 
 1. `job start --flow "<skill-dir>/flow.json" --samples "<skill-dir>/assets"`, where `<skill-dir>`
    is this skill's directory. It starts the job, or resumes it where it stands.

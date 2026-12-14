@@ -58,13 +58,69 @@ class Setup(unittest.TestCase):
         self.run_uv.assert_not_called()
         self.assertFalse(self.path.exists())
 
+    def test_demo_and_local_evals_are_the_same_small_offline_check(self):
+        for name in ("demo", "local-evals"):
+            self.assertEqual(setup.features([name]), [])
+            result = self.cli("--check", name)
+            self.assertEqual(result["status"], "ready")
+            self.assertEqual(result["tools_for"], ["demos and local evaluations"])
+            self.assertNotIn("core", json.dumps(result))
+            self.assertEqual(self.commands()[-1], runtime._command([]) +
+                             [str(PLUGIN / "runtime_check.py"), "--verify"])
+        self.assertEqual(json.loads(self.path.read_text())["features"], [])
+
+    def test_cached_selection_recovers_stale_status_without_downloading(self):
+        self.cli("--apply", "postgres")
+        self.run_uv.reset_mock()
+        with mock.patch.object(runtime, "fingerprint", return_value="updated"):
+            self.assertEqual(self.cli("--status", code=2)["status"], "stale")
+            self.assertEqual(self.cli("--check", "databricks")["status"], "ready")
+            status = self.cli("--status")
+            self.assertTrue(status["recorded"])
+            self.assertIn("direct Databricks access", status["tools_for"])
+            self.assertNotIn("direct PostgreSQL access", status["tools_for"])
+            self.assertEqual(len(self.commands()), 2)
+            self.assertTrue(all("--offline" in cmd for cmd in self.commands()))
+
+    def test_check_only_previews_a_download_on_a_cache_miss(self):
+        self.run_uv.return_value = MISS
+        result = self.cli("--check", "pbix", "snowflake")
+        self.assertEqual(result, self.cli("--plan", "pbix", "snowflake"))
+        self.run_uv.assert_called_once()
+        self.assertIn("--offline", self.commands()[0])
+        self.assertEqual(self.commands()[0][-4:], ["--verify", "duckdb", "pbix", "snowflake"])
+        self.assertFalse(self.path.exists())
+
+    def test_check_is_scoped_to_this_task_even_with_a_saved_selection(self):
+        self.cli("--apply", "postgres")
+        before = self.path.read_bytes()
+        self.run_uv.reset_mock()
+        self.assertEqual(self.cli("--check", "demo")["status"], "ready")
+        self.assertNotIn("--extra", self.commands()[0])
+        self.run_uv.return_value = MISS
+        plan = self.cli("--check", "databricks")
+        self.assertIn("direct Databricks access", plan["tools_for"])
+        self.assertNotIn("postgres", self.commands()[1])
+        self.assertTrue(all("--offline" in cmd for cmd in self.commands()))
+        self.assertEqual(before, self.path.read_bytes())
+
+    def test_check_does_not_offer_downloads_for_other_errors(self):
+        self.run_uv.return_value = subprocess.CompletedProcess([], 1, "libpq", "")
+        self.assertIn("libpq", self.cli("--check", "postgres", code=2)["reason"])
+        self.run_uv.return_value = subprocess.CompletedProcess([], 1, "core", "")
+        self.assertIn("demos and local evaluations", self.cli("--check", "demo", code=2)["reason"])
+        self.assertTrue(all("--offline" in cmd for cmd in self.commands()))
+        self.assertFalse(self.path.exists())
+
     def test_preview_names_direct_pins_and_never_launches_a_project(self):
         result = self.cli("--plan", "databricks", "powerbi")
         self.assertEqual(result["source"], "PyPI")
-        self.assertEqual(result["groups"], ["core", "databricks", "duckdb", "pbix", "powerbi"])
+        self.assertEqual(result["tools_for"], ["demos and local evaluations", "direct Databricks access",
+                                               "building metrics on your data", "Power BI files (.pbix)",
+                                               "Power BI workspaces"])
         manifest = tomllib.loads((PLUGIN / "pyproject.toml").read_text())["project"]
         expected = manifest["dependencies"].copy()
-        for group in result["groups"][1:]:
+        for group in ("databricks", "duckdb", "pbix", "powerbi"):
             expected += manifest["optional-dependencies"][group]
         self.assertEqual(result["direct_packages"], expected)
         self.assertEqual(self.cli("--plan", "all")["system_requirements"], ["libpq"])
@@ -74,7 +130,8 @@ class Setup(unittest.TestCase):
     def test_apply_only_primes_named_groups_then_verifies_with_the_network_disabled(self):
         result = self.cli("--apply", "databricks")
         self.assertEqual(result["status"], "ready")
-        self.assertEqual(result["groups"], ["core", "databricks", "duckdb"])
+        self.assertEqual(result["tools_for"], ["demos and local evaluations", "direct Databricks access",
+                                               "building metrics on your data"])
         online, offline = self.commands()
         probe = str(PLUGIN / "runtime_check.py")
         self.assertEqual(online, [arg for arg in runtime._command(["databricks", "duckdb"])
@@ -96,7 +153,8 @@ class Setup(unittest.TestCase):
         before = self.path.read_bytes()
         result = self.cli("--status")
         self.assertIn("--offline", self.commands()[-1])
-        self.assertEqual(result["groups"], ["core", "duckdb", "pbix", "snowflake"])
+        self.assertEqual(result["tools_for"], ["demos and local evaluations", "building metrics on your data",
+                                               "Power BI files (.pbix)", "direct Snowflake access"])
         self.assertEqual(before, self.path.read_bytes())
 
     def test_missing_or_stale_summary_cannot_select_online_packages(self):
@@ -155,6 +213,16 @@ class Setup(unittest.TestCase):
 
 
 class SetupBoundary(unittest.TestCase):
+    def test_missing_helpers_never_fall_back_to_remote_skill_resources(self):
+        for path in (PLUGIN / "skills").rglob("*.md"):
+            with self.subTest(path=path.relative_to(PLUGIN)):
+                text = " ".join(path.read_text(encoding="utf-8").split())
+                self.assertNotIn("atlan://defaults/skills", text)
+                self.assertNotRegex(text, r"(?i)skill directory fetched .*?through MCP")
+        build = PLUGIN / "skills/analytics-build"
+        for path in (build / "SKILL.md", build / "references/project-conventions.md"):
+            self.assertIn("refresh the plugin", path.read_text(encoding="utf-8"))
+
     def test_only_explicit_setup_uses_cache_preparation(self):
         text = (SKILL / "SKILL.md").read_text()
         frontmatter = text.split("---", 2)[1]
@@ -170,6 +238,40 @@ class SetupBoundary(unittest.TestCase):
         for path in (PLUGIN / "skills").rglob("*.md"):
             if SKILL not in path.parents:
                 self.assertNotIn("scripts/prepare.py", path.read_text(encoding="utf-8"), path)
+
+    def test_setup_opens_with_one_plan_and_never_requires_an_argument(self):
+        readme = (PLUGIN / "README.md").read_text()
+        self.assertIn("Type `/analytics-agent:setup`", readme)
+        self.assertNotIn("`core`", readme)
+        self.assertIn("PyPI", readme)
+        for path in [PLUGIN / "README.md", *(PLUGIN / "skills").rglob("*.md")]:
+            with self.subTest(path=path.relative_to(PLUGIN)):
+                self.assertNotRegex(path.read_text(), r"/analytics-agent:setup +(?:core|demo|duckdb|pbix|"
+                                    r"powerbi|databricks|snowflake|postgres|all|status)\b")
+        skill = (SKILL / "SKILL.md").read_text()
+        plan, flow = skill.split("Shall I start?", 1)
+        for item in ("before any tool call", "dependencies", "warehouse connections",
+                     "name and size", "subfolders", "Atlan", "downloading"):
+            self.assertIn(item, " ".join(plan.split()))
+        self.assertNotIn("Try the demo", plan)
+        self.assertNotIn("prepare.py", plan)
+        self.assertIn("Not now", flow)
+        order = ("setup-survey", "--check duckdb", "Wait for an explicit reply", "--apply duckdb")
+        positions = [flow.index(step) for step in order]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("download approval never grants source access", " ".join(flow.split()))
+
+    def test_setup_survey_is_a_listing_not_a_project_or_warehouse_read(self):
+        survey = PLUGIN / "skills/source-survey"
+        self.assertIn("`setup-survey`", (survey / "SKILL.md").read_text())
+        guide = (survey / "references/discovery.md").read_text()
+        listing = guide.split("## `setup-survey`", 1)[1].split("## `connections`", 1)[0]
+        self.assertIn('--workspace "."', listing)
+        self.assertIn("mcp__search_tools", listing)
+        self.assertIn("Send no local names", listing)
+        self.assertNotIn("mcp__call_", listing)
+        self.assertNotIn("SELECT 1", listing)
+        self.assertNotIn("--run-dir", listing)
 
     def test_import_checks_never_expose_native_module_errors(self):
         def load(module):

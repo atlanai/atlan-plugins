@@ -18,8 +18,9 @@ the options' descriptions, and leaves it in the transcript after the answer.
 Do not put it in an option `preview`: a preview is cut to a few lines on a short terminal,
 hides the descriptions and is gone once the person answers. Write nothing before the
 question: its text already says the checks are done.
-Without an Atlan connection this question is not asked: [preview and
-publish](preview-publish.md#5-show-the-metrics-before-asking-where-to-publish) says what ends the turn instead.
+Use only what the host already shows to determine availability. Never test sign-in or list
+workspaces to prepare this question. For known missing tools, follow [preview and
+publish](preview-publish.md#5-show-the-metrics-before-asking-where-to-publish).
 
 **The discovery branch asks one thing first.** When the build came from discovery and no
 dashboard was part of it, the question before this one is the dashboard offer: read
@@ -53,16 +54,16 @@ consistency (one rule, one number, for everyone). Keep both in the copy, in thos
 words. Do not oversell: say nothing about speed, accuracy scores or governance, and never
 suggest the local choice is wrong; it is the right one for a quick look.
 
-Only "Save to Atlan Trident" starts sign-in. With "Keep it on this machine", run
+Only an explicit choice to save to Atlan starts the connection and workspace steps. With
+"Keep it on this machine", skip all Atlan calls for this save, run
 `PROJECT journey keep-local` and go straight to the question step ([ready](ready.md)), with no
 line of your own: the ready question says where it is stored and how to reach it.
 Own-data setup goes, after either choice, to [check accuracy](accuracy.md) first, which offers
 the check and then opens the question step.
 
-**Sign-in.** People worry here about touching company data. Before the browser opens, say:
-"Sign in to Atlan with your work account in the browser. Signing in changes nothing, and
-nothing is saved until you pick a workspace." After sign-in, name the
-tenant the result shows, never a guess.
+**Sign-in.** If sign-in is needed, ask before opening a browser. "Open Atlan sign-in to
+list your workspaces? I'll ask again before sharing anything." After sign-in, name the
+organization the result shows, never a guess.
 
 **Workspace: a follow-up to "Save to Atlan Trident" only.** Ask it after the person picks
 "Save to Atlan Trident" and signs in, never in the save question's card or before its answer:
@@ -73,13 +74,19 @@ metrics?". List the person's own workspace first (the `user_default` one from th
 
 | Option | Description |
 | --- | --- |
-| Your personal workspace (Recommended) | Only you see it. Nothing changes for your team. |
-| `<workspace name>` | Everyone in it sees these metrics. To ask from their own chat, each person needs Analytics Agent and warehouse access. |
+| Your personal workspace (Recommended) | After you approve, only you see the definitions and SQL. |
+| `<workspace name>` | After you approve, members with access can see the definitions and SQL. |
+| Keep it on this machine | Skip the upload and keep the local drafts. |
 
-Offer at most three shared workspaces, and only ones the read returned. Never offer to create a workspace. With many shared workspaces, show the count and let the
+Offer at most four choices including the local option, and only workspaces the read returned. Never offer to create a workspace. With many shared workspaces, show the count and let the
 person name one; do not list them all.
 
-**Saving.** Saving goes in batches and can take a few minutes. Say so once, then give a
+**Confirm the checked plan.** A workspace choice only selects the destination. Follow
+the `metrics-generation` publication preview in [step 6](preview-publish.md#6-choose-the-destination-reconcile-and-publish) to show
+what goes to that workspace, who can see it and what changes. Wait for approval of that
+exact plan. On decline, keep the drafts here. With no answer, pause before writing.
+
+**Saving.** After approval, saving goes in batches and can take a few minutes. Say so once, then give a
 count as it goes: "Saving to your personal workspace: 12 of 19 saved." Finish with the
 `saved` visual, which says what was saved and where, then this line, with no number the visual
 already gives:
@@ -90,12 +97,10 @@ already gives:
 When the save result says they are not released yet, its second sentence is instead: "They're
 saved in Atlan Trident but not yet released, so other chats can't answer from them yet."
 
-**The address for proof links, without asking.** Resolve the active organization's slug
-from the authenticated `GET /registry/v1/users/me` response, matching `org_id` to an
-`orgs[].id`. [Definition links](../../../analytics-ask/references/definition-links.md)
-provides the helper, connection checks and exact metric/query routes. The person never
-supplies a slug or URL. Workspace reads supply workspace ids, not organization slugs;
-do not request a root workspace solely for links or read credentials.
+**Proof links.** Cite the saved definitions by name. Only if the person requests links
+and selects an authenticated CLI or transport for the profile lookup, follow
+[definition links](../../../analytics-ask/references/definition-links.md). Otherwise
+skip the profile, CLI and connection checks. Never guess an organization slug.
 
 **Already there.** When some of the context already exists in that workspace, say how much,
 where, and why that is fine: "4 of the 7 metrics were already in your workspace, so I

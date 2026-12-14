@@ -18,7 +18,7 @@ Neither generates SQL or runs a check on a metric.
   used first.
 - With a subject typed in card 1: the distinct things that subject's tables can answer (for
   sales: pipeline and win rate, rep activity, account coverage).
-- A dashboard discovery found in the working folder, or a set of metrics already in Atlan Trident,
+- A dashboard in the selected folder, or metrics confirmed by an approved Atlan search,
   is named on the use case it belongs to: "Tables: … Dashboard: pipeline-review.pbix".
 
 ## 2. One card, kept short
@@ -50,12 +50,11 @@ recommended.
 
 When the person picks it, alone or with use cases, ask for the dashboard next, exactly as
 [the interview](intent.md)'s dashboard branch does: its card for the link, path or a file in
-the folder, then opening it (signing the person in when a link needs it) and the access
-check on the tables it reads. Then:
+the selected folder. Ask before opening sign-in and limit table checks to the approved scope. Then:
 
 - picked alone: the dashboard is what gets built, as in the dashboard branch;
-- picked with use cases: the dashboard is added to them. Its report is built whole, and its
-  tables join the chosen use cases' tables. Say so in the build's start line.
+- picked with use cases: the dashboard is added to them. Its selected pages and approved
+  tables join the chosen use cases. Say so in the build's start line.
 
 If the dashboard cannot be read, say why once and carry on with the use cases they picked;
 with none picked, show the menu again without asking for the dashboard a second time.
@@ -64,14 +63,14 @@ Rules for the card:
 
 - The use case line is at most twelve words and says what the person could ask, not what
   the tables are.
-- Two to five tables per use case, by table name only. Say the schema once in the found line
-  when every table shares it; otherwise prefix only the tables that differ.
+- One to five tables per use case. Use the table names from discovery. Where schemas differ,
+  include each table’s full name so the person knows which sources they are choosing.
 - Mark the most used use case recommended: its label ends in ` (Recommended)`. Order the rest by use.
 - Nothing else in the card: no row counts, query counts, column names, join keys,
   exclusions, snapshot notes or sample questions. Those are details.
 
 Where the host has no question tool, print the same thing as a short list, one line per use
-case with its tables under it, and end the turn.
+case with its tables under it. End on the dashboard option. No extra examples or prompts.
 
 The person can pick one, several, or type a change ("add the snapshot table", "only
 pipeline"). A table they add is checked against the warehouse before it is accepted. A table
@@ -90,9 +89,9 @@ For an understanding-only request, the menu is the result; no build follows unle
 The pick is the go-ahead. Record the selection in the run, write the build's start line as
 [starting the build](intent.md#starting-the-build-discovery-and-known-tables) says, then enter
 [Build](build-check.md): call `metrics-generation` `generate`
-with the tables of every chosen use case and the whole of any dashboard named on them. A
-report is built whole, every page and measure, and query history is scoped to the chosen
-tables. The collection review's representative metric is the one closest to the first chosen
+with the tables of every chosen use case and any dashboard the person included.
+Respect their page selection. Include query history only when requested and limit it to the
+chosen tables. The collection review's representative metric is the one closest to the first chosen
 use case.
 
 When discovery finds nothing to build from, start nothing. Say the one thing that

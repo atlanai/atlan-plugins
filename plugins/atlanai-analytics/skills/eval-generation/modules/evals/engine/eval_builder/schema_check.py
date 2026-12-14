@@ -75,7 +75,9 @@ def rest_configured() -> bool:
 
 def route(work: Path) -> str | None:
     """Which catalog this run can check against: "REST", "MCP file", or None."""
-    if rest_configured():
+    from eval_builder import local_run
+
+    if not local_run(work) and rest_configured():
         return "REST"
     if (work / SCHEMA_FILE).exists():
         return "MCP file"

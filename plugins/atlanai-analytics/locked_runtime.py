@@ -14,7 +14,15 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-EXTRAS = frozenset({"duckdb", "snowflake", "powerbi", "pbix", "databricks", "postgres"})
+FEATURES = {
+    "duckdb": "building metrics on your data",
+    "databricks": "direct Databricks access",
+    "pbix": "Power BI files (.pbix)",
+    "postgres": "direct PostgreSQL access",
+    "powerbi": "Power BI workspaces",
+    "snowflake": "direct Snowflake access",
+}
+EXTRAS = frozenset(FEATURES)
 _CWD = "ATLAN_ANALYTICS_CWD"
 _UV_HELP = "Analytics Agent needs uv on PATH. See https://docs.astral.sh/uv/getting-started/installation/ and retry."
 _PROJECT_HELP = "The Analytics Agent package is incomplete. Refresh the plugin before retrying."
@@ -158,7 +166,8 @@ def _probe(argv, features, *, verify=False) -> dict[str, str]:
         if group == "libpq":
             raise ValueError("PostgreSQL needs the system libpq library. Make it available and retry setup.")
         if group in EXTRAS | {"core"}:
-            raise ValueError(f"The {group} packages could not load. Check system requirements and retry setup.")
+            task = FEATURES.get(group, "demos and local evaluations")
+            raise ValueError(f"The tools for {task} could not load. Check system requirements and retry setup.")
         code = failure_code(result.stderr)
         if code == "runtime_network":
             if online:
@@ -227,7 +236,7 @@ FAILURES = {
         "uv crashed while starting the Analytics Agent tools. "
         "Update uv using your environment's approved installation method, then retry."
     ),
-    "runtime_network": "Type /analytics-agent:setup once, then retry.",
+    "runtime_network": "Some local tools are missing. Type /analytics-agent:setup, then resume this task.",
     "runtime_integrity": "A package did not match its locked hash. Stop setup and report the mismatch.",
     "runtime_wheel": (
         "A locked dependency has no compatible wheel for this OS, CPU architecture or Python version. "
@@ -262,11 +271,16 @@ def failure_code(stderr: str | bytes | None = None) -> str:
 
 
 def message(code, *, features=()) -> str:
-    """Render only known package names, even for a diagnostic received from another process."""
+    """Describe the task without asking people to pass internal feature names."""
     if code == "runtime_network":
         groups = set(features) & EXTRAS
+        if len(groups) > 1:
+            groups.discard("duckdb")
+        if "powerbi" in groups:
+            groups.discard("pbix")
         if groups:
-            return f"Type /analytics-agent:setup {' '.join(sorted(groups))} once, then retry."
+            tasks = " and ".join(FEATURES[group] for group in sorted(groups))
+            return f"Local tools are missing for {tasks}. Type /analytics-agent:setup, then resume this task."
     return FAILURES.get(code, FAILURES["runtime_start_failed"])
 
 
