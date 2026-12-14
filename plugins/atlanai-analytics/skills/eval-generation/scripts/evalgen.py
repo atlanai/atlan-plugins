@@ -60,7 +60,7 @@ def main(argv: list[str]) -> int:
         return _blocked(locked_runtime.failure())
     _, started, diagnostic = result.stderr.partition(ENGINE_STARTED)
     if not started:
-        return _blocked(locked_runtime.failure())
+        return _blocked(locked_runtime.failure(result.stderr))
     sys.stderr.write(diagnostic)
     return result.returncode
 

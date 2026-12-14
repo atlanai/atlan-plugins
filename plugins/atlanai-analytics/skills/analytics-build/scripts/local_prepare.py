@@ -63,7 +63,7 @@ def prepare(root, sources, request):
         except OSError:
             raise DataError(locked_runtime.failure()) from None
         if process.returncode and env is not None:
-            raise DataError(locked_runtime.failure())
+            raise DataError(locked_runtime.failure(process.stderr))
         if process.returncode or len(process.stdout) > 1_000_000:
             raise DataError('Data preparation failed. Check the selected CSVs and database runtime.')
         try:

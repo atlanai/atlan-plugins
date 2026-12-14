@@ -1,19 +1,33 @@
-"""Stop a helper on a Python older than 3.11 with one line that says which Python to use.
-
-A Mac's own python3 is 3.9: the first call ended in a TypeError traceback, and a check started on it lost its chip
-(the dry runs, 2026-11-25). Written for any Python 3, so every helper a session may run first can import it.
-"""
+"""A system python3 can be older than the Python installed through uv."""
 import json
-import shutil
+import os
+from pathlib import Path
+import subprocess
 import sys
 
 
 def require():
     if sys.version_info >= (3, 11):
         return
-    usable = shutil.which('python3.12') or shutil.which('python3.11')
+    root = Path(__file__).resolve().parents[3]
+    sys.path.insert(0, str(root))
+    import locked_runtime
+
+    # project.py is also imported by the toolkit. Restart the original bundled entry
+    # point once, before it reads stdin, creates a job or starts any project work.
+    entry = Path(getattr(sys.modules['__main__'], '__file__', None) or '').resolve()
+    fix = locked_runtime.PYTHON_HELP
+    if (entry.suffix == '.py' and root / 'skills' in entry.parents
+            and not os.environ.get('ATLAN_ANALYTICS_RELAUNCHED')):
+        try:
+            python = locked_runtime.installed_python()
+            env = dict(os.environ, ATLAN_ANALYTICS_RELAUNCHED='1')
+            raise SystemExit(subprocess.call([python, '-E', '-s', '-B', str(entry), *sys.argv[1:]], env=env))
+        except ValueError as error:
+            fix = str(error)
+        except OSError:
+            fix = locked_runtime.failure()
     print(json.dumps({'status': 'blocked',
-                      'message': 'These helpers need Python 3.11 or later; this one is %d.%d.' % sys.version_info[:2],
-                      'fix': ('Run them with %s.' % usable) if usable else
-                             'Make Python 3.11 or 3.12 and uv available on PATH, then try again.'}))
+                      'message': 'These helpers need Python 3.11 or later. The current version is %d.%d.' % sys.version_info[:2],
+                      'fix': fix}))
     raise SystemExit(2)

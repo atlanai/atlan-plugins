@@ -79,7 +79,7 @@ class EvalPowerBIReaderTest(unittest.TestCase):
         command = run.call_args.args[0]
         self.assertIn("--frozen", command)
         self.assertEqual(command[-4:], ["--extra", "pbix", str(MODEL), str(self.path.absolute())])
-        self.assertEqual(run.call_args.kwargs["stderr"], subprocess.DEVNULL)
+        self.assertEqual(run.call_args.kwargs["stderr"], subprocess.PIPE)
 
     def test_preflight_never_downloads_the_optional_reader(self):
         with mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
@@ -88,13 +88,13 @@ class EvalPowerBIReaderTest(unittest.TestCase):
 
     def test_failed_reader_start_does_not_echo_registry_diagnostics(self):
         self.archive(DataModel=b"binary marker")
-        response = subprocess.CompletedProcess([], 2, b"", b"private registry error")
+        response = subprocess.CompletedProcess([], 2, b"", b"private registry detail. Network connectivity is disabled")
         with mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
                 mock.patch.object(subprocess, "run", return_value=response), \
                 self.assertRaises(self.model.ModelUnavailable) as caught:
             self.model.from_pbix(self.path)
         self.assertNotIn("private", str(caught.exception))
-        self.assertEqual(str(caught.exception), self.model.locked_runtime.failure())
+        self.assertIn("could not reach the package source", str(caught.exception))
 
     def test_incomplete_reader_project_asks_to_refresh_without_launching(self):
         self.archive(DataModel=b"binary marker")

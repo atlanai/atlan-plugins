@@ -119,12 +119,12 @@ def locked_inventory(path):
         try:
             cmd = locked_runtime.command(SCRIPT, [path.absolute(), '--output', target, '--locked'], ['pbix'])
             result = subprocess.run(cmd, env=locked_runtime.environment(), stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=110)
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=110)
             if not result.returncode:
-                return json.loads(target.read_text(encoding='utf-8'))
+                return json.loads(target.read_text(encoding='utf-8')), None
+            return None, locked_runtime.failure_code(result.stderr)
         except (ValueError, OSError):
-            pass
-    return None
+            return None, 'runtime_start_failed'
 
 
 def inspect(path, *, locked=False):
@@ -161,7 +161,7 @@ def inspect(path, *, locked=False):
                 model,binary_status = binary_metadata(path)
             else:
                 try:
-                    inventory = locked_inventory(path)
+                    inventory, failure_code = locked_inventory(path)
                 except subprocess.TimeoutExpired:
                     binary_status = 'binary_decode_timeout'
                 else:
@@ -171,7 +171,7 @@ def inspect(path, *, locked=False):
                     if setup_problem:
                         binary_status = 'project_incomplete' if shutil.which('uv') else 'launcher_missing'
                     else:
-                        binary_status = 'runtime_start_failed'
+                        binary_status = failure_code or 'runtime_start_failed'
     out = {'format':'trident-powerbi-file-inventory/1','file':str(path.resolve()),'members_read':members,
            'pages':[], 'tables':[], 'measures':[], 'relationships':[],
            'scope_complete':False,'reference_values_included':False,
@@ -237,8 +237,8 @@ def inspect(path, *, locked=False):
         out['next_step'] = 'Use the extracted model and page inventory; verify only the selected active context and independent reference answers.'
     elif setup_problem:
         out['next_step'] = setup_problem
-    elif binary_status in ('runtime_start_failed', 'runtime_version_mismatch'):
-        out['next_step'] = locked_runtime.failure()
+    elif binary_status in locked_runtime.FAILURES or binary_status == 'runtime_version_mismatch':
+        out['next_step'] = locked_runtime.FAILURES.get(binary_status, locked_runtime.failure())
     elif binary_status == 'binary_decode_timeout':
         out['next_step'] = 'The binary reader timed out. Retry with a smaller Power BI export.'
     elif binary_model:

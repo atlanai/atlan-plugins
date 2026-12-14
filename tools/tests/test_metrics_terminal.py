@@ -133,8 +133,10 @@ with tempfile.TemporaryDirectory() as folder:
     (root / 'worker.py').write_text("import sys,json; assert sys.stdin.isatty() and sys.stderr.isatty(); print('DRIVER SIGN IN',file=sys.stderr,flush=True); assert input() == 'continue'; print(json.dumps({'status':'prepared'}))")
     with (patch.object(driver, 'snapshot', return_value=({'commit':'test'},'test')),
           patch.object(driver, 'unpack'), patch.object(driver, 'HERE', root),
+          patch.object(driver.locked_runtime, 'check_attended', return_value=None) as preflight,
           patch.object(driver.locked_runtime, 'command', command)):
         result, code = driver.invoke(runtime, 'prepare', [])
+        preflight.assert_called_once_with(['duckdb'])
 print(json.dumps({'result':result,'code':code}))
 '''
         result, _ = self.execute(body, 'DRIVER SIGN IN')
