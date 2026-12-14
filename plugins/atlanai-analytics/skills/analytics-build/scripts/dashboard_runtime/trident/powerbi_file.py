@@ -12,6 +12,10 @@ import locked_runtime  # noqa: E402
 class DecoderStartError(ValueError):
     code = 'decoder_start_failed'
 
+    def __init__(self, runtime_issue):
+        self.runtime_issue = runtime_issue
+        super().__init__(locked_runtime.FAILURES.get(runtime_issue, locked_runtime.failure()))
+
 
 def inspect_file(path, allow_report_only=False):
     source=Path(path).expanduser()
@@ -38,8 +42,8 @@ def inspect_file(path, allow_report_only=False):
             raise ValueError('The Power BI reader needs uv on PATH.')
         if reason == 'project_incomplete':
             raise ValueError('The Power BI reader needs the complete Analytics Agent package. Refresh the plugin.')
-        if reason in ('runtime_start_failed', 'runtime_version_mismatch'):
-            raise DecoderStartError(locked_runtime.failure())
+        if isinstance(reason, str) and (reason in locked_runtime.FAILURES or reason == 'runtime_version_mismatch'):
+            raise DecoderStartError(reason)
         if reason:
             raise ValueError('Local PBIX extraction failed. Check the file and parser; existing job state is unchanged.')
         raise ValueError('This file has no embedded readable model. Retrieve the linked semantic model through the existing authorized connection.')

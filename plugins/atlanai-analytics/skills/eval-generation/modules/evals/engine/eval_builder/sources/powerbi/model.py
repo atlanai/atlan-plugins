@@ -238,7 +238,7 @@ def from_pbix(path: Path) -> Model:
     try:
         cmd = locked_runtime.command(SCRIPT, [path.absolute()], ["pbix"])
         decoded = subprocess.run(cmd, env=locked_runtime.environment(), stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
     except (ValueError, OSError):
         raise ModelUnavailable(locked_runtime.preflight() or locked_runtime.failure()) from None
     except subprocess.TimeoutExpired:
@@ -246,7 +246,7 @@ def from_pbix(path: Path) -> Model:
     if decoded.returncode == 3:
         raise ModelUnavailable("The Power BI decoder could not read the embedded model.")
     if decoded.returncode:
-        raise ModelUnavailable(locked_runtime.failure())
+        raise ModelUnavailable(locked_runtime.failure(decoded.stderr))
     try:
         data = json.loads(decoded.stdout)
         for name, table in data["tables"].items():

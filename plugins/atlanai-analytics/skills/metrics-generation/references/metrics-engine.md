@@ -43,9 +43,11 @@ For a direct source, add one `--feature <name>` per required reader, choosing fr
 `powerbi`, `tableau`, `databricks`, `postgres` and `pbix`. Use `powerbi` for a Power BI link
 and `pbix` for embedded binary models. The `postgres` reader also needs system `libpq`.
 
-Use local Python 3.11 or 3.12 and `uv` on `PATH`. Announce once that `uv` downloads and
-caches missing libraries. It uses the plugin's `pyproject.toml` and `uv.lock`, checks wheel
-hashes and runs the bundled source in isolation. It never downloads Python or builds from source.
+Use local Python 3.11 or 3.12 and `uv` on `PATH`. We verified `uv` 0.13.13 in the Codex sandbox on
+Apple Silicon macOS. The first use of a feature with dependencies needs access to `pypi.org` and
+`files.pythonhosted.org` unless the required wheels are cached. `uv` checks their hashes against
+`uv.lock` and runs the bundled source in isolation. It never downloads Python or builds from source.
+If setup stops, show the specific runtime error and its next step.
 
 An MCP tool visible in chat is not an installed input plug. Capture evidence through that
 authorized tool into the core's common file formats and use `local-files`, preserving custody

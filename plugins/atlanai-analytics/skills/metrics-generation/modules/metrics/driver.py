@@ -225,8 +225,12 @@ def _invoke(root, command, args):
     argv = locked_runtime.command(HERE / 'worker.py', [command, '--runtime', str(root), *selection, *args],
                                   features=features)
     # A terminal, or an attended background command: the person sees sign-in prompts as they come.
-    interactive = relaying()
+    interactive = command == 'prepare' and relaying()
     try:
+        if interactive or command == 'powerbi-extract':
+            problem = locked_runtime.check_attended(features)
+            if problem:
+                return {'status': 'BLOCKED', 'reason': problem}, 2
         if command == 'powerbi-extract':
             # The standalone extractor owns its terminal prompts, stdout and exit status.
             return None, subprocess.run(argv, env=locked_runtime.environment()).returncode
@@ -246,7 +250,7 @@ def _invoke(root, command, args):
         if isinstance(response, dict):
             return response, proc.returncode
     # Launcher errors can contain package-source URLs. Do not log or echo either stream.
-    return {'status': 'BLOCKED', 'reason': locked_runtime.failure()}, 2
+    return {'status': 'BLOCKED', 'reason': locked_runtime.failure(proc.stderr)}, 2
 
 
 GUID = re.compile(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')

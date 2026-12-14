@@ -9,6 +9,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import subprocess
 
 ROOT = Path(__file__).resolve().parent
 EXTRAS = frozenset({"duckdb", "snowflake", "powerbi", "pbix", "databricks", "postgres"})
@@ -40,12 +41,16 @@ def fingerprint() -> str:
 
 def command(script: Path, args, features=()) -> list[str]:
     """Select extras by fixed name and execute a Python file inside this plugin."""
-    problem = preflight()
-    if problem:
-        raise ValueError(problem)
     script = Path(script).resolve()
     if not script.is_relative_to(ROOT / "skills") or script.suffix != ".py" or not script.is_file():
         raise ValueError("Choose a bundled Analytics Agent script.")
+    return _command(features) + [str(script), *map(str, args)]
+
+
+def _command(features) -> list[str]:
+    problem = preflight()
+    if problem:
+        raise ValueError(problem)
     # Tableau's connector needs only Python's standard library.
     selected = set(features) - {"tableau"}
     if not selected <= EXTRAS:
@@ -54,8 +59,19 @@ def command(script: Path, args, features=()) -> list[str]:
         "uv", "run", "--directory", str(ROOT), "--project", str(ROOT),
         "--frozen", "--isolated", "--no-dev", "--no-build", "--no-config", "--no-python-downloads",
         *(item for feature in sorted(selected) for item in ("--extra", feature)),
-        str(script), *map(str, args),
     ]
+
+
+def check_attended(features) -> str | None:
+    """Check the frozen environment before a command that streams live sign-in prompts."""
+    try:
+        result = subprocess.run(
+            _command(features) + ["--", "python", "-c", "pass"], env=environment(),
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+        )
+    except OSError:
+        return failure()
+    return failure(result.stderr) if result.returncode else None
 
 
 def environment() -> dict[str, str]:
@@ -72,8 +88,49 @@ def restore_cwd() -> None:
         os.chdir(directory)
 
 
-def failure() -> str:
-    # uv's raw diagnostics may include an authenticated package index URL.
-    return ("Analytics Agent could not start its locked tools. Check that uv can find Python 3.11 or 3.12. "
-            "First use needs access to PyPI unless the required wheels are cached. "
-            "See https://docs.astral.sh/uv/getting-started/installation/ and retry.")
+FAILURES = {
+    "runtime_start_failed": (
+        "Analytics Agent could not start its locked tools. "
+        "Check that uv can find Python 3.11 or 3.12, then retry."
+    ),
+    "runtime_uv_crash": (
+        "uv crashed while starting the Analytics Agent tools. "
+        "On macOS with Codex, retry in the sandbox with the verified uv 0.13.13 or a newer compatible version."
+    ),
+    "runtime_network": (
+        "uv could not reach PyPI for an uncached wheel. "
+        "Use an approved sandbox profile that allows pypi.org and files.pythonhosted.org, "
+        "or use a cache with the required wheels."
+    ),
+    "runtime_wheel": (
+        "A locked dependency has no compatible wheel for this OS, CPU architecture or Python version. "
+        "Retry on a supported combination."
+    ),
+}
+
+
+def failure_code(stderr: str | bytes | None = None) -> str:
+    """Classify known uv diagnostics before returning any user-facing text."""
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", errors="replace")
+    detail = (stderr or "").lower()
+    if "panicked at" in detail and ("system-configuration" in detail or "tokio executor failed" in detail):
+        return "runtime_uv_crash"
+    if any(marker in detail for marker in (
+        "no wheels with a matching", "no wheel with a matching", "no compatible wheel",
+        "doesn't have a source distribution or wheel for the current platform",
+        "is not available as a wheel", "has no binary distribution",
+    )):
+        return "runtime_wheel"
+    if any(marker in detail for marker in (
+        "network connectivity is disabled", "network is unreachable",
+        "failed to lookup address information", "dns error", "could not resolve host",
+        "connection refused", "connection timed out", "proxy connect", "proxy denied",
+    )):
+        return "runtime_network"
+    return "runtime_start_failed"
+
+
+def failure(stderr: str | bytes | None = None) -> str:
+    # Never echo uv's raw diagnostics, which may include authenticated package index URLs.
+    return FAILURES[failure_code(stderr)]

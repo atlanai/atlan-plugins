@@ -148,7 +148,8 @@ queries, then table definitions. It tests each metric and saved query on your da
 your data, before you keep them on this machine or save them to share with your team.
 """
 needs = [
-  "**For all workflows** you need Python 3.11 or 3.12 and `uv` on your `PATH`. No manual package setup is needed. Samples use Python's built-in SQLite and need no account.",
+  "**For all workflows** you need Python 3.11 or 3.12 and `uv` on your `PATH`. We verified `uv` 0.13.13 in the Codex sandbox on Apple Silicon macOS. Samples use Python's built-in SQLite and need no account.",
+  "**On first use** of a feature with Python dependencies, allow access to `pypi.org` and `files.pythonhosted.org` from the sandbox or provide a `uv` cache with the required wheels. The plugin checks those wheels against `uv.lock`.",
   "**For your own data** use a dashboard file, a warehouse your coding agent can reach (such as Snowflake or Databricks), or both. For a warehouse, you need read access to its tables and to past queries if you build from them.",
   "**To save for your team** sign in to Atlan through the `atlanai` plugin.",
 ]
@@ -223,6 +224,9 @@ troubleshooting = [
   ["Sign-in is needed or has expired", "In Claude Code: `/mcp`, pick `plugin:atlanai:atlan`, **Authenticate**. In Codex: `codex mcp login atlan`."],
   ["No warehouse is found", "The plugin asks to connect one: your coding agent's own connector, a vendor CLI where there is a shell, or the `atlanai` connection."],
   ["Python or `uv` is missing", "Make Python 3.11 or 3.12 and `uv` available on your `PATH`, then ask the plugin to continue."],
+  ["`uv` crashed", "On macOS with Codex, retry in the sandbox with the verified `uv` 0.13.13 or a newer compatible version."],
+  ["PyPI is unreachable", "Use an approved sandbox profile that allows `pypi.org` and `files.pythonhosted.org`, or use a cache with the locked wheels."],
+  ["A locked wheel is incompatible", "Use an OS, CPU architecture and Python version that the feature's wheels support."],
   ["There is nowhere to save for your team", "Keep the work on this machine, or ask for access to an existing Atlan workspace. An admin makes new ones."],
 ]
 

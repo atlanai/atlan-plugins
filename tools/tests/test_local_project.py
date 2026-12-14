@@ -124,6 +124,7 @@ class LocalProject(unittest.TestCase):
         source.write_bytes(b'input')
         for status, expected in [('project_incomplete', 'decoder_incomplete'),
                                  ('runtime_start_failed', 'decoder_start_failed'),
+                                 ('runtime_network', 'decoder_start_failed'),
                                  ('binary_decode_failed', 'decode_failed'), (None, 'linked_model_required')]:
             def run(cmd, **kwargs):
                 Path(cmd[-1]).write_text(json.dumps({'model_metadata_available': False, 'binary_status': status,
@@ -135,8 +136,8 @@ class LocalProject(unittest.TestCase):
             problem = public_error(caught.exception)
             self.assertEqual(problem['code'], expected)
             self.assertNotIn('private', str(caught.exception) + json.dumps(problem))
-            if status == 'runtime_start_failed':
-                self.assertEqual(problem['next_action'], locked_runtime.failure())
+            if status in locked_runtime.FAILURES:
+                self.assertEqual(problem['next_action'], locked_runtime.FAILURES[status])
 
     def test_jsonl_intake_preserves_rows_for_the_engine(self):
         self.seed(); self.run.survey(self.estate)

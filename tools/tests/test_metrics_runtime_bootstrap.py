@@ -127,14 +127,47 @@ class RuntimeBootstrap(unittest.TestCase):
                 self.assertEqual(reply, {'status': 'BLOCKED', 'reason': driver.locked_runtime.failure()})
         self.assertNotIn(private, ''.join(path.read_text() for path in self.root.rglob('*') if path.is_file()))
 
+    def test_launcher_classifies_known_uv_failures_without_returning_raw_output(self):
+        driver.setup(self.root, [])
+        private = 'synthetic-private-detail'
+        cases = [
+            (101, "thread 'main' panicked at uv/src/lib.rs:2409:10:\nTokio executor failed", 'uv crashed'),
+            (1, "Network connectivity is disabled, but the requested data wasn't found in the cache",
+             'could not reach PyPI'),
+            (1, "Failed to download a wheel: dns error: failed to lookup address information",
+             'could not reach PyPI'),
+            (1, 'The package has no wheels with a matching Python ABI tag', 'no compatible wheel'),
+            (2, "Distribution can't be installed because it is marked as `--no-build` but has no binary distribution",
+             'no compatible wheel'),
+        ]
+        for code, diagnostic, reason in cases:
+            done = subprocess.CompletedProcess([], code, stdout=private, stderr=f'{diagnostic} {private}')
+            with self.subTest(diagnostic=diagnostic), mock.patch.object(driver.subprocess, 'run', return_value=done):
+                reply, exit_code = driver.invoke(self.root, 'prepare', [])
+                self.assertEqual((reply['status'], exit_code), ('BLOCKED', 2))
+                self.assertIn(reason, reply['reason'])
+                self.assertNotIn(private, json.dumps(reply))
+
+    def test_attended_prepare_reports_setup_errors_before_sign_in(self):
+        driver.setup(self.root, [])
+        failed = subprocess.CompletedProcess([], 1, stderr='Network connectivity is disabled')
+        with mock.patch.object(driver, 'relaying', return_value=True), \
+                mock.patch.object(driver.subprocess, 'run', return_value=failed) as launch:
+            reply, code = driver.invoke(self.root, 'prepare', [])
+            launch.assert_called_once()
+            self.assertTrue(launch.call_args.kwargs['capture_output'])
+            self.assertEqual(code, 2)
+            self.assertIn('could not reach PyPI', reply['reason'])
+
     def test_attended_prepare_keeps_sign_in_timeout(self):
         driver.setup(self.root, [])
         with mock.patch.object(driver, 'relaying', return_value=True), \
+                mock.patch.object(driver.locked_runtime, 'check_attended', return_value=None), \
                 mock.patch.object(driver.subprocess, 'run', side_effect=subprocess.TimeoutExpired([], 1)) as launch:
             reply, code = driver.invoke(self.root, 'prepare', [])
-        self.assertEqual(launch.call_args.kwargs['timeout'], driver.SIGN_IN_TIMEOUT)
-        self.assertEqual(code, 2)
-        self.assertEqual(reply['reason'], 'Sign-in timed out.')
+            self.assertEqual(launch.call_args.kwargs['timeout'], driver.SIGN_IN_TIMEOUT)
+            self.assertEqual(code, 2)
+            self.assertEqual(reply['reason'], 'Sign-in timed out.')
 
     def test_one_folder_has_one_name(self):
         run = self.root.parent / 'run_1/engine'
