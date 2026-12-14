@@ -137,12 +137,18 @@ class Compose(unittest.TestCase):
         Claude Code's hook raises it; the sender here holds it to the same type."""
         artifact = "skill_01abcdefghjkmnpqrstvwxyz00"
         claude = {**COMMON, "harness": "claude_code"}
-        message = self.compose("registry_skill_invoked", {"artifact_id": artifact, "trigger": "agent", "skill": "quarterly-forecast"}, claude)
+        message = self.compose("skill_invoked", {"artifact_id": artifact, "trigger": "agent", "local_skill": "quarterly-forecast"}, claude)
+        self.assertEqual(message["event"], "plugin_skill_invoked")
         self.assertEqual(message["properties"]["artifact_id"], artifact)
+        self.assertNotIn("skill", message["properties"])
         self.assertNotIn("quarterly-forecast", json.dumps(message))
+        # Exactly one of `skill` and `artifact_id`.
+        self.assertIsNone(self.compose("skill_invoked", {"skill": "atlanai:atlan-continue", "artifact_id": artifact, "trigger": "agent"}, claude))
+        self.assertIsNone(self.compose("skill_invoked", {"trigger": "agent"}, claude))
+        self.assertEqual(self.compose("skill_invoked", {"skill": "atlanai:atlan-continue", "trigger": "agent"}, claude)["properties"]["skill"], "atlanai:atlan-continue")
         for value in ("quarterly-forecast", "skill_", artifact.upper(), artifact + "x", artifact + "\n", "builtin:artifacts/atlanai/skill/atlan-continue/0.1.0", 42):
-            self.assertIsNone(self.compose("registry_skill_invoked", {"artifact_id": value, "trigger": "agent"}, claude), value)
-        self.assertIsNone(self.compose("registry_skill_invoked", {"artifact_id": artifact, "trigger": "agent"}))
+            self.assertIsNone(self.compose("skill_invoked", {"artifact_id": value, "trigger": "agent"}, claude), value)
+        self.assertIsNone(self.compose("skill_invoked", {"artifact_id": artifact, "trigger": "agent"}))
 
     def test_drops_anything_outside_the_schema(self):
         self.assertIsNone(self.compose("prompt_submitted", {"text": "hello"}))

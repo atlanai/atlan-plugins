@@ -169,32 +169,25 @@
       }
     },
     "skill_invoked": {
-      "about": "One of this marketplace's own skills was loaded: by the agent, or by a person typing it as a slash command. A skill from anywhere else is never reported.",
+      "about": "A skill was loaded: by the agent, or by a person typing it as a slash command. One of this marketplace's own skills is named by `skill`; one installed from the Atlan registry by `artifact_id` alone, read from the install's own record (`.atlan-installed.json` or aireg's lockfile), never by its name. Exactly one of the two is sent. A skill from anywhere else is never reported.",
       "hosts": [
         "claude_code"
+      ],
+      "one_of": [
+        "skill",
+        "artifact_id"
       ],
       "props": {
         "skill": {
           "type": "listed",
           "of": "skills",
-          "about": "The skill as `<plugin>:<skill>`, from the list this build ships."
+          "optional": true,
+          "about": "The skill as `<plugin>:<skill>`, from the list this build ships. Absent when `artifact_id` is sent."
         },
-        "trigger": {
-          "type": "enum",
-          "of": "skill_trigger",
-          "about": "`agent` when the agent loaded the skill, `user` when a person typed it as a slash command."
-        }
-      }
-    },
-    "registry_skill_invoked": {
-      "about": "A skill installed from the Atlan registry was loaded: by the agent, or by a person typing it as a slash command. It is named by its Atlan artifact id alone, read from the install's own record (`.atlan-installed.json` or aireg's lockfile), never by its name. A skill with no such record is never reported.",
-      "hosts": [
-        "claude_code"
-      ],
-      "props": {
         "artifact_id": {
           "type": "artifact_id",
-          "about": "The skill's Atlan artifact id, `skill_` and 26 letters and digits, as its install recorded it."
+          "optional": true,
+          "about": "A skill installed from the Atlan registry: its Atlan artifact id, `skill_` and 26 letters and digits, as its install recorded it. Absent when `skill` is sent."
         },
         "trigger": {
           "type": "enum",

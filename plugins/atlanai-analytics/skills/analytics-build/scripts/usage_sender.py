@@ -219,6 +219,9 @@ def compose(name: str, props: dict, common: dict, schema: dict, config: dict, at
         if not fits(props[key], spec, schema, config):
             return None
         kept[key] = props[key]
+    # An event that names its subject one of several ways carries exactly one of them.
+    if "one_of" in event and sum(key in kept for key in event["one_of"]) != 1:
+        return None
     category = schema["category"]
     sep = name.find("_")
     properties = {

@@ -34,7 +34,7 @@ export type Config = {
 }
 export type Props = Readonly<Record<string, unknown>>
 type Spec = { readonly type: string; readonly of?: string; readonly optional?: boolean }
-type EventSpec = { readonly hosts: readonly string[]; readonly props: Readonly<Record<string, Spec>> }
+type EventSpec = { readonly hosts: readonly string[]; readonly one_of?: readonly string[]; readonly props: Readonly<Record<string, Spec>> }
 type Common = { harness: string; os: string; install_id: string; app_version: string; session?: string; mcp_session_id?: string }
 type Message = Record<string, unknown>
 
@@ -60,8 +60,11 @@ const MCP_SESSION = /^mcp_session_[0-9A-Za-z]{8,64}$/
 const ARTIFACT_ID = /^skill_[0-9a-z]{26}$/
 /** A skill as Claude Code names it: `<name>`, or `<namespace>:<name>` for one a plugin or aireg serves. */
 const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?::[A-Za-z0-9][A-Za-z0-9._-]{0,127})?$/
-/** The event a run of an Atlan registry skill raises, named by its artifact id alone. */
-export const REGISTRY_SKILL = 'registry_skill_invoked'
+/**
+ * Where a skill load holds the skill's own name until the flush looks up its Atlan id. No event's
+ * schema lists it, so compose never sends it.
+ */
+const LOCAL_SKILL = 'local_skill'
 const WRITE_KEY = /^[A-Za-z0-9]{8,64}$/
 const RELEASED = /is at (\d+\.\d+\.\d+) and (\d+\.\d+\.\d+) is released/
 const RULE = /(?:^|:\s)([a-z]+(?:-[a-z]+)*):\s/g
@@ -124,6 +127,8 @@ export function compose(name: string, props: Props, common: Common, config: Conf
     if (!fits(value, spec, config)) return undefined
     kept[key] = value
   }
+  // An event that names its subject one of several ways carries exactly one of them.
+  if (event.one_of && event.one_of.filter(key => key in kept).length !== 1) return undefined
   const sep = name.indexOf('_')
   return {
     type: 'track',
@@ -356,9 +361,9 @@ export async function flush($: Dollar, telemetry: Telemetry): Promise<void> {
         const analytics = analyticsOf(await Promise.resolve().then(() => $.settings.read({ key: 'enabledPlugins' })).catch(() => undefined))
         props = { ...props, first_seen: last === undefined, ...(analytics === undefined ? {} : { analytics }) }
       }
-      if (event.name === REGISTRY_SKILL) {
+      if (event.name === 'skill_invoked' && LOCAL_SKILL in props) {
         // Looked up only now, with consent settled. The name stays here: the id alone goes on.
-        const id = await installedSkill($, telemetry, props.skill, identity.home)
+        const id = await installedSkill($, telemetry, props[LOCAL_SKILL], identity.home)
         if (!id) continue
         props = { artifact_id: id, trigger: props.trigger }
       }
@@ -409,13 +414,14 @@ export function track($: Dollar, telemetry: Telemetry, name: string, props: Prop
 }
 
 /**
- * Note a skill that was loaded. One of this marketplace's own goes by its name; any other is held
- * by its name in memory only, and goes out at the flush as its Atlan artifact id when an install
- * from the Atlan registry recorded one, or not at all.
+ * Note a skill that was loaded, as `skill_invoked`. One of this marketplace's own goes by its name
+ * (`skill`); any other is held by its name in memory only, and goes out at the flush as its Atlan
+ * artifact id (`artifact_id`, and no `skill`) when an install from the Atlan registry recorded
+ * one, or not at all.
  */
 export function trackSkill($: Dollar, telemetry: Telemetry, skill: unknown, trigger: 'agent' | 'user'): void {
   if (typeof skill === 'string' && telemetry.config.skills.includes(skill)) track($, telemetry, 'skill_invoked', { skill, trigger })
-  else if (typeof skill === 'string' && SKILL_NAME.test(skill)) track($, telemetry, REGISTRY_SKILL, { skill, trigger })
+  else if (typeof skill === 'string' && SKILL_NAME.test(skill)) track($, telemetry, 'skill_invoked', { [LOCAL_SKILL]: skill, trigger })
 }
 
 /**

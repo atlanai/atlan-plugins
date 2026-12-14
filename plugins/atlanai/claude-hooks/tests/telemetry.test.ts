@@ -460,16 +460,23 @@ function inProject(options: Parameters<typeof world>[0] = {}) {
 
 describe('a skill installed from the Atlan registry', () => {
   test('goes out as its artifact id alone, and only an id of the registry’s shape', () => {
-    const message = compose('registry_skill_invoked', { artifact_id: ARTIFACT, trigger: 'agent', skill: 'quarterly-forecast' }, COMMON, ON, AT, MESSAGE)
-    expect(message?.event).toBe('plugin_registry_skill_invoked')
-    expect(message?.properties).toEqual(expect.objectContaining({ object: 'registry', action: 'skill_invoked', artifact_id: ARTIFACT, trigger: 'agent' }))
+    const message = compose('skill_invoked', { artifact_id: ARTIFACT, trigger: 'agent', local_skill: 'quarterly-forecast' }, COMMON, ON, AT, MESSAGE)
+    expect(message?.event).toBe('plugin_skill_invoked')
+    expect(message?.properties).toEqual(expect.objectContaining({ object: 'skill', action: 'invoked', artifact_id: ARTIFACT, trigger: 'agent' }))
+    // A registry run names no skill: no `skill`, and its local name goes nowhere.
     expect(message?.properties).not.toHaveProperty('skill')
+    expect(message?.properties).not.toHaveProperty('local_skill')
     expect(JSON.stringify(message)).not.toContain('quarterly-forecast')
+    // Exactly one of the two: a marketplace name and an id together, or neither, are dropped.
+    expect(compose('skill_invoked', { skill: 'atlanai:atlan-continue', artifact_id: ARTIFACT, trigger: 'agent' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('skill_invoked', { trigger: 'agent' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('skill_invoked', { local_skill: 'quarterly-forecast', trigger: 'agent' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('skill_invoked', { skill: 'quarterly-forecast', trigger: 'agent' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     for (const artifact_id of ['quarterly-forecast', 'skill_', 'skill_01ABCDEFGHJKMNPQRSTVWXYZ00', `${ARTIFACT}x`, `agent_${ARTIFACT.slice(6)}`, 'builtin:artifacts/atlanai/skill/atlan-continue/0.1.0', 42]) {
-      expect(compose('registry_skill_invoked', { artifact_id, trigger: 'agent' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+      expect(compose('skill_invoked', { artifact_id, trigger: 'agent' }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
     }
-    expect(compose('registry_skill_invoked', { artifact_id: ARTIFACT }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
-    expect(compose('registry_skill_invoked', { artifact_id: ARTIFACT, trigger: 'agent' }, { ...COMMON, harness: 'codex' }, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('skill_invoked', { artifact_id: ARTIFACT }, COMMON, ON, AT, MESSAGE)).toBe(undefined)
+    expect(compose('skill_invoked', { artifact_id: ARTIFACT, trigger: 'agent' }, { ...COMMON, harness: 'codex' }, ON, AT, MESSAGE)).toBe(undefined)
   })
 
   test('reads a skill’s id from an aireg lockfile, and nothing that is not a skill of the registry', () => {
@@ -503,10 +510,13 @@ describe('a skill installed from the Atlan registry', () => {
     await flush($, telemetry)
     const batch = sent[0]!.body.batch
     expect(batch.map(message => [message.event, message.properties.artifact_id ?? message.properties.skill, message.properties.trigger])).toEqual([
-      ['plugin_registry_skill_invoked', ARTIFACT, 'agent'],
-      ['plugin_registry_skill_invoked', LOCKED, 'user'],
+      ['plugin_skill_invoked', ARTIFACT, 'agent'],
+      ['plugin_skill_invoked', LOCKED, 'user'],
       ['plugin_skill_invoked', 'atlanai:atlan-continue', 'agent'],
     ])
+    // A registry run carries its id and no `skill`; a marketplace run its name and no id.
+    expect(batch.slice(0, 2).every(message => !('skill' in message.properties) && !('local_skill' in message.properties))).toBe(true)
+    expect(batch[2]?.properties).not.toHaveProperty('artifact_id')
     const wire = sent[0]!.raw
     for (const leak of ['quarterly-forecast', 'pipeline-review', 'example-team', 'acme-internal', 'hand-made', 'passwd', PROJECT, '/Users/someone', 'workspace_01example', 'rel_01example', 'org_']) expect(wire).not.toContain(leak)
   })
