@@ -152,6 +152,7 @@ From this plugin's hook:
 |---|---|---|
 | `plugin_install_active` | The plugin loads in a session, at most once per UTC day | `first_seen`, and in Claude Code `surface`, `interactive` and `analytics`: whether Claude Code's `enabledPlugins` setting turns on the Analytics add-on (only that entry is looked at) |
 | `plugin_skill_invoked` | The agent loads one of this marketplace's own skills, or a person types one as a slash command (Claude Code) | `skill`, and `trigger`: `agent` or `user` |
+| `plugin_registry_skill_invoked` | The agent loads a skill installed from the Atlan registry, or a person types one as a slash command (Claude Code). Only a skill whose install recorded its Atlan id is reported (`.atlan-installed.json` from `atlan-use-skill`, or aireg's lockfile), read after the checks below; any other is not | `artifact_id`: the skill's `skill_…` id, never its name, and `trigger` |
 | `plugin_command_run` | You run one of its own slash commands (Claude Code) | `command` |
 | `plugin_publish_prepared` | The publish helper checked a folder or batch and sent the call on | `operation`, `mcp_session_id` |
 | `plugin_publish_refused` | The publish helper held a call back | `operation`, `mcp_session_id`, and `reason`: the name of the check that failed |

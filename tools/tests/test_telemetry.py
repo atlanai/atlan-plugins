@@ -81,7 +81,7 @@ class Schema(unittest.TestCase):
             self.assertRegex(name, r"^[a-z]+_[a-z_]+$")
             self.assertTrue(set(event["hosts"]) <= set(SCHEMA["enums"]["harness"]), name)
             for key, spec in event["props"].items():
-                self.assertIn(spec["type"], ("boolean", "version", "enum", "listed", "mcp_session", "count"), f"{name}.{key}")
+                self.assertIn(spec["type"], ("boolean", "version", "enum", "listed", "mcp_session", "count", "artifact_id"), f"{name}.{key}")
                 if spec["type"] == "enum":
                     self.assertIn(spec["of"], SCHEMA["enums"], f"{name}.{key}")
                 if spec["type"] == "listed":
@@ -131,6 +131,18 @@ class Compose(unittest.TestCase):
             "category": "plugin", "object": "publish", "action": "refused", "app_version": BUILT["version"],
             "plugin": BUILT["plugin"], "harness": "codex", "os": "macos", "install_id": INSTALL,
             "session": "abcdef0123456789", "operation": "skill_create", "reason": "credential-file"})
+
+    def test_names_a_registry_skill_by_its_artifact_id_alone(self):
+        """An Atlan registry id of the registry's own shape, never a name, a path or another id.
+        Claude Code's hook raises it; the sender here holds it to the same type."""
+        artifact = "skill_01abcdefghjkmnpqrstvwxyz00"
+        claude = {**COMMON, "harness": "claude_code"}
+        message = self.compose("registry_skill_invoked", {"artifact_id": artifact, "trigger": "agent", "skill": "quarterly-forecast"}, claude)
+        self.assertEqual(message["properties"]["artifact_id"], artifact)
+        self.assertNotIn("quarterly-forecast", json.dumps(message))
+        for value in ("quarterly-forecast", "skill_", artifact.upper(), artifact + "x", artifact + "\n", "builtin:artifacts/atlanai/skill/atlan-continue/0.1.0", 42):
+            self.assertIsNone(self.compose("registry_skill_invoked", {"artifact_id": value, "trigger": "agent"}, claude), value)
+        self.assertIsNone(self.compose("registry_skill_invoked", {"artifact_id": artifact, "trigger": "agent"}))
 
     def test_drops_anything_outside_the_schema(self):
         self.assertIsNone(self.compose("prompt_submitted", {"text": "hello"}))

@@ -34,7 +34,7 @@ import {
   versionOf,
 } from './notices'
 import { LATEST_URL, VERSION } from './release'
-import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, runnerOf, track, trackRefusal, type Config } from './telemetry'
+import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, runnerOf, track, trackRefusal, trackSkill, type Config } from './telemetry'
 import { TELEMETRY } from './telemetry-config'
 
 /**
@@ -485,10 +485,11 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     // A slash command's or a hidden prompt's context is not the conversation's own: tell the next one.
     // One of this marketplace's own slash commands, by name alone: its arguments are never read.
-    // A skill typed as a slash command counts as that skill, loaded by the person.
+    // A skill typed as a slash command counts as that skill, loaded by the person: one of this
+    // marketplace's by name, one installed from the Atlan registry by its artifact id alone.
     if (e.command !== undefined) {
-      if (config.skills.includes(e.command.name)) track($, telemetry, 'skill_invoked', { skill: e.command.name, trigger: 'user' })
-      else track($, telemetry, 'command_run', { command: e.command.name })
+      if (config.commands.includes(e.command.name)) track($, telemetry, 'command_run', { command: e.command.name })
+      else trackSkill($, telemetry, e.command.name, 'user')
     }
     if (e.command !== undefined || e.isMeta === true) return next(e)
     const session = await $.session.id()
@@ -562,12 +563,12 @@ export const register: Register = on => {
       return ran
     }
   }).catch(($, e, next) => next(e))
-  // Which of this marketplace's own skills the agent loads. Any other skill's name is dropped by
-  // the schema's list before anything is queued for sending, and its arguments are never read.
+  // Which skills the agent loads: this marketplace's own by name, one installed from the Atlan
+  // registry by its artifact id alone (trackSkill), and no other. Its arguments are never read.
   // With no write key the hook is not registered at all.
   if (isOn(config))
     on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
-      track($, telemetry, 'skill_invoked', { skill: (e as unknown as { skill?: unknown }).skill, trigger: 'agent' })
+      trackSkill($, telemetry, (e as unknown as { skill?: unknown }).skill, 'agent')
       return next(e)
     }).catch(($, e, next) => next(e))
   on('tool.call', { tool: CALL_TOOL }, async ($, e, next) => {

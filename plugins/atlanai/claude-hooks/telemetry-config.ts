@@ -5,7 +5,7 @@ export const TELEMETRY = {
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai",
-  "version": "0.5.69",
+  "version": "0.5.70",
   "mcp_url": "https://api.atlan.com/mcp",
   "skills": [
     "atlanai:atlan-author-agents",
@@ -210,6 +210,23 @@ export const SCHEMA = {
           "type": "listed",
           "of": "skills",
           "about": "The skill as `<plugin>:<skill>`, from the list this build ships."
+        },
+        "trigger": {
+          "type": "enum",
+          "of": "skill_trigger",
+          "about": "`agent` when the agent loaded the skill, `user` when a person typed it as a slash command."
+        }
+      }
+    },
+    "registry_skill_invoked": {
+      "about": "A skill installed from the Atlan registry was loaded: by the agent, or by a person typing it as a slash command. It is named by its Atlan artifact id alone, read from the install's own record (`.atlan-installed.json` or aireg's lockfile), never by its name. A skill with no such record is never reported.",
+      "hosts": [
+        "claude_code"
+      ],
+      "props": {
+        "artifact_id": {
+          "type": "artifact_id",
+          "about": "The skill's Atlan artifact id, `skill_` and 26 letters and digits, as its install recorded it."
         },
         "trigger": {
           "type": "enum",
