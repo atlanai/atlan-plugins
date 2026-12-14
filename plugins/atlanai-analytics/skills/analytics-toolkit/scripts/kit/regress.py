@@ -193,12 +193,15 @@ def collect(folder, job, scored=None):
 
 def collect_say(job, ev, todo, then):
     """How the accuracy check runs for this stage, every command whole: a model left to fill in `EVAL collect` ran it
-    without --run and --via (live, 2026-12-09)."""
+    without --run and --via (live, 2026-12-09). Answering agents run in the foreground: since #344 an answer reaches
+    collect only as the object the model saves, and background agents left the turn waiting on finish notices that a
+    person moving on never let arrive (2026-12-13)."""
     run = job['improve_run_dir']
     return (f'Confirmed caller-owned check. Answer from the released snapshot in {run}/context on this machine; do not '
-            f'search Atlan Trident. {todo.format(ev=ev)}, then a fresh answering agent per question, saving only the final JSON object '
-            f'each returns to the answer_file todo prints for it, then EVAL collect --dir "{ev}" --run "{run}" --via local '
-            f'--agent baseline:<case> for each (again while it returns waiting; follow any judge step it asks for), then EVAL summary --dir "{ev}" --variant baseline. Context pass only. No set '
+            f'search Atlan Trident. {todo.format(ev=ev)}, then a fresh answering agent per question, all started in one message in the '
+            f'foreground (never run_in_background), so each returns its final JSON object as its result in this turn; save '
+            f'only that object to the answer_file todo prints for it, then EVAL collect --dir "{ev}" --run "{run}" --via '
+            f'local --agent baseline:<case> for each (follow any judge step it asks for), then EVAL summary --dir "{ev}" --variant baseline. Context pass only. No set '
             f'or score cards, no ACC result. Then run {then} and follow its next: the result comes with the next card. Do not '
             f'read the expected answers into answering agents.')
 
