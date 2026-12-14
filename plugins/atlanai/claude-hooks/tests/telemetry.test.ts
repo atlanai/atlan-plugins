@@ -583,5 +583,13 @@ describe('a skill installed from the Atlan registry', () => {
     track($, telemetry, 'install_active', { surface: 'terminal', interactive: true })
     await flush($, telemetry)
     expect(sent[0]!.body.batch.map(message => message.event)).toEqual(['plugin_install_active'])
+    // An engine that cannot say where the session is loses that skill's run, not the batch.
+    const lost = inProject()
+    ;(lost.$ as unknown as { session: { cwd: () => never } }).session.cwd = () => { throw new Error('no folder') }
+    const other = createTelemetry(ON)
+    trackSkill(lost.$, other, 'quarterly-forecast', 'agent')
+    track(lost.$, other, 'install_active', { surface: 'terminal', interactive: true })
+    await flush(lost.$, other)
+    expect(lost.sent[0]!.body.batch.map(message => message.event)).toEqual(['plugin_install_active'])
   })
 })
