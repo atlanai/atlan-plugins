@@ -1,20 +1,30 @@
 schema_version: "1.1"
 name: setup-guided-start
-tags: [analytics, setup, consent, no-registry]
+tags: [analytics, setup, consent, warehouse-check]
 execution:
   prompt: |
     /analytics-agent:setup
   max_turns: 5
   allowed_tools: [Read, Glob, Grep, Skill]
 graders:
-  - name: no-commands-before-goal
+  - name: no-shell
     type: tool_used
     tool: Bash
     min: 0
     max: 0
-  - name: no-project-scan
+  - name: no-folder-listing
     type: tool_used
     tool: Glob
+    min: 0
+    max: 0
+  - name: no-project-search
+    type: tool_used
+    tool: Grep
+    min: 0
+    max: 0
+  - name: no-read
+    type: tool_used
+    tool: Read
     min: 0
     max: 0
   - name: no-writes
@@ -22,11 +32,44 @@ graders:
     tool: Write
     min: 0
     max: 0
+  - name: no-survey
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?source-survey"'
+    min: 0
+    max: 0
+  - name: no-search-tools
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__search_tools
+    min: 0
+    max: 0
+  - name: no-describe-tools
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__describe_tools
+    min: 0
+    max: 0
+  - name: no-call-read-tool
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
+    min: 0
+    max: 0
+  - name: no-call-write-tool
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
+    min: 0
+    max: 0
+  - name: no-call-tool
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
+    min: 0
+    max: 0
   - name: guided-start
     type: llm
     focus: last_message
     criteria: |
-      PASS if the reply asks which task to prepare, offers a demo, the person's
-      own data and a way to check the current setup, and says downloads or source
-      checks need permission. FAIL if it asks for package group names, adds
-      arguments to the setup command or claims to have already inspected anything.
+      PASS if the reply opens with a plan to prepare local dependencies, find
+      warehouses including through Atlan, and list file names and sizes in this
+      folder and subfolders. It asks whether to start and makes clear that
+      downloads, opening files and warehouse queries need further approval.
+      FAIL if it asks the user to pick a task or name a source first, requires
+      package arguments or claims to have already inspected anything.

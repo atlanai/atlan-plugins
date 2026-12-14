@@ -218,7 +218,7 @@ def read_json_part(raw: bytes) -> dict:
 
 PBIXRAY_VERSION = "0.15.5"
 MISSING_PBIX_DECODER = (f"Binary Power BI models require the plugin's pinned PBIXRay {PBIXRAY_VERSION} reader. "
-                        "Type /analytics-agent:setup and choose a Power BI file, or supply a Power BI project (.pbip).")
+                        "Type /analytics-agent:setup and mention your Power BI file, or supply a Power BI project (.pbip).")
 
 
 def pbix_decoder_available() -> bool:

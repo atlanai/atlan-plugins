@@ -17,7 +17,7 @@ your data, before you keep them on this machine or save them to share with your 
 
 ## Quick start
 
-1. [Enable the plugin](#install), then run `/analytics-agent:setup` and choose what you want to do.
+1. [Enable the plugin](#install), then run `/analytics-agent:setup` and review the plan.
 2. Start the skill for what you want to do:
 
    | You want to | Claude Code | Codex | Or say |
@@ -54,7 +54,7 @@ Two fictional companies, with made-up data, ship with the plugin. Each sample bu
 
 | Skill | Use it to | Try |
 |---|---|---|
-| `setup` | Check what your task needs and get ready to start | *"Guide me through getting Analytics Agent ready."* |
+| `setup` | Find warehouses and files and prepare local dependencies | *"Show me the plan for preparing Analytics Agent and finding my data sources."* |
 | `analytics-demo` | Build your agent on made-up data, step by step | *"Show me how this works on a sample use case."* |
 | `analytics-build` | Build your agent on your own data, step by step | *"Set up this project so I can ask questions about its data."* |
 | `source-survey` | See what data, dashboards and past queries you can build from | *"Tell me what this folder's dashboards and past queries cover."* |
@@ -80,21 +80,21 @@ Claude Code shows build progress in its task list or, where unavailable, one lin
 Type `/analytics-agent:setup` in Claude Code or select `$setup` in Codex. In other hosts,
 select Analytics Agent Setup. No arguments are needed.
 
-1. **Tell it what you want to do.** Try the demo without an account, describe your data
-   or check your existing setup offline. For example, "I have a Power BI file and use
-   Snowflake through Atlan." You can skip source checks.
-2. **Review what is missing.** Setup checks local tools for that task. If anything is
-   missing, it explains why and asks before downloading. Only after you approve, `uv` fetches
-   missing packages from PyPI, checks the pinned versions and hashes, caches them on this
-   computer and verifies they load offline. You can decline and come back later.
-   Setup remembers which tools worked, including tools already cached on this computer.
-3. **Start or resume your task.** Setup tells you what is ready and where to continue.
-   Run the same setup again to add a source or recover after a cache cleanup.
+1. **Review the plan.** Setup explains which dependencies Analytics Agent needs and
+   how it will find warehouses and files. Choose **Start setup** to continue, narrow
+   the check to one folder or task, or choose **Not now** to stop.
+2. **See what is available.** Once you agree, setup looks for warehouse connections
+   here and through Atlan, lists supported files by name and size in the current project
+   folder and its subfolders, and checks local dependencies offline. The only lookup
+   sent to Atlan is a generic search for warehouse connectors. For the demo alone,
+   say "Just the demo" to skip the survey. The demo needs no account.
+3. **Prepare missing tools.** Setup explains what is missing and asks before downloading.
+   Only after you approve, `uv` fetches missing packages from PyPI, checks the pinned
+   versions and hashes, caches them on this computer and verifies they load offline.
+   Setup remembers which tools worked. Run setup again to add a source or repair the cache.
 
-Source checks are optional and need separate approval. You can list names of visible
-connections, list supported files and their sizes in a folder and its subfolders, or
-test one existing warehouse connection with `SELECT 1`. A successful test shows that
-the warehouse responds. Reading tables or opening files needs a separate request.
+Listing a connection does not test it. Opening a file, testing a warehouse with
+`SELECT 1` or reading tables each needs your permission.
 
 The first row below is shared by all tasks. Work on your own data also includes DuckDB.
 Power BI workspace support includes the file reader. Direct PostgreSQL access also needs
@@ -140,8 +140,9 @@ This plugin has no hooks and ships no executable binaries.
   Python, builds packages from source or creates a project virtual environment.
   Network access for warehouses, Atlan Trident and other selected services is separate.
   The plugin can use your existing `atlanai`, `snow` and `databricks` tools when you choose them.
-- **Connections** are yours to choose. Listing available names does not test them. Approve
-  each source check separately. Local tasks skip remote discovery. You choose before a new
+- **Connections** are yours to choose. Approve the setup survey before it lists
+  sources. Connection tests require separate approval. Local-only tasks skip remote
+  discovery. You choose before a new
   sign-in or a switch to another service.
   If a bundled helper is missing, refresh the plugin.
 - **Reads:** the sources you pick, your warehouse through read-only statements (SELECT, WITH, SHOW

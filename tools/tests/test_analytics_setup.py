@@ -239,7 +239,7 @@ class SetupBoundary(unittest.TestCase):
             if SKILL not in path.parents:
                 self.assertNotIn("scripts/prepare.py", path.read_text(encoding="utf-8"), path)
 
-    def test_setup_starts_with_a_task_and_never_requires_an_argument(self):
+    def test_setup_opens_with_one_plan_and_never_requires_an_argument(self):
         readme = (PLUGIN / "README.md").read_text()
         self.assertIn("Type `/analytics-agent:setup`", readme)
         self.assertNotIn("`core`", readme)
@@ -249,9 +249,29 @@ class SetupBoundary(unittest.TestCase):
                 self.assertNotRegex(path.read_text(), r"/analytics-agent:setup +(?:core|demo|duckdb|pbix|"
                                     r"powerbi|databricks|snowflake|postgres|all|status)\b")
         skill = (SKILL / "SKILL.md").read_text()
-        self.assertLess(skill.index("Try the demo"), skill.index("--check demo"))
-        self.assertLess(skill.index("Wait for an explicit reply"), skill.index("--apply demo"))
-        self.assertIn("download approval never grants source access", skill)
+        plan, flow = skill.split("Shall I start?", 1)
+        for item in ("before any tool call", "dependencies", "warehouse connections",
+                     "name and size", "subfolders", "Atlan", "downloading"):
+            self.assertIn(item, " ".join(plan.split()))
+        self.assertNotIn("Try the demo", plan)
+        self.assertNotIn("prepare.py", plan)
+        self.assertIn("Not now", flow)
+        order = ("setup-survey", "--check duckdb", "Wait for an explicit reply", "--apply duckdb")
+        positions = [flow.index(step) for step in order]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("download approval never grants source access", " ".join(flow.split()))
+
+    def test_setup_survey_is_a_listing_not_a_project_or_warehouse_read(self):
+        survey = PLUGIN / "skills/source-survey"
+        self.assertIn("`setup-survey`", (survey / "SKILL.md").read_text())
+        guide = (survey / "references/discovery.md").read_text()
+        listing = guide.split("## `setup-survey`", 1)[1].split("## `connections`", 1)[0]
+        self.assertIn('--workspace "."', listing)
+        self.assertIn("mcp__search_tools", listing)
+        self.assertIn("Send no local names", listing)
+        self.assertNotIn("mcp__call_", listing)
+        self.assertNotIn("SELECT 1", listing)
+        self.assertNotIn("--run-dir", listing)
 
     def test_import_checks_never_expose_native_module_errors(self):
         def load(module):

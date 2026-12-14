@@ -1,7 +1,7 @@
 interface:
   display_name: "Analytics Agent Setup"
-  short_description: "Check what your task needs and get ready to start"
-  default_prompt: "Use $setup to guide me through getting Analytics Agent ready."
+  short_description: "Find warehouses and files and prepare local dependencies"
+  default_prompt: "Use $setup to show me the plan for preparing Analytics Agent and finding my data sources."
 dependencies:
   tools:
     - type: "mcp"

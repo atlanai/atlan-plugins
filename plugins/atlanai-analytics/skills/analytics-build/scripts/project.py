@@ -34,7 +34,7 @@ import metric_preview
 import progress
 import acquisition
 import auth_recovery
-from source_inventory import discover, source_kind, summarize, SENSITIVE
+from source_inventory import discover, in_credential_folder, source_kind, summarize, SENSITIVE
 from trident.core import digest
 from trident.powerbi_file import inspect_file, measure_type
 import local_data
@@ -1170,7 +1170,12 @@ def main():
         if args.command == 'discover':
             if not args.workspace.strip():
                 raise ProjectError('Select a folder to list sources in.')
-            print(json.dumps(summarize(safe_path(args.workspace))))
+            workspace = safe_path(args.workspace)
+            if workspace.parent == workspace or Path.home().resolve().is_relative_to(workspace):
+                raise ProjectError('Choose a project folder to list sources in. This folder is too broad.')
+            if in_credential_folder(workspace):
+                raise ProjectError('Choose a project folder outside credential folders.')
+            print(json.dumps(summarize(workspace)))
             return 0
         if args.command == 'checklist' and not (args.run_dir and (safe_path(args.run_dir) / 'run.json').is_file()):
             import checklist

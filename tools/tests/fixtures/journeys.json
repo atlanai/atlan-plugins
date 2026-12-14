@@ -1349,34 +1349,56 @@
    "id": "analytics-package-setup",
    "plugin": "atlanai-analytics",
    "skill": "setup",
-   "title": "Prepare the selected packages and verify them offline",
-   "route": "The person starts setup and chooses a demo. Check locally, ask before downloading missing tools, then verify offline. A repeat run uses the cache.",
+   "title": "Approve the source survey, then prepare missing dependencies",
+   "route": "Show the plan and wait. On approval, list supported files through source-survey, look for warehouse connectors through Atlan, then check local tools offline. Ask again before downloading. A repeat run uses the cache.",
    "calls": {
     "cold": [
      {
-      "tool": "scripts/prepare.py",
+      "tool": "scripts/project.py",
       "runner": "local",
-      "args": ["--check", "demo"]
+      "args": ["discover", "--workspace", "\".\""],
+      "via": "source-survey"
+     },
+     {
+      "tool": "mcp__search_tools",
+      "runner": "direct",
+      "args": {"query": "Find warehouse connectors that support read-only SQL queries", "detail": "summary", "limit": 20}
      },
      {
       "tool": "scripts/prepare.py",
       "runner": "local",
-      "args": ["--apply", "demo"]
+      "args": ["--check", "duckdb"]
+     },
+     {
+      "tool": "scripts/prepare.py",
+      "runner": "local",
+      "args": ["--apply", "duckdb"]
      }
     ],
     "warm": [
      {
+      "tool": "scripts/project.py",
+      "runner": "local",
+      "args": ["discover", "--workspace", "\".\""],
+      "via": "source-survey"
+     },
+     {
+      "tool": "mcp__search_tools",
+      "runner": "direct",
+      "args": {"query": "Find warehouse connectors that support read-only SQL queries", "detail": "summary", "limit": 20}
+     },
+     {
       "tool": "scripts/prepare.py",
       "runner": "local",
-      "args": ["--check", "demo"]
+      "args": ["--check", "duckdb"]
      }
     ]
    },
    "budget": {
-    "cold": 2,
-    "warm": 1
+    "cold": 4,
+    "warm": 3
    },
-   "budget_note": "Only local helper calls. No Atlan or warehouse calls.",
+   "budget_note": "Default setup with Atlan available. One generic connector lookup. No warehouse queries or file content reads.",
    "targets": null,
    "measured": null
   },

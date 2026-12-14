@@ -42,6 +42,7 @@ tools. The connection is untested, so I can't confirm access to your tables."
 
 | Operation | Does | Procedure |
 | --- | --- | --- |
+| `setup-survey` | After setup approval, list files and find warehouse connectors without testing them | [Setup survey](references/discovery.md) |
 | `connections` | Only on request, lists visible connection names without testing them | [Connections, discovery and access](references/discovery.md) |
 | `files` | List source names and sizes in one approved folder without opening files | [Folder discovery](references/discovery.md) |
 | `discover` | On a chosen warehouse, for a domain or with none: finds the schemas in use and the tables that matter, reads their columns and returns use cases, each with its tables | [Connections, discovery and access](references/discovery.md) |

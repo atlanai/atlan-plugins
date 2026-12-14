@@ -43,8 +43,9 @@ If a command reports missing `uv` or Python, pause the demo and name the missing
 Do not search for binaries, change `PATH`, install anything or try another executable.
 Resume the same job once the prerequisite is available.
 For missing packages, including a reported refusal, stop before any further calls.
-Say "The demo needs a few local tools to run the sample. Type `/analytics-agent:setup`.
-Choose Try the demo when prompted, then return here and say resume."
+In Claude Code, reply only "The demo needs a few local tools. Type `/analytics-agent:setup`
+and reply 'Just the demo' to the plan. Then come back here and say 'resume' to continue
+the same demo."
 In another host, ask them to select setup. Never add arguments or start setup for them.
 Keep the same job. Do not promise saved progress unless the job confirmed it.
 

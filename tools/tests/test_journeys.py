@@ -124,11 +124,18 @@ class JourneysTest(unittest.TestCase):
                     if runner == "warehouse":
                         continue
                     if runner == "local":
-                        folder = ROOT / "plugins" / j["plugin"] / "skills" / j["skill"]
+                        skills = ROOT / "plugins" / j["plugin"] / "skills"
+                        folder = skills / j["skill"]
+                        instructions = (folder / "SKILL.md").read_text()
+                        base = "<skill-dir>"
+                        if c.get("via") == "source-survey":
+                            self.assertIn("`source-survey`", instructions)
+                            instructions = skill_text(j["plugin"], "source-survey")
+                            folder, base = skills / "analytics-build", "<build-dir>"
                         script = (folder / tool).resolve()
-                        command = f'python3 "<skill-dir>/{tool}" ' + " ".join(c["args"])
+                        command = f'python3 "{base}/{tool}" ' + " ".join(c["args"])
                         if not (script.is_relative_to(folder) and script.is_file()
-                                and script.suffix == ".py" and command in (folder / "SKILL.md").read_text()):
+                                and script.suffix == ".py" and command in instructions):
                             problems.append(f"{where}: expected a bundled helper with the documented arguments")
                         continue
                     if (tool in DIRECT) != (runner == "direct"):

@@ -131,7 +131,7 @@ class EvalPowerBIReaderTest(unittest.TestCase):
                     check.assert_not_called()
                 else:
                     check.assert_called_once_with(["pbix"])
-                    self.assertIn("/analytics-agent:setup and choose a Power BI file", result.fix)
+                    self.assertIn("/analytics-agent:setup and mention your Power BI file", result.fix)
         self.archive(DataModel=b"binary")
         with mock.patch.object(model, "pbix_decoder_available", return_value=True):
             self.assertEqual(doctor.check_powerbi_inputs(self.path).status, doctor.Status.OK)
