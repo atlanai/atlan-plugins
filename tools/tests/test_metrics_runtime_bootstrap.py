@@ -133,9 +133,9 @@ class RuntimeBootstrap(unittest.TestCase):
         cases = [
             (101, "thread 'main' panicked at uv/src/lib.rs:2409:10:\nTokio executor failed", 'uv crashed'),
             (1, "Network connectivity is disabled, but the requested data wasn't found in the cache",
-             'could not reach PyPI'),
+             'could not reach the package source'),
             (1, "Failed to download a wheel: dns error: failed to lookup address information",
-             'could not reach PyPI'),
+             'could not reach the package source'),
             (1, 'The package has no wheels with a matching Python ABI tag', 'no compatible wheel'),
             (2, "Distribution can't be installed because it is marked as `--no-build` but has no binary distribution",
              'no compatible wheel'),
@@ -157,7 +157,7 @@ class RuntimeBootstrap(unittest.TestCase):
             launch.assert_called_once()
             self.assertTrue(launch.call_args.kwargs['capture_output'])
             self.assertEqual(code, 2)
-            self.assertIn('could not reach PyPI', reply['reason'])
+            self.assertIn('could not reach the package source', reply['reason'])
 
     def test_attended_prepare_keeps_sign_in_timeout(self):
         driver.setup(self.root, [])

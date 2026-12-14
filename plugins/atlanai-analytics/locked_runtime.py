@@ -95,16 +95,15 @@ FAILURES = {
     ),
     "runtime_uv_crash": (
         "uv crashed while starting the Analytics Agent tools. "
-        "On macOS with Codex, retry in the sandbox with the verified uv 0.13.13 or a newer compatible version."
+        "Update uv using your environment's approved installation method, then retry."
     ),
     "runtime_network": (
-        "uv could not reach PyPI for an uncached wheel. "
-        "Use an approved sandbox profile that allows pypi.org and files.pythonhosted.org, "
-        "or use a cache with the required wheels."
+        "uv could not reach the package source for an uncached wheel. "
+        "Use an approved connection to the package source or a cache with the required wheels."
     ),
     "runtime_wheel": (
         "A locked dependency has no compatible wheel for this OS, CPU architecture or Python version. "
-        "Retry on a supported combination."
+        "Retry in an environment supported by that feature."
     ),
 }
 
@@ -114,7 +113,7 @@ def failure_code(stderr: str | bytes | None = None) -> str:
     if isinstance(stderr, bytes):
         stderr = stderr.decode("utf-8", errors="replace")
     detail = (stderr or "").lower()
-    if "panicked at" in detail and ("system-configuration" in detail or "tokio executor failed" in detail):
+    if "panicked at" in detail and ("tokio executor failed" in detail or "uv/src/" in detail.replace("\\", "/")):
         return "runtime_uv_crash"
     if any(marker in detail for marker in (
         "no wheels with a matching", "no wheel with a matching", "no compatible wheel",

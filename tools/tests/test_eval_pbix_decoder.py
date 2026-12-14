@@ -94,7 +94,7 @@ class EvalPowerBIReaderTest(unittest.TestCase):
                 self.assertRaises(self.model.ModelUnavailable) as caught:
             self.model.from_pbix(self.path)
         self.assertNotIn("private", str(caught.exception))
-        self.assertIn("could not reach PyPI", str(caught.exception))
+        self.assertIn("could not reach the package source", str(caught.exception))
 
     def test_incomplete_reader_project_asks_to_refresh_without_launching(self):
         self.archive(DataModel=b"binary marker")
