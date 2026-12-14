@@ -2,10 +2,11 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
+
+from tools.tests.analytics_runtime import run_probe
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / 'plugins/atlanai-analytics/skills/analytics-build/scripts'
@@ -49,16 +50,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result.returncode==3,(result.stdout,result.stderr)
     corpus=(run/'query_corpus.jsonl').read_text()
     assert len(corpus.strip().splitlines())==1,corpus
-    assert 'Synthetic Person' not in corpus
+    assert 'synthetic.person@example.com' not in corpus
     for prompt in run.glob('*_prompt.json'):
-        assert 'Synthetic Person' not in prompt.read_text(),prompt.name
+        assert 'synthetic.person@example.com' not in prompt.read_text(),prompt.name
     manifest=(run/'manifest.json').read_text()
-    assert 'dropped_privacy_person_name' in manifest,manifest
+    assert 'dropped_privacy_email' in manifest,manifest
 print('History privacy refusal precedes the first authoring gate')
 '''
-        env = {**os.environ, 'PYTHONPATH': str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/src')}
-        result = subprocess.run([str(Path(RUNTIME) / 'venv/bin/python'), '-c', program],
-                                env=env, capture_output=True, text=True, timeout=50)
+        result = run_probe(program, text=True, timeout=50)
         self.assertEqual(result.returncode, 0, result.stderr)
 
 

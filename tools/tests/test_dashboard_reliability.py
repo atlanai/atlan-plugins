@@ -194,6 +194,14 @@ class PreflightAndErrors(unittest.TestCase):
         self.assertEqual(public_error(sql)['retry'],'after_correction')
 
     @patch('dashboard_preflight.probe')
+    @patch('dashboard_preflight.shutil.which', return_value=None)
+    def test_preflight_only_recommends_a_python_supported_by_the_lock(self, which, probe):
+        probe.return_value = '[3,13,0]'
+        self.assertEqual(dashboard_preflight.python_runtime()['status'], 'needs_setup')
+        probe.return_value = '[3,11,0]'
+        self.assertEqual(dashboard_preflight.python_runtime()['status'], 'available')
+
+    @patch('dashboard_preflight.probe')
     @patch('dashboard_preflight.shutil.which')
     def test_preflight_resolves_python_without_using_default_or_authenticating(self,which,probe):
         which.side_effect=lambda name: '/approved/'+name

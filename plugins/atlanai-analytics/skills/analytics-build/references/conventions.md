@@ -51,7 +51,9 @@ than choosing silently.
 
 ## Safety
 
-- The helpers and the metrics runtime run natively on macOS, Linux and Windows. On Windows,
+- Use local Python 3.11 or 3.12 and `uv` on `PATH`. Helpers load the locked dependencies
+  automatically through normal host controls. The plugin never downloads Python.
+  The helpers run natively on macOS, Linux and Windows. On Windows,
   run every `python3 …` command in these files as `py -3.12 …` (or `py -3.11`, or `python`
   when that is 3.11 or 3.12). Never ask to install WSL or change the operating system.
 - Never read, print or copy `.env` files, key files, keychains or tokens.

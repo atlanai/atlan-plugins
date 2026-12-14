@@ -56,12 +56,12 @@ class EvalPowerBIReaderTest(unittest.TestCase):
 
     def test_missing_decoder_does_not_launch_a_process(self):
         self.archive(DataModel=b"synthetic compressed-model marker")
-        with mock.patch.dict(sys.modules, {"pbixray": None}), mock.patch.object(Path, "home", return_value=self.root), \
+        with mock.patch.object(self.model.locked_runtime.shutil, "which", return_value=None), \
                 mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected setup or download")):
             self.assertFalse(self.model.pbix_decoder_available())
             with self.assertRaises(self.model.ModelUnavailable) as caught:
                 self.model.from_pbix(self.path)
-        self.assertIn("pinned", str(caught.exception).lower())
+        self.assertIn("uv on PATH", str(caught.exception))
 
     def test_isolated_decoder_response_restores_model_types_and_values(self):
         self.archive(DataModel=b"binary marker")
@@ -70,15 +70,39 @@ class EvalPowerBIReaderTest(unittest.TestCase):
         relationship = self.model.Relationship("Orders", "DateKey", "Date", "Key", active=False)
         expected = self.model.Model(tables={"Orders": orders, "Date": self.model.Table("Date")},
                                     relationships=[relationship], origin="pbix")
-        python = self.root / "decoder"
         response = subprocess.CompletedProcess([], 0, json.dumps(asdict(expected)), "")
-        with mock.patch.dict(sys.modules, {"pbixray": None}), \
-                mock.patch.object(self.model, "_decoder_python", return_value=python), \
+        with mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
                 mock.patch.object(subprocess, "run", return_value=response) as run:
             result = self.model.from_pbix(self.path)
         self.assertEqual(result, expected)
         self.assertEqual(result.measure("revenue"), "SUM(Orders[Amount])")
-        self.assertEqual(run.call_args.args[0], [str(python), "-I", "-B", str(MODEL), str(self.path.absolute())])
+        command = run.call_args.args[0]
+        self.assertIn("--frozen", command)
+        self.assertEqual(command[-4:], ["--extra", "pbix", str(MODEL), str(self.path.absolute())])
+        self.assertEqual(run.call_args.kwargs["stderr"], subprocess.PIPE)
+
+    def test_preflight_never_downloads_the_optional_reader(self):
+        with mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
+                mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected reader process")):
+            self.assertTrue(self.model.pbix_decoder_available())
+
+    def test_failed_reader_start_does_not_echo_registry_diagnostics(self):
+        self.archive(DataModel=b"binary marker")
+        response = subprocess.CompletedProcess([], 2, b"", b"private registry detail. Network connectivity is disabled")
+        with mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
+                mock.patch.object(subprocess, "run", return_value=response), \
+                self.assertRaises(self.model.ModelUnavailable) as caught:
+            self.model.from_pbix(self.path)
+        self.assertNotIn("private", str(caught.exception))
+        self.assertIn("could not reach the package source", str(caught.exception))
+
+    def test_incomplete_reader_project_asks_to_refresh_without_launching(self):
+        self.archive(DataModel=b"binary marker")
+        with mock.patch.object(self.model.locked_runtime, "ROOT", self.root), \
+                mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
+                mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected process")), \
+                self.assertRaisesRegex(self.model.ModelUnavailable, "Refresh the plugin"):
+            self.model.from_pbix(self.path)
 
     @unittest.skipUnless(importlib.util.find_spec("sqlglot"), "needs the installed eval engine SQL parser")
     def test_doctor_needs_a_decoder_only_for_an_embedded_binary_model(self):
@@ -98,10 +122,9 @@ class EvalPowerBIReaderTest(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("ATLAN_TEST_ADVENTUREWORKS_PBIX"),
                          "set ATLAN_TEST_ADVENTUREWORKS_PBIX to Microsoft's AdventureWorks Sales.pbix")
-    def test_binary_sample_via_the_installed_decoder(self):
-        # Suppress only this process's optional import so the public reader must go through the decoder runtime.
-        with mock.patch.dict(sys.modules, {"pbixray": None}):
-            self.assertTrue(self.model.pbix_decoder_available(), "the pinned local runtime must be set up")
+    def test_binary_sample_via_the_locked_decoder_offline(self):
+        with mock.patch.dict(os.environ, {"UV_OFFLINE": "1"}):
+            self.assertTrue(self.model.pbix_decoder_available())
             model = self.model.from_pbix(Path(os.environ["ATLAN_TEST_ADVENTUREWORKS_PBIX"]))
         self.assertEqual(model.origin, "pbix")
         self.assertIn("USERELATIONSHIP", model.measure("Sales Amount by Due Date"))

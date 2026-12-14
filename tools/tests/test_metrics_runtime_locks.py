@@ -1,71 +1,122 @@
-"""The metrics runtime downloads only what its shipped hash locks list, at the constraints' versions."""
+"""Verify the Python project shipped with Analytics Agent without contacting a registry."""
+import importlib.metadata
+import os
 from pathlib import Path
 import re
 import sys
+import tomllib
 import unittest
+from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
-sys.path.insert(0, str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generation'))
-from modules.metrics import driver  # noqa: E402
-
-
-def norm(name):
-    return re.sub(r'[-_.]+', '-', name).lower()
-
-
-def requirements(text):
-    """(name, version, marker, hash count) for each requirement in a hash lock."""
-    out = []
-    for block in re.split(r'\n(?=\S)', '\n'.join(l for l in text.splitlines() if not l.startswith('#')).strip()):
-        first = block.split('\n')[0].removesuffix(' \\')
-        m = re.match(r'([A-Za-z0-9._-]+)==(\S+)(?:\s*;\s*(.+))?$', first)
-        assert m, first
-        out.append((norm(m.group(1)), m.group(2), (m.group(3) or '').strip(), block.count('--hash=sha256:')))
-    return out
+PLUGIN = Path(__file__).resolve().parents[2] / 'plugins/atlanai-analytics'
+ENGINE = PLUGIN / 'skills/metrics-generation/modules/metrics/engine'
+SCRIPTS = PLUGIN / 'skills/analytics-build/scripts'
+sys.path.insert(0, str(PLUGIN))
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(PLUGIN / 'skills/metrics-generation'))
+import locked_runtime
+import local_data
+from modules.metrics import driver
 
 
-# The build tools no constraints pin names: hatchling and the packages only it needs.
-BUILD_ONLY = {'hatchling', 'pathspec', 'trove-classifiers'}
-
-class MetricsRuntimeLocks(unittest.TestCase):
+class AnalyticsLock(unittest.TestCase):
     def setUp(self):
-        self.locks = {p.stem: requirements(p.read_text()) for p in sorted((ENGINE / 'locks').glob('*.txt'))}
-        self.pins = {}
+        self.manifest = tomllib.loads((PLUGIN / 'pyproject.toml').read_text())
+        self.packages = tomllib.loads((PLUGIN / 'uv.lock').read_text())['package']
+
+    def test_one_plain_project_and_one_lock(self):
+        self.assertEqual(list(PLUGIN.rglob('pyproject.toml')), [PLUGIN / 'pyproject.toml'])
+        self.assertEqual(list(PLUGIN.rglob('*.lock')), [PLUGIN / 'uv.lock'])
+        self.assertEqual(set(self.manifest), {'project'})
+        project = self.manifest['project']
+        self.assertNotIn('dynamic', project)
+        self.assertEqual(project['requires-python'], '>=3.11,<3.13')
+        for name in ('.venv', '.python-version', 'setup.py', 'uv.toml', 'requirements.txt', 'Dockerfile'):
+            self.assertEqual(list(PLUGIN.rglob(name)), [])
+        self.assertEqual([p['name'] for p in self.packages if p['source'] == {'virtual': '.'}], [project['name']])
+
+    def test_only_locked_and_explicit_features(self):
+        project = self.manifest['project']
+        extras = project['optional-dependencies']
+        self.assertEqual(set(extras), locked_runtime.EXTRAS)
+        self.assertEqual(set(extras) | {'tableau'}, set(driver.FEATURES))
+        self.assertEqual({dep.split('==')[0].lower() for dep in project['dependencies']},
+                         {'jsonschema', 'pyyaml', 'sqlglot'})
+        self.assertEqual(extras['duckdb'], ['duckdb==1.5.6'])
+        pins = {(p['name'], p['version']) for p in self.packages}
+        for dependencies in [project['dependencies'], *extras.values()]:
+            for dependency in dependencies:
+                self.assertIn(tuple(dependency.lower().split('==')), pins)
+
+    def test_every_distribution_has_pypi_wheels_with_hashes_and_ci_versions(self):
+        constraints = set()
         for line in (ENGINE / 'constraints.txt').read_text().splitlines():
-            m = re.match(r'([A-Za-z0-9._-]+)==([^\s;]+)(?:\s*;\s*(.+))?', line)
-            if m:
-                self.pins[(norm(m.group(1)), (m.group(3) or '').strip())] = m.group(2)
+            if m := re.match(r'([\w.-]+)==([^\s;]+)', line):
+                constraints.add((re.sub(r'[-_.]+', '-', m[1]).lower(), m[2]))
+        for package in self.packages:
+            if package['source'] == {'virtual': '.'}:
+                continue
+            name = package['name']
+            self.assertNotIn(name, {'pip', 'setuptools', 'hatchling', 'wheel'})
+            self.assertIn((name, package['version']), constraints)
+            self.assertEqual(package['source'], {'registry': 'https://pypi.org/simple'})
+            self.assertTrue(package['wheels'], name)
+            for item in package['wheels']:
+                self.assertRegex(item['url'], r'^https://files\.pythonhosted\.org/packages/.*\.whl$')
+                self.assertRegex(item['hash'], r'^sha256:[0-9a-f]{64}$')
 
-    def test_every_lock_names_a_set_up_feature(self):
-        self.assertIn('base', self.locks)
-        self.assertLessEqual(set(self.locks) - {'base'}, set(driver.FEATURES))
-
-    def test_every_requirement_is_one_version_with_hashes(self):
-        for lock, reqs in self.locks.items():
-            for name, version, _, hashes in reqs:
-                self.assertGreater(hashes, 0, f'{lock}.txt: {name}=={version} has no hash')
-
-    def test_versions_are_the_constraints_pins(self):
-        # hatchling and what only it needs build the plugin's own packages; constraints.txt does
-        # not pin them.
-        for lock, reqs in self.locks.items():
-            for name, version, marker, _ in reqs:
-                if name in BUILD_ONLY:
-                    continue
-                self.assertEqual(self.pins.get((name, marker)), version,
-                                 f'{lock}.txt: {name}=={version} is not the constraints pin; run tools/lock_metrics_runtime.py')
-
-    def test_base_holds_the_build_tools(self):
-        names = {r[0] for r in self.locks['base']}
-        self.assertLessEqual({'hatchling', 'sqlglot', 'duckdb', 'jsonschema', 'pyyaml'}, names)
-
-    def test_no_lock_installs_setuptools(self):
-        # setuptools adds a startup (.pth) file that runs at every start of the runtime's Python:
-        # the directory refuses a downloaded file that can change later installs.
-        for lock, reqs in self.locks.items():
-            self.assertNotIn('setuptools', {r[0] for r in reqs}, f'{lock}.txt installs setuptools')
+    def test_no_other_installers_or_examples_in_shipped_files(self):
+        installer = re.compile(
+            r"\b(?:uvx|npx)\b|\b(?:pip3?|npm|pnpm|yarn|brew)\s+"
+            r"(?:-{1,2}[\w-]+(?:=\S+)?\s+)*(?:install|sync|add|i|config)\b"
+            r"|\buv\s+(?:sync|add|tool\s+(?:run|install)|python\s+install)\b"
+            r"|\b(?:curl|wget)\b[^\n|]*\|\s*(?:sh|bash|python3?)\b"
+            r"|\b(?:claude|codex)\s+plugin\s+(?:install|add)\b|^# /// script", re.I | re.M)
+        for path in PLUGIN.rglob('*'):
+            if not path.is_file() or '__pycache__' in path.parts or path.suffix in {'.pyc', '.pyo'}:
+                continue
+            if path.name.startswith('.env'):
+                continue
+            try:
+                source = path.read_text(encoding='utf-8')
+            except UnicodeDecodeError:
+                continue
+            source = re.sub(r"""["']\s*,\s*["']""", " ", source)
+            self.assertIsNone(installer.search(source), path)
+            if re.search(r'\buv\s+run\b', source):
+                self.assertEqual(path, PLUGIN / 'locked_runtime.py')
 
 
-if __name__ == '__main__':
-    unittest.main()
+@mock.patch.object(locked_runtime.shutil, 'which', return_value='/usr/bin/uv')
+class Launcher(unittest.TestCase):
+    def test_project_isolated_from_the_working_directory(self, _):
+        script = SCRIPTS / 'local_data.py'
+        args = locked_runtime.command(script, ['--worker'], ['duckdb', 'tableau', 'duckdb'])
+        self.assertEqual(args, ['uv', 'run', '--directory', str(PLUGIN), '--project', str(PLUGIN),
+                                '--frozen', '--isolated', '--no-dev', '--no-build', '--no-config',
+                                '--no-python-downloads', '--extra', 'duckdb', str(script), '--worker'])
+        with mock.patch.dict(os.environ, {'PYTHONPATH': 'elsewhere', 'VIRTUAL_ENV': 'outside'}):
+            env = locked_runtime.environment()
+            self.assertNotIn('PYTHONPATH', env)
+            self.assertNotIn('VIRTUAL_ENV', env)
+            self.assertEqual(env['ATLAN_ANALYTICS_CWD'], os.getcwd())
+
+    def test_refuse_unexpected_scripts_and_features(self, _):
+        with self.assertRaisesRegex(ValueError, 'bundled'):
+            locked_runtime.command(Path(__file__), [])
+        with self.assertRaisesRegex(ValueError, 'feature'):
+            locked_runtime.command(SCRIPTS / 'local_data.py', [], ['--with'])
+
+    def test_sqlite_needs_no_launcher_and_legacy_bindings_cannot_choose_the_executable(self, which):
+        with mock.patch.object(local_data.subprocess, 'run',
+                               return_value=mock.Mock(stdout='{"status":"ok"}', returncode=0)) as call:
+            local_data._call_worker({'path': 'sample.sqlite', 'python': 'stale/venv/bin/python'}, {}, 5)
+        self.assertEqual(call.call_args.args[0][0], sys.executable)
+        which.assert_not_called()
+
+    def test_duckdb_falls_back_to_the_locked_project(self, _):
+        with mock.patch.object(importlib.metadata, 'distributions', return_value=[]):
+            for script in ('local_prepare.py', 'local_data.py'):
+                command, env = local_data.worker_command(SCRIPTS / script, 'db.duckdb')
+                self.assertEqual(command[-4:], ['--extra', 'duckdb', str(SCRIPTS / script), '--worker'])
+                self.assertNotIn('PYTHONPATH', env)

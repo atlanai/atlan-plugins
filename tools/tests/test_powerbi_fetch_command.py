@@ -132,10 +132,15 @@ class OneCommand(unittest.TestCase):
             self.fetch(self.fake_invoke(), sign_in='device')
 
     def test_a_runtime_with_more_features_is_reused_as_built(self):
-        self.root.mkdir()
-        (self.root / 'runtime.json').write_text(json.dumps({'features': ['powerbi', 'snowflake']}))
-        _, setup = self.fetch(self.fake_invoke())
-        setup.assert_called_once_with(self.root, ['powerbi', 'snowflake'])
+        receipt = {'module': 'metrics', 'commit': 'test', 'source_sha256': 'test',
+                   'features': ['duckdb', 'powerbi', 'snowflake']}
+        driver.write(self.root / 'runtime.json', receipt)
+        with (mock.patch.object(driver, 'snapshot', return_value=({'commit': 'test'}, 'test')),
+              mock.patch.object(driver.locked_runtime, 'preflight', return_value=None),
+              mock.patch.object(driver, 'invoke', self.fake_invoke())):
+            _, code = driver.fetch_powerbi(self.root, self.run_dir, CANONICAL, 'snowflake', 'm')
+        self.assertEqual(code, 3)
+        self.assertEqual(json.loads((self.root / 'runtime.json').read_text()), receipt)
 
     def test_a_blocked_setup_is_returned_as_it_is(self):
         blocked = {'status': 'BLOCKED', 'reason': 'synthetic'}
@@ -145,11 +150,22 @@ class OneCommand(unittest.TestCase):
                              (blocked, 2))
         self.assertEqual(self.calls, [])
 
+    def test_workspace_extractor_keeps_link_output_and_auth_mode_as_arguments(self):
+        link = f'https://app.powerbi.com/groups/{WS}'
+        ready = {'status': 'ready', 'runtime': str(self.root)}
+        for mode in ('browser', 'device', 'certificate', 'managed-identity'):
+            options = [link, '--with-model', '--out', str(self.run_dir.parent / 'export folder'), '--auth', mode]
+            with (self.subTest(mode=mode), mock.patch.object(driver, 'setup', return_value=ready) as setup,
+                  mock.patch.object(driver, 'invoke', return_value=(None, 3)) as invoke):
+                code = driver.main(['--runtime', str(self.root), 'powerbi-extract', *options])
+                self.assertEqual(code, 3)
+                setup.assert_called_once_with(self.root, ['powerbi'])
+                invoke.assert_called_once_with(self.root, 'powerbi-extract', ['--extract-args', *options])
+
     def test_the_command_line(self):
         fetch = mock.Mock(return_value=({'status': 'paused'}, 3))
         out = io.StringIO()
-        with mock.patch.object(driver, 'fetch_powerbi', fetch), mock.patch.object(sys, 'stdout', out), \
-                mock.patch.object(driver, 'SUPPORTED_PYTHON', (tuple(sys.version_info[:2]),)):
+        with mock.patch.object(driver, 'fetch_powerbi', fetch), mock.patch.object(sys, 'stdout', out):
             code = driver.main(['--runtime', str(self.root), 'powerbi-report', '--link', CANONICAL,
                                 '--run', str(self.run_dir), '--dialect', 'snowflake', '--model', 'm',
                                 '--feature', 'snowflake'])

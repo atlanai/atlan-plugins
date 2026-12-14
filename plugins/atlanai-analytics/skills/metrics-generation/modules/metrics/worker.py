@@ -14,7 +14,7 @@ import traceback
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from driver import ordinary, snapshot, write
+from driver import locked_runtime, ordinary, runtime_features, snapshot, write
 from terminal_io import Transcript, relaying, run as run_with_terminal
 
 
@@ -95,14 +95,15 @@ def engine_identity():
     data, sha = snapshot()
     for name, item in data['files'].items():
         if name.startswith('src/metrics_agent/'):
-            installed = package / name.removeprefix('src/metrics_agent/')
-            if not installed.is_file() or digest(installed) != item['sha256']:
+            source = package / name.removeprefix('src/metrics_agent/')
+            # The driver hashes UTF-8 text with normalized newlines, including on Windows.
+            if not source.is_file() or source.read_text(encoding='utf-8') != item['text']:
                 raise ValueError('The metric tools on this machine were changed. I\'ll set up a fresh copy.')
     return data['commit'], sha
 
 
 def discover():
-    from metrics_agent import setup
+    from metrics_agent import interview as setup
     from metrics_agent import plugs
     detected = setup.detect()
     return {'status': 'ok', 'module': 'metrics', 'plugs': plugs.listing(),
@@ -140,12 +141,12 @@ def optional_readers_missing(doc):
         from metrics_agent import readers
         path = Path(str(bi)).expanduser()
         if readers.model_gap(path) is None and importlib.util.find_spec('pbixray') is None:
-            out.append(f'Reading {path.name} needs an add-on that isn\'t installed.')
+            out.append(f'Reading {path.name} needs the pbix feature. Run metrics setup with --feature pbix.')
     return '\n'.join(out)
 
 
 def prepare(run, config, runtime, approval_mode='auto', carry_from=None):
-    from metrics_agent import setup
+    from metrics_agent import interview as setup
     run, config = ordinary(run), ordinary(config)
     doc = local_config(config)
     if (run / 'module.json').exists():
@@ -347,7 +348,7 @@ def advance(run, runtime, model):
     run, receipt = state(run, runtime)
     env = dict(os.environ, METRICS_AGENT_MODEL=model)
     # Never pass publishing flags or a second interview. Upstream owns stage order and resume.
-    proc = run_with_terminal([sys.executable, '-m', 'metrics_agent.cli', 'run', '--run', str(run),
+    proc = run_with_terminal([sys.executable, '-P', '-m', 'metrics_agent.cli', 'run', '--run', str(run),
                               '--config', str(run / 'run.yml')], env=env)
     log = run / 'engine.log'
     ordinary(log)
@@ -408,16 +409,31 @@ def own_message(exc):
 
 
 def main():
+    locked_runtime.restore_cwd()
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=('discover', 'stage-input', 'prepare', 'advance', 'status', 'parity-plan', 'export'))
+    parser.add_argument('--feature', action='append', default=[])
+    parser.add_argument('--extract-args', nargs=argparse.REMAINDER)
+    parser.add_argument('command', choices=('discover', 'stage-input', 'prepare', 'advance', 'status', 'parity-plan',
+                                             'export', 'powerbi-extract'))
     for name in ('runtime', 'run', 'config', 'model', 'context', 'parity', 'source', 'destination', 'source-id', 'carry-from'):
         parser.add_argument('--' + name)
     parser.add_argument('--approval-mode', choices=('ask', 'auto'), default='auto')
     args = parser.parse_args()
     runtime = ordinary(args.runtime)
     try:
+        from bundled_engine import activate
+        features = runtime_features(runtime, snapshot()[1])
+        if args.feature != features:
+            raise ValueError('The selected metric tools changed. Start this step again.')
+        activate(features)
         engine_identity()
         code = 0
+        if args.command == 'powerbi-extract':
+            if 'powerbi' not in features or not args.extract_args:
+                raise ValueError('Select the Power BI connector and provide a workspace link.')
+            from metrics_agent_powerbi import pbi_definition_extract as extractor
+            sys.argv = [extractor.__file__, *args.extract_args]
+            return extractor.main()
         if args.command == 'discover':
             result = discover()
         elif args.command == 'stage-input':

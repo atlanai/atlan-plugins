@@ -7,13 +7,11 @@ The owned metrics-agent module drives source processing, compilation, verificati
 `ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics --runtime <runtime>`. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 On Windows, start it with `py -3.12` (or `py -3.11`) instead of `python3`. The runtime runs
 natively there; never ask to install WSL.
-Keep the runtime outside the installed plugin and any generated agent package. For local
-setup, use durable `.atlan-analytics/runtime/` inside the authorized project, or an already
-permitted cache. Never choose an OS/session scratch directory: the saved executor must remain
-usable after this chat ends. Reuse a compatible pinned runtime rather than reinstalling it.
-A runtime built by another plugin version, or with other features, is refused, and the refusal's
-`fix` names the folder to set up instead (`runtime-<commit>` beside it). Use that folder and
-leave the old one for the projects built with it.
+Use `.atlan-analytics/runtime/` inside the authorized project or another permitted durable
+folder outside the plugin and any generated agent package. The folder stores a setup record
+for this plugin version and its selected features, plus a copy of the engine source. Keep it for later runs. Always invoke
+`ENGINE` with the normal Python command above. No interpreter is stored in the folder.
+Setup can add features to an existing record. If its version is incompatible, follow the refusal's `fix` and leave the old record intact.
 The module source lives under `modules/metrics/engine/`. This plugin owns its source changes and tests. Runtime identity hashes the current source.
 
 This procedure requires the complete Analytics plugin, including its `modules/` folder. A
@@ -38,29 +36,21 @@ Use the conversation and project state to fill known settings. Discover missing 
 from `ENGINE discover`: the maintained plugs declare capabilities, custody, credential routes
 and setup questions. It reports variable names, never credential values.
 
-The core runtime supports query-history files, column-schema files, SQLite and DuckDB verification and
-the installed Power BI/Tableau readers. Add only needed features: `snowflake`, `powerbi`,
-`tableau`, `databricks`, `postgres`, or `pbix`. These install the maintained plug packages or
-optional binary reader. A new source is a registered plug/reader, never a core edit.
-A source the person named needs its feature: for a Power BI link that is `powerbi`, set up as
-part of this procedure rather than skipped in favour of a browser capture.
+Use `ENGINE setup` through the host's normal permission controls when the setup record is
+missing or a new feature is needed. For the bundled samples, use `ENGINE setup --demo` to run on built-in SQLite.
+Normal setup includes DuckDB support. Both routes support query-history and column-schema files.
+For a direct source, add one `--feature <name>` per required reader, choosing from `snowflake`,
+`powerbi`, `tableau`, `databricks`, `postgres` and `pbix`. Use `powerbi` for a Power BI link
+and `pbix` for embedded binary models. The `postgres` reader also needs system `libpq`.
 
-If the runtime is absent, announce its isolated, constrained initialization ("First I'll set
-up the tools that build metrics. They stay on this machine and are reused next time.") and run
-`ENGINE setup` as part of the requested workflow through the host permission controls, with one
-`--feature <name>` per required feature. It installs no Trident writer, glossary writer,
-observer or model SDK. Do not install everything to answer a local-file request.
-What it installs, for a person or a policy that asks before any install: a private Python
-environment in the runtime folder, holding the build tools and their dependencies, each at the
-version and hashes the plugin's lock files pin, binary wheels only, from this machine's own
-package index; the plugin's own packages install from the plugin with no index; nothing outside
-that folder changes. Say that; never read the plugin's own files
-to find it out.
+Use local Python 3.11 or 3.12 and `uv` on `PATH`. Announce once that `uv` downloads and
+caches missing libraries. It uses the plugin's `pyproject.toml` and `uv.lock`, checks wheel
+hashes and runs the bundled source in isolation. It never downloads Python or builds from source.
 
 An MCP tool visible in chat is not an installed input plug. Capture evidence through that
 authorized tool into the core's common file formats and use `local-files`, preserving custody
-sidecars. For BI, use the pinned capture instructions under the runtime's `source/skills/`
-when available, or deliver original definition files. Do not invent metadata from screenshots.
+sidecars. For BI, follow the [bundled capture instructions](dashboard-agent.md)
+or deliver original definition files. Do not invent metadata from screenshots.
 Live SQL verification requires a plug's actual SqlRunner. With only a chat SQL tool, verify
 separately and report it separately; never claim the engine executed those checks.
 
@@ -145,7 +135,7 @@ when no direct connector is configured.
 
 ### Direct Databricks history and verification
 
-The `databricks` feature installs the maintained `databricks-direct` package for native
+The `databricks` feature selects the bundled `databricks-direct` connector for native
 history, column metadata and read-only SQL checks. Reuse the selected workspace URL to derive
 its numeric `workspace_id`; retain the warehouse host and HTTP path as non-secret connection
 metadata. Discover and reuse an accessible SQL warehouse before asking the customer for those
@@ -228,8 +218,7 @@ names; set `bi` to one `.pbip`.
 
 Run `ENGINE prepare --run <engine-dir> --config <private-config> --approval-mode auto`.
 It runs the maintained configuration and plug checks, without the terminal interview.
-Resolve only returned missing requirements. A `.pbix` that needs an add-on needs the `pbix`
-feature. Save `module: metrics`, runtime path, run path
+Resolve only returned missing requirements. Use the `pbix` feature for an embedded binary model. Save `module: metrics`, runtime path, run path
 and source revision in project state. The engine manifest owns stage progress; do not mirror it.
 For a setup project, record its within-run engine directory with `PROJECT use-engine <dir>`.
 The native journey then retains the provisional sample on resume without another path prompt.
@@ -261,7 +250,7 @@ remain available for unattended execution. Power BI refuses a person's sign-in w
 terminal nor its one command is running it. Do not fabricate a terminal, or run that command, in an unattended job to bypass that check.
 
 Power BI also supports explicit certificate and managed-identity routes and renews acquired
-tokens during a fetch. See the installed plug README for the required environment variables.
+tokens during a fetch. See the bundled plug README for the required environment variables.
 Supplied access tokens must be replaced externally when they expire.
 
 Tableau's native routes (personal access token, connected-app JWT, supplied JWT/UAT and username/password) read

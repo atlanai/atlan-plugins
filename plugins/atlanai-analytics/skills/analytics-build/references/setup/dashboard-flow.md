@@ -21,7 +21,7 @@ made, and they can trust what they see. Every rule below serves that.
 - 5. Add past queries: the person's choice
 - 6. Choose where to store your context
 - Background helpers do the work; this session talks
-- The reader install
+- Select the reader
 - Written for a first-time builder
 
 ## The checklist: eleven items
@@ -72,12 +72,10 @@ estimate once the count going into it is known ("about 4 min").
 The scope is chosen before anything is checked, so item 3 inspects only what the person cares
 about.
 
-1. **Start the reader install** the moment the link's host or the file's extension says Power
-   BI, before any question: see [the reader install](#the-reader-install). For a Power BI
-   report link, step 2's command installs it too: start that instead.
+1. **[Select the reader](#select-the-reader)** for the link or file the person supplied.
 2. **Sign in** where the link needs it, as [the interview](intent.md#a-link-that-needs-sign-in)
    says. Signing in is a conversation moment, so this session runs it, not a background helper.
-   For a Power BI report link it is one command that also installs the reader, fetches the
+   For a Power BI report link it is one command that selects the reader, fetches the
    report and translates its tiles: `ENGINE powerbi-report` with `--run <run-dir>/engine`, as
    [the metrics module](../../../metrics-generation/references/metrics-engine.md#power-bi-from-a-report-link)
    says. This session starts it as a background command (in Claude Code, Bash with
@@ -91,9 +89,9 @@ about.
    Power BI report link, step 2's command already fetched it. The sign-in was said when it
    happened (the wait's `signed_in` line); when the command exits, the first thing is one chat
    line, before any other call: "Your report is read. Here's what it holds." Then `PROJECT tiles --engine-dir engine` gives the
-   pages and their tile counts. Any other link is fetched with the runtime's own Python, which
-   has the reader installed: `<runtime>/venv/bin/python -m metrics_agent_powerbi.pbi_definition_extract
-   <link> --with-model --out <run>/pbi`. Then `PROJECT survey <run>/pbi` creates the run (every
+   pages and their tile counts. For a Power BI workspace link, use
+   `ENGINE powerbi-extract "<link>" --with-model --out "<absolute-run>/pbi"`.
+   Then `PROJECT survey <run>/pbi` creates the run (every
    `PROJECT journey` record needs it, so the survey comes first), and `PROJECT pages <run>/pbi`
    lists the report's pages in order, each with its tile count and whether it is hidden. The
    build's BI input is then `powerbi-fabric` with `"bi": "<run>/pbi"`, the copy already fetched. A fetch of
@@ -325,7 +323,7 @@ following helpers and the build's wait, drawing chips and cards, and the `PROJEC
 Everything else runs in background helpers (in Claude Code, a background subagent per piece of
 work), several at once where the work splits:
 
-- installing the reader, fetching the workspace and staging the chosen report;
+- selecting the reader, fetching the workspace and staging the chosen report;
 - the checks in item 3, the build's preparation and its translation included;
 - every generation step: each written step as [drafts as they land](progress.md#drafts-as-they-land)
   describes. The review of the translations and the links between metrics are the two written
@@ -358,17 +356,14 @@ session starts a fresh helper on the rest: the saved batches say where to pick u
 A host with no background helper does the same work in this session and still shows only the
 lines above.
 
-## The reader install
+## Select the reader
 
-Start installing the Power BI reader as soon as the link is recognised as Power BI, in a
-background helper, while item 2's questions are asked: `ENGINE setup` with `--feature powerbi`
-and the warehouse's own feature, as [the metrics module](../../../metrics-generation/references/metrics-engine.md)
-says. First reuse a compatible runtime: one under `.atlan-analytics/` built for this plugin
-version with those features, or the folder a refusal's `fix` names. Say one line while it
-installs: "Installing a Power BI reader on this machine so I can read your report. About a
-minute; then I'll list its pages."
-For a Power BI report link, the sign-in command in section 1 installs the reader itself, so no
-separate install starts.
+For a Power BI report link, `ENGINE powerbi-report` selects the reader. For a workspace link,
+`ENGINE powerbi-extract` does the same. Add only the required warehouse feature as described in
+[the metrics module](../../../metrics-generation/references/metrics-engine.md).
+For a binary `.pbix`, the dashboard reader loads PBIXRay on demand. For a standalone
+inventory, use the [inspector](../../scripts/dashboard_runtime/scripts/inspect_powerbi.py)
+as described in [Binary Power BI files](../setup.md#binary-power-bi-files).
 
 ## Written for a first-time builder
 

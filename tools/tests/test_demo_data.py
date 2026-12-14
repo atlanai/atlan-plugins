@@ -361,6 +361,22 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(started['next'], {'kind': 'command', 'run': 'source add --sample yard'})
         self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
 
+    def test_sample_records_versioned_runtime_without_persisting_a_python_path(self):
+        kit.job.start(self.folder, SKILL / 'flow.json', SAMPLES)
+        kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
+        kit.questions.choose(self.folder, 'demo.setup.ready_to_build.start')
+        runtime = str(self.folder / '.atlan-analytics/runtime-aaaaaaaaaaaa')
+        ready = {'status': 'ready', 'runtime': runtime}
+        with mock.patch.object(kit.job, 'run', return_value=ready) as setup, \
+                mock.patch.object(kit.source, 'project', return_value={'run_dir': str(self.folder)}) as project, \
+                mock.patch.object(kit.source, 'requests', return_value={'prepare': 'request', 'database': 'db', 'schema': 's'}), \
+                mock.patch.object(kit.source, 'chip', return_value={}), mock.patch.object(kit.source, 'reply'):
+            kit.source.add_sample(self.folder, 'yard')
+        self.assertEqual(setup.call_args.args[0][-3:], ['setup', '--new-run', '--demo'])
+        project.assert_any_call(str(self.folder), 'prepare', 'request')
+        self.assertNotIn('python', kit.job.load_job(self.folder))
+        self.assertEqual(kit.job.load_job(self.folder)['runtime'], runtime)
+
     def test_a_samples_own_words_come_from_its_demo_json_by_field(self):
         # PR 270 design review #6: the toolkit named the welcome as a text source of its own; the text is the sample's.
         sample = json.loads((SKILL / 'assets/yard/demo.json').read_text())

@@ -306,15 +306,16 @@ def mod_outputs(source: dict, mod: dict) -> dict[str, dict]:
 
 
 def addon_readme(source: dict, addon: dict) -> str:
-    plugin, market = source["plugin"], source["marketplace"]["name"]
+    plugin = source["plugin"]
     slug = github_slug(plugin["repository"])
     installs = f", `{plugin['name']}` and the native Analytics view" if addon.get("claude_companions") else f" and `{plugin['name']}`"
     view_note = "No separate view installation is needed in Claude Code Desktop or CLI.\n" if addon.get("claude_companions") else ""
     view_note += addon.get("install_note", "").strip() + "\n" if addon.get("install_note") else ""
     view_privacy = "The included Claude view uses native presentation hooks to display saved progress and prepare chat requests.\n" if addon.get("claude_companions") else ""
     usage_privacy = (
-        f"Its helpers report usage events through an Atlan host to Segment, as `{plugin['name']}` does and under the same switches: which stage a run\n"
-        "reached, which choices were made, and counts. Never a metric's or source's name, a question, an answer or SQL.\n"
+        "Helpers report usage events through Atlan to Segment. These include stages, choices, counts, host,\n"
+        "OS, plugin version, a random installation ID and, when available, a hashed run ID and the Atlan\n"
+        "MCP session ID. Events exclude metric and source names, questions, answers and SQL.\n"
         f"`ATLAN_PLUGIN_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off, and the [`{plugin['name']}` README](../{plugin['name']}/README.md#usage-telemetry) lists every event.\n"
     ) if addon.get("telemetry_dir") else ""
     readme = addon["readme"]
@@ -376,18 +377,9 @@ def addon_readme(source: dict, addon: dict) -> str:
 
 ## Install
 
-| Host | Install |
-|---|---|
-| Claude Code | `claude plugin install {addon['name']} --marketplace {slug}` installs Analytics{installs} |
-| Codex | `codex plugin marketplace add {slug}`, then `codex plugin add {plugin['name']}@{market}`, then `codex plugin add {addon['name']}@{market}` |
-| Cursor | On a Teams or Enterprise plan, an admin adds `https://github.com/{slug}` under **Dashboard**, **Plugins & MCPs**, **Add Marketplace**, **Import from Repo**. Each developer then installs `{plugin['name']}` and `{addon['name']}` from **Customize**. |
-| Cortex Code | Send `/github-plugin-installer https://github.com/{slug}/tree/main/{core_dir(source)}`, then `/github-plugin-installer https://github.com/{slug}/tree/main/{addon_dir(addon)}`, as two messages |
-
-Only Claude Code installs a plugin's dependencies. Elsewhere, install `{plugin['name']}` first. Without
-it, the setup skills show how to install it.
-
-To update, run `claude plugin update {addon['name']}` and restart Claude Code, or in Codex run
-`codex plugin marketplace upgrade {market}`.
+Use your host's plugin manager and the `{slug}` marketplace. In Claude Code, enabling
+`{addon['name']}` brings in Analytics{installs}. In Codex, Cursor or Cortex Code,
+enable `{plugin['name']}` first, then `{addon['name']}`. Use the same manager for updates.
 
 {view_note}
 ## When it goes wrong

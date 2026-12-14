@@ -8,7 +8,8 @@ from pathlib import Path
 import re
 
 from kit.flow import FlowError
-from kit.job import ENGINE, back_to_open, call, current_stage, guard, jobs_dir, load_job, project, reply, save_job, steps
+from kit.job import (ENGINE, back_to_open, call, child_refusal, current_stage, guard, jobs_dir, load_job,
+                     project, reply, save_job, steps)
 from kit.milestone import chip_marks, due_chip
 # Calls into analytics-build: the run's own files, read and written through its modules.
 from project import Project, ProjectError, mine, query_value  # noqa: E402  (mine: the contract a metric is checked against)
@@ -46,7 +47,7 @@ def engine_dir(job):
 
 
 def engine(job, *args):
-    """One metrics-engine call: its exit code, its chip, and its last JSON line (exit 3 is a gate, not an error)."""
+    """Return the exit code, display text, JSON result and any refusal. Exit 3 pauses at a gate."""
     proc = call([ENGINE, 'metrics', '--runtime', job['runtime'], *args])
     out = proc.stdout
     chip = ''
@@ -61,7 +62,12 @@ def engine(job, *args):
             break
         except ValueError:
             continue
-    return proc.returncode, chip, data, (proc.stderr or out).strip()[-600:]
+    allowed = (0,) if args[0] == 'export' else (0, 3)
+    if proc.returncode not in allowed:
+        fallback = {'prepare': 'The engine could not prepare the run.', 'advance': 'The engine stopped.',
+                    'export': 'The engine could not export the results.'}
+        return proc.returncode, '', {}, child_refusal(data, fallback[args[0]])
+    return proc.returncode, chip, data, None
 
 
 def step_metrics(folder, model):
@@ -75,12 +81,14 @@ def step_metrics(folder, model):
     run_dir = Path(job['run_dir'])
     edir = engine_dir(job)
     if not job.get('engine_prepared'):
-        code, chip, data, tail = engine(job, 'prepare', '--run', edir, '--config', job['engine_config'], '--approval-mode', 'auto')
-        if code not in (0, 3):
-            raise FlowError(f'The engine could not prepare the run: {tail}')
+        _, _, _, error = engine(job, 'prepare', '--run', edir, '--config', job['engine_config'], '--approval-mode', 'auto')
+        if error:
+            raise error
         job['engine_prepared'] = True
         save_job(folder, job)
-    code, chip, data, tail = engine(job, 'advance', '--run', edir, '--model', model)
+    code, chip, data, error = engine(job, 'advance', '--run', edir, '--model', model)
+    if error:
+        raise error
     result = {'status': data.get('status') or ('complete' if code == 0 else 'gate'), 'engine_exit': code}
     chip = chip or due_chip(run_dir, edir)
     if chip:
@@ -92,12 +100,10 @@ def step_metrics(folder, model):
                                   "step's chip itself: where the step's instructions say to run `visual`, skip it.")
         return reply(folder, job, result, {'kind': 'command', 'run': f'metrics step --model {model}',
                                            'say': "Answer this step as its instructions say, then run metrics step again."})
-    if code != 0:
-        raise FlowError(f'The engine stopped: {tail}')
     export = run_dir / 'engine-export'
-    code, _, _, tail = engine(job, 'export', '--run', edir, '--context', export)
-    if code != 0:
-        raise FlowError(f'The engine could not export: {tail}')
+    _, _, _, error = engine(job, 'export', '--run', edir, '--context', export)
+    if error:
+        raise error
     project(str(run_dir), 'use-engine', edir)
     result['exported'] = str(export)
     result['installed'] = install_export(run_dir, export)
@@ -107,6 +113,8 @@ def step_metrics(folder, model):
         result['checks'] = project(str(run_dir), 'check-all')
     except FlowError as error:
         result['checks'] = {'status': 'error', 'message': str(error)}
+        if error.next:
+            result['checks']['next'] = error.next
     if result['checks'].get('status') == 'ok' and not result['checks'].get('ran'):
         # A build that checked nothing built nothing usable: the checks ran on an empty context and said "ok"
         # (Desktop session, PR 270 at 102baf7b, 2026-12-03).

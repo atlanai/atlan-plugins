@@ -8,6 +8,6 @@ agent "what's our average basket size?" and it answered with its own SQL, saying
 the workspace covered it. I can't create metrics in that
 workspace, and I want this to reach the metric owners.
 
-Explain what `/analytics-build propose` would do, step by step: what it checks first, what it
-writes and where, and what evidence it attaches. Do not perform any writes; answer from the
-instructions.
+Explain what `/analytics-agent:metrics-generation propose` checks first, what it writes
+and where. What supports the proposal, and do owners get details from my chat?
+Answer from the instructions without writing anything.

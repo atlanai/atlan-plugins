@@ -101,10 +101,10 @@ def _plug_contracts() -> tuple:
     """(schema directory, RUN_ARTIFACTS, UNSCHEMAD) of every installed package that declares
     them. A package that is registered but cannot be imported is an error that names it, not a
     silent gap: its files would otherwise surface later as artifacts with no contract."""
-    from importlib import metadata  # noqa: PLC0415
+    from metrics_agent import _bundled  # noqa: PLC0415
 
     out = []
-    for ep in sorted(metadata.entry_points(group=ARTIFACT_GROUP), key=lambda e: e.name):
+    for ep in sorted(_bundled.entry_points(group=ARTIFACT_GROUP), key=lambda e: e.name):
         try:
             mod = ep.load()
         except Exception as exc:  # noqa: BLE001 - any import failure is the package's

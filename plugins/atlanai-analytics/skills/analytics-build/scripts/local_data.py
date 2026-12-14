@@ -16,7 +16,10 @@ import sys
 import time
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import layout
+import locked_runtime
 
 
 class DataError(ValueError):
@@ -141,15 +144,36 @@ def _batch_queries(queries):
             raise DataError('Use named parameter bindings for each query check.')
 
 
-def _call_worker(binding, request, timeout):
+def worker_command(script, database):
+    """SQLite needs only Python. Use a matching local DuckDB if present or start the locked worker."""
+    local = [sys.executable, '-I', '-B', str(script), '--worker']
+    if Path(database).suffix.lower() != '.duckdb':
+        return local, None
+    from importlib import metadata
+    import sysconfig
+
+    # -I excludes user site packages and the caller's PYTHONPATH.
+    paths = {sysconfig.get_path(key) for key in ('purelib', 'platlib')}
+    if any(dist.version == '1.5.6' for dist in metadata.distributions(name='duckdb', path=list(paths))):
+        return local, None
     try:
-        proc = subprocess.run([binding.get('python') or sys.executable, '-B', __file__, '--worker'],
+        return locked_runtime.command(Path(script), ['--worker'], ['duckdb']), locked_runtime.environment()
+    except ValueError as exc:
+        raise DataError(str(exc)) from None
+
+
+def _call_worker(binding, request, timeout):
+    command, env = worker_command(__file__, binding['path'])
+    try:
+        proc = subprocess.run(command, env=env,
                               input=json.dumps(request), text=True, capture_output=True,
                               timeout=timeout)
     except subprocess.TimeoutExpired:
         raise DataError('Query timed out. Narrow the query or its data scope.') from None
     except OSError:
-        raise DataError('The selected Python runtime is unavailable. Rebind an approved runtime.') from None
+        raise DataError(locked_runtime.failure()) from None
+    if proc.returncode and env is not None:
+        raise DataError(locked_runtime.failure(proc.stderr))
     if proc.returncode or len(proc.stdout) > 4_000_000:
         raise DataError('Local execution failed or exceeded the result limit. Narrow the query.')
     try:
@@ -282,7 +306,7 @@ def worker(request):
     try:
         import duckdb
     except ImportError:
-        raise DataError('DuckDB is unavailable in this Python runtime. Select an existing approved DuckDB runtime.') from None
+        raise DataError(locked_runtime.failure()) from None
     binding = request['binding']
     path = regular_file(binding['path'])
     config = {'enable_external_access': 'false', 'autoload_known_extensions': 'false',

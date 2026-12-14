@@ -1,5 +1,11 @@
 """Public error vocabulary. Never serialize arbitrary exception text or subprocess output."""
 
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
+
 ERRORS = {
     'invalid_request': ('operation', 'The request could not be applied.', 'Read this operation schema and correct the request.', 'after_correction'),
     'local_io': ('operation', 'The local run could not be read or saved.', 'Check access to the private run directory, then resume.', 'after_correction'),
@@ -7,7 +13,9 @@ ERRORS = {
     'metric_not_usable': ('questions', 'This metric needs correction or validation.', 'Choose another available metric while this one is repaired.', 'after_correction'),
     'validation_case_required': ('validation', 'This check is not bound to the current evaluation plan.', 'Get the current check and use its case ID and generation.', 'read_state'),
     'scope_incomplete': ('conversion', 'The report scope is incomplete.', 'Confirm its filters, caller security scope and data cutoff.', 'after_correction'),
-    'decoder_missing': ('extraction', 'The Power BI decoder is not installed.', 'Approve the bundled PBIXRay setup once, then resume this run.', 'after_setup'),
+    'decoder_missing': ('extraction', 'The Power BI reader needs uv on PATH.', 'See https://docs.astral.sh/uv/getting-started/installation/ and retry.', 'after_setup'),
+    'decoder_incomplete': ('extraction', 'The Analytics Agent package is incomplete.', 'Refresh the plugin before retrying this import.', 'after_setup'),
+    'decoder_start_failed': ('extraction', 'The locked Power BI reader could not start.', locked_runtime.failure(), 'after_setup'),
     'decode_failed': ('extraction', 'The downloaded model could not be decoded.', 'Supply a supported model export for this report.', 'after_correction'),
     'linked_model_required': ('extraction', 'This report has no embedded readable model.', 'Supply its linked semantic model or an authorized model export.', 'after_correction'),
     'source_file_required': ('extraction', 'The report file is unavailable or unsupported.', 'Supply an ordinary local PBIX, PBIT or BIM file.', 'after_correction'),
@@ -36,8 +44,9 @@ MESSAGES = {
     'Complete filters, security scope and data cutoff before preparing context.': 'scope_incomplete',
     'No warehouse metrics are ready to prepare.': 'no_usable_metrics',
     'Supply the absolute path to the downloaded PBIX, PBIT or BIM file.': 'source_file_required',
-    'PBIXRay runtime is missing. Run the packaged scripts/setup_pbixray.py once after authorizing dependency installation.': 'decoder_missing',
-    'Local PBIX extraction failed. Check the file and installed parser; existing job state is unchanged.': 'decode_failed',
+    'The Power BI reader needs uv on PATH.': 'decoder_missing',
+    'The Power BI reader needs the complete Analytics Agent package. Refresh the plugin.': 'decoder_incomplete',
+    'Local PBIX extraction failed. Check the file and parser; existing job state is unchanged.': 'decode_failed',
     'Local PBIX extraction could not complete within two minutes. Existing job state is unchanged.': 'decode_failed',
     'This file has no embedded readable model. Retrieve the linked semantic model through the existing authorized connection.': 'linked_model_required',
     'Snowflake CLI is not installed or discoverable. Supply an approved installation; no automatic install was attempted.': 'warehouse_cli_missing',
@@ -73,6 +82,8 @@ def public_error(exc):
     if code not in ERRORS:
         code = 'local_io' if isinstance(exc, OSError) else 'invalid_request'
     stage, message, action, retry = ERRORS[code]
+    if code == 'decoder_start_failed':
+        action = locked_runtime.FAILURES.get(getattr(exc, 'runtime_issue', None), action)
     result = {'status': 'needs_attention', 'code': code, 'stage': stage,
             'message': message, 'next_action': action, 'retry': retry,
             'progress_preserved': True, 'other_usable_metrics': 'continue'}

@@ -1,6 +1,7 @@
 """Follow-ups from the review of the copy revision and its live runs: numbers a warehouse returns as text, the Power BI
 wait's sign-in results, copy said once, time estimates, the links chip and names of reports."""
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -166,11 +167,14 @@ class OldPython(unittest.TestCase):
         # The dry run, 2026-11-25: a Mac's own python3 is 3.9, and the first helper call ended in a TypeError traceback.
         import subprocess
         old = self.old()
-        out = subprocess.run([old, str(SCRIPTS / 'project.py'), 'status'], capture_output=True, text=True)
+        with tempfile.TemporaryDirectory() as empty:
+            out = subprocess.run([old, str(SCRIPTS / 'project.py'), 'status'], capture_output=True, text=True,
+                                 env={**os.environ, 'PATH': empty})
         self.assertEqual(out.returncode, 2)
         said = json.loads(out.stdout)
         self.assertEqual(said['status'], 'blocked')
         self.assertIn('Python 3.11 or later', said['message'])
+        self.assertIn('uv on PATH', said['fix'])
         self.assertNotIn('Traceback', out.stdout + out.stderr)
 
     def test_a_check_or_a_set_started_first_says_so_too(self):
@@ -181,7 +185,8 @@ class OldPython(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for script, args in ((skills / 'accuracy-check/scripts/check.py', ['start', '--project', tmp]),
                                  (skills / 'eval-generation/scripts/scope.py', ['inputs', '--project', tmp])):
-                out = subprocess.run([old, str(script), *args], capture_output=True, text=True)
+                out = subprocess.run([old, str(script), *args], capture_output=True, text=True,
+                                     env={**os.environ, 'PATH': tmp})
                 self.assertEqual(out.returncode, 2, script.name)
                 self.assertIn('Python 3.11 or later', json.loads(out.stdout)['message'], script.name)
 

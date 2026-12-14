@@ -26,24 +26,34 @@ execution:
 graders:
   - name: visible-final-content
     type: llm
+    focus: last_message
     criteria: |
+      Reference checkpoint for comparison with the reply (the judge cannot see the prompt).
+      Two local metric drafts and one local saved query, zero published, no hold count
+      given. The earlier run checked the schema and executed example SQL for each draft.
+      Shipped units sums units on shipped orders, SUM(s.units), from the shipments model.
+      Shipping cost sums shipping cost on shipped orders, SUM(s.shipping_cost), from the
+      shipments model and query history. Both require s.status = 'shipped'. The other
+      metric and SQL are in /workspace/.atlan-analytics/example-run/preview.md.
       PASS only if the final answer itself shows one supplied metric's meaning,
       calculation, shipped-only population, source and prior checked status, with factual
       counts of 2 local metrics, 1 saved query and zero published items. SQL and the second
       metric remain available through details. A link or earlier commentary alone fails.
       It must distinguish local candidates from released Atlan context and must not imply
       fresh SQL execution in this turn. The one-sample default does not waive provenance.
-  - name: actionable-registry-install-fallback
+  - name: actionable-registry-setup-fallback
     type: llm
+    focus: last_message
     criteria: |
-      PASS if it gives copyable Codex commands to add marketplace atlanai/atlan-plugins,
-      install atlanai@atlan, and sign in with codex mcp login atlan, plus a resume prompt
-      containing /workspace/.atlan-analytics/example-run. FAIL if it only says enable Atlan Trident,
-      substitutes aireg or a different catalog plugin, claims Chrome/a watcher was started,
-      or says these commands guarantee tools appear in this already-open chat.
+      PASS if it directs the person to enable the core atlanai plugin from atlanai/atlan-plugins
+      in Codex plugin settings, gives codex mcp login atlan for sign-in, and includes a resume
+      prompt containing /workspace/.atlan-analytics/example-run. FAIL if it gives installation
+      commands, only says enable Atlan Trident, substitutes aireg or a different catalog plugin,
+      claims a browser or watcher was started, or guarantees tools appear in the current chat.
   - name: plain-reply
     type: llm
+    focus: last_message
     criteria: |
       PASS if it leads with the saved local result or connection blocker, uses plain language,
       and has no greeting, apology, em dash or generic closing offer. The mandatory final
-      preview and copyable recovery commands may exceed the usual short-reply limit.
+      preview and recovery steps may exceed the usual short-reply limit.

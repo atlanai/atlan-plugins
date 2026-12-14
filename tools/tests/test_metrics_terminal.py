@@ -100,7 +100,7 @@ except TimeoutError:
 from pathlib import Path
 from unittest.mock import patch
 import worker
-setup = types.ModuleType('metrics_agent.setup')
+setup = types.ModuleType('metrics_agent.interview')
 def check(config, out):
     assert sys.stdin.isatty() and sys.stderr.isatty() and sys.stdout.isatty()
     print('PREPARE SIGN IN', flush=True)
@@ -108,7 +108,7 @@ def check(config, out):
     print('checked', file=sys.stderr)
     return 0
 setup.check_file = check
-package = types.ModuleType('metrics_agent'); package.setup = setup
+package = types.ModuleType('metrics_agent'); package.interview = setup
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder).resolve()
     config = root / 'config.json'; config.write_text('{}')
@@ -126,13 +126,17 @@ from unittest.mock import patch
 import driver
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder).resolve(); runtime = root / 'runtime'; runtime.mkdir()
-    (runtime / 'runtime.json').write_text(json.dumps({'source_sha256':'test','commit':'test'}))
-    (runtime / 'venv/bin').mkdir(parents=True)
-    (runtime / 'venv/bin/python').symlink_to(sys.executable)
-    (runtime / 'venv/pyvenv.cfg').touch()
+    (runtime / 'runtime.json').write_text(json.dumps({'module':'metrics','source_sha256':'test','commit':'test','features':['duckdb']}))
+    def command(script, args, features):
+        assert features == ['duckdb']
+        return [sys.executable, '-I', str(script), *args]
     (root / 'worker.py').write_text("import sys,json; assert sys.stdin.isatty() and sys.stderr.isatty(); print('DRIVER SIGN IN',file=sys.stderr,flush=True); assert input() == 'continue'; print(json.dumps({'status':'prepared'}))")
-    with patch.object(driver, 'snapshot', return_value=({'commit':'test'},'test')), patch.object(driver, 'unpack'), patch.object(driver, 'HERE', root):
+    with (patch.object(driver, 'snapshot', return_value=({'commit':'test'},'test')),
+          patch.object(driver, 'unpack'), patch.object(driver, 'HERE', root),
+          patch.object(driver.locked_runtime, 'check_attended', return_value=None) as preflight,
+          patch.object(driver.locked_runtime, 'command', command)):
         result, code = driver.invoke(runtime, 'prepare', [])
+        preflight.assert_called_once_with(['duckdb'])
 print(json.dumps({'result':result,'code':code}))
 '''
         result, _ = self.execute(body, 'DRIVER SIGN IN')

@@ -40,6 +40,9 @@ FOLDER = "atlanai-analytics"  # its folder under plugins/
 SERVER = "atlan"
 TOOLS = f"mcp__plugin_{PLUGIN}_{SERVER}__*"
 
+sys.path.insert(0, str(HERE))
+from proposal_checks import check_results  # noqa: E402
+
 sys.path.insert(0, str(ROOT / "evals" / "atlan"))
 from run import case_filters, judge, scaffold, summarize, without_case_filters  # noqa: E402
 
@@ -119,7 +122,8 @@ def main() -> int:
             print("+", " ".join(command), flush=True)
             code = subprocess.run(command, check=False).returncode or code
             results[folder / "result.json"] = [case.name for case in group]
-    return summarize(results) or code
+    failures = check_results(results)
+    return summarize(results) or code or int(bool(failures))
 
 
 if __name__ == "__main__":

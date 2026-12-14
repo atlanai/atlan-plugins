@@ -1,14 +1,48 @@
-# Propose a metric from this conversation
+# Propose a metric or correction for review
 
-`/analytics-agent:metrics-generation propose` sends a correction to the agent's issue or
-proposes a new metric to the workspace's owners. The metric changes only on owner review.
+`/analytics-agent:metrics-generation propose` takes corrections from an answer to the
+answering agent's issue. It also drafts new metrics and direct workspace proposals for
+review in metrics. Owners decide whether to apply a proposal.
 
-## 1. Name the gap
-
-Use the question and answer to identify the measure and workspace. If the person corrected a
-published metric's number, follow section 2. If the answer found no published metric for the
-measure, follow section 3. If neither is clear, ask what they want to propose.
+It only proposes. It never creates or saves a metric. It needs Atlan Trident access.
 Use the Atlan Trident session and tool runners from the shared conventions.
+
+## Explaining a proposal
+
+For questions about how proposals work, explain the relevant route and stop before calling
+tools. Include the file details when asked what gets written.
+
+**Correction from an answer.** I verify the registered agent session that used the metric,
+read the current metric head and check for a matching proposal. I preview the changes and
+the conversation evidence that will support testing. After approval, I file the fix on
+the agent's issue. The metric's owner can review it there or on the metric's page.
+
+**New metric.** I check the workspace for a matching metric or proposal, including
+dismissed proposals. If either exists, I write nothing. I draft the full definition
+from the source model or SQL, test its SQL with the warehouse query tool and record
+the result or mark it untested. After preview and your approval, I file a workspace
+`file` of type `application/vnd.atlan.improvement+json` with empty `subject_id` and
+the definition in `proposed`. Owners see the rule, sources and checks without chat
+history. I never save the metric. Its owners create it in metrics.
+
+**Direct workspace correction.** I skip duplicate pending proposals. I read the current
+metric head and record its version ordinal and definition hash. I propose only changed fields, each
+as a `replace_field` change with its source, reason and checks. I omit `version`,
+`spec_version` and chat history. I preview the proposal and ask before filing a file
+in the metric's workspace. Even with edit access, I never save the metric. Its owner
+applies the correction in metrics.
+
+For view-only access, add the filing limitation and who can file from section 4.
+
+## 1. Choose the route
+
+Identify the requested measure or correction and its workspace. Ask for any missing rule
+or target before drafting.
+
+- A correction from an answer or accuracy check goes to the answering agent's issue.
+  Follow section 2, including when the person lacks a registered agent session.
+- For a missing measure or an explicit request for a direct workspace proposal, follow
+  section 3. A workspace proposal cannot substitute for a fix from an answer.
 
 ## 2. File a fix to a published metric
 
@@ -22,8 +56,9 @@ Use the Atlan Trident session and tool runners from the shared conventions.
 2. Read the metric's current head with `registry__get_artifact`, asking for
    `properties: ["definition"]` without a release selector. Keep its `version_ordinal` with
    the draft. Use [the metrics engine](metrics-engine.md) and
-   source evidence to check changes to the calculation, population or source. Draft one to six
-   `replace_block` changes. Use the metric's block IDs, such as `formula`, `source.sql` or
+   source evidence to check changes to the calculation, population or source. For SQL changes,
+   follow the [warehouse check](#draft-and-check). Draft one to six `replace_block` changes.
+   Use the metric's block IDs, such as `formula`, `source.sql` or
    `mandatory_filters`. Also replace any worked SQL example the change affects
    (`example-1-sql` is the first example). Give the full replacement as text. Use plain text
    for formulas and SQL, a JSON array for filters, joins or source parameters, and one line
@@ -32,9 +67,10 @@ Use the Atlan Trident session and tool runners from the shared conventions.
 3. Before filing, [check the workspace's existing proposals](propose-record.md#check-for-a-duplicate-first).
    If a ready proposal already covers this metric and the same edits, direct the person to
    that review in metrics and stop. Otherwise preview the metric, the agent's issue as
-   the destination, the conversation evidence and the block changes. After approval, find
-   `extension__eval__propose_metric_fix` on the Atlan
-   server. In search mode, pass that name and these `arguments` to its write runner
+   the destination, the block changes and which conversation evidence will be sent.
+   Describe that evidence without repeating chat details. After approval, find
+   `extension__eval__propose_metric_fix` on the Atlan server. In search mode, pass that name
+   and these `arguments` to its write runner
    (`mcp__call_write_tool`). Put the MCP session ID and rationale beside `name` and `arguments`.
 
    | Argument | Value |
@@ -63,40 +99,77 @@ Use the Atlan Trident session and tool runners from the shared conventions.
 
 End the fix here on every outcome. Never write a workspace file for a conversation fix.
 
-## 3. Check and draft a new metric
+## 3. Check and draft a workspace proposal
 
-Confirm the measure and workspace. Search the workspace under likely names with
-`registry__search_artifacts`, kind `metric`. If a metric already covers the measure, point the
-person to it and stop. Check for [an existing proposal](propose-record.md) before drafting.
+Confirm the measure or correction and target workspace with the person. For a fix,
+identify the published metric by ID.
 
-Generate the definition through [the main metrics engine](metrics-engine.md) from source-backed
-model or SQL evidence, using related released metrics to establish population, filters and
-scope. Complete its gates and use the exported definition in the proposal. Without execution
-access, record that check limitation in the rationale.
+- **New metric:** search the workspace for the measure under its likely names
+  (`registry__search_artifacts`, kind `metric`). If a metric already covers it, write nothing
+  and point the person to it: "<metric> already covers this measure."
+- **Both:** list the workspace's proposals and apply the duplicate rules in
+  [the proposal record](propose-record.md). If one already covers it, write nothing and tell the person: "A
+  proposal for this already exists, so I didn't add another." If it was dismissed, say "Its
+  owners already decided against this, so I didn't propose it again."
 
-## 4. Attach this conversation to the new metric proposal
+### Draft and check
 
-Run `EVAL session-run`, that is
-`python3 "<build-dir>/scripts/analytics_eval.py" session-run`, with `<build-dir>` the `analytics-build` skill directory
-(from Codex, add `--harness codex --session-id <its session id>`). Its `trace_id` names the
-trace this session becomes once the desktop app syncs it. Add one
-`evidence.runs` entry per question: `{trace_id, agent, question, asked_by, at}`, where `agent`
-is the talk-to-data agent that answered, or the harness when the person asked directly,
-`asked_by` is the person's name when the conversation shows it, or `"unknown"` (don't ask just
-for this), and `at` is when they asked, in UTC, or the time of this
-propose run when the conversation does not show it. Tell
-the person: "In metrics, the owners see your question, who asked it and when. A link to
-this chat works there once this session syncs to Atlan."
+- **New metric:** generate the definition through [the main metrics engine](metrics-engine.md)
+  from source-backed model or SQL evidence, using related released metrics to establish
+  population, filters and scope. Complete its gates and use the exported definition in the
+  proposal.
+- **Fix:** read the current head with `registry__get_artifact` (no release selector).
+  Calculation, population or source changes use the same engine and source evidence. Propose
+  its checked revision. Use the exact dotted path from the head, such as `source.sql`.
+  If the requested field is absent, clarify the target before proposing a replacement.
+  Metadata-only corrections can retain the existing definition.
 
-## 5. Preview and file the new metric proposal
+For new metrics and SQL changes, test the draft SQL with the approved read-only warehouse
+query tool during drafting. If execution is unavailable, label the SQL untested in the
+rationale. Explain this check when describing the workflow. A resumed preview uses the
+recorded result and runs no new SQL. If all the checkpoint says is "query checked",
+write "SQL reviewed. Warehouse execution unconfirmed." Omit who reviewed it. Claim
+execution or non-execution only when the checkpoint establishes it.
 
-Preview the target workspace and [the proposal record](propose-record.md). After a yes,
-create the workspace file with `registry__create_artifact`. Name it
-`propose-new-<metric>-<YYYYMMDDHHMM>` at `improvements/metric/new-<metric>-<YYYYMMDDHHMM>.json`.
+### Explain the rule
 
-If Atlan Trident refuses the write because the person can only view the workspace, keep the
-proposal in the reply. Say "You can only view <workspace>, so I couldn't file this. Here it
-is in full." Give the draft and end with "Anyone who can edit <workspace> can file it."
+Write one or two sentences from the source model, checked SQL or current metric definition.
+Describe the proposed business rule, what supports it and which checks passed or remain
+untested. Leave query text in the definition or changed field. Omit the optional run
+evidence. Never copy chat messages, participant details,
+message timestamps or session references into the proposal.
 
-On success, tell the person "Filed proposal <id>. Its owners review it in metrics."
-(`suggestion=<file id>` opens it there directly.)
+## 4. Preview and file a workspace proposal
+
+Read [the proposal record](propose-record.md) even when resuming at preview. For a
+new metric, copy the checked definition intact, including its nested objects and filter
+strings. Check every level of the JSON.
+Remove `version`, `spec_version` and `evidence`, including inside `proposed.definition`.
+For a fix, retain `base_version_ordinal` and `base_content_hash`.
+Use this three-part preview, with the actual workspace and record, then stop.
+
+1. "Draft for <workspace>. Nothing has been filed."
+2. The exact JSON record in one code block. Keep the rationale and check status inside.
+3. "Should I file this proposal for its owners to review in metrics?"
+
+Do not promise to file before approval. Leave out filing paths, chat references, names
+of participants, verbatim questions and message times from the entire reply, including
+any explanation of omissions. If asked
+about privacy, say that owners see the proposal without chat history. Never repeat the
+excluded values.
+
+Write only after a yes. Create it with `registry__create_artifact`, kind `file`, as [the proposal record](propose-record.md) describes:
+`media_type` `application/vnd.atlan.improvement+json`, the record in `source_metadata`
+`{"atlan_improvement": <record>}`, and `requested_by` `Atlan`. Name it for example
+`propose-<metric>-<YYYYMMDDHHMM>` at `improvements/metric/<metric>-<YYYYMMDDHHMM>.json`.
+For a new metric, put `new-` before `<metric>` in both. Its record leaves `subject_id` empty,
+sets `subject_name` to the new metric's name, has no base or `changes`, and carries `proposed`
+(`{name, display_name, description, definition}`) and a top-level `rationale`.
+
+If Atlan Trident refuses the write because the person can only view the workspace, write the
+proposal nowhere else: metrics lists only the proposals in the metric's workspace. Say
+"You can only view <workspace>, so I couldn't file this. Here it is in full." and give the
+full record, so the draft is not lost. Then say who can file it: for a fix, "The metric's owner
+can file it." (its `owner_id`); otherwise "Anyone who can edit <workspace> can file it."
+
+Tell the person "Filed proposal <id>. Its owners review it in metrics." (`suggestion=<file id>` opens it there directly.) End naturally with the result and the owners' next action, as `conventions.md` describes.

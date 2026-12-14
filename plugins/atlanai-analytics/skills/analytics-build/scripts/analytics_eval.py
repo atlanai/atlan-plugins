@@ -623,12 +623,6 @@ def split_sets(sp: dict) -> tuple:
     return list(sp.get("train_ids") or []), list(sp.get("test_ids") or []), list(sp.get("holdout_ids") or [])
 
 
-def session_trace_id(harness: str, session_id: str) -> str:
-    """The trace id the desktop sync gives a harness session: registry CLI's identity.v1 traceId."""
-    digest = hashlib.sha256("\0".join(("identity.v1", harness, session_id)).encode()).digest()
-    return digest[:16].hex()
-
-
 def cmd_import_spec(a) -> dict:
     """Write eval/cases.jsonl and eval/answers.jsonl from an eval-generation `spec.json`, approved records only."""
     pr = Proj(a.dir)
@@ -650,16 +644,6 @@ def cmd_import_spec(a) -> dict:
         pr.p("eval", name).write_text("".join(json.dumps(r) + "\n" for r in rows))
     return {"status": "ok", "cases": len(cases), "skipped": len(spec["records"]) - len(keep),
             "source": spec.get("source_description") or spec.get("name")}
-
-
-def cmd_session_run(a) -> dict:
-    """This session as a run a proposal can cite. The trace exists in the registry once the session is synced."""
-    session = a.session_id or (os.environ.get("CLAUDE_CODE_SESSION_ID", "") if a.harness == "claude-code" else "")
-    if not session:
-        raise Blocked("This session's id is unknown.",
-                      "Run it from the Claude Code session itself, or pass --session-id.")
-    return {"status": "ok", "harness": a.harness, "session_id": session,
-            "trace_id": session_trace_id(a.harness, session)}
 
 
 def cmd_init(a) -> dict:
@@ -2468,11 +2452,6 @@ def selftest() -> dict:
                 "select count(*) from t where region = 'eu_central' and amount > 1000",
                 "select count(*) from t where status_id = 2"):
         ok(f"pii keeps business literals: {sql[-30:]}", pii_reason(sql) is None)
-    # The value the Trident CLI's identity.v1 traceId gives this session, so a proposal names the trace the desktop sync uploads.
-    ok("session trace id matches the desktop sync",
-       session_trace_id("claude-code", "0b3f7c2e-5d41-4a8e-9c6b-2f1e8d7a4c90") == "807a0b2e8d4753667014b60e5c11bd75")
-    ok("session trace id depends on the harness",
-       session_trace_id("codex", "0b3f7c2e-5d41-4a8e-9c6b-2f1e8d7a4c90") != "807a0b2e8d4753667014b60e5c11bd75")
     with tempfile.TemporaryDirectory() as d:
         pr = pathlib.Path(d)
         (pr / "eval").mkdir()
@@ -3094,11 +3073,6 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--reconcile", action="store_true",
                    help="the responses are registry__list_artifacts results for a step whose results were lost")
     c.set_defaults(func=cmd_publish_ack)
-
-    c = s.add_parser("session-run", help="this harness session's trace id, for a proposal's evidence")
-    c.add_argument("--harness", choices=["claude-code", "codex"], default="claude-code")
-    c.add_argument("--session-id", default="", help="defaults to CLAUDE_CODE_SESSION_ID in Claude Code")
-    c.set_defaults(func=cmd_session_run)
 
     c = s.add_parser("selftest", help="offline checks of grading, split, filter and record")
     c.set_defaults(func=lambda a: selftest())

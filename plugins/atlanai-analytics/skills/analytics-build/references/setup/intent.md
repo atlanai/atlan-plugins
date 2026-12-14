@@ -58,8 +58,7 @@ answer is based on.
 I'll extract all the context I can from your dashboards and tables, add detailed information
 to it and validate it on your data.
 
-While building, I'll install the libraries in the plugin's README on this machine, once,
-each pinned and checked.
+If a library is missing, uv downloads the version pinned by the plugin, checks it and caches it on this machine.
 
 First, where does your data live, and what do you want your agent to do?"
 
