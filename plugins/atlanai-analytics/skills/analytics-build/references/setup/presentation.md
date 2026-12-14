@@ -57,8 +57,9 @@ words follow [the conventions](../conventions.md#words-the-person-reads). Own-da
 pairs below with this run's facts, as the demo uses its own. A difference from a report is news:
 name it, say why, and count it.
 
-The look at what is connected before the interview has no line: it is silent, as
-[the interview](intent.md) says. The first Doing and Why come after the answers.
+Follow [the interview](intent.md) before any discovery. Give the first Doing and Why
+after the person chooses a source and scope, before checking that connection. Name the
+chosen route and limit these lines to the reads the person approved.
 
 | Moment | Doing | Why |
 | --- | --- | --- |

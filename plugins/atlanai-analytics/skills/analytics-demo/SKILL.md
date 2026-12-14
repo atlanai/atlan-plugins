@@ -13,6 +13,9 @@ the intent: never ask what to build.
 
 ## Principles
 
+- Keep the sample local. Skip remote checks unless the person chooses a hosted step.
+  Choosing Atlan Trident allows workspace selection only. Follow the sharing skill's preview
+  and approval rules, even between cards. Wait for approval before writing.
 - Read state, then act. Each result's `state` says where the job stands; never rely on memory.
 - The toolkit decides where the flow goes. Do what each result's `next` says, and go back to the flow only
   through it.

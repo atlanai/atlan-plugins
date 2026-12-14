@@ -272,7 +272,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "metrics-generation",
-      "say": "save: save the context to Atlan Trident, then question get demo.ask.ready."
+      "say": "save: this choice starts connection and workspace selection only. Preview the checked plan, including the destination, audience, definitions and SQL. Wait for explicit approval of that plan before writing. On decline, keep the drafts local. After saving or declining, question get demo.ask.ready."
      }
     }
    ]
@@ -521,7 +521,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "apply the fix picked, then test all the same questions again"
+      "say": "follow Apply the picked fixes, including approval before writing to Atlan, then test all the same questions again"
      }
     },
     {
@@ -539,16 +539,16 @@
   "demo.check.studio_approval": {
    "header": "Approval",
    "question": "Approved it in Metric Studio?",
-   "default": "approved",
+   "mark_default": false,
    "options": [
     {
      "id": "approved",
      "label": "Approved, test again",
-     "description": "Release the approved version and test the same questions again.",
+     "description": "Check the version the owner applied and test the same questions again.",
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "release the approved version and test the same questions again"
+      "say": "verify the version the owner applied and test the same questions again. Follow accuracy-check's Test again before any release."
      }
     },
     {
@@ -592,8 +592,8 @@
     },
     {
      "id": "save_score",
-     "label": "Save this score to Atlan Trident",
-     "description": "Needs 5 questions or more. Your context stays where it is.",
+     "label": "Review sharing in Atlan Trident",
+     "description": "Needs 5 questions or more. Review who can see questions, answers, generated SQL and scores for every run. Nothing is sent yet.",
      "leads_to": {
       "kind": "question",
       "run": "demo.check.score_workspace"
@@ -612,7 +612,7 @@
   },
   "demo.check.score_workspace": {
    "header": "Workspace",
-   "question": "Which Atlan workspace should this score be saved to?",
+   "question": "Sharing sends every run of this check (column names only, with metrics and all retests) to Atlan Trident. It includes questions, tags, scores, run details and any recorded answers, generated SQL, timing, context IDs and versions. Only a hash of the trusted SQL is sent. Which workspace should receive the results, or should I keep them here?",
    "options_from": "given",
    "composed_from": "registry__list_workspaces, then accuracy-check's CHECK workspaces --from - with that list on stdin (its options)",
    "options": [
@@ -626,14 +626,14 @@
      "leads_to": {
       "kind": "question",
       "run": "demo.ask.after_answer",
-      "free_text": "The score stays on this machine."
+      "free_text": "The check stays on this machine."
      }
     }
    ],
    "leads_to": {
     "kind": "skill",
     "run": "accuracy-check",
-    "say": "save the check to Atlan Trident in the workspace picked (CHECK workspaces' workspaces, in the card's order), then question get demo.ask.after_answer with what ACC saved printed as --free-text - on stdin (<<'EOF')"
+    "say": "Only the person's explicit choice on this card approves sending all current runs of this check. Use the corresponding workspace ID in CHECK workspaces' original order. Follow accuracy-check's Save to Atlan Trident, then question get demo.ask.after_answer with what ACC saved printed as --free-text - on stdin (<<'EOF')"
    }
   },
   "demo.rule.pick_change": {

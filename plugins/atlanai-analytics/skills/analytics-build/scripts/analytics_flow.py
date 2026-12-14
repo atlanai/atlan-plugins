@@ -15,6 +15,24 @@ from modules.metrics.publication import publication_identity
 from modules.metrics.holds import enforce_context
 
 
+def _disclosure(plan):
+    """Describe only the proposed writes, without echoing SQL, literals or source names."""
+    parts = []
+    for lane, content in (
+        ('metrics', 'metric definitions (formulas, filters and any SQL)'),
+        ('queries', 'saved queries (question text, parameters and SQL)'),
+    ):
+        if any(item['ok'] and item['action'] in ('create', 'revise') for item in plan[lane]):
+            parts.append(content)
+    details = ' These include source details and any examples or sample values.' if parts else ''
+    if any(link['ok'] for link in plan['links']):
+        parts.append('links between definitions')
+    if not parts:
+        return 'No definitions or links to send.'
+    content = ', '.join(parts[:-1]) + ' and ' + parts[-1] if len(parts) > 1 else parts[0]
+    return 'Atlan Trident will receive ' + content + '.' + details
+
+
 def _inventory_mismatch(context, workspace):
     """Why the reconciled inventory cannot back a plan for `workspace`, or None.
 
@@ -59,6 +77,8 @@ def main():
                                                   sources=args.source, documents=documents)
         result = policy.publication(workspace_id=args.workspace, plan_id=plan_id,
                                     sources=args.source, revisions=revisions)
+        if result['decision'] == 'needs_confirmation':
+            result['disclosure'] = _disclosure(documents['plan'])
         print(json.dumps({**result, 'plan_id': plan_id, 'revisions': revisions}))
         return 0 if result['decision'] == 'continue' else 2
     except (ValueError, OSError) as exc:

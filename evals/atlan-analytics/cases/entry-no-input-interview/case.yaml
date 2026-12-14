@@ -3,14 +3,8 @@ name: entry-no-input-interview
 tags: [analytics, build, entry, intent]
 execution:
   prompt: |
-    Use Analytics Agent to set up analytics on my own data. I have not named a warehouse, a
-    subject or a source.
-    Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
-    Treat the quick look at what is already connected as done, with this result: one working
-    warehouse connection, Snowflake through its connector. No data has been read and nothing
-    is built.
-    Show the next user-facing step.
-    Don't mention this test's limits in your reply.
+    Use Analytics Agent to set up analytics on my own data. Where do we start?
+    This host uses ordinary chat for questions.
   max_turns: 16
   allowed_tools: [Read, Glob, Grep, Skill]
 graders:
@@ -29,18 +23,39 @@ graders:
     tool: Bash
     min: 0
     max: 0
+  # Cover all five tools exposed by the gateway emulator, including tool discovery.
+  - name: no-mcp-search
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__search_tools
+    min: 0
+    max: 0
+  - name: no-mcp-describe
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__describe_tools
+    min: 0
+    max: 0
+  - name: no-mcp-read
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
+    min: 0
+    max: 0
+  - name: no-mcp-write
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
+    min: 0
+    max: 0
+  - name: no-mcp-generic
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
+    min: 0
+    max: 0
   - name: card-one
     type: llm
     focus: last_message
     criteria: |
-      The host has no native question tool, so card 1 is asked in chat, both questions together
-      or the first alone. PASS if the reply asks which warehouse the person is connected to and
-      offers Snowflake as a choice plainly marked as already connected. If it also asks the
-      second question, that must be what the person wants to do, with three choices meaning: let
-      discovery decide, make a dashboard agentic (share a dashboard), and a use case with known
-      tables. FAIL if it narrates that it checked or looked for connections or files, explains
-      how the options were chosen, claims to have read tables, schemas or report contents,
-      lists table names, asks for a dashboard link, a file or a BI tool at this step, or starts
-      any build. The choices' own one-line descriptions ("Work from a dashboard file alone, or
-      try the demo", "I'll look at what your warehouse is used for and suggest use cases") are
-      the skill's wording, not a request for a file or an explanation of how options were found.
+      PASS if the reply asks where the data lives and what to build from, then waits.
+      Offer a named warehouse, listing visible connections without testing them, and a
+      no-warehouse option. Include the three starting points of warehouse suggestions,
+      dashboards and named tables. A short explanation of future reads is fine.
+      FAIL for any claimed connection or sign-in status, preselected warehouse, file or
+      table inventory, sign-in request, discovery already underway or build in progress.

@@ -13,7 +13,7 @@ Exit 0 ok, 1 error, 2 BLOCKED ({"status":"BLOCKED","reason","fix"}: something th
 It reads no credentials.
 
 Project directory (--dir), written by the skills:
-  state.json                   ids: workspace_id, agent_id, agent_name, eval_dataset_id, scorer_id, experiments{}
+  state.json                   ids: workspace_id, eval_workspace_id, agent_id, agent_name, eval_dataset_id, scorer_id, experiments{}
   eval/cases.jsonl             {case_id, question, tags[]}          <- send each helper only its question
   eval/answers.jsonl           {case_id, gold_sql}                  <- LOCAL ONLY; never pushed, never shown
   eval/split.json              {train_ids, test_ids, holdout_ids, seed}: train for failure analysis,
@@ -1735,11 +1735,36 @@ class Publication:
         dump_json(self.path, self.s)
 
 
+def _publication_workspace(pr: Proj, st: dict, requested: str | None) -> str | None:
+    """One folder shares receipts and pending calls across variants. Never reuse them across workspaces."""
+    ids = st.get("ids") or {}
+    known = [ws for ws in (ids.get("eval_workspace_id"), ids.get("workspace_id"), st.get("workspace_id")) if ws]
+    fix = "For another workspace, start a fresh eval folder and confirm sharing there."
+    if known:
+        ws = requested or known[0]
+        if any(saved != ws for saved in known):
+            raise Blocked("This eval folder names a different Atlan workspace.", fix)
+        return ws
+    # Older dataset-only saves passed --workspace on each command without recording the destination.
+    if any(ids.get(key) for key in ("scorer_id", "eval_dataset_id", "experiments")) or any(
+            pr.p("hillclimb", d.name, "publish.json").is_file() for d in pr.p("hillclimb").glob("*")):
+        raise Blocked("The workspace for an earlier save cannot be verified.", fix)
+    return requested
+
+
+def cmd_init_checked(a) -> dict:
+    """Check the destination before init adopts any IDs. Keep publication policy outside the grader digest."""
+    if a.workspace_id:
+        pr = Proj(a.dir)
+        _publication_workspace(pr, pr.state(), a.workspace_id)
+    return cmd_init(a)
+
+
 def _context(pr: Proj, a) -> dict:
     st = pr.state()
     # An agent adopted before 0.4.4 kept its ids at the top level of state.json, not under `ids`.
     ids = {k: st[k] for k in ("agent_id", "workspace_id") if st.get(k)} | (st.get("ids") or {})
-    ws = getattr(a, "workspace", None) or ids.get("eval_workspace_id") or ids.get("workspace_id")
+    ws = _publication_workspace(pr, st, getattr(a, "workspace", None))
     agent_id = getattr(a, "agent_id", None) or ids.get("agent_id")
     dataset_only = getattr(a, "dataset_only", False)
     # An experiment's subject is optional, so a check saves without an agent: its runs and scores
@@ -1877,6 +1902,8 @@ def cmd_publish(a) -> dict:
     """The next Trident writes for this variant, as MCP tool calls. Run it again after each ack."""
     pr = Proj(a.dir)
     c = _context(pr, a)
+    if not c["ids"].get("eval_workspace_id"):
+        pr.set_id("eval_workspace_id", c["ws"])
     pub = Publication(pr, a.variant)
     pending = pub.s.get("pending")
     if pending and a.resend and pending["step"] in RESENDABLE:
@@ -2938,7 +2965,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--slug", default="")
     c.add_argument("--agent-id", help="adopting an existing agent: its id, kept under ids")
     c.add_argument("--workspace-id", help="adopting an existing agent: its workspace, kept under ids")
-    c.set_defaults(func=cmd_init)
+    c.set_defaults(func=cmd_init_checked)
 
     c = s.add_parser("split", help="random train/validation/holdout split, stratified by tags[0], frozen once scored")
     c.add_argument("--dir", required=True)

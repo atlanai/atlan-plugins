@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -30,6 +31,58 @@ class EvalRuntimeTest(unittest.TestCase):
         folder.mkdir()
         (folder / "candidates.json").write_text(json.dumps(candidates))
         return folder
+
+    def test_local_binding_skips_connectors_even_for_matching_dialects(self):
+        from eval_builder import schema_check
+
+        local = self.work({"dialect": "snowflake"}, {"dialect": "databricks"})
+        other = self.work({"dialect": "snowflake"})
+        (local / "run.json").write_text('{"local": true}')
+        with mock.patch.dict(os.environ, WAREHOUSES, clear=True), \
+                mock.patch.object(schema_check, "rest_configured", return_value=True) as rest:
+            for command in ("review", "doctor", "build"):
+                self.assertEqual(evalgen._features(["--work", str(other), command, "--work", str(local)]), [])
+            self.assertIsNone(schema_check.route(local))
+            (local / schema_check.SCHEMA_FILE).write_text("{}")
+            self.assertEqual(schema_check.route(local), "MCP file")
+            rest.assert_not_called()
+            self.assertEqual(schema_check.route(other), "REST")
+            self.assertEqual(evalgen._features(["--work", str(local), "review", "--work", str(other)]),
+                             ["snowflake"])
+
+    @unittest.skipUnless(importlib.util.find_spec("sqlglot"), "requires the locked analytics runtime")
+    def test_local_eval_review_never_probes_or_executes_sql(self):
+        from eval_builder import cli, doctor, schema_check
+
+        work = self.work({"id": "one", "dialect": "snowflake", "sql": "SELECT SUM(amount) FROM db.s.orders"},
+                         {"id": "two", "dialect": "databricks", "sql": "SELECT COUNT(*) FROM db.s.events"})
+        (work / "answers.json").write_text(json.dumps({
+            "one": {"question_natural": "How much did we sell?"},
+            "two": {"question_natural": "How many events took place?"},
+        }))
+        def run(*args):
+            return cli.main(["--work", str(work), *args])
+
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.dict(os.environ, WAREHOUSES, clear=True), \
+                mock.patch.object(doctor, "connect") as connect, \
+                mock.patch.object(doctor, "_sf_connect") as snowflake, \
+                mock.patch.object(schema_check, "rest_configured", return_value=True), \
+                mock.patch.object(schema_check, "fetch_rest") as fetch, \
+                mock.patch.object(doctor, "run", return_value=[doctor.check_sqlglot()]) as diagnostics:
+            self.assertEqual(run("init", "--local"), 0)
+            self.assertEqual(run("doctor"), 0)
+            diagnostics.assert_called_once_with([doctor.check_sqlglot])
+            for cmd in (["doctor", "--tables", "db.s.orders"], ["build"],
+                        ["build", "--from-sigma", "example"], ["evals"], ["scorers"]):
+                with self.subTest(cmd=cmd), self.assertRaisesRegex(SystemExit, "local"):
+                    run(*cmd)
+            self.assertEqual(run("review", "--name", "example"), 0)
+            connect.assert_not_called()
+            snowflake.assert_not_called()
+            fetch.assert_not_called()
+        records = json.loads((work / "spec.json").read_text())["records"]
+        self.assertEqual(len(records), 2)
+        self.assertTrue(all("UNVERIFIED" in r["review_note"] for r in records))
 
     def test_the_plugin_lock_pins_the_tested_sqlglot_release(self):
         project = tomllib.loads((PLUGIN / "pyproject.toml").read_text())

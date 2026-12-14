@@ -2,7 +2,8 @@
 
 The SQL each skill sends, per warehouse. Every statement is read-only: a single SELECT, WITH,
 SHOW or DESCRIBE, with a LIMIT on anything that returns rows. Replace `<…>` slots before
-running.
+running. Use only the selected route and scope. Skip any statement that cannot be
+restricted to the requested source. Metadata, usage and SQL history are separate scopes.
 
 **Check several numbers in one statement without UNION.** Some read-only tools refuse
 statement types beyond a single SELECT, UNION among them. Put each check in its own scalar
@@ -26,7 +27,7 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 - **Columns:** `select column_name, data_type, comment from <db>.information_schema.columns
   where table_schema = '<SCHEMA>' and table_name = '<TABLE>'`
 - **Query history:** [query history](warehouses/query-history.md), only when metrics mode pulls it.
-- **Table usage**, for [discovery](discovery.md). Try in order; stop at the first that answers.
+- **Table usage**, for [discovery](discovery.md). Try only approved rungs and stop at the first that answers.
   1. Account-wide access, with the `GOVERNANCE_VIEWER` database role or imported privileges.
      It returns no rows on an edition that does not record access history: treat empty as
      refused and go to 2.
@@ -105,7 +106,7 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 - **Columns:** `select column_name, data_type, comment from <catalog>.information_schema.columns
   where table_schema = '<schema>' and table_name = '<table>'`
 - **Query history:** [query history](warehouses/query-history.md), only when metrics mode pulls it.
-- **Table usage**, for [discovery](discovery.md). Try in order; stop at the first that answers.
+- **Table usage**, for [discovery](discovery.md). Try only approved rungs and stop at the first that answers.
   1. Account-wide access, when the person can read system tables:
 
      ```sql

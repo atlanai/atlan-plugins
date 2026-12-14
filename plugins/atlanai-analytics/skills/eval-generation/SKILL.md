@@ -86,19 +86,34 @@ Budget: about 3 minutes. Keep every model step in a subagent and every count in 
 ## `save`: on this machine, or to Atlan
 
 Any set file can be saved: one this skill wrote, or one the person brought. It is already on this
-machine. Unless the caller already chose, ask one question, "Where should these test questions be kept?":
+machine. A local choice ends here without a connection check. If undecided, ask where to keep them.
 
 | Option | Description |
 | --- | --- |
 | Keep on this machine (Recommended) | They stay in this folder, ready to test your agent. |
-| Save to Atlan Trident | Your team can see the questions. Their SQL stays on this machine, so tests start here. |
+| Save to Atlan Trident | Review who can see the questions and what will be sent before saving. |
 
-On Save to Atlan Trident: `SCOPE ready --set <set file>` returns a `dir` and `slug`; then, with
-`--dir` set to that `dir`, `EVAL init --slug <slug>`, `EVAL import-spec --spec "<dir>/work/spec.json"`
+On Save to Atlan Trident, resolve the requested workspace with `registry__list_workspaces`.
+If unnamed, suggest the context's workspace or the personal workspace. Use the actual audience,
+including public access. Ask just this question, filling in one real example and its source tag:
+
+> Share <N> questions with <audience> in <workspace> on Atlan Trident?
+> For example, <ID>, "<question>" (source tag: <source>).
+> This creates or reuses a dataset and scorer. It sends question text, IDs, source tags and
+> hashes of the trusted SQL. The trusted SQL itself, answers and scores stay on this machine.
+> Share this set or keep it on this machine?
+
+Wait for explicit approval. Reuse approval of this exact preview, never a prior context save.
+
+Only then, `SCOPE ready --set <set file>` returns a `dir` and `slug`. With
+`--dir` set to that `dir`, `EVAL init --slug <slug> --workspace-id <id>`, `EVAL import-spec --spec "<dir>/work/spec.json"`
 and the loop `EVAL publish --variant baseline --dataset-only --workspace <id>` and `EVAL
-publish-ack`, as [publish](references/publish.md) describes. The workspace is the one the context
-was saved to, else the person's personal workspace (`registry__list_workspaces`,
-`personal_workspace_id`).
+publish-ack`, as [publish](references/publish.md) describes. Use only the approved workspace.
+Repeat `SCOPE ready` on the unchanged set to resume. For changed questions, SQL, tags or a
+different workspace, use a new set filename and get fresh approval. Keep the prior save intact.
+When done, report only what the receipts show. "Atlan Trident accepted <N> questions in
+<workspace> with a dataset and scorer. It received hashes. The trusted SQL stayed local."
+Distinguish acceptance from a verified readback. End there.
 
 ## What comes back
 

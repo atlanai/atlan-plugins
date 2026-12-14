@@ -30,7 +30,12 @@ plugin package when the dispatcher reports missing module files.
 
 Read the existing metrics workflow's section 0 for a metrics-only workspace and scope, or use
 the guided flow's existing workspace, intent and table scope. Do not run a second interview.
-Existing artifacts are still read before authoring to avoid duplicate work.
+Read existing Atlan artifacts only for an explicit save to the selected workspace.
+Before a connector can probe, launch sign-in or open a browser, tell the person which
+service, what it will read and why. Get approval for that route first, including before
+`ENGINE prepare` or `ENGINE powerbi-report` when they can connect. Reuse an explicit choice
+covering the same access. A declined sign-in stops that route. Never switch routes without
+asking or use an alternative to bypass a refusal.
 
 Use the conversation and project state to fill known settings. Discover missing requirements
 from `ENGINE discover`: the maintained plugs declare capabilities, custody, credential routes
@@ -97,6 +102,18 @@ service principal already in the environment is used without either. A device co
 thing the person needs while it runs: `wait-task` returns it as `sign_in`; give them the
 address and the code once, then wait again.
 
+The report command reads definitions for the selected report and its bound model. If
+more is needed, explain the exact extra access, ask for approval and wait. Use
+`ENGINE powerbi-extract "<link>" --out "<new-private-folder>"` with only the approved
+option below. Use the resulting files as the build input. A refusal leaves that input out.
+
+| Extra access the person selected | Extraction option |
+| --- | --- |
+| Download the selected report if its definition is unavailable. A full file can contain data rows. | `--allow-report-export` on the report link |
+| Locate linked models of a composite model by searching visible workspaces and reading upstream model definitions | `--with-model --follow-upstream` |
+| Include admin scanner metadata for the entire named workspace | `--admin-scan` on the workspace link |
+| Check workspace visibility, group membership, roles and admin API access without fetching definitions | `--probe` alone |
+
 **The pages the person picked** reach the build with `ENGINE pages --run <run-dir>/engine
 --page "<page>" [--page ...] --model <model-id>`, or `--all`. Before the report is read it only
 saves the pick; after, a changed pick advances once (seconds) so the first step covers only
@@ -113,10 +130,8 @@ happens, from `wait-task`'s `signed_in` result; when the command exits, say in o
 any other call that the report is read ("Your report is read."). Running the same command again resumes
 the same build; other settings for the same run are refused.
 
-Fall back to [browser capture](dashboard/powerbi-capture.md) only when the plug cannot run
-or is refused, and say which: "I can't reach Power BI directly from here, so I'll take the
-report from your browser instead." or "Power BI refused the direct fetch, so I'll take the
-report from your browser instead."
+When direct capture is unavailable, explain why and offer
+[browser capture](dashboard/powerbi-capture.md) only if permitted. Ask before using it.
 
 ### Direct Snowflake query history
 
@@ -142,8 +157,8 @@ when no direct connector is configured.
 The `databricks` feature selects the bundled `databricks-direct` connector for native
 history, column metadata and read-only SQL checks. Reuse the selected workspace URL to derive
 its numeric `workspace_id`; retain the warehouse host and HTTP path as non-secret connection
-metadata. Discover and reuse an accessible SQL warehouse before asking the customer for those
-facts. Missing creation rights do not prove missing data access. Creating compute or changing
+metadata. Discover a warehouse only in the approved workspace and for the selected task.
+Missing creation rights do not prove missing data access. Creating compute or changing
 permissions follows the host's authorization rules and is not part of credential discovery.
 
 Browser OAuth uses `sign_in: browser` and the same real-TTY procedure below. Token-based runs
@@ -278,8 +293,8 @@ quality gates active. Authored answers are work for this assistant, not customer
 
 Follow the shared project authorization record for publication. Read-selected-file access,
 local engine configuration and generated-file reads are ordinary task steps. A selected
-Atlan destination authorizes in-scope creates; an explicit draft-only request defers writes.
-Ask only for missing facts, a changed target/source scope or unauthorized definition revisions.
+Atlan destination allows reconciliation. Only approval of the exact checked plan allows writes.
+Draft-only requests stay local. Reconfirm changes to the source, target, contents or actions.
 The host's auto/bypass settings remain host-owned. No engine flag grants filesystem access,
 authorizes an unrelated write, changes Trident release policy or skips a validator.
 
@@ -367,8 +382,8 @@ has unbound C4 evidence, advance it before re-exporting. If no usable items rema
 the structured hold reasons instead of asking to bypass them.
 
 
-Continue at metrics workflow section 4: read live scoped inventory, run `CONTEXT check`, preview,
-and use the existing publication procedure. Generation never uses a legacy Trident-payload importer.
+Continue at metrics workflow section 4. Keep local previews local. Only an explicit Atlan save
+uses live inventory and the publication procedure. Generation never uses a legacy Trident-payload importer.
 
 When asked only for the next step, answer in one short paragraph. Name the action, what
 blocks it and the existing authorization; expand the full procedure only when requested.

@@ -65,6 +65,7 @@ class DirectProposalPrivacyTests(unittest.TestCase):
         self.assertNotRegex(proposal, r'session-run|trace_id|asked_by|evidence\.runs')
         self.assertIn('Direct proposals omit `evidence`', (guide / 'propose-record.md').read_text())
         self.assertIn('Write only after a yes.', ' '.join(proposal.split()))
+        self.assertIn('preview again and wait for fresh approval', ' '.join(proposal.split()))
 
 
 class AuthorizationDiagnostics(unittest.TestCase):
@@ -97,6 +98,9 @@ class PublicationFlowCliTests(unittest.TestCase):
                 return process.returncode, json.loads(process.stdout)
             code, result = run()
             self.assertEqual(result['decision'], 'needs_confirmation')
+            self.assertIn('metric definitions', result['disclosure'])
+            self.assertNotIn('saved queries', result['disclosure'])
+            self.assertNotIn('SUM(amount)', result['disclosure'])
             auth['approved_plans'] = [result['plan_id']]
             self.assertEqual(run()[0], 0)
             documents['metrics'][0]['formula'] = 'SUM(amount * 2)'
@@ -113,6 +117,27 @@ class PublicationFlowCliTests(unittest.TestCase):
             self.assertEqual((code, result['decision']), (2, 'needs_confirmation'))
             auth['approved_plans'] = [result['plan_id']]
             self.assertEqual(run()[0], 0)
+
+            # Reusing a metric or holding a create sends neither body. An approved plan
+            # cannot cover new queries or links even if the workspace stays the same.
+            documents['plan']['metrics'] = [{'action': 'reuse', 'ok': True}]
+            documents['plan']['queries'] = [{'action': 'create', 'ok': True}]
+            documents['queries'] = [{'sql': 'SELECT 123'}]
+            documents['plan']['links'] = [{'ok': True}]
+            documents['links'] = [{'kind': 'uses_metric'}]
+            for name, value in documents.items():
+                (root / (name + '.json')).write_text(json.dumps(value))
+            code, result = run()
+            self.assertEqual((code, result['decision']), (2, 'needs_confirmation'))
+            self.assertIn('saved queries', result['disclosure'])
+            self.assertIn('SQL', result['disclosure'])
+            self.assertIn('sample values', result['disclosure'])
+            self.assertIn('links between definitions', result['disclosure'])
+            self.assertNotIn('metric definitions', result['disclosure'])
+            self.assertNotIn('SELECT 123', result['disclosure'])
+            documents['plan']['queries'][0]['ok'] = False
+            (root / 'plan.json').write_text(json.dumps(documents['plan']))
+            self.assertEqual(run()[1]['disclosure'], 'Atlan Trident will receive links between definitions.')
 
 
 if __name__ == '__main__':

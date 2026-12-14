@@ -36,7 +36,8 @@ failed and, when the set gave a note, the question's `question_spec` in
   period that moves with the calendar and the trusted SQL fixes its dates, the question is wrong:
   write a redraft whose why says the period is relative. It changes nothing in the context.
 - **Write them** with `ACC fixes --evals <evals-run> --file <a JSON list>` (`--help` gives the
-  shape), the one that turns the most misses first. It checks each against the run's metrics as the
+  shape), the one that turns the most misses first. For context in Atlan add
+  `--workspace "<workspace name>"`. It checks each against the run's metrics as the
   edit will (a refusal names the fix and the error: correct it and write them again), writes
   `<evals-run>/fixes.json` and returns `ask`, "Which fixes should I apply?": ask it as one
   multiple-choice native question, as it is, with nothing after its options. A caller with its own
@@ -44,8 +45,8 @@ failed and, when the set gave a note, the question's `question_spec` in
 
 ## Apply the picked fixes
 
-The fixes ticked are the yes through the next score: apply only those, in order, then test the
-same questions again and ask nothing more until the score, unless a Trident write is refused. A
+Apply only the fixes picked, in order, then test the same questions again. A pick allows
+local edits and testing. It never authorizes sending, releasing or proposing a change in Atlan. A
 question marked to reword stays in the set and in the score until its wording changes; say so in
 one line beside the next score. With nothing ticked, or Keep the score, end the check as usual.
 Never raise saved queries with the person.
@@ -56,21 +57,29 @@ Never raise saved queries with the person.
   A `next` of kind `judgement` (no number the check sees moved) asks you to check the change addresses the
   miss: say so in one line, or go back to the fixes card. A failing check keeps the old rule and is refused with its way
   on in `next`: do that, never the same edit again.
-- **Context in Atlan:** a ticked fix is the approval to apply and release it here. For each metric:
-  read its head (`registry__get_artifact`, `properties: []`) for `etag` and `version_ordinal`;
+- **Context in Atlan:** for each affected metric, read its head
+  (`registry__get_artifact`, `properties: []`) for `etag` and `version_ordinal`.
   `ACC version --evals <evals-run> --run <run> --metric <name> --head-version <version_ordinal>`
-  gives the new version; send `registry__append_artifact_version` with that `metadata` as printed
-  and `if_match` the head's `etag`, then `registry__release_artifact` to `latest` unless the
-  workspace released it; then make the same change on this machine with `EDIT`. A refusal leaves
-  the change for its owner: write the proposal with `registry__create_artifact` as
-  `metrics-generation`'s proposal record describes (the missed questions as `evidence.runs`), give
-  its Metric Studio link (`suggestion=<file id>`) and ask "Approved it in Metric Studio?"
-  (Approved, test again; Not now). After approval, release and make the local change.
+  gives the proposed version. Follow the publication preview in `metrics-generation`'s `save`
+  for these revisions only. Show the workspace, who sees the changed rules, definitions,
+  SQL and examples, and whether saving releases them automatically. Wait for explicit approval
+  of this exact plan. On decline, leave Atlan unchanged. Only after approval send
+  `registry__append_artifact_version` with the checked `metadata` and `if_match` the head's
+  `etag`. Verify the saved version before making the same change locally with `EDIT`.
+- **An owner must make the change:** offer a Metric Studio correction. Only on request,
+  follow `metrics-generation`'s `propose` preview and approval before filing. Omit run evidence,
+  missed questions and chat details. After filing, give the Metric Studio link and ask
+  "Approved it in Metric Studio?" (Approved, test again or Not now). On approval, verify
+  the version the owner applied before updating the local copy and testing it.
 
 ## Test again
 
-[Test again](run.md#test-again) on the same eval folder, naming the new `version_ordinal`. When a
-question that uses the changed metric gets worse, withdraw that release with
-`registry__withdraw_release` and say so; a question on another metric that gets worse is the next
+[Test again](run.md#test-again) on the same eval folder, naming the new `version_ordinal`.
+If `EVAL compare` clears an unreleased version, show the score change, changed rule, workspace
+and audience. Ask "Release <metric> version <N> in <workspace>?" Offer **Release it** and
+**Keep it unreleased**. Only a yes permits `registry__release_artifact` to `latest`.
+If a question that uses the changed metric gets worse, leave the version unreleased.
+If it was released automatically, name the regression, version and workspace and ask before
+`registry__withdraw_release`. A question on another metric that gets worse is the next
 fix's miss. With a miss left, the score ends the turn on its `reply_line` again. The result adds
 one line per version a fix released: "<metric> version <v> is released in <workspace>."

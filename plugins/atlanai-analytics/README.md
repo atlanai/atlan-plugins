@@ -30,7 +30,7 @@ your data, before you keep them on this machine or save them to share with your 
    In other hosts, name the skill: *"Use the analytics-demo skill"*. Your own words work too, but
    whether they reach the right skill depends on your model, your host and what else is loaded.
 
-3. The skill shows its steps as it goes, and asks before it saves anything to Atlan.
+3. Choose a source or keep the work local. Before anything is saved to Atlan Trident, review what will be sent and who can see it.
 
 ## Samples
 
@@ -129,6 +129,9 @@ This plugin has no hooks and ships no executable binaries.
   Python, builds packages from source or creates a project virtual environment.
   Network access for warehouses, Atlan Trident and other selected services is separate.
   The plugin can use your existing `atlanai`, `snow` and `databricks` tools when you choose them.
+- **Connections** are yours to choose. Listing available names does not test them. A local
+  task skips remote discovery. You choose before a new sign-in or a switch to another service.
+  If a bundled helper is missing, refresh the plugin.
 - **Reads:** the sources you pick, your warehouse through read-only statements (SELECT, WITH, SHOW
   or DESCRIBE, with a LIMIT on anything that returns rows), its query history when you build from
   past queries, and a Power BI workspace or Tableau site through its API when you point the plugin
@@ -144,15 +147,16 @@ This plugin has no hooks and ships no executable binaries.
   Add it to `.gitignore`. Outside the project, Power BI sign-in tokens are cached under
   `~/.cache/pbi_definition_extract/`, Snowflake profiles you create and runs you keep in your home
   folder go under `~/.atlan/analytics/`, and dashboard jobs go under `~/.trident/`.
-- **Saving to Atlan** requires your approval of the plan. The plugin uses the
+- **Saving to Atlan** requires your approval of the specific plan. Choosing a workspace
+  lets you review what would be shared there. You can still keep the work local. The plugin uses the
   `atlanai` plugin's connection, signed in as you. Saving metrics sends their definitions: names,
   descriptions, SQL, tables, joins, filters, and the filter values your dashboards and past
   queries use, with counts. The names of people who ran past queries are never sent, and emails
   and UUIDs in past queries are replaced with `<redacted>` first. A direct metric proposal sends
   the reviewed definition or change, its source-backed rationale and check status without chat
   evidence. Saving test questions sends each
-  question and a hash of its trusted SQL, never the SQL itself. Saving an accuracy check also
-  sends the scores and, for checks run with version 1.2.5 onward, the structured answers,
+  question, its identifier, tags and a hash of its trusted SQL. The trusted SQL stays local.
+  Saving an accuracy check also sends scores for the runs shown, including any retests and, for checks run with version 1.2.5 onward, the structured answers,
   their SQL and the identifiers of the definitions they cite. It never sends credentials or connection settings to Atlan.
 - **Starts:** a progress page served on `127.0.0.1` for this machine only, opened in your browser;
   and, when you check accuracy, helper agents in your own Claude Code or Codex session to answer

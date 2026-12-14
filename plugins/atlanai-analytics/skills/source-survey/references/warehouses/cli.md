@@ -8,8 +8,9 @@ profile recorded in `warehouse.profile`. Send the same read-only statements as `
 - **Databricks:** the Statement Execution API through the CLI:
   `databricks api post /api/2.0/sql/statements -p <profile> --json '{"warehouse_id": "<id>",
   "statement": "<statement>", "wait_timeout": "50s", "format": "JSON_ARRAY", "disposition":
-  "INLINE"}'`. List warehouse ids with `databricks warehouses list -p <profile>`. Poll a
-  `PENDING` statement with `databricks api get /api/2.0/sql/statements/<statement_id>`.
+  "INLINE"}'`. Use the chosen warehouse id. If missing, ask for it.
+  Poll a `PENDING` statement with
+  `databricks api get /api/2.0/sql/statements/<statement_id> -p <profile>`.
 
 For the history pull, redirect the output to `<context-dir>/querylog.raw.json`, then run
 `CONTEXT querylog <context-dir>/querylog.raw.json <context-dir>/querylog.jsonl`. It prints counts,

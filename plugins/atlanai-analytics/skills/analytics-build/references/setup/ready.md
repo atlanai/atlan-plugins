@@ -109,9 +109,8 @@ numbers. Every answer has three parts, in this order:
    plain lines with no code fence around them.
 2. **Based on**: one line per metric and saved query the answer used, each a link
    to its page, as [definition links](../../../analytics-ask/references/definition-links.md) says. Read that file before
-   the first answer. Never print metric or release ids, and never ask for an Atlan address
-   before answering: discover the active organization through the authenticated
-   self-profile endpoint, as the definition-links reference describes.
+   the first answer. Never print metric or release ids. Use confirmed links already
+   available for the selected workspace. Never make a profile call just to add links.
    With the context only on this machine, the list names each one without a link and ends:
    "Nothing to open yet. After a save to Atlan Trident, each metric named here has a page to open."
 3. After the first answer, record `PROJECT journey asked`. Finish all questions in the
@@ -134,7 +133,7 @@ Otherwise ask once for a dashboard link, local folder or BI export and wait for 
 inspection. Do not search for a source in unrelated folders or start another demo.
 
 Create a separate run for that source and preserve the demo's context and dashboard.
-Reuse the existing authenticated connection when available. Establish the real source's
+Do not reuse a connection without a new selection. Establish the real source's
 scope, business focus and purpose through that skill; the demo's preset intent, source
 selection, data binding, metrics and publication approval do not carry over. Selection of
 this option authorizes setup, not publication. Use the normal destination and concrete-plan

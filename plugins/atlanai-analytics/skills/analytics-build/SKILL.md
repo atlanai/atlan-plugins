@@ -10,7 +10,11 @@ approvals. Only this skill asks the person questions. It calls
 `source-survey`, `metrics-generation` and `analytics-ask`. Before the first helper call, and
 on every resume, read [shared setup](references/setup.md): it defines `PROJECT`, the stage
 files and the review rule. This file sets their order and what the person sees.
-Read plugin files one per call. No separators between commands (zsh fails on `echo =====`).
+Read one plugin file per call. Use only the installed skills, references and scripts under
+`${CLAUDE_PLUGIN_ROOT}/skills/` in Claude Code or the installed plugin in other hosts. If one
+is missing (including a "No such file" error for a bundled script), make no further tool calls.
+Ask the person to refresh the plugin. Never search for another copy, recreate the helper,
+or fetch code or skills via MCP.
 
 For workspace access or creation questions, follow [workspace help](references/setup/workspace-access.md)
 and return. Even for an explanation, start no source inspection or publication.
@@ -25,24 +29,21 @@ concrete plan. Respect explicit draft or review requests.
 
 [The interview](references/setup/intent.md) has every question and its options. Its shape:
 
-1. **Card 1**, two questions in one card where the host allows it: which warehouse (those
-   already connected are labelled so), and what the person wants to do.
+1. **Card 1**, two questions together where possible. Which warehouse, and what to build from?
 2. **One of three branches**, by that answer:
 
    | They chose | Then |
    | --- | --- |
    | Suggest from your warehouse | `source-survey` `discover`, then "What should your agent answer?" over up to three use cases with their tables plus "Add a dashboard". After the build, one offer to add a dashboard |
-   | Start from a dashboard | One card for the dashboard: files in the folder as options, a link or path as free text. Then [the dashboard branch](references/setup/dashboard-flow.md), which replaces the steps below |
+   | Start from a dashboard | One card for the dashboard: files the person selected as options, a link or path as free text. Then [the dashboard branch](references/setup/dashboard-flow.md), which replaces the steps below |
    | Start from tables | One card asking for the use case and tables as free text, with a skip to discovery, then `source-survey` `access` on them |
 
 3. **The go-ahead.** Picking a use case, or naming tables that all read, starts the build, with
    one line of what it builds and any choices made. A table that can't be read is asked about first.
 
-A question the request already answers is not asked. Before card 1, look silently at what is
-already connected (`source-survey` `connections`) and at BI file names in the working folder
-(`PROJECT discover`). Say nothing about that look or where the options came from (at most
-"Getting set up.", once), and read no data before the answers. The person's first sight is the card, whose own text is the
-opening:
+Ask only for missing choices. Until the person selects a source and scope, read only bundled
+guidance. No connection checks, CLI or tool searches, sign-in, SQL or folder scans. A local
+file or demo authorizes no remote access. The card opens with:
 
 "Let's build an agent that answers your data questions in plain English and shows what each
 answer is based on.
@@ -87,8 +88,9 @@ the first survey on, as [visuals](references/setup/visuals.md) says. A helper re
 4. **Build your context: metrics and saved queries.** `metrics-generation` `generate` and `check` with the selection
    and the whole survey, through [build and check](references/setup/build-check.md). A fresh
    subagent writes each metric gate; chips show as [drafts as they land](references/setup/progress.md#drafts-as-they-land)
-   says. The
-   review of the completed collection is the save question's own text (step 5).
+   says. After warehouse discovery without a dashboard, read the interview's
+   [dashboard offer](references/setup/intent.md#after-the-build-in-this-branch-only-offer-a-dashboard)
+   and ask it alone before step 5, including on resume.
 5. **Choose where to store your context.** Read
    [context built and where to keep it](references/setup/save.md) and
    [preview and publish](references/setup/preview-publish.md); `metrics-generation` `save`.
@@ -102,12 +104,14 @@ the first survey on, as [visuals](references/setup/visuals.md) says. A helper re
 
 Keep execution, source review, holds and releases separate, with factual check labels and
 the tracker's step headings. Total = metrics + saved queries. Attribute saved checks
-to the earlier run. After publication, answers retrieve definitions before SQL runs. Cloning
-a repository the person names is an ordinary step; its name or layout never selects a special workflow.
+to the earlier run. After publication, answers retrieve definitions before SQL runs. Read only chosen
+repositories. Never run their scripts.
 
-Use this host and its Atlan MCP connection. This chat is the talk-to-data agent; this add-on
+Use Atlan only for a requested Atlan operation. This chat is the talk-to-data agent; this add-on
 deploys or evaluates no separate agent, and says so in one line when asked.
 For missing Atlan tools or sign-in, read [connection recovery](references/auth-recovery.md).
+When asked only how recovery works, give its short explanation and stop. Never start sign-in
+until the person agrees.
 If blocked, use sections 3 and 4. Lead with counts, show one metric, keep SQL in Details.
 Omit unknown holds. An app search cannot prove a plugin is missing.
 
@@ -131,15 +135,9 @@ and do not install this add-on beside that bundle.
 
 | From | To | Carries |
 | --- | --- | --- |
-| `analytics-demo` ("Build one on your own data") | here | Nothing but the connection. A demo run never becomes a build |
+| `analytics-demo` ("Build one on your own data") | here | No data or permissions |
 | here | `analytics-ask` | The run, so answers read its context |
 | `analytics-ask` (no metric covers a question) | here | The question, as the subject for the discovery branch |
 | here, when the survey finds no readable source | `analytics-demo` | Nothing |
-
-## MCP resources
-
-Installed paths resolve under `${CLAUDE_PLUGIN_ROOT}/skills/analytics-build/`; the sibling
-skills sit beside it. With MCP only, read `atlan://defaults/skills/analytics-build/SKILL.md`
-and its references there, and fetch scripts locally in their layout before running them.
 
 Never expose credentials or identifying query literals.

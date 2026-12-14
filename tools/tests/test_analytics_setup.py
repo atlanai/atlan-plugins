@@ -155,6 +155,16 @@ class Setup(unittest.TestCase):
 
 
 class SetupBoundary(unittest.TestCase):
+    def test_missing_helpers_never_fall_back_to_remote_skill_resources(self):
+        for path in (PLUGIN / "skills").rglob("*.md"):
+            with self.subTest(path=path.relative_to(PLUGIN)):
+                text = " ".join(path.read_text(encoding="utf-8").split())
+                self.assertNotIn("atlan://defaults/skills", text)
+                self.assertNotRegex(text, r"(?i)skill directory fetched .*?through MCP")
+        build = PLUGIN / "skills/analytics-build"
+        for path in (build / "SKILL.md", build / "references/project-conventions.md"):
+            self.assertIn("refresh the plugin", path.read_text(encoding="utf-8"))
+
     def test_only_explicit_setup_uses_cache_preparation(self):
         text = (SKILL / "SKILL.md").read_text()
         frontmatter = text.split("---", 2)[1]

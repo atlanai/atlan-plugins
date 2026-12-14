@@ -14,12 +14,20 @@ read-only SQL and status reporting apply. `PROJECT` means
 `analytics-build` skill's directory beside this one (`${CLAUDE_PLUGIN_ROOT}/skills/analytics-build`
 in Claude Code). Run each command as written, the whole command in the call itself, never kept in a shell variable.
 
+## Access boundaries
+
+Use only the source, route and read scope the person chose for this task. Ask for missing
+choices, or return them to the calling flow. State what will be read and where before access.
+A saved run, available tool or listing gives no permission to test a connection. Local files
+and demos stay local. No sign-in, route change, sibling search or optional Atlan lookup
+without separate approval. Never open credential files.
+
 ## Who is calling
 
 - **A flow called it** (demo, build or ask named the operation and the run): ask the person
   nothing. Use the inputs given, write the result into the caller's run, and return. The
   caller decides what the person sees.
-- **A person called it**: ask only for a missing source, once: "Which warehouse, folder or
+- **A person called it**: for `connections` show only visible names and stop. For a missing source ask "Which warehouse, folder or
   dashboard should I look at?" Show the result as below and
   stop: no generation, destination question or publication pitch. If they then want metrics,
   hand to `analytics-build` with the survey already done.
@@ -28,7 +36,7 @@ in Claude Code). Run each command as written, the whole command in the call itse
 
 | Operation | Does | Procedure |
 | --- | --- | --- |
-| `connections` | Lists the warehouse connections already configured on this machine, and whether each answers | [Connections, discovery and access](references/discovery.md) |
+| `connections` | Only on request, lists visible connection names without testing them | [Connections, discovery and access](references/discovery.md) |
 | `discover` | On a chosen warehouse, for a domain or with none: finds the schemas in use and the tables that matter, reads their columns and returns use cases, each with its tables | [Connections, discovery and access](references/discovery.md) |
 | `access` | For sources the person named (a dashboard, a list of tables): whether each opens and can be read, and exactly what cannot | [Connections, discovery and access](references/discovery.md) |
 | `inventory` | Reads every supplied source in full (models, dashboards, query history, SQL, local data) and says what they cover and could answer | [Inspect and scope](references/inspect-scope.md), section 1 |
@@ -38,7 +46,8 @@ in Claude Code). Run each command as written, the whole command in the call itse
 | `readiness` | Says whether work can proceed: source readable, data executable, Atlan reachable, published context present | Below |
 | `connect` | Finds and checks the warehouse query tool | [Warehouse discovery](references/connect.md) |
 
-`connections` and `discover` come first when a warehouse is the starting point. Run
+Skip `connections` unless the person requests a list. For an authorized warehouse read, use
+`connect` on that one connection, then only the requested operation. Run
 `inventory` on a supplied file or folder before `plan`, `scope` and `candidates`; `readiness` and
 `connect` can run alone. Query history follows
 [query history](references/warehouses/query-history.md); a warehouse's dialect and statements
@@ -49,8 +58,8 @@ supplied source and the selected run; never resume another project silently.
 
 1. Resolve the run with `PROJECT location --workspace "<working-directory>"`, unless a run
    directory was supplied. The resolver creates nothing.
-2. Inspect: `PROJECT survey "<absolute-path>"` for a folder or file, a clone for a repository
-   link (never run its setup scripts), and the authorized host tools for a report link.
+2. Inspect: `PROJECT survey "<absolute-path>"` for a folder or file, a clone only for an explicitly
+   selected repository (never run its scripts), and the authorized host tools for a report link.
 
 ### `candidates`: names and questions before metrics
 
@@ -76,16 +85,16 @@ The person commits to names, so a wrong focus costs one question and not a gener
 | --- | --- | --- |
 | `ready` | Sources are readable and, for answers, released context or an executor exists | "Ready" |
 | `partial` | Some coverage is held: a missing export, an untested executor, a sign-in not yet done | "Partly ready: <what's missing>. Next: <the one step that unblocks it>." |
-| `none` | No readable source and no published context | "Not ready: I can't read any of these sources, and Atlan has no metrics for them. Next: try the demo, which shows how this works on made-up data." (`analytics-demo`) |
+| `none` | No readable source and no published context | "Not ready: I have no readable source or confirmed published context. Next: try the demo, which shows how this works on made-up data." (`analytics-demo`) |
 
 Return the value (`ready`, `partial` or `none`) to a caller. Show the person only its wording.
 
 Check only what the caller's goal needs: source access from the inventory; data execution
-through `connect` only when live numbers are needed; Atlan access only for saving or
-answering, with a failed read following
+through `connect` only when live numbers are needed; Atlan access only for an explicitly selected Atlan
+destination or answer source, with a failed read following
 [connection recovery](../analytics-build/references/auth-recovery.md).
 
-**Buildable is part of readiness, and it is settled before any question.** A report can be
+**Buildable is part of readiness, within the approved scope.** A report can be
 built from only when the tables it reads exist somewhere a rule can run: a reachable
 warehouse, or a bound local database. A report whose data is packed inside the file (an
 extract or an embedded sheet) with no table behind it is `none` for building: say "This

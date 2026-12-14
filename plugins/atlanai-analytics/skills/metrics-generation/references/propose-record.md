@@ -36,8 +36,8 @@ head it was made on (`base_version_ordinal`, and `base_content_hash` set to the 
 `{"id": "chg_1", "op": {"op": "replace_field", "path": "<definition field, dotted>", "value": <its new value>}, "rationale": "<source, rule and check status>"}`
 
 Studio sets `version` and `spec_version` when the person applies the change. Omit both.
-Direct proposals omit `evidence` on the record and its changes. For a proposal from an
-accuracy check, only the selected eval's own recorded runs qualify as `evidence.runs`.
+Direct proposals omit `evidence` on the record and its changes. Keep run evidence,
+conversation details and session identifiers out of the entire proposal.
 
 ## The record for a new metric
 

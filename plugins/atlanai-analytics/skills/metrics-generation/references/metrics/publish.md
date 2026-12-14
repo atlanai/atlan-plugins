@@ -1,14 +1,12 @@
 # Publish within the selected task scope
 
-When only explaining the next publication step, use one short paragraph: counts, selected
-workspace, scoped authorization, then publication and readbacks under the release policy.
-Omit helper command blocks unless commands were requested. Do not turn the explanation into
-another approval request.
+For an explanation only, give one short paragraph on scope, approval, release and readbacks.
+Do not run tools or request approval again. When a checked plan is ready and approval is
+the next step of a requested save, show the preview and ask once as below.
 
-For an explanation of an explicit pre-dispatch helper refusal, explain the result and next action.
-Do not enumerate argument names or commands unless asked. For example: "Nothing was saved
-yet. I'll send the same save another way, through the same Atlan connection. Your checked
-metrics and workspace stay as they are. You don't need to change any settings."
+Start only after the person chooses an Atlan save or move. A local preview or draft needs
+no Atlan call. For an explicit pre-dispatch helper refusal, explain what stopped and the
+next action. A denied permission or a cancelled save ends the attempt.
 
 Every write goes through Atlan Trident's MCP tools with the person's own sign-in. Nothing here
 calls Trident's REST API, holds a token or runs a push script. Publish only what
@@ -62,16 +60,26 @@ does not count. This also applies when every artifact is being reused; no extra 
 is required for read-only reuse. Show changed definitions again after reconciliation.
 
 Review the plan from `plan.json`. Keep the detailed bodies and link list in the private
-preview file; show a short progress summary with:
+preview file. Put one short summary in the approval question. Combine counts on a line.
+Name only applicable changes. Omit internal checks, file names and missing optional details.
+Keep a simple plan under 80 words. In chat the last line includes both choices. Don't
+repeat them in a second list. Adapt this short question:
+
+> Your report produced 4 new metrics, 5 saved queries and 5 source links. No revisions.
+> All 9 passed. Revenue totals settled orders.
+> Members of Sales in Example Org can see definitions, sample values, questions and SQL.
+> Changes release automatically. I'll read back each save to verify it.
+> Save this plan to Sales or keep it on this machine?
+
+Adapt these details to the actual plan:
 - "Ready to save to <workspace>: <N> new metrics, <N> updated and <N> already there, plus <N>
   saved queries."
-- "Moving metrics and saved queries later means copying them and archiving the originals, so
-  check <workspace> is the right place now."
+- For moves only, say which originals would be archived after copying.
 - "For example, <metric>: <definition in plain words>."
 - "<N> were tested on your data. <N> weren't tested."
 - for every held item: "Held back: <name>, because <reason>." After the last one: "To fix one,
   tell me here and I'll rebuild it."
-- for every revision of a live metric: "Updates <metric>: changes <fields>."
+- for every revision of a live metric or saved query: "Updates <name>: changes <fields>."
 
 Fill every count as it reads: "1 new metric", "1 saved query", "1 was tested".
 
@@ -87,10 +95,20 @@ target. Record that ID only when the user approves this concrete plan. The helpe
 - `deferred`: the person requested drafts or a preview. Save the preview and stop.
 - `needs_context`: resolve the named missing target, changed scope or unauthorized revision
   once, then record the decision.
-- `needs_confirmation`: show the counts, target and every revision, ask once ("Save these to
-  <workspace>?"), and record the
-  plan ID in `approved_plans` only on a yes. A request to publish is not approval of a plan
-  the user has not seen.
+- `needs_confirmation`: in the question itself include the preview above, the helper's
+  `disclosure`, the organization and workspace, who can see the contents, the number of
+  links and whether changes release automatically or stay pending. Use verified information
+  only. If access or release details are unknown, say so. Name the selected source.
+  End with a single approval question and no other prompts.
+  Offer **Save this plan** and **Keep it on this machine**. Wait for an explicit yes to this
+  plan before recording its ID in `approved_plans` and rerunning the helper. A request to
+  publish, a workspace choice or automatic mode alone never approves a plan.
+
+Apply this in guided flows too. A refusal keeps drafts local. With no answer, stop before
+writing. If the connection, audience, release action or archive list changes, obtain fresh
+approval even if the plan ID is unchanged. Approval covers no agent registration, score or
+proposal. Read-only reuse needs no write approval. Creating links or archiving originals
+always needs plan approval, even when every destination artifact already exists.
 
 A checked plan is not authorization by itself. The source and workspace must match the trusted
 conversation record. If the person drops items, rerun `CONTEXT check` and keep the new plan within
@@ -149,14 +167,10 @@ Send the returned `preflight` read first, through the connection that will write
 or empty answer means that connection cannot reach the reviewed workspace: send nothing.
 Its counts are the "before" side of the count check in **5. Verify**.
 
-**When the host refuses a rewritten call.** Some hosts review a tool call before a hook
-expands it and refuse what they cannot review (Claude Code's auto mode refuses a call a hook
-rewrote). That refusal sends nothing. Do not resend the descriptor. Say "Auto mode blocked
-this save, so nothing was sent. Approve these saves yourself, or I'll send them in smaller
-parts." Either ask the person to
-approve these calls themselves (leave the auto mode) and send the same descriptors, or prepare
-again with `--max-bytes 60000` and send each smaller batch inline, as the native procedure
-below says.
+**When the host or person denies a call.** Stop, report the refusal and keep the local
+drafts. Never change transport, split the call or ask to change permissions to bypass a
+denial. Resume only on a new request within the host's permissions. An unsupported argument
+reported before dispatch follows the separate compatibility procedure above.
 
 Read every returned slot by index against the descriptor's `source_ids`. Record successes
 before addressing failures. A result can be cut to its first rows; its `created` and `failed`

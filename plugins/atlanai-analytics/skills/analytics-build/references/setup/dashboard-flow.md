@@ -41,7 +41,7 @@ record the branch with `PROJECT journey agentic`; from then on `PROJECT checklis
 | 5 | Merge duplicate metrics | No |
 | 6 | Add detailed information to each metric and saved query | No |
 | 7 | Validate the context on your data | Yes: whether to run each metric once |
-| 8 | Add past queries (optional) | Yes, when past queries on the tables can be read |
+| 8 | Add past queries (optional) | Yes, before checking or reading past queries on the selected warehouse |
 | 9 | Choose where to store your context | Yes |
 | 10 | Ask your agent a question | Yes |
 | 11 | Build a dashboard from its answers (optional) | Yes |
@@ -73,10 +73,10 @@ The scope is chosen before anything is checked, so item 3 inspects only what the
 about.
 
 1. **[Select the reader](#select-the-reader)** for the link or file the person supplied.
-2. **Sign in** where the link needs it, as [the interview](intent.md#a-link-that-needs-sign-in)
+2. **Ask before opening sign-in**, including before a command that may open it, as [the interview](intent.md#a-link-that-needs-sign-in)
    says. Signing in is a conversation moment, so this session runs it, not a background helper.
    For a Power BI report link it is one command that selects the reader, fetches the
-   report and translates its tiles: `ENGINE powerbi-report` with `--run <run-dir>/engine`, as
+   report and translates its tiles. After approval, use `ENGINE powerbi-report` with `--run <run-dir>/engine`, as
    [the metrics module](../../../metrics-generation/references/metrics-engine.md#power-bi-from-a-report-link)
    says. This session starts it as a background command (in Claude Code, Bash with
    `run_in_background`), never in a terminal tab, says the interview's line once, then waits for
@@ -99,8 +99,7 @@ about.
    says so: "Using your workspace as it was at 19:01." Otherwise fetch again: a report
    edited since would be built from old definitions.
 4. **Ask.** The sources chip comes with the first `PROJECT` result once the run exists, as its
-   `show_first`, or from `PROJECT visual found --widget` before then (what was read: the report and
-   the warehouse); show it before the question. A workspace link asks "Which report should I build your agent from?" first, the reports as options
+   `show_first`, or from `PROJECT visual found --widget` before then (what was actually read, without claiming warehouse access); show it before the question. A workspace link asks "Which report should I build your agent from?" first, the reports as options
    with their counts in each description. Then one multi-select question, "Which pages matter
    to you?": up to three pages as options, largest first, plus "All pages". With more pages,
    the question's own text lists them all and the free-text entry takes any page by name.
@@ -108,9 +107,13 @@ about.
    them.
 5. **Tick item 2 at once.** In the turn the person answers the pages question, before any
    other work, set the task list: item 2 completed, reading "Pick report and pages: `<report>`:
-   `<pages, or all pages>`", and item 3 in progress. When the run exists (for a link, `PROJECT survey` on the working folder makes it), record the warehouse
-   card 1 found with `PROJECT warehouse`, as [connecting a warehouse](../../../source-survey/references/connect.md)
-   step 5 says: the tests are refused without it. Then record
+   `<pages, or all pages>`", and item 3 in progress. Use only the selected file or staged report to create
+   the run. For warehouse checks, confirm the chosen pages, route and requested scope.
+   If the person has not chosen checks, ask "Check the tables behind these pages on
+   <warehouse> and compare their filter values, or use the report alone?" No warehouse
+   choice means no remote check. Record only an approved and working connection with
+   `PROJECT warehouse` as [connecting a warehouse](../../../source-survey/references/connect.md)
+   step 5 describes. Then record
    `PROJECT journey report --answer "<report>: <pages, or all pages>"` first and set the list
    it returns. When it does not, set the list yourself and record the report the moment the
    run exists. Never leave item 2 open while other work runs. Then record the pick for the build
@@ -125,7 +128,8 @@ drillthrough button's target. All pages builds the whole report.
 ## 2. Check what your agent can use
 
 Never guess which tiles can be built: the build's own translation says, in seconds. In
-background helpers, several at once:
+background helpers, share only the chosen read scope. The report alone permits translation,
+never warehouse access. Announce approved checks before running them:
 
 - **The real translation.** Prepare the build now, with the report as its source, as
   [the metrics module](../../../metrics-generation/references/metrics-engine.md) says, and
@@ -134,11 +138,9 @@ background helpers, several at once:
   <chosen pages>` returns, page by page, how many tiles became queries and each that could not,
   with why. Item 4 carries on from this same build: nothing is done twice. For a Power BI
   report link, the sign-in command in section 1 already prepared and advanced it.
-- **Table access**: each table behind the chosen pages, read on the warehouse with one
-  read-only statement.
-- **Query history**: whether it is readable for those tables. Say so here, never as a promise
-  later. The build does not read it: item 8 offers it once the dashboard's metrics are done.
-- **Fixed value lists**: values the report writes into its measures, columns or filters (stage
+- **Table access**, only if approved, checks the tables behind the chosen pages with
+  one read-only statement. Never check query history here.
+- **Fixed value lists**, only if included in the approved checks: values the report writes into its measures, columns or filters (stage
   names, region lists, status codes) compared with the column's actual distinct values. A value
   in one and not the other is a finding: "Your report lists 6 stages. Your data has 7, including
   Closed Lost - Duplicate."
@@ -151,8 +153,7 @@ result, say:
   back."
 - Only when a tile stays out: "A tile stays out when I can't write SQL that keeps its meaning,
   for example when a filter would be lost."
-- Only when past queries cannot be read: "I couldn't read your team's past queries on
-  `<warehouse>`, so I'll build your agent from your dashboard alone."
+- Without warehouse access, label table and value checks untested and keep the draft local.
 
 When something they chose would be left out (below), these lines open the question's own text
 instead, since text before a question is lost.
@@ -160,7 +161,7 @@ instead, since text before a question is lost.
 The person already chose the report and pages, so a question here is the exception. Ask only
 when something they chose would be **left out of the build**: a tile that cannot be built, or a
 table that cannot be read. Findings about the data (empty values such as unset targets, one
-quarter of data, an out-of-date value list, no readable query history) leave every chosen tile
+quarter of data, an out-of-date value list) leave every chosen tile
 in the build: they are news, never a question.
 
 - **Every chosen tile can be built**: record the result, say the line with each finding in a
@@ -185,7 +186,7 @@ is the sum of the rough times in item 4's table, scaled to the report.
 ## 3. Build your context: metrics and saved queries
 
 The build reads the dashboard alone. Its configuration names no history input
-(`"history": []`), even when item 3 found the past queries readable: they are the person's
+(`"history": []`), because past queries are the person's
 choice in item 8, after the dashboard's metrics are done.
 
 [Build and check](build-check.md) and [the metrics module](../../../metrics-generation/references/metrics-engine.md)
@@ -261,21 +262,22 @@ The dashboard's metrics are built and checked. The past queries on its tables ca
 the dashboard does not show and the ways people cut them. Offer them once, never before this
 point, and never add them unasked.
 
-**When item 3 found them readable**, ask one question after the build's card:
+For a selected warehouse, ask once after the build's card. Skip this offer for local-only work.
 
 "Built `<N>` metrics and `<N>` saved queries from the dashboard. Past queries on its `<N>` tables can
 add more. Add them before saving?"
 
 | Option | Description |
 | --- | --- |
-| Add past queries | "Read the past queries on these tables, combine them with the dashboard's metrics, then save both." |
+| Add past queries | "Read up to 90 days of your team’s SQL on these tables from <warehouse> and add it to the local build." |
 | Save the dashboard's metrics | "Save only what the dashboard built." |
 
 Say nothing about how long it takes: that depends on how many past queries there are. Record
 the answer with `PROJECT journey history --answer add` or `--answer skip`, never on the
 person's behalf.
 
-**When item 3 found none readable**, there is no question: record `--answer unavailable` and
+Only after **Add past queries**, announce the read and check access on that warehouse.
+If no history can be read, record `--answer unavailable` and
 say one line, "No past queries can be read for these tables, so the save has the dashboard's
 metrics only.", then go on to item 9.
 
@@ -333,7 +335,8 @@ work), several at once where the work splits:
 - the checks on the warehouse. Where only this session can reach the warehouse (a chat SQL tool
   a helper cannot call), this session sends those statements and nothing else.
 
-Each helper's brief is its whole prompt: what to do, the files it needs, that it has no chat of
+Pass each helper only approved sources, route and scope. No helper may start sign-in,
+expand access or switch routes. Each helper's brief is its whole prompt: what to do, the files it needs, that it has no chat of
 its own, and what to return: one result line plus anything that needs the person. A helper that
 answers a step saves its answers and returns: it never runs `ENGINE advance`, whatever the
 step's own instructions say. This session advances, once, when the build's wait says every
