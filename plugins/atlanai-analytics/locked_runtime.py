@@ -74,5 +74,6 @@ def restore_cwd() -> None:
 
 def failure() -> str:
     # uv's raw diagnostics may include an authenticated package index URL.
-    return ("Analytics Agent could not start its locked tools. Check that uv can find Python 3.11 or 3.12 "
-            "and reach the required wheels, then retry.")
+    return ("Analytics Agent could not start its locked tools. Check that uv can find Python 3.11 or 3.12. "
+            "First use needs access to PyPI unless the required wheels are cached. "
+            "See https://docs.astral.sh/uv/getting-started/installation/ and retry.")

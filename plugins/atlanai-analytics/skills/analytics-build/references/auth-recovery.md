@@ -162,15 +162,18 @@ for CLI and desktop limitations. Keep the current host's Trident connection.
 
 ## 4. Keep the metrics in the final answer
 
-If access is still unavailable, run `PROJECT experience --format chat` and include one real
-sample with its check status and factual local/published counts in the final answer. Show
-that one sample only: name the other metrics and queries, and leave their rules and SQL for a
-details ask, even when the checkpoint supplied them. Add the
-one missing action, relevant plugin settings or sign-in instructions and the saved-run
-resume step. Details expose SQL, source and checks without dumping them by default. Repeat
-the sample even if it appeared in commentary; progress may collapse. A file link supplements
-it. Say "Your agent is saved on this machine. Sign in to save it to Atlan Trident." rather than a machine status token. If
-no candidate exists, say so instead of fabricating one. Distinguish local checked
-candidates from released Atlan context; do not offer retrieval-backed answers until verified.
+If access is still unavailable, use `PROJECT experience --format chat` or the supplied
+checkpoint. Lead with "<M> local metric drafts, <Q> local saved queries, <P> published to
+Atlan." Fill in the actual counts, including zero. Say which items are still local drafts.
+Report holds only when the checkpoint states them.
+
+Show exactly one metric's meaning, exact calculation, mandatory filter, source and check
+status. Repeat the sample in the final answer even if progress already showed it. If no
+candidate exists, say so. Keep every other definition and saved query SQL behind details,
+even if they were provided in the checkpoint. Name the remaining items and offer their
+definitions and SQL on request. Give the full preview path when available.
+Do not expand those details until asked.
+Then give the relevant plugin settings or sign-in step and a resume prompt with the saved
+run directory. Do not offer retrieval-backed answers until release is verified.
 When the preview comes from a saved/supplied checkpoint, label check results as prior-run
 evidence and state whether any SQL was executed in this turn. Do not imply a fresh check.

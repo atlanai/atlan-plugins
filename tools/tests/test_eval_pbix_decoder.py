@@ -61,7 +61,7 @@ class EvalPowerBIReaderTest(unittest.TestCase):
             self.assertFalse(self.model.pbix_decoder_available())
             with self.assertRaises(self.model.ModelUnavailable) as caught:
                 self.model.from_pbix(self.path)
-        self.assertIn("pinned", str(caught.exception).lower())
+        self.assertIn("uv on PATH", str(caught.exception))
 
     def test_isolated_decoder_response_restores_model_types_and_values(self):
         self.archive(DataModel=b"binary marker")
@@ -94,6 +94,15 @@ class EvalPowerBIReaderTest(unittest.TestCase):
                 self.assertRaises(self.model.ModelUnavailable) as caught:
             self.model.from_pbix(self.path)
         self.assertNotIn("private", str(caught.exception))
+        self.assertEqual(str(caught.exception), self.model.locked_runtime.failure())
+
+    def test_incomplete_reader_project_asks_to_refresh_without_launching(self):
+        self.archive(DataModel=b"binary marker")
+        with mock.patch.object(self.model.locked_runtime, "ROOT", self.root), \
+                mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
+                mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected process")), \
+                self.assertRaisesRegex(self.model.ModelUnavailable, "Refresh the plugin"):
+            self.model.from_pbix(self.path)
 
     @unittest.skipUnless(importlib.util.find_spec("sqlglot"), "needs the installed eval engine SQL parser")
     def test_doctor_needs_a_decoder_only_for_an_embedded_binary_model(self):

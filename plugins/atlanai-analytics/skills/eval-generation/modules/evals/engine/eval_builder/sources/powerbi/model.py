@@ -240,7 +240,7 @@ def from_pbix(path: Path) -> Model:
         decoded = subprocess.run(cmd, env=locked_runtime.environment(), stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
     except (ValueError, OSError):
-        raise ModelUnavailable(MISSING_PBIX_DECODER) from None
+        raise ModelUnavailable(locked_runtime.preflight() or locked_runtime.failure()) from None
     except subprocess.TimeoutExpired:
         raise ModelUnavailable("The Power BI decoder timed out reading the model.") from None
     if decoded.returncode == 3:

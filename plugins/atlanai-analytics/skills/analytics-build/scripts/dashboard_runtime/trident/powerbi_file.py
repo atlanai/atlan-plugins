@@ -5,6 +5,13 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[5]))
+import locked_runtime  # noqa: E402
+
+
+class DecoderStartError(ValueError):
+    code = 'decoder_start_failed'
+
 
 def inspect_file(path, allow_report_only=False):
     source=Path(path).expanduser()
@@ -27,8 +34,12 @@ def inspect_file(path, allow_report_only=False):
         reason=inventory.get('binary_status')
         if reason == 'binary_decode_timeout':
             raise ValueError('Local PBIX extraction could not complete within two minutes. Existing job state is unchanged.')
-        if reason in ('runtime_not_installed', 'runtime_version_mismatch'):
-            raise ValueError('Binary Power BI metadata needs the locked PBIXRay reader. Check uv and retry.')
+        if reason == 'launcher_missing':
+            raise ValueError('The Power BI reader needs uv on PATH.')
+        if reason == 'project_incomplete':
+            raise ValueError('The Power BI reader needs the complete Analytics Agent package. Refresh the plugin.')
+        if reason in ('runtime_start_failed', 'runtime_version_mismatch'):
+            raise DecoderStartError(locked_runtime.failure())
         if reason:
             raise ValueError('Local PBIX extraction failed. Check the file and parser; existing job state is unchanged.')
         raise ValueError('This file has no embedded readable model. Retrieve the linked semantic model through the existing authorized connection.')

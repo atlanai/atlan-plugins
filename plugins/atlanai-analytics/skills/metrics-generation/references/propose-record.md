@@ -43,8 +43,9 @@ accuracy check, only the selected eval's own recorded runs qualify as `evidence.
 
 The record leaves `subject_id` empty, sets `subject_name` to the new metric's name, and has
 no base or `changes`. It carries `proposed`: `{name, display_name, description,
-definition}`, the complete definition drafted and checked, without `version` (Studio sets
-it when the person creates the metric). Add `subject_kind`, `improvement_status`,
+definition}`, the complete definition drafted and checked. Studio sets the version fields
+on creation. Omit `version` and `spec_version` throughout this record, including inside
+`proposed.definition`. Add `subject_kind`, `improvement_status`,
 `requested_by` and `summary` as for a fix, plus a top-level `rationale` explaining the
 need for the measure, its sources and the checks performed. Omit run evidence.
 

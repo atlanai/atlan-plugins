@@ -5,8 +5,8 @@ description: "Analytics Agent: set up, resume or hand off metrics on your data. 
 
 # Analytics Agent on your own data: a guided build
 
-An orchestrator: it owns the conversation, intent, the tracker and approvals, and turns a
-person's dashboards, folders, BI exports and past queries into checked metrics to question. It calls the capability skills without letting them ask the person anything:
+Guide the build from dashboards, files and query history. Own the conversation, tracker and
+approvals. Only this skill asks the person questions. It calls
 `source-survey`, `metrics-generation` and `analytics-ask`. Before the first helper call, and
 on every resume, read [shared setup](references/setup.md): it defines `PROJECT`, the stage
 files and the review rule. This file sets their order and what the person sees.
@@ -108,8 +108,9 @@ a repository the person names is an ordinary step; its name or layout never sele
 Use this host and its Atlan MCP connection. This chat is the talk-to-data agent; this add-on
 deploys or evaluates no separate agent, and says so in one line when asked.
 If Atlan Trident tools are missing or need sign-in, follow
-[connection recovery](references/auth-recovery.md) inside this task and resume the saved
-stage. Never infer a missing coding-host plugin from a generic app-directory search.
+[connection recovery](references/auth-recovery.md) and resume the saved stage. If blocked,
+show local and published counts, one metric only and a details link. Never infer a missing
+host plugin from an app-directory search.
 
 ## Explicit arguments
 

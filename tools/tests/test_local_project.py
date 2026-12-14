@@ -113,6 +113,30 @@ class LocalProject(unittest.TestCase):
         self.assertFalse(inventory['model_metadata_available'])
         self.assertEqual(inventory['pages'][0]['name'], 'Overview')
         self.assertEqual(public_error(caught.exception)['code'], 'decoder_missing')
+        self.assertIn('uv on PATH', public_error(caught.exception)['message'])
+        self.assertEqual(inventory['binary_status'], 'launcher_missing')
+        self.assertIsNone(inventory['decoder'])
+
+    def test_binary_failure_codes_retain_only_safe_setup_guidance(self):
+        from dashboard_errors import public_error
+        from trident.powerbi_file import locked_runtime
+        source = self.estate / 'report.pbix'
+        source.write_bytes(b'input')
+        for status, expected in [('project_incomplete', 'decoder_incomplete'),
+                                 ('runtime_start_failed', 'decoder_start_failed'),
+                                 ('binary_decode_failed', 'decode_failed'), (None, 'linked_model_required')]:
+            def run(cmd, **kwargs):
+                Path(cmd[-1]).write_text(json.dumps({'model_metadata_available': False, 'binary_status': status,
+                                                    'next_step': 'private reader message'}))
+                return subprocess.CompletedProcess(cmd, 0, stderr='private diagnostic')
+            with self.subTest(status=status), patch('trident.powerbi_file.subprocess.run', side_effect=run), \
+                    self.assertRaises(ValueError) as caught:
+                inspect_file(source)
+            problem = public_error(caught.exception)
+            self.assertEqual(problem['code'], expected)
+            self.assertNotIn('private', str(caught.exception) + json.dumps(problem))
+            if status == 'runtime_start_failed':
+                self.assertEqual(problem['next_action'], locked_runtime.failure())
 
     def test_jsonl_intake_preserves_rows_for_the_engine(self):
         self.seed(); self.run.survey(self.estate)

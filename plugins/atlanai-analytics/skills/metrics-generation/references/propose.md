@@ -45,8 +45,17 @@ message timestamps or session references into the proposal.
 
 ## 5. Preview, then write
 
-Preview the write as the conventions require: the target workspace and the record. Write only
-after a yes. Create it with `registry__create_artifact`, kind `file`, as [the proposal record](propose-record.md) describes:
+Before showing the [proposal record](propose-record.md), check every level of the JSON.
+Remove `version`, `spec_version` and `evidence`, including inside `proposed.definition`.
+For a fix, retain `base_version_ordinal` and `base_content_hash`.
+The preview has three parts only. Name the target workspace, show the exact JSON record
+and ask whether to file it. Stop there. Keep the rationale and check status inside the
+record. Leave out filing paths, chat references, names of participants, verbatim questions
+and message times from the entire reply, including any explanation of omissions. If asked
+about privacy, say that owners see the proposal without chat history. Never repeat the
+excluded values.
+
+Write only after a yes. Create it with `registry__create_artifact`, kind `file`, as [the proposal record](propose-record.md) describes:
 `media_type` `application/vnd.atlan.improvement+json`, the record in `source_metadata`
 `{"atlan_improvement": <record>}`, and `requested_by` `Atlan`. Name it for example
 `propose-<metric>-<YYYYMMDDHHMM>` at `improvements/metric/<metric>-<YYYYMMDDHHMM>.json`.

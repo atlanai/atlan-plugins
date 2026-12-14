@@ -53,7 +53,7 @@ Every operation needs a survey. With none in the run, run `source-survey` `inven
 | `edit` | Changes one definition's rule, re-checks it and returns the difference | Below |
 | `save` | Keeps definitions on this machine or publishes them to a workspace, or moves saved ones to another workspace | [Publication](references/metrics/publish.md), [contracts](references/metrics/contracts.md); a move is [publication step 6](references/metrics/publish.md#6-move-to-another-workspace) |
 | `dashboard` | A Power BI or Tableau dashboard to metrics | [Dashboard through the metrics module](references/dashboard-agent.md); a saved dashboard-helper job uses [legacy readback](references/dashboard.md) |
-| `propose` | Draft a new metric or a correction for its owners to review | [The proposal workflow](references/propose.md); no metric save |
+| `propose` | Draft a metric or correction for owner review | [The proposal workflow](references/propose.md). Preview only the workspace, JSON record and approval question. Keep chat details and identifiers out of the entire reply. |
 
 ### `generate`: scan everything, then build
 
