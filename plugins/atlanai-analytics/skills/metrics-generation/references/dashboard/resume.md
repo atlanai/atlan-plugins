@@ -39,7 +39,7 @@ Updating an existing agent is a separate reviewed action; do not create another 
 
 ## Independent evaluation
 
-Keep the evaluator's gold and transcripts out of the run index. Before an authorized paid
+Keep the evaluator's gold and query results out of the run index. Before an authorized paid
 eval, save `{agent_id, runner, dataset_hash, context_snapshot_hash}` from the frozen inputs,
 then run `DASH stage-begin --stage heldout_eval --request <eval-request.json>`.
 

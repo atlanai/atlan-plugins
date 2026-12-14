@@ -7,7 +7,7 @@ description: "Analytics Agent: test your agent on an eval set, a list of questio
 
 A capability. It works on any built run: a local SQLite or DuckDB one, or a warehouse build
 (Snowflake, Databricks or another) whose SQL runs through this host's warehouse query tool. It
-takes an eval set, asks each question to a fresh agent that sees only the context, compares each answer's result with the trusted result (by script, with a judge where the script refuses an answer that ran), and says why each
+takes an eval set, gives each fresh agent its question and the selected context, replays its submitted SQL and compares the result with the trusted result (by script, with a judge where the script refuses an answer that ran), and says why each
 miss failed. Every check also asks the same questions with column names only, so the result
 shows what the context changed. It generates no questions, and changes a metric only through a fix the person
 picks ([improve the score](references/improve.md)); a saved query and the set stay as they are. A person can call it directly, and another skill can call it as a step; it

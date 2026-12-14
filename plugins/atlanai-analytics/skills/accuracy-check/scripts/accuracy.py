@@ -373,7 +373,7 @@ def cmd_result(a) -> dict:
                 (r.rpartition(":") for r in getattr(a, "released", None) or [])]
     out["text"] = "\n".join(x for x in [out["lines"].get("accuracy"), out["lines"].get("fixed"),
                                          out["lines"].get("compared"), *released,
-                                         out["lines"].get("small_set"), out["source"]] if x)
+                                         out["lines"].get("small_set"), out["lines"].get("isolation"), out["source"]] if x)
     # The score with its misses, as a card shows it: the lines, each miss under its number, and the reply line that ends
     # the turn (audit #5 and #8, 2026-12-03: the misses and the reply line were the model's to assemble).
     out["misses_text"] = misses_text(ev) if out["misses"] else ""

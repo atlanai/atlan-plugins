@@ -63,6 +63,7 @@ class Project:
     path: Path
     load_report: Callable[[], Report]
     load_model: Callable[[], M.Model]
+    needs_pbix_decoder: bool = False
 
 
 # ---------------------------------------------------------------- discovery
@@ -128,7 +129,8 @@ def _pbix(path: Path) -> Project:
             m = M.from_tmsl(M.read_json_part(bims[0].read_bytes()))
             m.notes.append(f"live report paired with the model file beside it: {bims[0].name}")
             return m
-    return Project(path.stem, path, report, model)
+    return Project(path.stem, path, report, model,
+                   needs_pbix_decoder="DataModel" in names and "DataModelSchema" not in names)
 
 
 def _pbit(path: Path) -> Project:
