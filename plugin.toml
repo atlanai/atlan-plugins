@@ -148,7 +148,7 @@ queries, then table definitions. It tests each metric and saved query on your da
 your data, before you keep them on this machine or save them to share with your team.
 """
 needs = [
-  "**For all workflows** you need Python 3.11 or 3.12 and `uv` on your `PATH`. No manual package setup is needed. Samples use Python's built-in SQLite and need no account.",
+  "**For all workflows** you need `python3` and `uv` on your `PATH`. Python 3.11 or 3.12 must already be installed. If `python3` is older, the toolkit can use a version managed by `uv`. No manual package setup is needed. Samples use Python's built-in SQLite and need no account.",
   "**On first use** of a feature with Python dependencies, `uv` needs access to PyPI or a cache containing the required wheels. The plugin checks those wheels against `uv.lock` and uses the ones compatible with your OS, CPU architecture, and Python version.",
   "**For your own data** use a dashboard file, a warehouse your coding agent can reach (such as Snowflake or Databricks), or both. For a warehouse, you need read access to its tables and to past queries if you build from them.",
   "**To save for your team** sign in to Atlan through the `atlanai` plugin.",
@@ -223,7 +223,7 @@ troubleshooting = [
   ["The skills say the `atlanai` tools are missing", "Enable `atlanai` in your host's plugin settings. In Claude Code, run `/reload-plugins`."],
   ["Sign-in is needed or has expired", "In Claude Code: `/mcp`, pick `plugin:atlanai:atlan`, **Authenticate**. In Codex: `codex mcp login atlan`."],
   ["No warehouse is found", "The plugin asks to connect one: your coding agent's own connector, a vendor CLI where there is a shell, or the `atlanai` connection."],
-  ["Python or `uv` is missing", "Make Python 3.11 or 3.12 and `uv` available on your `PATH`, then ask the plugin to continue."],
+  ["Python or `uv` is missing", "Make sure your host can run `uv` and `python3` and that `uv` can find Python 3.11 or 3.12. Then resume the job."],
   ["There is nowhere to save for your team", "Keep the work on this machine, or ask for access to an existing Atlan workspace. An admin makes new ones."],
 ]
 

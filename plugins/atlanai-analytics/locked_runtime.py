@@ -16,6 +16,7 @@ EXTRAS = frozenset({"duckdb", "snowflake", "powerbi", "pbix", "databricks", "pos
 _CWD = "ATLAN_ANALYTICS_CWD"
 _UV_HELP = "Analytics Agent needs uv on PATH. See https://docs.astral.sh/uv/getting-started/installation/ and retry."
 _PROJECT_HELP = "The Analytics Agent package is incomplete. Refresh the plugin before retrying."
+PYTHON_HELP = "Make Python 3.11 or 3.12 available to uv, then retry."
 
 
 def preflight() -> str | None:
@@ -27,6 +28,30 @@ def preflight() -> str | None:
         if not path.is_file() or path.is_symlink():
             return _PROJECT_HELP
     return None
+
+
+def installed_python() -> str:
+    """Find an existing interpreter without using the caller's project or fetching Python."""
+    uv = shutil.which("uv")
+    if not uv:
+        raise ValueError(_UV_HELP)
+    try:
+        result = subprocess.run(
+            [str(Path(uv).absolute()), "python", "find", "--system", "--no-project", "--no-config",
+             "--offline", "--no-python-downloads", ">=3.11,<3.13"],
+            cwd=ROOT, env=environment(), stdin=subprocess.DEVNULL, capture_output=True,
+            text=True, errors="replace", timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError(failure()) from None
+    if result.returncode:
+        if failure_code(result.stderr) == "runtime_uv_crash":
+            raise ValueError(failure(result.stderr))
+        raise ValueError(PYTHON_HELP)
+    path = Path(result.stdout.strip())
+    if not path.is_absolute() or not path.is_file():
+        raise ValueError(PYTHON_HELP)
+    return str(path)
 
 
 def fingerprint() -> str:

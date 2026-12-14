@@ -10,6 +10,12 @@ user-invocable: false
 directory. Commands are `<noun> <verb>` on the job in the working folder (`--folder`, default the
 current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives their arguments. Every result names `toolkit`, the exact command to run the next one with: use it as written. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 
+- Start with the command above. If `python3` is incompatible, the toolkit uses `uv` on `PATH`
+  to find an existing Python 3.11 or 3.12 without downloading Python.
+- If the shell or a helper reports missing `uv` or Python, stop immediately, even between
+  cards. Tell the person which prerequisite is missing. Never search other locations,
+  change `PATH`, install anything or retry with a binary outside `PATH`.
+  Resume the saved job with the original command once the prerequisite is available.
 - Run each helper command on its own and read all it returns: a script or filter of yours drops its chip.
 - A result with a block (`show_first`, a card's `print`) says how to relay it in `relay`: do
   exactly that. `needs_free_text` wants one sentence of yours, like its example, passed back with

@@ -19,10 +19,23 @@ def probe(command):
         return None
 
 
+def python_candidates():
+    yield sys.executable
+    yield shutil.which('python3.12')
+    yield shutil.which('python3.11')
+    yield locked_runtime.installed_python()
+
+
 def python_runtime():
-    candidates = [sys.executable, shutil.which('python3.12'), shutil.which('python3.11')]
+    try:
+        return probe_python()
+    except ValueError as error:
+        return {'status': 'needs_setup', 'action': str(error)}
+
+
+def probe_python():
     seen = set()
-    for candidate in candidates:
+    for candidate in python_candidates():
         if not candidate or candidate in seen:
             continue
         seen.add(candidate)
@@ -35,7 +48,7 @@ def python_runtime():
                 return {'status': 'available', 'executable': candidate, 'version': '.'.join(map(str, parts))}
         except (ValueError, TypeError):
             pass
-    return {'status': 'needs_setup', 'action': 'Make Python 3.11 or 3.12 available on PATH and retry.'}
+    return {'status': 'needs_setup', 'action': locked_runtime.PYTHON_HELP}
 
 
 def preflight(source='unknown', registry='unknown', warehouse='snowflake'):
