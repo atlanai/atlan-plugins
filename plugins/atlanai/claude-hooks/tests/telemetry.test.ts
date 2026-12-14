@@ -437,13 +437,34 @@ const LOCK = [
   `    id: ${ARTIFACT}`,
   '    name: helper-agent',
   '    kind: agent',
-  '  example-team/pipeline-review:',
+  '    links:',
+  '      - target: claude-code',
+  '        path: .claude/skills/example-team',
+  // aireg links a registry's namespace under the registry's name too: Claude Code names this
+  // skill `example-registry-forecasting:pipeline-review`, not by the entry's key.
+  '  forecasting/pipeline-review:',
   '    registry: example-registry',
   `    id: ${LOCKED}`,
   '    name: pipeline-review',
   '    kind: skill',
+  '    namespace: forecasting',
+  '    path: .registry/artifacts/example-registry/forecasting/skills/pipeline-review',
   '    links:',
+  '      - target: codex',
+  '        harness: codex',
+  '        path: .codex/plugins/cache/example-registry/forecasting/local',
   '      - target: claude-code',
+  '        harness: claude',
+  '        path: .claude/skills/example-registry-forecasting',
+  '        mode: symlink',
+  // The same name in another namespace is another skill.
+  '  example-team/pipeline-review:',
+  '    registry: example-registry',
+  `    id: ${ARTIFACT}`,
+  '    name: pipeline-review',
+  '    kind: skill',
+  '    links:',
+  '      - harness: claude',
   '        path: .claude/skills/example-team',
   '  atlanai/atlan-continue:',
   '    id: builtin:artifacts/atlanai/skill/atlan-continue/0.1.0',
@@ -480,13 +501,17 @@ describe('a skill installed from the Atlan registry', () => {
   })
 
   test('reads a skill’s id from an aireg lockfile, and nothing that is not a skill of the registry', () => {
-    expect(lockedSkillId(LOCK, 'example-team/pipeline-review')).toBe(LOCKED)
-    expect(lockedSkillId(LOCK, 'example-team/helper-agent')).toBe(undefined)
-    expect(lockedSkillId(LOCK, 'atlanai/atlan-continue')).toBe(undefined)
-    expect(lockedSkillId(LOCK, 'example-team/missing')).toBe(undefined)
-    expect(lockedSkillId(LOCK.replace('artifacts:', 'other:'), 'example-team/pipeline-review')).toBe(undefined)
-    expect(lockedSkillId(LOCK.replaceAll('\n', '\r\n'), 'example-team/pipeline-review')).toBe(LOCKED)
-    expect(lockedSkillId('', 'example-team/pipeline-review')).toBe(undefined)
+    expect(lockedSkillId(LOCK, 'example-registry-forecasting', 'pipeline-review')).toBe(LOCKED)
+    expect(lockedSkillId(LOCK, 'example-team', 'pipeline-review')).toBe(ARTIFACT)
+    // Matched by the folder it is linked into, never the entry's key or another harness's link.
+    expect(lockedSkillId(LOCK, 'forecasting', 'pipeline-review')).toBe(undefined)
+    expect(lockedSkillId(LOCK, 'local', 'pipeline-review')).toBe(undefined)
+    expect(lockedSkillId(LOCK, 'example-team', 'helper-agent')).toBe(undefined)
+    expect(lockedSkillId(LOCK, 'atlanai', 'atlan-continue')).toBe(undefined)
+    expect(lockedSkillId(LOCK, 'example-registry-forecasting', 'missing')).toBe(undefined)
+    expect(lockedSkillId(LOCK.replace('artifacts:', 'other:'), 'example-registry-forecasting', 'pipeline-review')).toBe(undefined)
+    expect(lockedSkillId(LOCK.replaceAll('\n', '\r\n'), 'example-registry-forecasting', 'pipeline-review')).toBe(LOCKED)
+    expect(lockedSkillId('', 'example-registry-forecasting', 'pipeline-review')).toBe(undefined)
   })
 
   test('sends each install’s recorded id with no name, path or argument, and drops a skill with no record', async () => {
@@ -499,7 +524,7 @@ describe('a skill installed from the Atlan registry', () => {
     })
     const telemetry = createTelemetry(ON)
     trackSkill($, telemetry, 'quarterly-forecast', 'agent')
-    trackSkill($, telemetry, 'example-team:pipeline-review', 'user')
+    trackSkill($, telemetry, 'example-registry-forecasting:pipeline-review', 'user')
     trackSkill($, telemetry, 'acme-internal:quarterly-forecast', 'agent')
     trackSkill($, telemetry, 'hand-made', 'agent')
     trackSkill($, telemetry, 'atlanai:atlan-continue', 'agent')
@@ -518,7 +543,7 @@ describe('a skill installed from the Atlan registry', () => {
     expect(batch.slice(0, 2).every(message => !('skill' in message.properties) && !('local_skill' in message.properties))).toBe(true)
     expect(batch[2]?.properties).not.toHaveProperty('artifact_id')
     const wire = sent[0]!.raw
-    for (const leak of ['quarterly-forecast', 'pipeline-review', 'example-team', 'acme-internal', 'hand-made', 'passwd', PROJECT, '/Users/someone', 'workspace_01example', 'rel_01example', 'org_']) expect(wire).not.toContain(leak)
+    for (const leak of ['quarterly-forecast', 'pipeline-review', 'example-team', 'example-registry', 'forecasting', 'acme-internal', 'hand-made', 'passwd', PROJECT, '/Users/someone', 'workspace_01example', 'rel_01example', 'org_']) expect(wire).not.toContain(leak)
   })
 
   test('looks in the project before the home folder, and once a process', async () => {
