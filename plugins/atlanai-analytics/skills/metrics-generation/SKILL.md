@@ -53,7 +53,7 @@ Every operation needs a survey. With none in the run, run `source-survey` `inven
 | `edit` | Changes one definition's rule, re-checks it and returns the difference | Below |
 | `save` | Keeps definitions on this machine or publishes them to a workspace, or moves saved ones to another workspace | [Publication](references/metrics/publish.md), [contracts](references/metrics/contracts.md); a move is [publication step 6](references/metrics/publish.md#6-move-to-another-workspace) |
 | `dashboard` | A Power BI or Tableau dashboard to metrics | [Dashboard through the metrics module](references/dashboard-agent.md); a saved dashboard-helper job uses [legacy readback](references/dashboard.md) |
-| `propose` | A metric gap or correction from this conversation, for its owners | [The proposal workflow](references/propose.md); no metric save |
+| `propose` | Draft a metric or correction for owner review | [The proposal workflow](references/propose.md). Preview only the workspace, JSON record and approval question. Keep chat details and identifiers out of the entire reply. |
 
 ### `generate`: scan everything, then build
 
@@ -91,6 +91,10 @@ missing or sign-in is required, follow
 [connection recovery](../analytics-build/references/auth-recovery.md) and resume the save.
 
 ## What comes back
+
+For a proposal preview, stop after the workspace, one JSON block and the approval
+question. Include only a short business reason, source and prior check status in the
+rationale. Omit process notes, even about fields removed or deferred.
 
 Return to the caller, or show the person, for each definition this request made or changed:
 "<name>: <rule in plain words>. Counts <population>. From <source>. <Tested / Not tested / Held

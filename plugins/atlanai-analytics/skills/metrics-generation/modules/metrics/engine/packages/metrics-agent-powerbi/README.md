@@ -1,6 +1,6 @@
 # metrics-agent-powerbi
 
-The Power BI plug for [metrics engine](../../README.md). With this package installed, a run can
+The Power BI plug for [metrics engine](../../README.md). With this reader enabled, a run can
 fetch Power BI report and semantic-model definitions straight from Microsoft Fabric, signed in
 as your own service principal or as yourself. No Atlan tenant is involved.
 
@@ -14,12 +14,10 @@ The core's Power BI reader parses what it fetches. The extractor it runs
 (`pbi_definition_extract.py`) uses the Python standard library for REST transport. Certificate
 and managed-identity sign-in use the pinned official Azure Identity SDK.
 
-## Install
+## Runtime
 
-The plugin's one-time metrics set-up installs it with `--feature powerbi`, from this folder and
-with no package index; its dependencies are the pinned, hash-checked ones in
-`locks/powerbi.txt`. The plugin README's set-up table has the command. It is not published to a
-package index. `metrics-agent plugs` lists it once installed.
+The `powerbi` feature loads this bundled reader from the plugin. Its dependencies are
+pinned in the plugin's `uv.lock`.
 
 ## Signing in
 

@@ -22,32 +22,52 @@ MANIFEST = 'demo.json'
 
 # ---------- running the run's helpers ----------
 
-def call(cmd, python=sys.executable):
+def call(cmd):
     """Run a helper script, writing no bytecode: its finished process."""
     # ATLAN_ANALYTICS_DRIVER: the engine's steps hand their chips over through `metrics step`, never `visual next`.
     env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'ATLAN_ANALYTICS_DRIVER': 'toolkit'}
-    return subprocess.run([python] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
+    return subprocess.run([sys.executable] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
 
 
-def run(cmd, python=sys.executable):
-    proc = call(cmd, python)
+def child_refusal(result, fallback):
+    """Keep the helper's user-facing explanation and next move, never process output or logs."""
+    if not isinstance(result, dict):
+        return FlowError(fallback)
+    reason = next((text.strip() for text in (result.get('reason'), result.get('message'), result.get('requirements'))
+                   if isinstance(text, str) and text.strip()), '')
+    move = result.get('next')
+    guidance = move if isinstance(move, str) else result.get('fix')
+    if isinstance(guidance, str) and guidance.strip() and guidance.strip() not in reason:
+        reason = (reason + ' ' + guidance.strip()).strip()
+    return FlowError(reason or fallback, move if isinstance(move, dict) else None)
+
+
+def run(cmd):
+    proc = call(cmd)
     out = proc.stdout.strip()
-    if proc.returncode != 0:
-        raise FlowError((proc.stderr or out).strip()[-600:] or f'{cmd[0]} failed')
     try:
-        return json.loads(out.splitlines()[-1]) if out else {}
-    except (json.JSONDecodeError, IndexError):
-        return {'text': out}
+        result = json.loads(out.splitlines()[-1]) if out else {}
+    except json.JSONDecodeError:
+        if proc.returncode == 0:
+            return {'text': out}
+        result = {}
+    if proc.returncode != 0:
+        fallback = 'The metric tools could not start.' if cmd[0] == ENGINE else 'The project step could not complete.'
+        raise child_refusal(result, fallback)
+    return result
 
 
-def project(run_dir, *args, python=sys.executable):
+def project(run_dir, *args):
     pre = ['--run-dir', run_dir] if run_dir else []
-    return run([BUILD / 'project.py', *pre, *args], python)
+    return run([BUILD / 'project.py', *pre, *args])
 
 
 def setup_runtime(runtime):
     """Set up the run's runtime in this folder (`source add` does, before the run exists)."""
-    run([ENGINE, 'metrics', '--runtime', runtime, 'setup'])
+    result = run([ENGINE, 'metrics', '--runtime', runtime, 'setup', '--new-run', '--demo'])
+    if not isinstance(result, dict) or result.get('status') != 'ready':
+        raise child_refusal(result, 'The metric tools could not start.')
+    return result
 
 
 # ---------- the job record: the flow, the picks and the run, in the working folder ----------

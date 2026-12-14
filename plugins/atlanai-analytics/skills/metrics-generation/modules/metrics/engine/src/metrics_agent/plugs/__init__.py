@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Atlan Pte. Ltd.
-"""Finding the installed plugs.
+"""Find the bundled plugs selected for this run.
 
-A plug package registers each plug class under the entry-point group `metrics_agent.plugs`,
-with the plug's name as the entry-point name:
-
-    [project.entry-points."metrics_agent.plugs"]
-    local-files = "metrics_agent_files:LocalFiles"
-
-The core imports a plug's module only when the plug is used (`load`); listing what is
-installed (`installed`) reads package metadata and nothing else, so a broken or heavy plug
-package cannot break `metrics-agent plugs`.
+Listing the entries in `metrics_agent.plugs` reads only the local registry. The core
+imports a plug's module only when the plug is used.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from importlib import metadata
 from typing import Any
 
+from metrics_agent import _bundled
 from metrics_agent import sockets as S
 
 GROUP = "metrics_agent.plugs"
@@ -48,19 +41,12 @@ class Installed:
         return cls
 
 
-def _dist_of(ep) -> tuple[str, str]:
-    dist = getattr(ep, "dist", None)
-    if dist is None:
-        return "unknown", "unknown"
-    return dist.metadata["Name"] or "unknown", dist.version or "unknown"
-
-
 def installed() -> dict[str, Installed]:
     """Every registered plug by name. Two packages registering one name is an error that names
     both, never a silent choice."""
     found: dict[str, Installed] = {}
-    for ep in metadata.entry_points(group=GROUP):
-        package, version = _dist_of(ep)
+    for ep in _bundled.entry_points(group=GROUP):
+        package, version = _bundled.distribution(ep)
         item = Installed(ep.name, package, version, ep.value, ep)
         if ep.name in found:
             other = found[ep.name]

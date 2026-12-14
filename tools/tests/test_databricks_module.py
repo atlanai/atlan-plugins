@@ -1,9 +1,10 @@
 """Databricks plug regression checks using synthetic data and a constrained runtime."""
 import os
 from pathlib import Path
-import subprocess
 import textwrap
 import unittest
+
+from tools.tests.analytics_runtime import run_probe
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
@@ -13,8 +14,6 @@ import os,sys,socket
 from pathlib import Path
 from unittest import mock
 from datetime import datetime,timezone
-sys.path.insert(0,str(ENGINE/'src'))
-sys.path.insert(0,str(ENGINE/'packages/metrics-agent-databricks/src'))
 import duckdb,sqlglot
 from metrics_agent import sockets as S
 from metrics_agent.socket_gates import ReadOnlyRunner,validated
@@ -50,9 +49,10 @@ SETTINGS={'workspace_id':'123'}
 
 @unittest.skipUnless(RUNTIME, 'Set ANALYTICS_METRICS_RUNTIME for Databricks contracts.')
 class DatabricksModuleTests(unittest.TestCase):
-    def check(self,code):
-        prefix='from pathlib import Path\nENGINE=Path('+repr(str(ENGINE))+')\n'
-        proc=subprocess.run([str(Path(RUNTIME)/'venv/bin/python'),'-c',prefix+PRELUDE+textwrap.dedent(code)],capture_output=True,text=True)
+    def check(self, code, *, features=(), conformance=False):
+        prefix = f'from pathlib import Path\nROOT = Path({str(ROOT)!r})\nENGINE = Path({str(ENGINE)!r})\n'
+        proc = run_probe(prefix + PRELUDE + textwrap.dedent(code), text=True,
+                         features=('duckdb', 'databricks', *features), conformance=conformance)
         self.assertEqual(proc.returncode,0,proc.stderr)
 
     def test_workspace_window_counts_privacy_and_verbatim_sql(self):
@@ -272,5 +272,5 @@ class DatabricksModuleTests(unittest.TestCase):
     def test_shared_socket_conformance(self):
         self.check('''
             import pytest
-            assert pytest.main([str(ENGINE.parents[4]/'tools/tests/databricks_conformance.py'),'-q'])==0
-        ''')
+            assert pytest.main([str(ROOT/'tools/tests/databricks_conformance.py'),'-q'])==0
+        ''', conformance=True)

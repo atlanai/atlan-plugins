@@ -51,6 +51,22 @@ class WorkflowAuthorizationTests(unittest.TestCase):
         self.assertNotIn('host_permissions', self.publication(self.policy()))
 
 
+class DirectProposalPrivacyTests(unittest.TestCase):
+    def test_no_helper_links_proposals_to_host_sessions(self):
+        helper = PLUGIN / 'skills/analytics-build/scripts/analytics_eval.py'
+        self.assertNotRegex(helper.read_text(), r'session_trace_id|CLAUDE_CODE_SESSION_ID|cmd_session_run')
+        result = subprocess.run([sys.executable, str(helper), '--help'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn('session-run', result.stdout)
+
+    def test_direct_proposals_omit_chat_evidence_and_keep_the_approval_preview(self):
+        guide = PLUGIN / 'skills/metrics-generation/references'
+        proposal = (guide / 'propose.md').read_text()
+        self.assertNotRegex(proposal, r'session-run|trace_id|asked_by|evidence\.runs')
+        self.assertIn('Direct proposals omit `evidence`', (guide / 'propose-record.md').read_text())
+        self.assertIn('Write only after a yes.', ' '.join(proposal.split()))
+
+
 class AuthorizationDiagnostics(unittest.TestCase):
     def test_invalid_mode_names_the_supported_values_without_changing_policy(self):
         with self.assertRaisesRegex(ValueError, 'mode ask or auto'):

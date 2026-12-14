@@ -22,8 +22,7 @@ of the input: an existing SQLite or DuckDB file, CSV preparation, or an existing
 through [connect](../../../source-survey/references/connect.md). No data connection is needed to preview definitions. Without
 execution access, mark SQL untested and preserve source work.
 All sources, including the demos and local-only files, use [the metrics engine](../../../metrics-generation/references/metrics-engine.md).
-For CSVs, initialize or reuse its pinned runtime, then use that runtime's Python with
-`PROJECT prepare` to create a new `.sqlite` database named after its schema. Bind that file, or
+For CSVs, use `PROJECT prepare` to create a new `.sqlite` database named after its schema. Bind that file, or
 an existing SQLite or DuckDB file. With past queries in scope, run `PROJECT history`. Then, for
 any local database, write the engine's configuration with `PROJECT engine-config` and a request
 file `{"sources": "all"}` or `{"sources": "dashboard"}`, adding `"bi": "<path>"` (relative to

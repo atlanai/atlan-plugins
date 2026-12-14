@@ -5,8 +5,8 @@ description: "Analytics Agent: set up, resume or hand off metrics on your data. 
 
 # Analytics Agent on your own data: a guided build
 
-An orchestrator: it owns the conversation, intent, the tracker and approvals, and turns a
-person's dashboards, folders, BI exports and past queries into checked metrics to question. It calls the capability skills without letting them ask the person anything:
+Guide the build from dashboards, files and query history. Own the conversation, tracker and
+approvals. Only this skill asks the person questions. It calls
 `source-survey`, `metrics-generation` and `analytics-ask`. Before the first helper call, and
 on every resume, read [shared setup](references/setup.md): it defines `PROJECT`, the stage
 files and the review rule. This file sets their order and what the person sees.
@@ -50,8 +50,7 @@ answer is based on.
 I'll extract all the context I can from your dashboards and tables, add detailed information
 to it and validate it on your data.
 
-While building, I'll install the libraries in the plugin's README on this machine, once,
-each pinned and checked.
+If a library is missing, uv downloads the version pinned by the plugin, checks it and caches it on this machine.
 
 First, where does your data live, and what do you want your agent to do?"
 
@@ -108,9 +107,9 @@ a repository the person names is an ordinary step; its name or layout never sele
 
 Use this host and its Atlan MCP connection. This chat is the talk-to-data agent; this add-on
 deploys or evaluates no separate agent, and says so in one line when asked.
-If Atlan Trident tools are missing or need sign-in, follow
-[connection recovery](references/auth-recovery.md) inside this task and resume the saved
-stage. Never infer a missing coding-host plugin from a generic app-directory search.
+For missing Atlan tools or sign-in, read [connection recovery](references/auth-recovery.md).
+If blocked, use sections 3 and 4. Lead with counts, show one metric, keep SQL in Details.
+Omit unknown holds. An app search cannot prove a plugin is missing.
 
 ## Explicit arguments
 

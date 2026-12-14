@@ -1,13 +1,21 @@
-"""Local, offline file importer; parser runs in its explicitly installed runtime."""
+"""Read local metadata with the standard library and the locked binary reader when needed."""
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
-VERSION='0.15.5'
-RUNTIME = Path.home() / '.trident/runtimes' / ('pbixray-' + VERSION) / (
-    'Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
+sys.path.insert(0, str(Path(__file__).resolve().parents[5]))
+import locked_runtime  # noqa: E402
+
+
+class DecoderStartError(ValueError):
+    code = 'decoder_start_failed'
+
+    def __init__(self, runtime_issue):
+        self.runtime_issue = runtime_issue
+        super().__init__(locked_runtime.FAILURES.get(runtime_issue, locked_runtime.failure()))
+
 
 def inspect_file(path, allow_report_only=False):
     source=Path(path).expanduser()
@@ -17,21 +25,27 @@ def inspect_file(path, allow_report_only=False):
     with tempfile.TemporaryDirectory(prefix='trident-inventory-') as folder:
         target=Path(folder)/'inventory.json'
         try:
-            run=subprocess.run([str(RUNTIME) if RUNTIME.is_file() else sys.executable,'-B',str(script),str(source),'--output',str(target)],
+            run=subprocess.run([sys.executable,'-I','-B',str(script),str(source),'--output',str(target)],
                                capture_output=True,text=True,timeout=120)
         except (OSError,subprocess.TimeoutExpired):
             raise ValueError('Local PBIX extraction could not complete within two minutes. Existing job state is unchanged.') from None
         if run.returncode or not target.is_file():
-            raise ValueError('Local PBIX extraction failed. Check the file and installed parser; existing job state is unchanged.')
+            raise ValueError('Local PBIX extraction failed. Check the file and parser; existing job state is unchanged.')
         if target.stat().st_size>4_000_000:
             raise ValueError('Extracted metadata exceeds the local bundle limit; narrow the selected source.')
         inventory=json.loads(target.read_text())
     if not inventory.get('model_metadata_available') and not allow_report_only:
         reason=inventory.get('binary_status')
-        if reason == 'runtime_not_installed':
-            raise ValueError('Binary Power BI metadata needs the approved PBIXRay runtime. Text PBIT and BIM metadata need no extra dependency.')
+        if reason == 'binary_decode_timeout':
+            raise ValueError('Local PBIX extraction could not complete within two minutes. Existing job state is unchanged.')
+        if reason == 'launcher_missing':
+            raise ValueError('The Power BI reader needs uv on PATH.')
+        if reason == 'project_incomplete':
+            raise ValueError('The Power BI reader needs the complete Analytics Agent package. Refresh the plugin.')
+        if isinstance(reason, str) and (reason in locked_runtime.FAILURES or reason == 'runtime_version_mismatch'):
+            raise DecoderStartError(reason)
         if reason:
-            raise ValueError('Local PBIX extraction failed. Check the file and installed parser; existing job state is unchanged.')
+            raise ValueError('Local PBIX extraction failed. Check the file and parser; existing job state is unchanged.')
         raise ValueError('This file has no embedded readable model. Retrieve the linked semantic model through the existing authorized connection.')
     return inventory
 

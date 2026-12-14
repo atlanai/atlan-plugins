@@ -15,8 +15,9 @@ When the working project is already clear, **Set up this project for analytics**
 Do not ask the person to repeat a supplied folder or business question.
 
 `PROJECT` below means `python3 "<skill-dir>/scripts/project.py" --run-dir
-"<project>/.atlan-analytics/<slug>"`. Use the metrics engine's pinned Python runtime for generation and CSV preparation. The helper
-records the interpreter for later queries. Prepare missing data as section 2 describes. Do not add dependencies or run
+"<project>/.atlan-analytics/<slug>"`. Use the same command for CSV preparation and later queries.
+When a task needs DuckDB, the helper selects the locked reader through `uv`.
+Prepare missing data as section 2 describes. Do not add dependencies or run
 unreviewed repository code simply because a README recommends it.
 The helper only writes local state; Atlan Trident operations use the existing Atlan MCP connection.
 `PROJECT` is documentation shorthand: pass the interpreter, quoted script path and arguments
@@ -49,7 +50,7 @@ Check that the selected Atlan MCP connection is authenticated before Trident dis
 If its tools are absent or it reports sign-in required, follow [connection recovery](auth-recovery.md).
 Keep the run active while the host sign-in task is being watched, let the client open its issued
 sign-in URL and resume after a successful current-host read. Distinguish an absent/disabled plugin
-from expired sign-in; show exact core-plugin install instructions when necessary. Preserve
+from expired sign-in; point to the host's plugin settings when necessary. Preserve
 local survey/authoring work and repeat its actual preview in the final answer if access
 remains unavailable. Do not guess REST routes, inspect credentials or switch identities.
 A separately signed-in CLI does not prove the host's MCP connection is ready.
@@ -61,7 +62,7 @@ what is usable. It discovers PBIX/PBIT/BIM, history exports, SQL files, rowset d
 model candidates and local databases. Unsupported files remain visible with a reason.
 Inspect the saved source inventories under the run's `context/`; they retain table partitions
 and source DAX. A BIM supporting the same report is a sidecar, not another dashboard.
-Text-only Power BI metadata needs no PBIXRay dependency; binary models do.
+The reader loads PBIXRay automatically for binary Power BI models only.
 
 Before authoring, tell the user what was found and how it will be used. For example, only
 when supported by the survey: "I found one Power BI report, 110 past queries and five
@@ -93,21 +94,20 @@ survey source IDs, a new project-relative database path, and evidenced schema/ta
 ]}
 ```
 
-For new CSV preparation use `.sqlite`, named after its one schema (`data/site.sqlite` holds
-`site.*`), with the main engine runtime's Python, so engine checks and later questions run on
-the same read-only SQLite file. Existing DuckDB files remain supported: bind them as they are.
+For CSVs, use `PROJECT prepare` with a new `.sqlite` file named after its one schema
+(`data/site.sqlite` holds `site.*`). Engine checks and later questions use that same read-only
+SQLite file. Bind existing DuckDB files as they are.
 
 The destination's parent must exist. The helper accepts up to 32 CSVs (32 MiB each, 128 MiB
 total), checks survey hashes, restricts reads to those paths, and atomically creates a new
-database without replacing one. It runs no repository loader, network call or arbitrary SQL.
+database without replacing one. The import runs no repository loader or arbitrary SQL.
 Review its inferred types and row counts against source evidence, then bind. Preserve existing
 databases and user edits. For Parquet or transformations beyond this helper, keep the source
 visible and use an already approved loader only after reviewing its side effects; otherwise
 hold execution for that source. Do not improvise a custom loader or agent application.
 
-If a required runtime is missing, preserve the survey and explain the one setup requirement;
-use the project's approved dependency mechanism and the user's host permissions. Do not
-replace a missing dependency with a bespoke application or silently label setup complete.
+If Python 3.11 or 3.12 or `uv` is unavailable on `PATH`, preserve the survey and report the
+missing prerequisite. For a dependency error, show the helper's recovery step and stop.
 
 When one database clearly matches the selected estate, state the selection and run
 `PROJECT bind "<absolute database>"` (`.sqlite` or `.duckdb`). For SQLite add `--schema <name>`

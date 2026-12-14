@@ -89,7 +89,7 @@ data is read, and asks which use cases to build before authoring. Use the domain
 passed to select relevant source coverage.
 
 When the survey exposes a declared measure relevant to that focus, show it after the intent
-checkpoint and before runtime installation or generation: its actual name, calculation, source and known population. Label it "Found in your
+checkpoint and before generation: its actual name, calculation, source and known population. Label it "Found in your
 sources. No SQL written or tested yet." where appropriate. Missing lineage is
 an explicit limit, not a guessed table mapping. This first look does not certify a candidate,
 replace the engine's authored gates or satisfy the later checked publication preview.

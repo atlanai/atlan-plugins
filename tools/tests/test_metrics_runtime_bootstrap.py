@@ -1,12 +1,11 @@
-"""The runtime's real interpreter bootstrap works without contacting a package registry."""
-from contextlib import redirect_stderr, redirect_stdout
+"""Project preparation and isolated worker launches, without a package registry."""
+from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -15,132 +14,166 @@ sys.path.insert(0, str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generati
 from modules.metrics import driver
 
 
-@unittest.skipUnless(sys.version_info[:2] in ((3, 11), (3, 12)) and sys.platform != 'win32',
-                     'Runtime setup supports Python 3.11/3.12 on macOS/Linux.')
 class RuntimeBootstrap(unittest.TestCase):
-    def test_setup_bootstraps_a_working_linked_interpreter_and_bundled_pip(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp).resolve() / 'runtime'
-            identity = 'a' * 64
-            package_commands = mock.Mock(return_value=SimpleNamespace(returncode=0, stdout=''))
-            # Bootstrap and ensurepip are real, offline operations. Only the four later
-            # package calls are replaced, so this test never uses a registry.
-            with mock.patch.object(driver, 'snapshot', return_value=({'commit': identity}, identity)), \
-                    mock.patch.object(driver, 'unpack', side_effect=lambda path: path.mkdir(parents=True)), \
-                    mock.patch.object(driver, 'subprocess', SimpleNamespace(
-                        run=package_commands, PIPE=subprocess.PIPE, STDOUT=subprocess.STDOUT,
-                        CalledProcessError=subprocess.CalledProcessError)):
-                result = driver.setup(root, [])
-            self.assertEqual(result['status'], 'ready')
-            self.assertEqual(package_commands.call_count, 4)
-            remove, download, own, check = (call.args[0] for call in package_commands.call_args_list)
-            # Python 3.11's venv brings setuptools and its startup (.pth) file: removed before anything else.
-            self.assertEqual(remove[-3:], ['uninstall', '--yes', 'setuptools'])
-            # Downloads come only from the shipped hash locks; the plugin's own packages use no index.
-            for flag in ('--require-hashes', '--no-deps', '--only-binary'):
-                self.assertIn(flag, download)
-            self.assertTrue(download[-1].endswith('locks/base.txt'))
-            for flag in ('--no-index', '--no-deps'):
-                self.assertIn(flag, own)
-            self.assertEqual(check[-1], 'check')
-            python = root / 'venv/bin/python'
-            self.assertTrue(python.is_symlink())
-            self.assertEqual(python.resolve(), Path(sys._base_executable).resolve())
-            process = subprocess.run(
-                [str(python), '-I', '-c',
-                 'import json,sys,pip; print(json.dumps({"prefix":sys.prefix,"base":sys.base_prefix}))'],
-                text=True, capture_output=True, timeout=30)
-            self.assertEqual(process.returncode, 0, process.stderr)
-            identity = json.loads(process.stdout)
-            self.assertEqual(Path(identity['prefix']).resolve(), (root / 'venv').resolve())
-            self.assertEqual(Path(identity['base']).resolve(), Path(sys.base_prefix).resolve())
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve() / 'project/runtime'
+        self.sha = 'a' * 64
+        self.receipt = self.root / 'runtime.json'
+        self.gate = self.root / 'source/gates/reader/GATE.md'
+        source = {'commit': self.sha, 'files': {'gates/reader/GATE.md': {'text': 'Use local evidence.'}}}
+        self.enterContext(mock.patch.object(driver, 'snapshot', return_value=(source, self.sha)))
+        self.preflight = self.enterContext(mock.patch.object(driver.locked_runtime, 'preflight', return_value=None))
 
-    def test_failed_bootstrap_returns_safe_recovery_without_installing_or_erasing(self):
-        # With no other supported Python on the machine: with one, setup builds the runtime with it instead
-        # (test_metrics_module, 2026-11-18), keeping this attempt beside it.
-        for exit_code in (1, -6):
-            with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp).resolve() / 'runtime'
-                private_values = ('synthetic-private-command', 'synthetic-private-output', 'synthetic-private-error')
+    def test_setup_records_features_and_gates_without_launching_a_process(self):
+        with mock.patch.object(driver.subprocess, 'run', side_effect=AssertionError('unexpected launch')):
+            first = driver.setup(self.root, ['powerbi'])
+            self.assertFalse(first['reused'])
+            self.assertNotIn('python', first)
+            self.assertEqual(first['features'], ['duckdb', 'powerbi'])
+            self.assertTrue(driver.setup(self.root, [])['reused'])
+            second = driver.setup(self.root, ['pbix', 'tableau', 'pbix'])
+        self.assertFalse(second['reused'])
+        self.assertEqual(second['features'], ['duckdb', 'pbix', 'powerbi', 'tableau'])
+        self.assertEqual(json.loads(self.receipt.read_text()), {
+            'module': 'metrics', 'commit': self.sha, 'source_sha256': self.sha, 'features': second['features']})
+        self.assertEqual(self.gate.read_text(), 'Use local evidence.')
+        self.assertFalse((self.root / 'venv').exists())
+        self.assertFalse((self.root / 'install.log').exists())
 
-                def fail_bootstrap(path):
-                    path.mkdir()
-                    (path / 'partial-bootstrap').write_text('preserve this attempt')
-                    raise subprocess.CalledProcessError(exit_code, [private_values[0]],
-                                                        output=private_values[1], stderr=private_values[2])
+    def test_demo_does_not_inherit_the_projects_live_connectors(self):
+        driver.setup(self.root, ['powerbi', 'snowflake'])
+        before = self.receipt.read_bytes()
+        demo = driver.setup(self.root, [], demo=True, new_run=True)
+        self.assertNotEqual(demo['runtime'], str(self.root))
+        self.assertEqual(demo['features'], [])
+        self.assertEqual(self.receipt.read_bytes(), before)
+        self.assertTrue(driver.setup(self.root, [], demo=True, new_run=True)['reused'])
 
-                stdout, stderr = io.StringIO(), io.StringIO()
-                with mock.patch.object(driver, 'snapshot', return_value=({'commit': 'a' * 64}, 'a' * 64)), \
-                        mock.patch.object(driver, 'unpack', side_effect=lambda path: path.mkdir(parents=True)), \
-                        mock.patch.object(driver.venv, 'EnvBuilder') as builder, \
-                        mock.patch.object(driver, 'supported_pythons', return_value=[]), \
-                        mock.patch.object(driver.subprocess, 'run') as package_commands, \
-                        redirect_stdout(stdout), redirect_stderr(stderr):
-                    builder.return_value.create.side_effect = fail_bootstrap
-                    result = driver.main(['--runtime', str(root), 'setup'])
-                self.assertEqual(result, 2)
-                reply = json.loads(stdout.getvalue())
-                self.assertEqual(reply['status'], 'BLOCKED')
-                self.assertEqual(reply['bootstrap_error'], {'type': 'CalledProcessError', 'exit_code': exit_code})
-                self.assertIn('another Python 3.11 or 3.12', reply['fix'])
-                self.assertIn('a new folder', reply['fix'])
-                self.assertEqual(stderr.getvalue(), '')
-                package_commands.assert_not_called()
-                self.assertEqual((root / 'venv/partial-bootstrap').read_text(), 'preserve this attempt')
-                self.assertFalse((root / 'runtime.json').exists())
-                self.assertFalse((root / 'install.log').exists())
-                visible = stdout.getvalue() + stderr.getvalue()
-                persisted = ''.join(p.read_text() for p in root.rglob('*') if p.is_file())
-                for value in (*private_values, 'Traceback'):
-                    self.assertNotIn(value, visible + persisted)
+    def test_missing_launcher_blocks_before_binding_a_project(self):
+        self.preflight.return_value = 'Analytics Agent needs uv on PATH.'
+        with mock.patch.object(driver.subprocess, 'run', side_effect=AssertionError('unexpected launch')), \
+                redirect_stdout(io.StringIO()) as output:
+            code = driver.main(['--runtime', str(self.root), 'setup'])
+        self.assertEqual(code, 2)
+        blocked = json.loads(output.getvalue())
+        self.assertEqual(blocked['status'], 'BLOCKED')
+        self.assertIn('uv on PATH', blocked['reason'])
+        self.assertFalse(self.receipt.exists())
+        self.assertFalse(self.gate.exists())
+
+    def test_only_a_new_demo_can_use_a_sibling_after_an_upgrade(self):
+        old = {'module': 'metrics', 'commit': 'b' * 64, 'source_sha256': 'b' * 64, 'features': ['powerbi']}
+        driver.write(self.receipt, old)
+        sibling = self.root.parent / ('runtime-' + self.sha[:12])
+        with self.assertRaises(driver.RuntimeMismatch) as mismatch:
+            driver.setup(self.root, [])
+        self.assertIn(str(sibling), mismatch.exception.fix)
+        self.assertFalse(sibling.exists())
+        with redirect_stdout(io.StringIO()) as output:
+            code = driver.main(['--runtime', str(self.root), 'setup', '--new-run', '--demo'])
+        self.assertEqual(code, 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result['runtime'], str(sibling))
+        self.assertEqual(result['features'], [])
+        self.assertTrue(driver.setup(self.root, [], new_run=True, demo=True)['reused'])
+        self.assertEqual(json.loads(self.receipt.read_text()), old)
+        self.assertFalse(self.gate.exists())
+        with self.assertRaises(driver.RuntimeMismatch):
+            driver.invoke(self.root, 'discover', [])
+
+    def test_worker_gets_validated_features_and_the_project_path_only(self):
+        driver.setup(self.root, ['pbix', 'tableau'])
+        driver.write(self.receipt, {**json.loads(self.receipt.read_text()), 'python': '/other/python'})
+        done = subprocess.CompletedProcess([], 0, stdout='{"status":"ok"}')
+        with mock.patch.object(driver.subprocess, 'run', return_value=done) as launch:
+            self.assertEqual(driver.invoke(self.root, 'discover', []), ({'status': 'ok'}, 0))
+        command = launch.call_args.args[0]
+        self.assertEqual(command[:2], ['uv', 'run'])
+        self.assertNotIn('/other/python', command)
+        for flag in ('--frozen', '--isolated', '--no-build', '--no-python-downloads'):
+            self.assertIn(flag, command)
+        self.assertEqual([command[i + 1] for i, arg in enumerate(command) if arg == '--extra'], ['duckdb', 'pbix'])
+        worker = command.index(str(driver.HERE / 'worker.py'))
+        self.assertEqual(command[worker + 1:], ['discover', '--runtime', str(self.root), '--feature', 'duckdb',
+                                                '--feature', 'pbix', '--feature', 'tableau'])
+        env = launch.call_args.kwargs['env']
+        self.assertEqual(env['ATLAN_ANALYTICS_CWD'], str(Path.cwd()))
+        self.assertNotIn('PYTHONPATH', env)
+        self.assertNotIn('PYTHONHOME', env)
+
+    def test_invalid_feature_or_changed_gate_stops_before_launch(self):
+        driver.setup(self.root, [])
+        receipt = json.loads(self.receipt.read_text())
+        with mock.patch.object(driver.subprocess, 'run', side_effect=AssertionError('unexpected launch')):
+            for features in (['--unexpected'], ['test'], 'pbix', [None], [['pbix']], None):
+                with self.subTest(features=features), self.assertRaisesRegex(ValueError, 'Unknown runtime feature'):
+                    driver.write(self.receipt, {**receipt, 'features': features})
+                    driver.invoke(self.root, 'prepare', [])
+            driver.write(self.receipt, receipt)
+            self.gate.write_text('edited')
+            with self.assertRaisesRegex(ValueError, 'out of date'):
+                driver.invoke(self.root, 'prepare', [])
+
+    def test_launcher_failure_does_not_echo_or_persist_child_diagnostics(self):
+        driver.setup(self.root, [])
+        private = 'synthetic-private-detail'
+        for code in (1, 2, -6):
+            done = subprocess.CompletedProcess([], code, stdout=private, stderr=private)
+            with self.subTest(code=code), mock.patch.object(driver.subprocess, 'run', return_value=done):
+                reply, exit_code = driver.invoke(self.root, 'prepare', [])
+                self.assertEqual(exit_code, 2)
+                self.assertEqual(reply, {'status': 'BLOCKED', 'reason': driver.locked_runtime.failure()})
+        self.assertNotIn(private, ''.join(path.read_text() for path in self.root.rglob('*') if path.is_file()))
+
+    def test_launcher_classifies_known_uv_failures_without_returning_raw_output(self):
+        driver.setup(self.root, [])
+        private = 'synthetic-private-detail'
+        cases = [
+            (101, "thread 'main' panicked at uv/src/lib.rs:2409:10:\nTokio executor failed", 'uv crashed'),
+            (1, "Network connectivity is disabled, but the requested data wasn't found in the cache",
+             'could not reach the package source'),
+            (1, "Failed to download a wheel: dns error: failed to lookup address information",
+             'could not reach the package source'),
+            (1, 'The package has no wheels with a matching Python ABI tag', 'no compatible wheel'),
+            (2, "Distribution can't be installed because it is marked as `--no-build` but has no binary distribution",
+             'no compatible wheel'),
+        ]
+        for code, diagnostic, reason in cases:
+            done = subprocess.CompletedProcess([], code, stdout=private, stderr=f'{diagnostic} {private}')
+            with self.subTest(diagnostic=diagnostic), mock.patch.object(driver.subprocess, 'run', return_value=done):
+                reply, exit_code = driver.invoke(self.root, 'prepare', [])
+                self.assertEqual((reply['status'], exit_code), ('BLOCKED', 2))
+                self.assertIn(reason, reply['reason'])
+                self.assertNotIn(private, json.dumps(reply))
+
+    def test_attended_prepare_reports_setup_errors_before_sign_in(self):
+        driver.setup(self.root, [])
+        failed = subprocess.CompletedProcess([], 1, stderr='Network connectivity is disabled')
+        with mock.patch.object(driver, 'relaying', return_value=True), \
+                mock.patch.object(driver.subprocess, 'run', return_value=failed) as launch:
+            reply, code = driver.invoke(self.root, 'prepare', [])
+            launch.assert_called_once()
+            self.assertTrue(launch.call_args.kwargs['capture_output'])
+            self.assertEqual(code, 2)
+            self.assertIn('could not reach the package source', reply['reason'])
+
+    def test_attended_prepare_keeps_sign_in_timeout(self):
+        driver.setup(self.root, [])
+        with mock.patch.object(driver, 'relaying', return_value=True), \
+                mock.patch.object(driver.locked_runtime, 'check_attended', return_value=None), \
+                mock.patch.object(driver.subprocess, 'run', side_effect=subprocess.TimeoutExpired([], 1)) as launch:
+            reply, code = driver.invoke(self.root, 'prepare', [])
+            self.assertEqual(launch.call_args.kwargs['timeout'], driver.SIGN_IN_TIMEOUT)
+            self.assertEqual(code, 2)
+            self.assertEqual(reply['reason'], 'Sign-in timed out.')
+
+    def test_one_folder_has_one_name(self):
+        run = self.root.parent / 'run_1/engine'
+        run.mkdir(parents=True)
+        self.assertEqual(driver.ordinary(self.root), driver.ordinary(run / '../../runtime'))
 
 
 if __name__ == '__main__':
     unittest.main()
-
-
-class SetupPythonTest(unittest.TestCase):
-    """The runtime is pinned to Python 3.11 or 3.12; a newer default python3 finds one itself."""
-
-    def test_setup_under_an_unsupported_python_reruns_with_a_supported_one(self):
-        with mock.patch.object(driver, 'SUPPORTED_PYTHON', ((3, 0),)), \
-                mock.patch.object(driver, 'supported_python', return_value='/opt/py/python3.12'), \
-                mock.patch.object(driver.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run:
-            code = driver.main(['--runtime', '/tmp/rt', 'setup', '--feature', 'tableau'])
-        self.assertEqual(code, 0)
-        self.assertEqual(run.call_args.args[0], ['/opt/py/python3.12', '-I', str(driver.DISPATCHER), 'metrics',
-                                                 '--runtime', '/tmp/rt', 'setup', '--feature', 'tableau'])
-        self.assertTrue(driver.DISPATCHER.is_file())
-
-    def test_without_a_supported_python_setup_says_what_to_install(self):
-        with mock.patch.object(driver, 'SUPPORTED_PYTHON', ((3, 0),)), \
-                mock.patch.object(driver, 'supported_python', return_value=None), \
-                tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()) as out:
-            runtime = str(Path(tmp).resolve() / 'runtime')
-            self.assertEqual(driver.main(['--runtime', runtime, 'setup']), 2)
-        self.assertIn('needs Python 3.11 or 3.12', json.loads(out.getvalue())['reason'])
-
-    def test_one_folder_has_one_name(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            (root / 'project/.atlan-analytics/run_1/engine').mkdir(parents=True)
-            plain = driver.ordinary(root / 'project/.atlan-analytics/runtime')
-            spelled = driver.ordinary(root / 'project/.atlan-analytics/run_1/../../.atlan-analytics/runtime')
-            self.assertEqual(str(plain), str(spelled))
-
-
-class RuntimeMismatchFix(unittest.TestCase):
-    """A runtime from another plugin version is refused with the folder to set up instead."""
-
-    def test_an_older_runtime_names_the_new_folder(self):
-        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()) as out:
-            root = Path(tmp).resolve() / 'runtime'
-            root.mkdir()
-            (root / 'runtime.json').write_text(json.dumps(
-                {'module': 'metrics', 'commit': 'b' * 64, 'source_sha256': 'b' * 64}))
-            identity = 'c' * 64
-            with mock.patch.object(driver, 'snapshot', return_value=({'commit': identity}, identity)):
-                self.assertEqual(driver.main(['--runtime', str(root), 'discover']), 2)
-        result = json.loads(out.getvalue())
-        self.assertIn('another version of the plugin', result['reason'])
-        self.assertIn(str(root.parent / ('runtime-' + 'c' * 12)), result['fix'])

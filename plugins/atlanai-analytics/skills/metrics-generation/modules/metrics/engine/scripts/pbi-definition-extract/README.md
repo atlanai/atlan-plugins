@@ -6,37 +6,33 @@
 
 # pbi-definition-extract
 
-> The script now lives in the package at `packages/metrics-agent-powerbi/src/metrics_agent_powerbi/pbi_definition_extract.py`
-> (still standard library only: copy that one file to run it anywhere). The command below
-> keeps working, and a `.env` here is still read. Inside a run, the `powerbi-fabric` plug
-> calls it for you: with a service principal when its three variables are set, else with
-> `PBI_ACCESS_TOKEN`, else with your own device-code sign-in at a terminal.
+Use the bundled Power BI connector through `ENGINE powerbi-extract`. The launcher selects
+the `powerbi` feature and runs the extractor with the dependencies pinned by the plugin.
 
 Pulls Power BI **report (PBIR)** and **semantic model (TMDL)** definitions out of a
 tenant through the Fabric REST API, and writes two things per item: the decoded
 files exactly as the API returns them, and an `envelope.json` describing the
 response with the payloads stripped.
 
-Standard library only. Python 3.11+. Nothing to install, no dependencies.
-
----
-
 ## Quick start
 
-```bash
-# one report, by portal URL -- paste the address bar
-python3 pbi_definition_extract.py \
-    "https://app.powerbi.com/groups/<wsId>/reports/<reportId>/pagename" \
-    --out ./extract
+`ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics --runtime "<runtime>"`,
+as described in the metrics engine guide. Use local Python 3.11 or 3.12 and `uv` on `PATH`.
+Run each command as written, the whole command in the call itself, never kept in a shell variable.
+Put the selected link before any flags. Use a private output directory.
+
+```text
+# one report
+ENGINE powerbi-extract "<report url>" --out "<run>/extract"
 
 # the same report plus the semantic model it binds to
-python3 pbi_definition_extract.py "<report url>" --with-model --out ./extract
+ENGINE powerbi-extract "<report url>" --with-model --out "<run>/extract"
 
 # an entire workspace, every report and model in it
-python3 pbi_definition_extract.py --workspace <wsId> --out ./extract
+ENGINE powerbi-extract "<workspace url>" --out "<run>/extract"
 
 # see what would be fetched, without fetching
-python3 pbi_definition_extract.py --workspace <wsId> --list-only
+ENGINE powerbi-extract "<workspace url>" --list-only --out "<run>/extract"
 ```
 
 The first run opens a device-code sign-in in the browser. The token is cached
@@ -95,8 +91,8 @@ Power BI admin API answers), then takes the richest route item by item:
 What none of them could read is recorded with the reason in `manifest.json` (`unavailable`),
 and the run continues with what it got. To see what an identity can reach without fetching:
 
-```bash
-python3 pbi_definition_extract.py --workspace <wsId> --probe
+```text
+ENGINE powerbi-extract "<workspace url>" --probe --out "<run>/extract"
 ```
 
 ---
@@ -203,8 +199,8 @@ app registration. The device code expires ~15 minutes after it is printed, so
 start the command when you are at the keyboard.
 
 **Unattended.** `--auth spn` reads `PBI_TENANT_ID`, `PBI_CLIENT_ID` and
-`PBI_CLIENT_SECRET` from the environment or a local `.env`. Copy `env.template`
-to `.env` and fill it in; that file also carries the one-time Azure setup steps.
+`PBI_CLIENT_SECRET` from the configured environment. Certificate and managed identity
+sign-in use the same bundled connector with `--auth certificate` or `--auth managed-identity`.
 
 **Existing token.** `--auth token` with `PBI_ACCESS_TOKEN` set.
 

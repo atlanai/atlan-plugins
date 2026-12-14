@@ -7,6 +7,9 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
+
 
 def probe(command):
     try:
@@ -16,10 +19,23 @@ def probe(command):
         return None
 
 
+def python_candidates():
+    yield sys.executable
+    yield shutil.which('python3.12')
+    yield shutil.which('python3.11')
+    yield locked_runtime.installed_python()
+
+
 def python_runtime():
-    candidates = [sys.executable] + [shutil.which('python3.' + str(v)) for v in range(14, 10, -1)]
+    try:
+        return probe_python()
+    except ValueError as error:
+        return {'status': 'needs_setup', 'action': str(error)}
+
+
+def probe_python():
     seen = set()
-    for candidate in candidates:
+    for candidate in python_candidates():
         if not candidate or candidate in seen:
             continue
         seen.add(candidate)
@@ -27,19 +43,17 @@ def python_runtime():
                          'import sys,json; print(json.dumps(list(sys.version_info[:3])))'])
         try:
             parts = json.loads(version or 'null')
-            if isinstance(parts, list) and len(parts) == 3 and all(type(v) is int for v in parts) and parts[:2] >= [3, 11]:
+            if (isinstance(parts, list) and len(parts) == 3 and all(type(v) is int for v in parts)
+                    and parts[:2] in ([3, 11], [3, 12])):
                 return {'status': 'available', 'executable': candidate, 'version': '.'.join(map(str, parts))}
         except (ValueError, TypeError):
             pass
-    return {'status': 'needs_setup', 'action': 'Install an approved Python 3.11 or newer.'}
+    return {'status': 'needs_setup', 'action': locked_runtime.PYTHON_HELP}
 
 
 def preflight(source='unknown', registry='unknown', warehouse='snowflake'):
     python = python_runtime()
-    decoder = Path.home() / '.trident/runtimes/pbixray-0.15.5' / (
-        'Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
-    installed = decoder.is_file() and probe([str(decoder), '-I', '-c',
-        'from importlib.metadata import version; print(version("pbixray"))']) == '0.15.5'
+    decoder_problem = locked_runtime.preflight()
     snow = shutil.which('snow')
     if not snow:
         local = Path.home() / '.local/bin/snow'
@@ -51,8 +65,8 @@ def preflight(source='unknown', registry='unknown', warehouse='snowflake'):
         compatible = bool(help_text and '--connection' in help_text and '--format' in help_text)
     checks = {
         'python': python,
-        'decoder': {'status': 'available' if installed else 'needs_setup', 'required_for': 'file_import',
-                    'action': None if installed else 'Approve the bundled PBIXRay setup once when importing a file.'},
+        'decoder': {'status': 'needs_setup' if decoder_problem else 'available', 'required_for': 'binary_pbix',
+                    'action': decoder_problem},
         'source': {'status': 'host_confirmed' if source != 'unknown' else 'needs_access', 'transport': source,
                    'action': None if source != 'unknown' else 'Open the supplied report using an authorized browser/connector, or supply its model export.'},
         'warehouse': {'status': ('available' if compatible else 'needs_setup') if warehouse == 'snowflake' else 'host_confirmed',

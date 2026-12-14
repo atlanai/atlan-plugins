@@ -72,10 +72,10 @@ _ARTIFACT_GROUP = "metrics_agent.artifacts"
 
 def _plug_defaults() -> list[tuple[str, dict[str, Any], bytes]]:
     """[(package entry, its policy sections, the file's bytes)] in entry-point order."""
-    from importlib import metadata  # noqa: PLC0415
+    from metrics_agent import _bundled  # noqa: PLC0415
 
     out = []
-    for ep in sorted(metadata.entry_points(group=_ARTIFACT_GROUP), key=lambda e: e.name):
+    for ep in sorted(_bundled.entry_points(group=_ARTIFACT_GROUP), key=lambda e: e.name):
         try:
             mod = ep.load()
         except Exception:  # noqa: BLE001 - the artifact registry names a broken package

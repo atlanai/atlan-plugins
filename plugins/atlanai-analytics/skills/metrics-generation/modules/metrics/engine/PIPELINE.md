@@ -5,7 +5,7 @@ the customer interview and creates the configuration from decisions already supp
 
 ## Execution
 
-The runner resolves installed plugs, settles a history-only, BI-only or combined profile, and
+The runner resolves enabled plugs, settles a history-only, BI-only or combined profile, and
 executes the stages for that profile. It records progress in manifest.json and resumes from
 the existing stage state. Input and reader packages convert vendor formats into common
 artifacts; the core never special-cases a connector or destination.

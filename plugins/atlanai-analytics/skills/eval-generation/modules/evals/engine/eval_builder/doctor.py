@@ -258,7 +258,7 @@ def check_warehouse_connect() -> Result:
         conn = _sf_connect()
     except ImportError as e:
         return Result("warehouse.connect", Status.FAIL, f"driver missing: {e}",
-                      "uv add snowflake-connector-python", gates=["warehouse"])
+                      SET_UP_EVAL_TOOLS, gates=["warehouse"])
     except Exception as e:  # noqa: BLE001 - surface the driver's own message
         return Result("warehouse.connect", Status.FAIL, str(e).splitlines()[0][:160],
                       "check account/user/credential", gates=["warehouse"])
@@ -666,13 +666,11 @@ def check_sqlglot() -> Result:
     if parts != SQLGLOT_TESTED:
         return Result("sqlglot.version", Status.WARN,
                       f"{version} — tile SQL is tested on {SQLGLOT_TESTED[0]}.{SQLGLOT_TESTED[1]}.x",
-                      "run eval generation with the project's pinned eval interpreter")
+                      SET_UP_EVAL_TOOLS)
     return Result("sqlglot.version", Status.OK, version)
 
 
-# The one way the eval tools are installed: the skill's own hash-checked set-up, after the person agrees.
-SET_UP_EVAL_TOOLS = ("run eval generation with the project's eval interpreter; if it is missing, set it up "
-                     "with the skill's scripts/setup_runtime.py after the person agrees")
+SET_UP_EVAL_TOOLS = "Run eval generation with the plugin's evalgen.py wrapper and its locked dependencies."
 
 
 ALL_CHECKS.append(check_atlan_credentials)

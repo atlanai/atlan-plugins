@@ -756,7 +756,7 @@ class Project(ContextState):
         # Binding is an explicit input independent of the report's filesystem location.
         path = safe_path(database)
         kind = local_data.KINDS.get(path.suffix.lower(), 'duckdb')
-        binding = {'kind': kind, 'path': str(path), 'python': sys.executable, 'read_only': True}
+        binding = {'kind': kind, 'path': str(path), 'read_only': True}
         if kind == 'sqlite':
             binding['schema'] = schema or path.stem
         metadata = local_data.call(binding, 'inspect')
@@ -764,7 +764,10 @@ class Project(ContextState):
         if not selected or not set(selected) <= set(metadata['tables']):
             raise ProjectError('Select existing schema-qualified tables from the inspected database.')
         binding.update(tables=selected, schema_hash=metadata['schema_hash'])
-        if state.get('execution') and state['execution'] != binding:
+        previous = dict(state.get('execution') or {})
+        # Older builds persisted the interpreter path. It never identified the selected data.
+        previous.pop('python', None)
+        if previous and previous != binding:
             state.pop('publication', None)
             state['context_changed'] = True
         state['execution'] = binding
