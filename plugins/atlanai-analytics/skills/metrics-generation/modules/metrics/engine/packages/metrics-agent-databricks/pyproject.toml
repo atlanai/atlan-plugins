@@ -1,6 +1,8 @@
+# Built with hatchling, which the runtime installs from locks/base.txt: unlike setuptools it adds no
+# startup (.pth) file to the environment it installs into.
 [build-system]
-requires = ["setuptools>=69", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "metrics-agent-databricks"
@@ -20,8 +22,9 @@ databricks-direct = "metrics_agent_databricks:Direct"
 [project.entry-points."metrics_agent.artifacts"]
 databricks = "metrics_agent_databricks.artifacts"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+# Whatever a .gitignore above this folder says, the package ships the same files.
+[tool.hatch.build]
+ignore-vcs = true
 
-[tool.setuptools.package-data]
-metrics_agent_databricks = ["policy.yml"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/metrics_agent_databricks"]

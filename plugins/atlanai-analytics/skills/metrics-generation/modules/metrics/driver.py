@@ -242,11 +242,14 @@ def _setup(root, features):
     python = _python(root)
     # Everything downloaded is in the shipped hash locks: one exact version per package, checked
     # against its hashes, wheels only, nothing resolved at install time (tools/lock_metrics_runtime.py
-    # writes them). The plugin's own packages then install from this folder with no index at all.
+    # writes them). The plugin's own packages then install from this folder with no index at all,
+    # built by hatchling. Python 3.11's venv adds its own setuptools, whose startup (.pth) file runs
+    # at every start of this Python: it goes first, so nothing in this runtime runs at start-up.
     locks = ['base', *(name for name in selected if (source / 'locks' / f'{name}.txt').is_file())]
     own = [str(source), *(str(source / FEATURES[name]) for name in selected if name not in ('pbix', 'test'))]
     pip = [str(python), '-I', '-m', 'pip', '--quiet', '--disable-pip-version-check']
-    commands = [[*pip, 'install', '--require-hashes', '--no-deps', '--only-binary', ':all:',
+    commands = [[*pip, 'uninstall', '--yes', 'setuptools'],
+                [*pip, 'install', '--require-hashes', '--no-deps', '--only-binary', ':all:',
                  *(arg for name in locks for arg in ('-r', str(source / 'locks' / f'{name}.txt')))],
                 [*pip, 'install', '--no-index', '--no-deps', '--no-build-isolation', *own],
                 [*pip, 'check']]

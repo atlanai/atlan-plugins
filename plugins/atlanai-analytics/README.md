@@ -115,7 +115,7 @@ hash, wheels only, from your package index (PyPI unless pip is set otherwise):
 
 | Set-up | Command (folder under `skills/`) | What it downloads |
 |---|---|---|
-| Metric tools | `metrics-generation/scripts/analytics_agent.py metrics --runtime <folder> setup --feature <name>` | The packages in `metrics-generation/modules/metrics/engine/locks/`: `base.txt` and one file per feature. The plugin's own packages then install from the plugin, with no index. |
+| Metric tools | `metrics-generation/scripts/analytics_agent.py metrics --runtime <folder> setup --feature <name>` | The packages in `metrics-generation/modules/metrics/engine/locks/`: `base.txt` and one file per feature. The plugin's own packages then install from the plugin, with no index. Nothing in it runs when its Python starts: set-up removes setuptools, which Python 3.11 adds. |
 | Eval tools | `eval-generation/scripts/setup_runtime.py --runtime <folder>` | sqlglot 30.20.0, from `eval-generation/dependencies/evals.lock` |
 | Power BI file reader | `analytics-build/scripts/dashboard_runtime/scripts/setup_pbixray.py` (needs uv; you or an administrator run it) | PBIXRay 0.15.5 and its dependencies, from `analytics-build/scripts/dashboard_runtime/dependencies/pbixray.lock`, into `~/.trident/runtimes/` |
 

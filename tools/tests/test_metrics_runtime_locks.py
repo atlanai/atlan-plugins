@@ -25,6 +25,9 @@ def requirements(text):
     return out
 
 
+# The build tools no constraints pin names: hatchling and the packages only it needs.
+BUILD_ONLY = {'hatchling', 'pathspec', 'trove-classifiers'}
+
 class MetricsRuntimeLocks(unittest.TestCase):
     def setUp(self):
         self.locks = {p.stem: requirements(p.read_text()) for p in sorted((ENGINE / 'locks').glob('*.txt'))}
@@ -44,17 +47,24 @@ class MetricsRuntimeLocks(unittest.TestCase):
                 self.assertGreater(hashes, 0, f'{lock}.txt: {name}=={version} has no hash')
 
     def test_versions_are_the_constraints_pins(self):
-        # setuptools and wheel build the plugin's own packages; constraints.txt does not pin them.
+        # hatchling and what only it needs build the plugin's own packages; constraints.txt does
+        # not pin them.
         for lock, reqs in self.locks.items():
             for name, version, marker, _ in reqs:
-                if name in ('setuptools', 'wheel'):
+                if name in BUILD_ONLY:
                     continue
                 self.assertEqual(self.pins.get((name, marker)), version,
                                  f'{lock}.txt: {name}=={version} is not the constraints pin; run tools/lock_metrics_runtime.py')
 
     def test_base_holds_the_build_tools(self):
         names = {r[0] for r in self.locks['base']}
-        self.assertLessEqual({'setuptools', 'wheel', 'sqlglot', 'duckdb', 'jsonschema', 'pyyaml'}, names)
+        self.assertLessEqual({'hatchling', 'sqlglot', 'duckdb', 'jsonschema', 'pyyaml'}, names)
+
+    def test_no_lock_installs_setuptools(self):
+        # setuptools adds a startup (.pth) file that runs at every start of the runtime's Python:
+        # the directory refuses a downloaded file that can change later installs.
+        for lock, reqs in self.locks.items():
+            self.assertNotIn('setuptools', {r[0] for r in reqs}, f'{lock}.txt installs setuptools')
 
 
 if __name__ == '__main__':

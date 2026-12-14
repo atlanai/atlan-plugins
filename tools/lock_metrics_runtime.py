@@ -6,9 +6,9 @@
 The metrics runtime installs only what these locks list, each package at one version and
 checked against its hashes (`pip install --require-hashes --no-deps --only-binary :all:`).
 One lock per set-up feature: `base.txt` is the core engine plus the build tools that install
-the plugin's own packages (setuptools and wheel); every other lock holds only what that
+the plugin's own packages (hatchling and what it needs); every other lock holds only what that
 feature adds to `base.txt`. Versions come from `engine/constraints.txt`, so a lock never moves
-a pin by itself. Packages it does not pin (setuptools and wheel) take the newest release
+a pin by itself. Packages it does not pin (the build tools) take the newest release
 published before --exclude-newer, which keeps the release-age cooldown: pass a date at least
 7 days back. Needs uv and network access; tools/tests/test_metrics_runtime_locks.py checks
 the result offline.
@@ -27,7 +27,8 @@ ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/met
 LOCKS = ENGINE / 'locks'
 CONSTRAINTS = ENGINE / 'constraints.txt'
 # Build tools for the plugin's own packages, installed from the lock like everything else.
-BUILD = ['setuptools', 'wheel']
+# hatchling, not setuptools: setuptools adds a startup (.pth) file to the environment.
+BUILD = ['hatchling']
 OWN = {'metrics-agent', 'metrics-agent-snowflake', 'metrics-agent-powerbi', 'metrics-agent-tableau',
        'metrics-agent-databricks', 'metrics-agent-postgres-example'}
 # Each set-up feature (metrics driver FEATURES) and the requirements it installs.

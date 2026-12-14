@@ -23,7 +23,7 @@ class RuntimeBootstrap(unittest.TestCase):
             root = Path(temp).resolve() / 'runtime'
             identity = 'a' * 64
             package_commands = mock.Mock(return_value=SimpleNamespace(returncode=0, stdout=''))
-            # Bootstrap and ensurepip are real, offline operations. Only the three later
+            # Bootstrap and ensurepip are real, offline operations. Only the four later
             # package calls are replaced, so this test never uses a registry.
             with mock.patch.object(driver, 'snapshot', return_value=({'commit': identity}, identity)), \
                     mock.patch.object(driver, 'unpack', side_effect=lambda path: path.mkdir(parents=True)), \
@@ -32,8 +32,10 @@ class RuntimeBootstrap(unittest.TestCase):
                         CalledProcessError=subprocess.CalledProcessError)):
                 result = driver.setup(root, [])
             self.assertEqual(result['status'], 'ready')
-            self.assertEqual(package_commands.call_count, 3)
-            download, own, check = (call.args[0] for call in package_commands.call_args_list)
+            self.assertEqual(package_commands.call_count, 4)
+            remove, download, own, check = (call.args[0] for call in package_commands.call_args_list)
+            # Python 3.11's venv brings setuptools and its startup (.pth) file: removed before anything else.
+            self.assertEqual(remove[-3:], ['uninstall', '--yes', 'setuptools'])
             # Downloads come only from the shipped hash locks; the plugin's own packages use no index.
             for flag in ('--require-hashes', '--no-deps', '--only-binary'):
                 self.assertIn(flag, download)
