@@ -13,7 +13,8 @@ The dashboard branch has its own checklist, scope question and readiness check, 
 extra build confirmation: [the dashboard branch](dashboard-flow.md) has them.
 
 Honor the choices already made. A named warehouse skips the first question. A dashboard
-file or link starts branch B at step 2. A use case with tables starts branch C at step 2. Nothing is preselected, and free text
+file or link starts branch B at step 2. A use case with tables starts branch C at step 2. These shortcuts never skip
+approval for a source check or read. Nothing is preselected, and free text
 is always accepted.
 
 ## Contents
@@ -33,8 +34,8 @@ is always accepted.
 
 Start with the person's request and the installed guidance. Do not run a helper, scan the
 working folder, search tools, inspect CLIs, sign in, query Atlan or test connections to prepare
-the card. Skip the warehouse question for a local-only request. A file or dashboard link by
-itself gives permission to read that source only.
+the card. Skip the warehouse question for a local-only request. A request to read a file or
+dashboard authorizes only that source. A mention alone gives no permission.
 
 ## Card 1: two questions
 
@@ -43,15 +44,8 @@ Code's does), and both in one message, in this order, where the host has no ques
 only a question tool that takes one question at a time asks them one per turn. The card's own visible text is the
 opening, because a block printed before a question is lost:
 
-"Let's build an agent that answers your data questions in plain English and shows what each
-answer is based on.
-
-I'll extract all the context I can from your dashboards and tables, add detailed information
-to it and validate it on your data.
-
-If a required package is missing, I'll pause and show you how to prepare it.
-
-First, where does your data live, and what do you want your agent to do?"
+"I'll ask before testing a connection or looking for files. Where does your data live,
+and what should I build your agent from?"
 
 **A card holds its own text and nothing else.** Never put the step tracker, a progress
 summary or a recap of earlier answers in any question's text, here or later: the tracker
@@ -61,14 +55,27 @@ lives in the host's task list. The second question of the card needs no text of 
 
 | Option label | Description |
 | --- | --- |
-| Name a warehouse | "Tell me which connection to use. I'll check only that one for the task you choose." |
+| Name a warehouse | "Tell me which connection to use for your task." |
 | List connections | "Show names already visible here, without testing them." |
+| Check a source first | "Test a connection or look for files in a folder you choose before deciding." |
 | No warehouse | "Use a local source or try the demo. I won't contact a warehouse." |
 
-For **List connections**, use `source-survey` `connections` only. Show distinct names with their
-route if known. Say they are untested. If none are
-visible, say so. Ask which one to use, allowing a typed name or no warehouse. Keep the
-person's answer to the second question. Never guess a connection or sign-in status.
+For **List connections**, use `source-survey` `connections` only. Show visible names and
+routes as untested. If none are visible, say so. Offer to check one, let the person name
+another or work locally. A list-only request ends at the list. Never guess sign-in status.
+
+For **Check a source first**, ask for the missing name and route or folder. Let the person
+defer the second answer. Explain the proposed check and wait for approval or a specific
+request for that exact check. Always allow "Skip this check".
+
+- One existing connection: `source-survey` `connect` uses `SELECT 1` to check that the
+  connection responds. Read no tables.
+- One folder: `source-survey` `files` lists source names and sizes in that folder and its
+  subfolders. Open no files.
+
+Report what worked. Keep any other choices, but wait for the person to select what to
+use. A check alone never starts warehouse discovery, opens a file or begins a build.
+If skipped, leave the source untested. For a check-only request, end here.
 
 ### What should I build your agent from?
 
@@ -77,7 +84,7 @@ plugin:
 
 | Option | Description | Branch |
 | --- | --- | --- |
-| Suggest from your warehouse | "I'll read schema names, columns and recent account-wide table usage to suggest what to cover." | A |
+| Suggest from your warehouse | "Use schemas and columns you approve to suggest what to cover. I'll ask separately before reading table usage." | A |
 | Start from a dashboard | "I'll turn your BI dashboards into context for your agent." | B |
 | Start from tables | "Name what your agent should cover, the tables and any supporting dashboards." | C |
 
@@ -100,7 +107,7 @@ Its own text is one line: "Paste a dashboard link or a path to a file or folder,
 | Option | Description | When to offer it |
 | --- | --- | --- |
 | Each BI file in a folder chosen for discovery | "The `<Power BI>` file in this folder." | Only after they choose a folder, one per file `PROJECT discover` found, at most two, largest first. Demo files are never listed |
-| Let discovery decide | "I'll read schemas and recent account-wide table usage on a warehouse you choose." | Always, last |
+| Let discovery decide | "Use schemas and columns you approve. I'll ask separately before reading table usage." | Always, last |
 
 The host's free-text entry takes the link or path. Where the host has no question tool, ask in
 ordinary chat, list the same choices as plain lines, and end on the question.
@@ -108,7 +115,7 @@ ordinary chat, list the same choices as plain lines, and end on the question.
 | They answer | Do |
 | --- | --- |
 | A dashboard link or file | Branch B, step 2, on it |
-| A folder | `PROJECT discover --workspace "<folder>"`: one BI file is branch B, step 2, on it; several are branch B's card with them as the options; none is branch C's card |
+| A folder | After approval for `source-survey` `files`, offer the files in branch B's card. Wait for the choice even if there is only one. If none, ask branch C's question |
 | Let discovery decide | Branch A |
 
 The demo's database, files, intent and approvals never carry over. Ask the warehouse
@@ -122,7 +129,9 @@ description of discovery as on card 1 and wait for the choice. A link or file ne
 authorizes warehouse access. For "No warehouse", use only the supplied sources, or
 mention `analytics-demo` if the task needs a warehouse.
 
-For warehouse work, say which connection and data you will read and why. Follow
+For warehouse work, identify the connection and route. Say what you will read and why.
+Ask and wait unless the person already requested that exact read on that connection.
+A name or a successful connection check alone never authorizes a read. Follow
 [the selected connection](../../../source-survey/references/connect.md) only for that read:
 branch A after the discovery choice, B once the report and pages are selected and the
 person has chosen warehouse checks, C after they name tables. Never test other routes.
@@ -131,7 +140,8 @@ A refusal or cancellation stops that operation. Continue independent work locall
 
 ## Branch A: Suggest from your warehouse
 
-1. **Discover.** Within the agreed scope, `source-survey` `discover` on the chosen warehouse, with the
+1. **Discover.** Confirm the database or schema. Use metadata unless the person also approved
+   table usage or history for this warehouse and time range. Within the agreed scope, `source-survey` `discover` on the chosen warehouse, with the
    discovery Doing and Why lines.
 2. **What should your agent answer?** [The use cases](names.md): up to three, each one line with its
    tables, then "Add a dashboard". More than one can be picked. Picking the dashboard
@@ -187,7 +197,7 @@ already picked "Add a dashboard" in the menu, and on a resume that is past this 
    | --- | --- | --- |
    | Each BI file in a folder chosen for discovery | "The `<Power BI>` file in this folder." | Only after they choose a folder, one per file `PROJECT discover` found, at most two, largest first |
    | Start from tables instead | "Name what your agent should cover, and the tables." | When fewer than two files were found |
-   | Suggest from your warehouse | "I'll read schemas and recent account-wide table usage to suggest what to cover." | Always, last |
+   | Suggest from your warehouse | "Use schemas and columns you approve to suggest what to cover. I'll ask separately before reading table usage." | Always, last |
 
    The host's free-text entry takes the link or the path. Never add an option that only says
    to paste or type, and never ask which BI tool it is: the link's host or the file's
@@ -218,7 +228,7 @@ already picked "Add a dashboard" in the menu, and on a resume that is past this 
 
    | Option | Description |
    | --- | --- |
-   | Suggest from your warehouse | "I'll read schemas and recent account-wide table usage to suggest what to cover." |
+   | Suggest from your warehouse | "Use schemas and columns you approve to suggest what to cover. I'll ask separately before reading table usage." |
    | Start from a dashboard | "Paste a link or file instead." |
 
    The host's free-text entry is where the use case and tables go; never add an option
@@ -237,7 +247,8 @@ already picked "Add a dashboard" in the menu, and on a resume that is past this 
 
 ## The access check, in branches B and C
 
-Announce the selected read first. When everything can be read, start the build.
+Before the read, follow [the approval step](#after-card-1-check-only-the-selected-source).
+When everything can be read, start the requested build.
 
 ### A link that needs sign-in
 

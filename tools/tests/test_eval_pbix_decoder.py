@@ -105,7 +105,7 @@ class EvalPowerBIReaderTest(unittest.TestCase):
                 self.assertRaises(self.model.ModelUnavailable) as caught:
             self.model.from_pbix(self.path)
         self.assertNotIn("private", str(caught.exception))
-        self.assertIn("/analytics-agent:setup pbix", str(caught.exception))
+        self.assertIn("Power BI files (.pbix). Type /analytics-agent:setup,", str(caught.exception))
 
     def test_incomplete_reader_project_asks_to_refresh_without_launching(self):
         self.archive(DataModel=b"binary marker")
@@ -131,7 +131,7 @@ class EvalPowerBIReaderTest(unittest.TestCase):
                     check.assert_not_called()
                 else:
                     check.assert_called_once_with(["pbix"])
-                    self.assertIn("/analytics-agent:setup pbix", result.fix)
+                    self.assertIn("/analytics-agent:setup and choose a Power BI file", result.fix)
         self.archive(DataModel=b"binary")
         with mock.patch.object(model, "pbix_decoder_available", return_value=True):
             self.assertEqual(doctor.check_powerbi_inputs(self.path).status, doctor.Status.OK)

@@ -20,7 +20,7 @@ ERRORS = {
     'linked_model_required': ('extraction', 'This report has no embedded readable model.', 'Supply its linked semantic model or an authorized model export.', 'after_correction'),
     'source_file_required': ('extraction', 'The report file is unavailable or unsupported.', 'Supply an ordinary local PBIX, PBIT or BIM file.', 'after_correction'),
     'warehouse_cli_missing': ('warehouse', 'Snowflake CLI is unavailable.', 'Install an approved Snowflake CLI, then resume.', 'after_setup'),
-    'warehouse_connection_required': ('warehouse', 'This run has no warehouse connection yet.', 'Discover an existing profile using the report account, role and warehouse.', 'after_setup'),
+    'warehouse_connection_required': ('warehouse', 'This run has no warehouse connection yet.', 'Ask before checking a selected Snowflake connection for this report.', 'after_setup'),
     'warehouse_sql_rejected': ('validation', 'Snowflake rejected this query.', 'Repair its SQL or object access; keep the existing connection.', 'after_correction'),
     'warehouse_auth_required': ('warehouse', 'Snowflake sign-in needs attention.', 'Complete sign-in once, then explicitly reconnect and resume pending checks.', 'after_sign_in'),
     'warehouse_paused': ('warehouse', 'Warehouse checks are paused.', 'Resolve the connection issue, then explicitly reconnect once.', 'explicit_reconnect'),

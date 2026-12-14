@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 import locked_runtime
 
-CHOICES = sorted(locked_runtime.EXTRAS | {"core", "all"})
+BASIC = {"demo", "local-evals", "core"}  # Keep older helper invocations working.
+CHOICES = sorted(locked_runtime.EXTRAS | BASIC | {"all"})
 
 
 def features(names):
@@ -22,10 +23,15 @@ def features(names):
         raise ValueError("Choose a listed package group.")
     if "all" in selected:
         return sorted(locked_runtime.EXTRAS)
-    selected.discard("core")
+    selected.difference_update(BASIC)
     if "powerbi" in selected:
         selected.add("pbix")
     return locked_runtime.metrics_features(selected) if selected else []
+
+
+def capabilities(groups):
+    # The summary describes locally available tools. It says nothing about account access.
+    return ["demos and local evaluations", *(locked_runtime.FEATURES[name] for name in groups)]
 
 
 def plan(groups):
@@ -35,7 +41,7 @@ def plan(groups):
     packages = project["dependencies"].copy()
     for name in groups:
         packages.extend(project["optional-dependencies"][name])
-    return {"status": "plan", "groups": ["core", *groups], "source": "PyPI",
+    return {"status": "plan", "tools_for": capabilities(groups), "source": "PyPI",
             "direct_packages": packages, "lock": "uv.lock", "wheels_only": True,
             "system_requirements": ["libpq"] if "postgres" in groups else []}
 
@@ -53,7 +59,7 @@ def summary_path():
 
 
 def read_summary(path):
-    # A previous selection is a hint for offline status only. Never feed it to prepare().
+    # A previous selection is for offline status only. Never feed it to prepare().
     try:
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
             return {}
@@ -89,21 +95,35 @@ def run(args):
             return {"status": "stale", "reason": "Packages changed. Type /analytics-agent:setup to review them."}
         groups = sorted(set(previous.get("features", [])))
         info = locked_runtime.inspect_cache(groups)
-        return {"status": "ready", "groups": ["core", *groups], "recorded": bool(previous), **info}
+        return {"status": "ready", "tools_for": capabilities(groups), "recorded": bool(previous), **info}
 
-    groups = features(args.apply)
-    info = locked_runtime.prepare(groups)
+    # Verify just this task. An old selection could omit this connector, or include
+    # an unrelated connector with a missing system library.
+    groups = features(args.check or args.apply)
+    if args.check:
+        try:
+            info = locked_runtime.inspect_cache(groups)
+        except locked_runtime.CacheMiss:
+            return plan(groups)
+    else:
+        info = locked_runtime.prepare(groups)
+
+    # A warm cache needs no apply. Record successful verification either way, so a
+    # new lock or a previously unrecorded connector is reflected in the next status.
     identity = {"fingerprint": fingerprint, **info}
     known = set(groups)
     if all(previous.get(key) == value for key, value in identity.items()):
         known.update(previous["features"])
-    save_summary(path, {**identity, "features": sorted(known)})
-    return {"status": "ready", "groups": ["core", *groups], **info}
+    summary = {**identity, "features": sorted(known)}
+    if summary != previous:
+        save_summary(path, summary)
+    return {"status": "ready", "tools_for": capabilities(groups), **info}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--check", nargs="+", choices=CHOICES)
     action.add_argument("--plan", nargs="+", choices=CHOICES)
     action.add_argument("--apply", nargs="+", choices=CHOICES)
     action.add_argument("--status", action="store_true")

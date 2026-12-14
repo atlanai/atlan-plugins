@@ -8,10 +8,10 @@ explicit orchestration policy for phase approvals and continuation; these safety
 
 ## Connection choices
 
-- Use only the source and read scope the person selected. A named source and requested read
-  suffice. If unclear, ask first. For a local task or demo, skip remote discovery and checks.
-  To list options, show names already visible in the host only after the person asks.
-  Listing is never a connection test. Never probe other routes or switch accounts on failure.
+- Explain what you want to check, where and why. Wait for approval. An explicit request
+  for that read on that source and route suffices. A package choice or connection name
+  alone gives no access. Listing visible names never tests them. For a local task or demo,
+  skip remote discovery and checks. Never probe other routes or switch accounts on failure.
 - Ask before a new sign-in, browser authentication, past-query search or optional Atlan
   lookup unless the person already requested it. Say which service will receive what and why.
   Send only relevant search terms and a short task objective, never the chat or full prompt.
@@ -65,7 +65,7 @@ than choosing silently.
 
 - Helpers load cached packages offline. Warehouse and Atlan Trident access are separate.
   If a package is missing, preserve the job and tell the person to run `/analytics-agent:setup`
-  with the named choices, or explicitly select the setup skill in another host. Stop there.
+  without arguments or select setup in another host. Name the task that needs it. Stop there.
   Never start package setup for them. Resume the saved step after preparation.
 - If `python3` or `uv` is missing from `PATH` or `uv` cannot find a local Python 3.11 or 3.12,
   report the missing prerequisite and stop. Package setup cannot supply either tool.
@@ -74,7 +74,7 @@ than choosing silently.
   when that is 3.11 or 3.12). Never ask to install WSL or change the operating system.
 - Never read, print or copy `.env` files, key files, keychains or tokens.
 - Send the warehouse only single SELECT, WITH, SHOW or DESCRIBE statements, with a LIMIT on
-  anything returning rows.
+  anything returning rows except a one-row `SELECT 1` connection check.
 - Read the user-selected source and generated project files as part of the task, without
   asking conversational permission to open each file. Keep host filesystem permissions intact.
 - Resolve publication intent and target once. A request to create/save metrics in the selected

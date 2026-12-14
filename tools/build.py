@@ -330,10 +330,10 @@ def addon_readme(source: dict, addon: dict) -> str:
         groups = {"core": project["dependencies"], **project.get("optional-dependencies", {})}
         if sorted(key for key, _ in choices) != sorted(groups):
             raise SystemExit(f"[addons.readme] package_choices must name each group once: {sorted(groups)}")
-        view_note += "\n| Choice | Task | Direct packages |\n|---|---|---|\n"
+        view_note += "\n| Task | Direct packages |\n|---|---|\n"
         for key, task in choices:
             pins = ", ".join(f"`{pin}`" for pin in groups[key])
-            view_note += f"| `{key}` | {task} | {pins} |\n"
+            view_note += f"| {task} | {pins} |\n"
     folders = sorted(p.name for p in (ROOT / addon_dir(addon) / "skills").iterdir() if (p / "SKILL.md").is_file())
     if sorted(readme["skills"]) != folders:
         raise SystemExit(f"[addons.readme] skills must name every skill in {addon_dir(addon)}/skills once: {folders}")

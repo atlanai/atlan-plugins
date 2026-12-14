@@ -64,8 +64,8 @@ run whose candidates were never shown in chat starts at Preview.
 ## Binary Power BI files
 
 Dashboard import and direct eval generation use cached PBIXRay when a `.pbix` contains
-an embedded binary model. If the package is missing, pause for the person to select `pbix`
-in Analytics Agent setup. The file is decoded locally. A live connection without an embedded
+an embedded binary model. If the package is missing, ask them to type
+`/analytics-agent:setup` and say they have a Power BI file. Pause there. The file is decoded locally. A live connection without an embedded
 model still needs the source model or workspace access. For a standalone inventory, use
 `python3` with the [inspector](../scripts/dashboard_runtime/scripts/inspect_powerbi.py)
 and pass `<exact-file.pbix> --output <new-private-inventory.json>`.

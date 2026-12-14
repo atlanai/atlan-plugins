@@ -16,7 +16,21 @@ Only on request, list connection display names and routes already visible in thi
 or supplied by the person. Mark them untested. If none are visible, say so and let the
 person name one. Never run a helper, search tools, read profiles, inspect CLIs, query
 Atlan, sign in or send SQL for this list. A request to list connections is not a request
-to check them. A request to test one uses `connect` on that one alone.
+to check them. If asked about readiness, offer to [check one connection](connect.md)
+and wait for the choice. Do not offer checks after a refusal or a list-only request.
+
+## `files`: look for sources without opening them
+
+If the person hasn't already asked for this exact listing, ask "Look for data files,
+reports and models in <folder> and its subfolders? I'll list names and sizes so you
+can choose a source. I won't open files." Wait for approval. If declined, stop.
+Never assume the current folder or scan a parent directory.
+
+Run `python3 "<build-dir>/scripts/project.py" discover --workspace "<chosen-folder>"`
+once, with the folder as one quoted argument. No run directory is needed. Report counts
+and examples of supported sources. Mention a partial listing if `limited` or any
+`omitted` count is positive. This verifies names only. It proves no content is readable.
+Stop here. Only a separate request to read selected files allows `inventory` or `survey`.
 
 ## `discover`: suggest the tables
 
@@ -26,8 +40,8 @@ Every statement is read-only with a limit.
 
 ### 1. Stay within the chosen sources
 
-Only list BI files with `PROJECT discover` in a folder the person explicitly chose for
-that search. Never look for siblings of a supplied file. Exclude demo files.
+List BI files only with the approved `files` operation above. Never look for siblings of a
+supplied file. Exclude demo files.
 
 An Atlan catalog lookup is optional, even for a warehouse reached through Atlan.
 Before any lookup, show the exact subject words and ask "Search released metrics in

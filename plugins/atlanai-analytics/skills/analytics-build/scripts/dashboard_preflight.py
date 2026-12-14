@@ -51,30 +51,30 @@ def probe_python():
     return {'status': 'needs_setup', 'action': locked_runtime.PYTHON_HELP}
 
 
-def preflight(source='unknown', registry='unknown', warehouse='snowflake'):
+def preflight(source='unknown', registry='unknown', warehouse='unknown'):
     python = python_runtime()
     # A report may contain only text metadata. Probe PBIXRay only on a binary read.
     decoder_problem = locked_runtime.preflight()
-    snow = shutil.which('snow')
-    if not snow:
-        local = Path.home() / '.local/bin/snow'
-        snow = str(local) if local.is_file() else None
-    compatible = False
-    if snow:
-        # Local help only: no configuration, account discovery or credentials are read.
-        help_text = probe([snow, 'sql', '--help'])
-        compatible = bool(help_text and '--connection' in help_text and '--format' in help_text)
+    # No CLI inspection unless the person chose to check Snowflake CLI support.
+    transport = {'status': 'not_checked', 'transport': warehouse, 'authenticated': 'not_checked', 'action': None}
+    if warehouse == 'snowflake':
+        snow = shutil.which('snow')
+        help_text = probe([snow, 'sql', '--help']) if snow else None
+        if help_text and '--connection' in help_text and '--format' in help_text:
+            transport['status'] = 'available'
+        else:
+            transport.update(status='needs_setup', action='Provide an approved Snowflake CLI with SQL support on PATH before validation.')
+    elif warehouse == 'existing_adapter':
+        transport['status'] = 'host_confirmed'
     checks = {
         'python': python,
         'decoder': {'status': 'needs_setup' if decoder_problem else 'not_checked', 'required_for': 'binary_pbix',
                     'action': decoder_problem},
         'source': {'status': 'host_confirmed' if source != 'unknown' else 'needs_access', 'transport': source,
-                   'action': None if source != 'unknown' else 'Open the supplied report using an authorized browser/connector, or supply its model export.'},
-        'warehouse': {'status': ('available' if compatible else 'needs_setup') if warehouse == 'snowflake' else 'host_confirmed',
-                      'transport': warehouse, 'authenticated': 'not_checked',
-                      'action': None if compatible or warehouse != 'snowflake' else 'Provide an approved Snowflake CLI with SQL support before validation.'},
+                   'action': None if source != 'unknown' else 'Ask which report or local export to read before opening a source.'},
+        'warehouse': transport,
         'registry': {'status': registry, 'evidence': 'host_reported', 'required_for': 'publication',
-                     'action': None if registry == 'connected' else 'Check the core Atlan connection before publication; local extraction and questions can continue.'},
+                     'action': None if registry in ('unknown', 'connected') else 'Ask before checking access to Atlan for publication. Local work can continue.'},
     }
     actions = [{'component': name, 'action': value['action']} for name, value in checks.items() if value.get('action')]
     return {'status': 'ready' if not actions else 'setup_needed', 'checks': checks,
@@ -87,7 +87,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', choices=['unknown', 'file', 'browser', 'connector'], default='unknown')
     parser.add_argument('--registry', choices=['unknown', 'connected', 'auth_required', 'unavailable'], default='unknown')
-    parser.add_argument('--warehouse', choices=['snowflake', 'existing_adapter'], default='snowflake')
+    parser.add_argument('--warehouse', choices=['unknown', 'snowflake', 'existing_adapter'], default='unknown',
+                        help='Only after approval. Snowflake checks local CLI support without signing in.')
     args = parser.parse_args()
     print(json.dumps(preflight(args.source, args.registry, args.warehouse)))
 

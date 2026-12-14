@@ -66,6 +66,18 @@ class DiscoverTest(unittest.TestCase):
             self.assertEqual([s['path'] for s in out['sources']['bi']], ['reports/sales.bim'])
             self.assertEqual(out['demo_files_skipped'], 2)
 
+    def test_cli_never_lists_an_implicit_working_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'hidden-source.csv'
+            path.write_text('id\n1\n')
+            for args in ([], ['--workspace', ''], ['--workspace', '   ']):
+                with self.subTest(args=args):
+                    run = subprocess.run([sys.executable, str(SCRIPTS / 'project.py'), 'discover', *args],
+                                         cwd=tmp, capture_output=True, text=True)
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertNotIn(path.name, run.stdout + run.stderr)
+                    self.assertEqual(list(Path(tmp).iterdir()), [path])
+
     def test_cli_needs_no_run_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = str(Path(tmp).resolve())  # the helper refuses a path that runs through a symlink

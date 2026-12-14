@@ -1029,7 +1029,7 @@ def main():
     sub.add_parser('check')
     sub.add_parser('check-all', help='Run every saved query\'s and metric\'s check on local data, in one call')
     found = sub.add_parser('discover', help='Supported sources in a folder, by name and size only. Needs no run and creates nothing.')
-    found.add_argument('--workspace', default='.')
+    found.add_argument('--workspace', required=True, help='The folder approved for listing by name and size.')
     location = sub.add_parser('location')
     location.add_argument('--workspace', default='.')
     location.add_argument('--permitted-cache')
@@ -1168,6 +1168,8 @@ def main():
             print(json.dumps({'pages': page_scope.list_pages(safe_path(args.folder))}))
             return 0
         if args.command == 'discover':
+            if not args.workspace.strip():
+                raise ProjectError('Select a folder to list sources in.')
             print(json.dumps(summarize(safe_path(args.workspace))))
             return 0
         if args.command == 'checklist' and not (args.run_dir and (safe_path(args.run_dir) / 'run.json').is_file()):

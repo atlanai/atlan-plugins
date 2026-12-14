@@ -208,7 +208,7 @@ class EvalRuntimeTest(unittest.TestCase):
         self.assertEqual(command[command.index("--extra") + 1], "snowflake")
         result = json.loads(out.getvalue())
         self.assertEqual(result["status"], "blocked")
-        self.assertIn("/analytics-agent:setup snowflake", result["message"])
+        self.assertIn("direct Snowflake access. Type /analytics-agent:setup,", result["message"])
         self.assertNotIn("private index", out.getvalue())
 
     def test_launcher_failure_is_blocked_without_echoing_registry_diagnostics(self):

@@ -1,7 +1,7 @@
 # Warehouse statements
 
 The SQL each skill sends, per warehouse. Every statement is read-only: a single SELECT, WITH,
-SHOW or DESCRIBE, with a LIMIT on anything that returns rows. Replace `<…>` slots before
+SHOW or DESCRIBE, with a LIMIT on anything that returns rows except a one-row `SELECT 1` check. Replace `<…>` slots before
 running. Use only the selected route and scope. Skip any statement that cannot be
 restricted to the requested source. Metadata, usage and SQL history are separate scopes.
 
@@ -21,7 +21,7 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 
 ## Snowflake
 
-- **Check:** `select current_role(), current_warehouse()`
+- **Check:** `SELECT 1`
 - **Find tables:** `show terse tables in schema <db>.<schema>`, or search
   `<db>.information_schema.tables` by name for the domain's nouns.
 - **Columns:** `select column_name, data_type, comment from <db>.information_schema.columns
@@ -100,7 +100,7 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 
 ## Databricks
 
-- **Check:** `select current_catalog(), current_schema()`
+- **Check:** `SELECT 1`
 - **Find tables:** `show tables in <catalog>.<schema>`, or search
   `<catalog>.information_schema.tables` by name for the domain's nouns.
 - **Columns:** `select column_name, data_type, comment from <catalog>.information_schema.columns
@@ -159,7 +159,7 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 
 ## SQLite
 
-- **Check:** `select sqlite_version()`
+- **Check:** `SELECT 1`
 - **Find tables:** `select name, type from sqlite_master where type in ('table', 'view') order by name`
 - **Columns:** `select name, type from pragma_table_info('<table>')`
 - **Query history:** none; SQLite keeps no log of what ran. Use a declared model, a BI file or

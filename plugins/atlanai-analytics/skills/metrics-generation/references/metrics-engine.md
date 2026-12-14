@@ -51,9 +51,8 @@ and `pbix` for embedded binary models. The `postgres` reader also needs system `
 `ENGINE setup` records the project's features locally. It cannot prepare missing packages.
 The engine uses cached dependencies offline. It can still reach the selected data sources.
 If `uv` or compatible Python is missing, name the prerequisite and stop. If packages are
-missing, tell the person to run `/analytics-agent:setup` with the named choices, or select
-the setup skill in their host. For samples use `core`, for ordinary builds `duckdb`, and
-for direct connectors the matching choice. Tableau needs no extra package beyond `duckdb`.
+missing, ask the person to type `/analytics-agent:setup` without arguments or select setup
+in their host. Describe the task and source in plain words. Keep engine flags internal.
 Never run package setup for the person. Resume the saved step after preparation.
 
 An MCP tool visible in chat is not an installed input plug. Capture evidence through that

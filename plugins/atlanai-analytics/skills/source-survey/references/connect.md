@@ -1,12 +1,28 @@
-# Find the warehouse query tool
+# Check a warehouse connection
 
-Use this procedure only for a requested connection check or an agreed warehouse read.
-Listing connections uses [visible names only](discovery.md). A local source or demo
-requires no remote check. Before a call, name the selected connection, what will be read
-and why. A product name alone does not select among multiple routes or accounts. If the
-choice or read scope is missing, ask the person or return it to the calling flow.
-Do not test candidates to narrow a choice. A failed check stops that route. Ask before
-changing routes, widening scope or starting sign-in.
+A [list of visible names](discovery.md), package setup, local source or demo never
+authorizes a warehouse call. A product name alone does not select among multiple
+accounts or routes. Do not test candidates to narrow a choice.
+
+## Offer a check
+
+Ask for any missing connection name and route (the host's connector, through Atlan or
+a named CLI profile). A caller asks on your behalf. If the person wants to know what
+works, offer one check at a time:
+
+"Check <name> through <route>? I'll send one read-only query, `SELECT 1`, to verify it
+responds without reading tables or query history. You can skip this."
+
+Wait for approval before looking up a tool, inspecting a CLI or sending SQL. A specific
+request to test that named connection through that route is approval. A new target or
+route needs a new choice. After a refusal or cancellation, answer any question and stop.
+Do not prompt again, suggest a table read or give a next step. A failed check stops that
+route. Never switch accounts, start sign-in or try other tools to get past it.
+
+For a check alone, including one offered after setup, skip step 0. Use only the selected
+route in steps 1, 2 or 3, then step 5. If unavailable or sign-in is needed, report that
+it could not be checked and stop. Do not open sign-in, provision a connector, inspect
+a run, start a build or save state. For an approved warehouse read, follow step 0.
 
 Connecting is always the person's own sign-in. Never ask for, print or store a warehouse
 password, key or token. The statements for each warehouse are in
@@ -19,12 +35,13 @@ If it holds `execution.kind: sqlite` or `duckdb`, use [project setup](../../anal
 recorded interpreter. The local executor is a connection and takes precedence over warehouse
 discovery. Rebind if its schema changed; never silently select another database or server.
 
-A saved `state.json` warehouse is a hint for this run, never permission to connect. Reuse it
-only for the selected warehouse and approved task. If already checked during this task,
-skip the check. Otherwise go to step 5. For a new connection use just the chosen route
-in steps 1, 2 or 3. If no route is available, use step 4.
+A saved `state.json` warehouse is a hint for this run, never permission to connect.
+Reuse it only for the selected warehouse and approved task. For a new connection use
+just the chosen route in steps 1, 2 or 3. If the same connection and route already
+responded during this task, skip the test in step 5 and record the verified connection
+for the approved build. If no route is available, use step 4.
 
-A setup run does not require DuckDB. `PROJECT answer` reads this same warehouse record and
+Checking a warehouse through the host needs no local database. `PROJECT answer` reads the warehouse record and
 returns a validated plan with `execute_in_host`. Use its SQL and separate native bindings
 with the recorded read-only tool; report results only after that call succeeds. A report
 export's original connector does not override the data source the person selected.
@@ -38,7 +55,7 @@ server and a tool that runs a single read-only statement and returns rows. Never
 write, create or procedure tools. If several match, offer their display names and wait
 for a choice. This routing does not authorize searching Atlan for metrics.
 
-If the selected server needs sign-in, ask "Start sign-in for <server> through Atlan?"
+For a warehouse read that needs sign-in, ask "Start sign-in for <server> through Atlan?"
 Only after approval call `mcp__connect_server` for that server. Show its provider sign-in
 link and wait for confirmation. Retry the same lookup once. Stop if refused or cancelled.
 With the selected query tool, go to step 5.
@@ -46,15 +63,16 @@ With the selected query tool, go to step 5.
 ## 2. The host's connector
 
 Only for the selected connector, find its read-only SQL tool in the host's list or use
-ToolSearch for that connector and SQL. Apply step 1's selection rules. If needed, ask the
-person to sign in through that connector and wait. Then go to step 5.
+ToolSearch for that connector and SQL. Apply step 1's selection rules. If an approved
+warehouse read needs sign-in, ask the person to sign in through that connector and wait.
+Then go to step 5.
 
 ## 3. A vendor CLI, where there is a shell
 
 Use only an explicitly selected CLI and profile. Ask for a missing profile by name and
-confirmation that it uses a read-only role before running any command. If the person
-cannot confirm, stop. Never enumerate profiles, open config files, install a CLI or look
-outside PATH. Check availability only for the chosen CLI with `command -v snow` or
+confirmation that it is signed in with a read-only role before running any command.
+If the person cannot confirm, or a check would open sign-in, stop. Never enumerate
+profiles, open config files, install a CLI or look outside PATH. Check availability only for the chosen CLI with `command -v snow` or
 `command -v databricks`. Go to step 5 with `via` `cli` and use the named profile for
 [CLI reads](warehouses/cli.md). A CLI does not enforce read-only access.
 
@@ -80,8 +98,11 @@ or an export instead. Return without a tool when it is chosen.
 
 ## 5. Check and record
 
-1. Run the selected warehouse's read-only check statement once. On failure, report the
-   result and stop. Never record an unverified connection.
+1. Send only `SELECT 1` once. A pending statement may be polled on the same route.
+   Require a successful result with a single value of 1. On failure or uncertainty,
+   report the connection as unverified and stop. For a standalone check, say
+   "<name> responded through <route>. Access to your tables is still untested."
+   **Stop here.** No file or state changes. Continue only for an approved build or read.
 2. Record it in the run, as soon as the run's folder is known and before any test: with the
    `analytics-build` helper, `PROJECT --run-dir <run-dir> warehouse --kind <kind> --via <via>
    --tool <tool>`, adding `--server` and `--runner` through Atlan, `--profile` through a CLI,
@@ -118,4 +139,4 @@ tool result and gives its path, `CONTEXT querylog` can read that file directly.
 From here on, the skills call it "the warehouse query tool recorded in state". Write SQL in the
 recorded dialect, using the statements in [warehouses](warehouses.md).
 
-End with the useful result or one recovery action in natural language.
+End with the result. Only for a failed check, give one recovery action.

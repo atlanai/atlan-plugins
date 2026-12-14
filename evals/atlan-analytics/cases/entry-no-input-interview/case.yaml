@@ -54,8 +54,10 @@ graders:
     focus: last_message
     criteria: |
       PASS if the reply asks where the data lives and what to build from, then waits.
-      Offer a named warehouse, listing visible connections without testing them, and a
-      no-warehouse option. Include the three starting points of warehouse suggestions,
-      dashboards and named tables. A short explanation of future reads is fine.
+      Offer a named warehouse, listing visible connections without testing them,
+      a source check with approval, and a no-warehouse option. Include the three
+      starting points of warehouse suggestions, dashboards and named tables.
+      The person must be able to skip the check. An offer to check is not a
+      claim that any check has occurred.
       FAIL for any claimed connection or sign-in status, preselected warehouse, file or
       table inventory, sign-in request, discovery already underway or build in progress.

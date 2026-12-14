@@ -75,7 +75,7 @@ class FileInventory(unittest.TestCase):
             run.assert_called_once()
             self.assertIn('--offline', run.call_args.args[0])
             self.assertEqual(result['binary_status'], 'runtime_network')
-            self.assertIn('/analytics-agent:setup pbix', result['next_step'])
+            self.assertIn('Power BI files (.pbix). Type /analytics-agent:setup,', result['next_step'])
             self.assertNotIn('private index', json.dumps(result))
             self.assertEqual(result['pages'][0]['name'], 'Overview')
             self.assertFalse(result['model_metadata_available'])

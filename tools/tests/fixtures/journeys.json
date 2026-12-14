@@ -1350,25 +1350,25 @@
    "plugin": "atlanai-analytics",
    "skill": "setup",
    "title": "Prepare the selected packages and verify them offline",
-   "route": "The person starts setup and confirms core. Preview the pinned packages, prepare them, then use status for later offline checks.",
+   "route": "The person starts setup and chooses a demo. Check locally, ask before downloading missing tools, then verify offline. A repeat run uses the cache.",
    "calls": {
     "cold": [
      {
       "tool": "scripts/prepare.py",
       "runner": "local",
-      "args": ["--plan", "core"]
+      "args": ["--check", "demo"]
      },
      {
       "tool": "scripts/prepare.py",
       "runner": "local",
-      "args": ["--apply", "core"]
+      "args": ["--apply", "demo"]
      }
     ],
     "warm": [
      {
       "tool": "scripts/prepare.py",
       "runner": "local",
-      "args": ["--status"]
+      "args": ["--check", "demo"]
      }
     ]
    },

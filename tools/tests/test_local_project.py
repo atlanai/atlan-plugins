@@ -137,8 +137,8 @@ class LocalProject(unittest.TestCase):
             self.assertEqual(problem['code'], expected)
             self.assertNotIn('private', str(caught.exception) + json.dumps(problem))
             if status == 'runtime_network':
-                self.assertIn('/analytics-agent:setup pbix', problem['next_action'])
-                self.assertIn('/analytics-agent:setup pbix', str(caught.exception))
+                self.assertIn('Power BI files (.pbix). Type /analytics-agent:setup,', problem['next_action'])
+                self.assertIn('Power BI files (.pbix). Type /analytics-agent:setup,', str(caught.exception))
             elif status in locked_runtime.FAILURES:
                 self.assertEqual(problem['next_action'], locked_runtime.FAILURES[status])
 

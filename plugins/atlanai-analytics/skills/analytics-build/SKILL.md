@@ -29,7 +29,7 @@ concrete plan. Respect explicit draft or review requests.
 
 [The interview](references/setup/intent.md) has every question and its options. Its shape:
 
-1. **Card 1**, two questions together where possible. Which warehouse, and what to build from?
+1. **Card 1**, two questions together where possible. Which source, and what to build from?
 2. **One of three branches**, by that answer:
 
    | They chose | Then |
@@ -41,19 +41,12 @@ concrete plan. Respect explicit draft or review requests.
 3. **The go-ahead.** Picking a use case, or naming tables that all read, starts the build, with
    one line of what it builds and any choices made. A table that can't be read is asked about first.
 
-Ask only for missing choices. Until the person selects a source and scope, read only bundled
-guidance. No connection checks, CLI or tool searches, sign-in, SQL or folder scans. A local
-file or demo authorizes no remote access. The card opens with:
-
-"Let's build an agent that answers your data questions in plain English and shows what each
-answer is based on.
-
-I'll extract all the context I can from your dashboards and tables, add detailed information
-to it and validate it on your data.
-
-If a required package is missing, I'll pause and show you how to prepare it.
-
-First, where does your data live, and what do you want your agent to do?"
+Ask only for missing choices. Until the person approves a source and scope, read only bundled
+guidance. Offer to check one connection or look for files in a folder they choose. Explain what
+each check reads and why, then wait. Approval to prepare packages or list names never allows
+a connection test, sign-in or file read. A local file or demo authorizes no remote access.
+For a check alone, use `source-survey` `connect` for a connection or `files` for a folder.
+Report the result and stop.
 
 The interview is this skill's own: `source-survey` never asks the person anything. Honor
 existing choices. Survey-only requests stop after the survey; detail-only ones get only that

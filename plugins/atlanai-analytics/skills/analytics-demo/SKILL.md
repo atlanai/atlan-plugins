@@ -1,6 +1,6 @@
 ---
 name: analytics-demo
-description: "Guided Analytics Agent demo on made-up data: build an agent for a sample firm, save its metrics, ask it, then build a dashboard. Use when someone wants to try, see or learn Analytics Agent. Not for their own data (analytics-build)."
+description: "Guide an Analytics Agent demo with sample data, metrics and dashboards. Use when someone wants to try or learn Analytics Agent, resume a demo or recover a paused sample after a setup error. Not for their own data (analytics-build)."
 ---
 
 # Analytics Agent demo
@@ -42,9 +42,11 @@ Load `analytics-toolkit` once and run its commands as it says.
 If a command reports missing `uv` or Python, pause the demo and name the missing prerequisite.
 Do not search for binaries, change `PATH`, install anything or try another executable.
 Resume the same job once the prerequisite is available.
-If demo packages are missing, stop and tell the person to run `/analytics-agent:setup core`
-or select the setup skill and approve `core` in another host. Never start setup for them.
-Resume the same job after preparation.
+For missing packages, including a reported refusal, stop before any further calls.
+Say "The demo needs a few local tools to run the sample. Type `/analytics-agent:setup`.
+Choose Try the demo when prompted, then return here and say resume."
+In another host, ask them to select setup. Never add arguments or start setup for them.
+Keep the same job. Do not promise saved progress unless the job confirmed it.
 
 1. `job start --flow "<skill-dir>/flow.json" --samples "<skill-dir>/assets"`, where `<skill-dir>`
    is this skill's directory. It starts the job, or resumes it where it stands.
