@@ -93,7 +93,7 @@ def installed_python() -> str:
             [str(Path(uv).absolute()), "python", "find", "--system", "--no-project", "--no-config",
              "--offline", "--no-python-downloads", ">=3.11,<3.14"],
             cwd=ROOT, env=environment(), stdin=subprocess.DEVNULL, capture_output=True,
-            text=True, errors="replace", timeout=10,
+            text=True, encoding="utf-8", errors="replace", timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired):
         raise ValueError(failure()) from None
@@ -200,7 +200,7 @@ def _probe(argv, features, *, verify=False) -> dict[str, str]:
     try:
         result = subprocess.run(
             [*argv, str(script), *args], env=environment(),
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=300,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
         )
     except (OSError, subprocess.TimeoutExpired):
         raise ValueError(failure()) from None
@@ -261,6 +261,8 @@ def environment() -> dict[str, str]:
     """Do not inherit another project's Python imports or virtual environment."""
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV")}
     env[_CWD] = os.getcwd()
+    # Children write UTF-8 to pipes, as their callers read them, also on Windows.
+    env.setdefault("PYTHONUTF8", "1")
     return env
 
 

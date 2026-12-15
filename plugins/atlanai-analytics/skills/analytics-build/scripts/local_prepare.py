@@ -56,7 +56,7 @@ def prepare(root, sources, request):
         command, env = worker_command(__file__, staged)
         try:
             process = subprocess.run(command, env=env,
-                                     input=json.dumps(payload), capture_output=True, text=True,
+                                     input=json.dumps(payload), capture_output=True, text=True, encoding='utf-8', errors='replace',
                                      timeout=60)
         except subprocess.TimeoutExpired:
             raise DataError('Data preparation timed out. Select a smaller CSV scope.') from None

@@ -259,7 +259,7 @@ def _invoke(root, command, args):
             # The standalone extractor owns its terminal prompts, stdout and exit status.
             return None, subprocess.run(argv, env=locked_runtime.environment()).returncode
         proc = subprocess.run(argv, env=locked_runtime.environment(), stdout=subprocess.PIPE,
-                              stderr=None if interactive else subprocess.PIPE, text=True,
+                              stderr=None if interactive else subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
                               timeout=SIGN_IN_TIMEOUT if interactive and command == 'prepare' else None)
     except subprocess.TimeoutExpired:
         return {'status': 'BLOCKED', 'reason': 'Sign-in timed out.',

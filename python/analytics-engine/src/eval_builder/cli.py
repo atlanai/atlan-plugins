@@ -1166,7 +1166,7 @@ def _record_suite_run(args, cfg, spec, dataset_id: str) -> int:
     proc = subprocess.run(
         [sys.executable, str(runner), "--suite", str(args.suite),
          "--json-out", str(out_path)],
-        capture_output=True, text=True, timeout=3600)
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3600)
     if not out_path.exists() or not out_path.read_text(encoding="utf-8").strip():
         print(f"  runner produced no outcomes: "
               f"{(proc.stderr or proc.stdout)[-300:]}")

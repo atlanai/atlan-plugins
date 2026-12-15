@@ -302,13 +302,17 @@ def authored_step(gate):
                     f'big it is.')}
 
 
+# The command the person's shell runs: Windows has no python3, so name this version through its py launcher.
+PYTHON = f'py -{sys.version_info[0]}.{sys.version_info[1]}' if sys.platform == 'win32' else 'python3'
+
+
 def batch_progress(run, gate):
     """What the person sees while a batched gate is answered: each saved file on the side page as it lands, and
     in the chat, the step's chip when the step ends."""
     project = Path(__file__).resolve().parents[3] / 'analytics-build' / 'scripts' / 'project.py'
     if gate not in BATCHED_GATES or not project.is_file() or not (run.parent / 'run.json').is_file():
         return None
-    wait = f'python3 "{project}" --run-dir "{run.parent}" drafts --engine-dir "{run.name}" --wait'
+    wait = f'{PYTHON} "{project}" --run-dir "{run.parent}" drafts --engine-dir "{run.name}" --wait'
     # Where the Analytics Toolkit drives the build, its `metrics step` hands over each step's chip: a say naming `visual
     # next` sent a Codex run to `toolkit.py visual next`, which no toolkit noun takes (validation of PR 270 at bfa8f098).
     toolkit = os.environ.get('ATLAN_ANALYTICS_DRIVER') == 'toolkit'
@@ -316,7 +320,7 @@ def batch_progress(run, gate):
              'When a step ends, run `visual next` first (it is quick) and show what it gives in the same '
              'message that starts the next step\'s subagent. When something is ready to show, run `visual '
              'next`. ')
-    shares = ({'split': f'python3 "{project}" --run-dir "{run.parent}" split --engine-dir "{run.name}"'}
+    shares = ({'split': f'{PYTHON} "{project}" --run-dir "{run.parent}" split --engine-dir "{run.name}"'}
               if gate == 'x3' else {})
     # Every host waits for the build in one turn (the team, 2026-11-19): a turn that ends without words is sent back for
     # them, in the desktop app and in Claude Code's terminal alike, while a turn that keeps going is not.

@@ -48,7 +48,7 @@ def _gate(run_dir: str, answers: list[str], extra: list[str]) -> subprocess.Comp
     args = [*stage_command("x3_emit.py"), "--run", run_dir]
     for a in answers:
         args += ["--from", a]
-    return subprocess.run(args + extra, capture_output=True, text=True, env=child_env())
+    return subprocess.run(args + extra, capture_output=True, text=True, encoding="utf-8", errors="replace", env=child_env())
 
 
 def _fault_key(repair: dict) -> str:
@@ -127,7 +127,7 @@ def main(argv=None) -> int:
 
         fixed = run_dir / f"x3_repaired_r{rnd}.json"
         rv = subprocess.run([*a.author.split(), str(repair_path), str(fixed)],
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         if rv.returncode != 0 or not fixed.is_file():
             stop = "author_failed"
             print(f"x3-loop: the author did not produce {fixed} "

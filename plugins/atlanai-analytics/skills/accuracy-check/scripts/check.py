@@ -245,7 +245,7 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
         rq = req / f"{r['id']}.json"
         rq.write_text(json.dumps({"sql": r["golden_sql"], "limit": 1000}), encoding="utf-8")
         proc = subprocess.run([sys.executable, str(RUNNER), "--run-dir", str(run), "--full", "execute", str(rq)],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         try:
             res = json.loads(proc.stdout)
         except json.JSONDecodeError:
@@ -302,7 +302,7 @@ def stage(ev: pathlib.Path, slug: str) -> None:
     """Set the questions up for scoring (EVAL init and import-spec). Nothing is stored anywhere new."""
     for step in (["init", "--slug", slug], ["import-spec", "--spec", str(ev / "work" / "spec.json")]):
         proc = subprocess.run([sys.executable, str(HARNESS), step[0], "--dir", str(ev), *step[1:]],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         if proc.returncode:
             raise Blocked(f"Setting the questions up for scoring failed at {step[0]}: {(proc.stdout or proc.stderr)[-300:]}")
 
@@ -451,9 +451,12 @@ def with_toolkit(result, a):
     return {**result, "toolkit": job["toolkit"]} if job and job.get("toolkit") else result
 
 
+# The command the person's shell runs: Windows has no python3, so name this version through its py launcher.
+PYTHON = f'py -{sys.version_info[0]}.{sys.version_info[1]}' if sys.platform == 'win32' else 'python3'
+
 # The commands this skill's results name whole: a model that kept one in a shell variable ran it as one program name.
-CHECK = f'python3 "{pathlib.Path(__file__).resolve()}"'
-ACC = f'python3 "{pathlib.Path(__file__).resolve().with_name("accuracy.py")}"'
+CHECK = f'{PYTHON} "{pathlib.Path(__file__).resolve()}"'
+ACC = f'{PYTHON} "{pathlib.Path(__file__).resolve().with_name("accuracy.py")}"'
 
 
 def job_of(ev: pathlib.Path):

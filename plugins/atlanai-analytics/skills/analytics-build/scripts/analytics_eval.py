@@ -1133,7 +1133,7 @@ def _run_local(run, sql, where, parameters=None):
     import subprocess
     dump_json(where, {"sql": sql, "parameters": parameters or {}, "limit": 1000})
     p = subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("project.py")), "--run-dir", str(run),
-                        "--full", "execute", str(where)], capture_output=True, text=True, timeout=600)
+                        "--full", "execute", str(where)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     try:
         response = json.loads(p.stdout)
     except (ValueError, UnicodeError) as exc:

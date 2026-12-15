@@ -54,7 +54,7 @@ def requires(*capabilities: str) -> Callable[[Check], Check]:
 
 def _run(cmd: list[str], timeout: int = 20) -> tuple[int, str, str]:
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         return p.returncode, p.stdout.strip(), p.stderr.strip()
     except FileNotFoundError:
         return 127, "", "not found"

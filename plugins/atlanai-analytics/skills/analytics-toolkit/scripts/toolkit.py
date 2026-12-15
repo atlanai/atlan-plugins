@@ -152,9 +152,12 @@ EDIT_REQUEST = ('The request file is {"name", "changes": [{"path", "value"}], "b
                 'it, then edit again with {"name", "result"} (the rows, or {"error": ...}).')
 
 
+# The command the person's shell runs: Windows has no python3, so name this version through its py launcher.
+PYTHON = f'py -{sys.version_info[0]}.{sys.version_info[1]}' if sys.platform == 'win32' else 'python3'
+
 # Every result names the exact command that runs this toolkit: a model starting a new turn rebuilt the path from a
 # variable it did not have and ran "undefined/analytics-toolkit/scripts/toolkit.py" (Codex, PR 270 at 1ba33428, turn 9).
-TOOLKIT = f'python3 "{Path(__file__).resolve()}"'
+TOOLKIT = f'{PYTHON} "{Path(__file__).resolve()}"'
 
 
 def main(argv=None):

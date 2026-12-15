@@ -420,15 +420,18 @@ def cmd_wait(a) -> dict:
             "next": f"Every question is drafted: {evalgen(a.gen)} review --name <slug>, then SCOPE emit (step 5)."}
 
 
+# The command the person's shell runs: Windows has no python3, so name this version through its py launcher.
+PYTHON = f'py -{sys.version_info[0]}.{sys.version_info[1]}' if sys.platform == 'win32' else 'python3'
+
 # Every result names SCOPE whole, as the toolkit's results name `toolkit`: a Desktop session kept a skill's command in a
 # shell variable and zsh ran "$E" as one program name (PR 270 at 2c94a2a9, 2026-12-04 19:41:57).
-SCOPE = f'python3 "{pathlib.Path(__file__).resolve()}"'
+SCOPE = f'{PYTHON} "{pathlib.Path(__file__).resolve()}"'
 
 
 def evalgen(gen: str) -> str:
     """One command with quoted paths for the current drafting folder."""
     script = pathlib.Path(__file__).resolve().parent / "evalgen.py"
-    return f'python3 "{script}" --work "{pathlib.Path(gen) / "work"}"'
+    return f'{PYTHON} "{script}" --work "{pathlib.Path(gen) / "work"}"'
 
 
 # The demo's 8 (the owner, 2026-12-04): about 3 a reader of the column names alone answers (easy), 3 that need a metric's

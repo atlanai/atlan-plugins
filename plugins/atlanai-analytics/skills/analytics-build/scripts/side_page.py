@@ -983,7 +983,7 @@ def _ours(pid, run):
         # Git for Windows puts a `ps` on the path whose lines never name the server, so it cannot tell.
         return None
     try:
-        line = subprocess.run(['ps', '-p', str(pid), '-o', 'command='], capture_output=True, text=True, timeout=5).stdout
+        line = subprocess.run(['ps', '-p', str(pid), '-o', 'command='], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     # The run's own server: its exact folder, then its port, so run_1 never matches run_10's server.

@@ -315,7 +315,7 @@ class PowerBIFabric:
             # A person's sign-in prints its code or its address on stderr, so a person must
             # see stderr.
             proc = subprocess.run(cmd, stdout=subprocess.PIPE,
-                                  stderr=None if interactive else subprocess.PIPE, text=True)
+                                  stderr=None if interactive else subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
             if proc.returncode in (2, 3):
                 # The sign-in (2) or every item (3) was refused: an access limit, named, with
                 # what to ask for. The run goes on with its other inputs.

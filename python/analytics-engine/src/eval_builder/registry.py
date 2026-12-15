@@ -49,7 +49,7 @@ def api(method: str, path: str, body: dict | None = None, timeout: int = 60) -> 
     if body is not None:
         cmd += ["--input", "-"]
         stdin = json.dumps(body)
-    proc = subprocess.run(cmd, capture_output=True, text=True,
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           input=stdin, timeout=timeout)
     out = (proc.stdout or "").strip()
 
@@ -68,7 +68,7 @@ def list_workspaces() -> list[dict]:
     """Every workspace the caller can see, as {id, display_name}."""
     proc = subprocess.run(
         ["atlanai", "workspace", "list", "--json", "id,display_name"],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
     )
     if proc.returncode != 0 or not proc.stdout.strip():
         raise RegistryError(f"could not list workspaces: {(proc.stderr or '')[:200]}")
@@ -124,7 +124,7 @@ def agent_exists(name: str, workspace_id: str) -> tuple[bool, str]:
     """
     proc = subprocess.run(
         ["atlanai", "agent", "list", "--json", "name,workspace_id", "-L", "500"],
-        capture_output=True, text=True, timeout=45,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45,
     )
     if proc.returncode != 0 or not proc.stdout.strip():
         raise RegistryError(f"could not list agents: {(proc.stderr or '')[:160]}")
@@ -208,7 +208,7 @@ def active_workspace() -> str:
     workspace rather than have one guessed for them.
     """
     proc = subprocess.run(["atlanai", "context", "show"],
-                          capture_output=True, text=True, timeout=30)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if proc.returncode == 0 and proc.stdout.strip():
         m = re.search(r"\bworkspace_[a-z0-9]+\b", proc.stdout)
         if m:
@@ -421,7 +421,7 @@ def link_dataset_to_agent(dataset_id: str, agent_name: str,
 def _agents_in(workspace_id: str) -> list[dict]:
     proc = subprocess.run(
         ["atlanai", "agent", "list", "--json", "id,name,workspace_id", "-L", "500"],
-        capture_output=True, text=True, timeout=45,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45,
     )
     if proc.returncode != 0 or not proc.stdout.strip():
         return []

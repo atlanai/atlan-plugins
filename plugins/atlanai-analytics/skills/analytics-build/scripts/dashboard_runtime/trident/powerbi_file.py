@@ -25,8 +25,8 @@ def inspect_file(path, allow_report_only=False):
     with tempfile.TemporaryDirectory(prefix='trident-inventory-') as folder:
         target=Path(folder)/'inventory.json'
         try:
-            run=subprocess.run([sys.executable,'-I','-B',str(script),str(source),'--output',str(target)],
-                               capture_output=True,text=True,timeout=120)
+            run=subprocess.run([sys.executable,'-I','-X','utf8','-B',str(script),str(source),'--output',str(target)],
+                               capture_output=True,text=True, encoding='utf-8', errors='replace',timeout=120)
         except (OSError,subprocess.TimeoutExpired):
             raise ValueError('Local PBIX extraction could not complete within two minutes. Existing job state is unchanged.') from None
         if run.returncode or not target.is_file():

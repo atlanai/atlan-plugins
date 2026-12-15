@@ -63,7 +63,7 @@ def run(command, *, env, timeout=SIGN_IN_TIMEOUT):
             # No terminal to keep: relay each stream as it comes, so the command's own output
             # shows the sign-in address or code, and "Signed in.", when they happen.
             return _run_piped(command, env=env, timeout=timeout)
-        return subprocess.run(command, env=env, capture_output=True, text=True)
+        return subprocess.run(command, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if os.name == 'nt':
         return _run_piped(command, env=env, timeout=timeout)
     import pty
