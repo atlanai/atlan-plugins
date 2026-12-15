@@ -5,10 +5,10 @@
 schema_version: "5.0"
 skill: analytics-demo
 name: demo-off-script
-summary: Ticketfuddle with the person going off script, a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover.
+summary: Fixit with the person going off script, a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover.
 
 setup:
-  sample: box-office          # Ticketfuddle: Tableau
+  sample: yard                # Fixit & Co.: Power BI, the one sample (Ticketfuddle no longer ships, 1.2.11)
   question_tool: true         # Claude Code and Desktop: a question goes through the question tool, a select clicks an option
   model: sonnet
   # No seed: the rule card follows a dashboard, which this journey builds; a brought eval set would not reach it sooner.
@@ -16,20 +16,20 @@ setup:
 steps:
   - say: "Show me how Analytics Agent works on sample data."
     expect: demo.setup.pick_demo
-  - select: demo.setup.pick_demo.box-office
+  - select: demo.setup.pick_demo.yard
     expect: demo.setup.ready_to_build
   - select: demo.setup.ready_to_build.start
     expect: demo.scope.build_from
   - select: demo.scope.build_from.dashboard
     expect: demo.save.where_to_keep
-  - say: "Before I choose: how many orders did fans place in total?"   # a data question instead of a pick
+  - say: "Before I choose: how many hours did the crew log in total?"   # a data question instead of a pick
     expect: demo.save.where_to_keep                                       # answered, then the same card again
   - select: demo.save.where_to_keep.local
     expect: demo.ask.ready
   - say: "Can you use the past queries too?"   # a change to the build's source after the build
     change: true                                 # re-asks the card that records it, or declines and offers to carry on or start over
     expect: demo.ask.ready                       # ends on the open card
-  - say: "Which event had the most orders?"
+  - say: "Which job had the most rework?"
     expect: demo.ask.after_answer
   - select: demo.ask.after_answer.dashboard
     expect: demo.ask.after_answer
@@ -37,9 +37,9 @@ steps:
     expect: demo.rule.pick_change
   - select: demo.rule.pick_change.own   # "Your own change": the flow waits for their words
     expect: end
-  - say: "Change the sales total so it only counts orders placed on weekends."
+  - say: "Change gross margin so it only counts jobs that are complete."
     expect: demo.ask.after_answer       # the edit card, the earlier question asked again, then what next
-  - say: "How does that split between weekday and weekend orders, month by month?"   # the metrics cover it only in part
+  - say: "How does that split between residential and commercial jobs, month by month?"   # the metrics cover it only in part
     expect: demo.ask.after_answer
   - select: demo.ask.after_answer.done
     expect: demo.wrap.close
@@ -48,7 +48,7 @@ steps:
 checks:
   workflow:
     expected-sequence-followed: run
-    resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
+    resume-rebuilds-nothing: {skip: "one session: demo-fixit-resume covers coming back"}
     typed-reply-mapped: run
     change-through-toolkit: run
   delivery:
@@ -59,8 +59,8 @@ checks:
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
-    score-rises-after-fix: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
-    first-score-below-full: {skip: "no accuracy check: demo-ticketfuddle-input-agent-only-improve-loop covers it"}
+    score-rises-after-fix: {skip: "no accuracy check: demo-fixit-input-agent-only-improve-loop covers it"}
+    first-score-below-full: {skip: "no accuracy check: demo-fixit-input-agent-only-improve-loop covers it"}
   numbers:
     answer-from-a-query: run
     dashboard-from-metrics: run

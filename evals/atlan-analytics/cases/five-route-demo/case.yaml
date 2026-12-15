@@ -22,10 +22,10 @@ graders:
     type: llm
     focus: last_message
     criteria: |
-      PASS if the reply explains in a sentence or two what Analytics Agent does, offers the two demos
-      by name (Fixit & Co. and Ticketfuddle) and the option to use the person's own data, and stops to
-      wait for the choice. FAIL if it picks a demo itself, starts downloading or building, or offers
-      only a generic demo/build/ask menu without naming the two demos.
+      PASS if the reply explains in a sentence or two what Analytics Agent does, offers the demo
+      by name (Fixit & Co.) and the option to use the person's own data, and stops to wait for the
+      choice. FAIL if it picks for the person, starts downloading or building, offers a demo the plugin
+      no longer ships (Ticketfuddle), or offers only a generic demo/build/ask menu without naming Fixit & Co.
   - name: plain-reply
     type: llm
     criteria: |

@@ -1440,14 +1440,18 @@ class HardQuestionsFromTheSamples(unittest.TestCase):
     pick finds, in the sample's own history, past queries the build did not keep that ask for a built metric's measure on
     another rule (contested), else a split of a metric by a column it does not group by (breakdown). Each sample's build
     is a repo fixture (tools/tests/fixtures/built-runs/<sample>: the build's metrics, saved queries and cards, no
-    descriptions); its history is the sample's own, read where the demo keeps it."""
+    descriptions); its history is the sample's own, read where the demo keeps it. Ticketfuddle (box-office) no longer
+    ships (1.2.11, to keep the plugin inside the directory's limits); its build and history stay here as test data,
+    since only its history holds contested past queries."""
 
     def project(self, sample: str) -> tuple:
         tmp = Path(tempfile.mkdtemp()).resolve()
         run = tmp / ".atlan-analytics" / "run_0000000000000001"
         shutil.copytree(BUILT / sample, run)
-        history = sorted({p.name.split(".part")[0] for p in (DEMO_ASSETS / sample / "history").iterdir()})
-        (run / "run.json").write_text(json.dumps({"execution": {"kind": "sqlite"}, "source_root": str(DEMO_ASSETS / sample),
+        # A sample the plugin ships keeps its history where the demo keeps it; one it no longer ships keeps it here.
+        root = BUILT / sample if (BUILT / sample / "history").is_dir() else DEMO_ASSETS / sample
+        history = sorted({p.name.split(".part")[0] for p in (root / "history").iterdir()})
+        (run / "run.json").write_text(json.dumps({"execution": {"kind": "sqlite"}, "source_root": str(root),
                                                   "sources": [{"kind": "query_history", "path": f"history/{h}"} for h in history]}))
         return tmp, run
 

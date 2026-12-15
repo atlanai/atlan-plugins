@@ -8,7 +8,7 @@ from ..runs import asked, norm, result_text, run_folders
 from .failures import PLUGIN
 
 # Commands that build a demo again (demo-specific until a second skill has scenarios).
-REBUILD = re.compile(r'source add|demo_data\.py"? open|\bopen (yard|box-office)\b| survey |engine-config|metrics configure'
+REBUILD = re.compile(r'source add|demo_data\.py"? open|\bopen yard\b| survey |engine-config|metrics configure'
                      r'|metrics step|analytics_agent\.py')
 
 # What runs a set of test questions: the harness listing or scoring them, or an answering agent (its prompt asks for the
