@@ -172,6 +172,17 @@ drafts. Never change transport, split the call or ask to change permissions to b
 denial. Resume only on a new request within the host's permissions. An unsupported argument
 reported before dispatch follows the separate compatibility procedure above.
 
+**When Trident refuses every create with "You do not have permission to perform this action".**
+This refusal names no reason, but it is a fact about the organization, not about this batch.
+The registry checks the app that owns the kind before it checks content: Metric must be
+installed in the organization for a metric create to pass, whatever the person's role and
+even in their personal workspace. An organization whose plan gained Metric after it was
+created has it entitled but not installed. Stop, keep the drafts, and tell the person an
+organization admin installs Metric from the Store in Atlan, then the same reviewed batches can
+be sent again. Do not say an admin must grant write access, do not retry, and do not move the
+batch to another workspace to get around it. If Metric is already installed, the person's role
+cannot create that kind in that workspace: name the kind and the workspace.
+
 Read every returned slot by index against the descriptor's `source_ids`. Record successes
 before addressing failures. A result can be cut to its first rows; its `created` and `failed`
 totals still count every slot. Save each result, then run
