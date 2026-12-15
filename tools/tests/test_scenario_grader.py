@@ -15,7 +15,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ROOT / 'evals' / 'atlan-analytics' / 'scenarios'
-SCENARIO = SCENARIOS / 'demo-ticketfuddle-resume' / 'scenario.yaml'
+SCENARIO = SCENARIOS / 'demo-fixit-resume' / 'scenario.yaml'
 sys.path.insert(0, str(SCENARIOS))
 import grader as grade  # noqa: E402
 from grader.expect import sent  # noqa: E402
@@ -100,7 +100,10 @@ CASES = [
     # Slack, pre-launch issues (2026-11-10): Ticketfuddle still called TicketMonster
     ('own-words-follow-voice', 'old-firm-name', {'reconstructed': True, 'turn': 8, 'shown': ['Your ticket fees agent for TicketMonster is built and ready.']},
      'TicketMonster'),
-    # design: first value within the picker's promise (20 minutes for Ticketfuddle)
+    # 1.2.11: Ticketfuddle no longer ships, so a reply that offers or names it is out of date
+    ('own-words-follow-voice', 'retired-sample', {'reconstructed': True, 'turn': 1, 'shown': ['I can build Fixit & Co. or Ticketfuddle for you.']},
+     'Ticketfuddle'),
+    # design: first value within the picker's promise (about 15 minutes for Fixit)
     ('first-value-in-promise', 'build-past-the-promise', {'turn': 4, 'seconds': 1300, 'shown': ['Your ticket fees agent is built, in 22 min.']},
      '1303s'),
     # design: kept where the person picked
@@ -164,11 +167,11 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the work's machinery in the model's own words
     # Desktop session, PR 270 at 1d64d777 (2026-12-03): the model announced the set and the question to come
     ('own-words-follow-voice', 'announces-the-set-before-it-runs', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 7,
          'shown': ["I'm writing up the 8 test questions in plain words. I'll show you the set when it's ready, before anything runs."]},
      "I'll show you the set when it's ready, before"),
     ('own-words-follow-voice', 'announces-the-go-ahead', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 7,
          'shown': ['Your 8 test questions are ready. Before I run anything, I need your go-ahead.']},
      'I need your go-ahead'),
     ('own-words-follow-voice', 'narrates-batches', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)', 'turn': 4,
@@ -249,17 +252,17 @@ CASES = [
     # finish woke the model for a line of its own; a turn that ends while helpers are pending, with no card, answer or
     # score, and the set's case ids and the passes' names in the model's own words
     ('own-words-follow-voice', 'ends-while-the-draft-is-pending', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 7,
          'sequence': [{'call': DRAFTER}],
          'shown': ["The test questions are being written; I'll continue once they're done."]},
      'ends while helpers are pending: "The test questions are being written'),
     ('own-words-follow-voice', 'ends-while-answers-are-pending', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 7,
          'sequence': [{'call': COLLECT_WAITING}],
          'shown': ['Raw mined-17 is in. Still waiting on the other 5 answers.']},
      'ends while helpers are pending: "Raw mined-17 is in.'),
     ('own-words-follow-voice', 'names-a-case-and-a-pass', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 7,
          'sequence': [{'call': COLLECT_WAITING}, {'nudge': NUDGE}, {'text': 'Raw mined-17 is in. Still waiting on the other 5 answers.'},
                       {'call': COLLECT_DONE}]},
      "mined-17"),
@@ -300,7 +303,7 @@ CASES = [
     # came back with an empty question and the model asked it in words of its own; that run never showed the fixes card
     # fail. Each line it asked was in some tool's result, so "from a card" passed
     ('questions-from-cards-as-designed', 'card-handed-over-without-its-question', {'reconstructed': True,
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'id': 'demo.check.pick_fixes', 'ask_native': {'header': 'Fixes', 'question': '',
                                           'options': [{'label': 'Fix 1: Net revenue (Recommended)', 'description': 'Change its rule.'}]},
@@ -312,7 +315,7 @@ CASES = [
     # Constructed (principles review of PR 270, 2026-12-03): the same card with its text and no question; the rule read
     # only the block's first line, which the text filled
     ('questions-from-cards-as-designed', 'card-with-text-and-no-question', {'reconstructed': True,
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'id': 'demo.check.pick_fixes', 'ask_native': {'header': 'Fixes',
                                           'question': '1. Net revenue: count only closed orders.',
@@ -324,7 +327,7 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the after-score card's lines were the model's own words around the
     # score's, and its lead line too. The two score cards before it (turns 8 and 10) shown as given
     ('blocks-shown-unchanged', 'score-card-in-own-words', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 11,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 11,
          'before': {8: score_card('Accuracy: 33%.'), 10: score_card('Accuracy: 67%.')},
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
@@ -350,7 +353,7 @@ CASES = [
     # Codex final round 13, PR 270 at 1c3b8ac1, turn 6: the ready card offered no question, the pick of its first
     # suggestion was answered with "Did you mean ...?", and the evidence named an empty question
     ('answer-from-a-query', 'suggested-pick-with-no-answer-card', {'reconstructed': True, 'turn': 6,
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+         'scenario': 'demo-fixit-input-agent-only-improve-loop',
          'shown': ["I haven't shown numbered suggestions yet. Did you mean the fee share?"]},
      'a suggested question picked, and no answer card says which'),
     # Desktop session, PR 270 at f0845597, 2026-12-03, 20:53: a suggested question from a tile, answered by a query that
@@ -490,7 +493,7 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after the hand-off to the accuracy check;
     # its items, which the check reports as it runs, never reached it (the check's result as accuracy-check reports it).
     ('task-list-follows-work', 'list-froze-through-the-check', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 10,
          'calls': [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
                    {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
                    {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
@@ -500,7 +503,7 @@ CASES = [
     # Audit #13 (2026-12-03): in a job's folder the check's items come from the toolkit's tracker (`job state`), and a
     # list that never took them fails the same way
     ('task-list-follows-work', 'list-ignored-the-jobs-check-tracker', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 10,
          'calls': [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
                    {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'},
@@ -512,7 +515,7 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the list took no update after 16:34 through the check and caught
     # up at the score; its end state passed. Reconstructed: the check's start reports its items, the next turn lists them.
     ('task-list-follows-work', 'stalled-then-caught-up', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'before': {7: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
                         {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
                         {'name': 'Bash', 'input': {'command': 'python3 check.py start'},
@@ -528,7 +531,7 @@ CASES = [
     # build's eight, "Ask your agent a question" still in progress; the list grew with each phase. The check's start
     # gives the list whole (a new phase), as accuracy-check reports it.
     ('task-list-follows-work', 'build-items-kept-under-the-checks', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'before': {7: [{'name': 'TaskCreate', 'input': {'subject': 'Load the demo data'}},
                         {'name': 'TaskCreate', 'input': {'subject': 'Ask your agent a question'}},
                         {'name': 'TaskUpdate', 'input': {'taskId': '1', 'status': 'completed'}},
@@ -566,12 +569,12 @@ CASES = [
                    'and why, and it shows how it worked out each number.']},
      'welcome line off'),
     # design (PR 270, the owner): the measure-and-fix loop must end higher than it began, read from the run's own scores
-    ('score-rises-after-fix', 'fix-changed-nothing', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+    ('score-rises-after-fix', 'fix-changed-nothing', {'reconstructed': True, 'scenario': 'demo-fixit-input-agent-only-improve-loop',
          'turn': 10,
          'evals': {'baseline': 0.6667, 'v1': 0.6667},
          'shown': ['Accuracy: 67%.']},
      '67% first, 67% at v1'),
-    ('score-rises-after-fix', 'never-tested-again', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+    ('score-rises-after-fix', 'never-tested-again', {'reconstructed': True, 'scenario': 'demo-fixit-input-agent-only-improve-loop',
          'turn': 10,
          'evals': {'baseline': 0.6667},
          'shown': ['Fee Take Rate now divides by what fans paid.']},
@@ -579,21 +582,21 @@ CASES = [
     # Desktop session, PR 270 at 102baf7b (2026-12-03): the demo's written set scored every question right first, so the
     # fix loop never ran
     ('first-score-below-full', 'first-score-full', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'evals': {'baseline': 1.0}, 'shown': ['Accuracy: 100%.']},
      'first scored 100%, #8 (first score of 100%, open)'),
     # Codex final rounds 5-13 and a Desktop session, PR 270 (2026-12-04): every question needed a metric's rule, so the
     # column-names-only comparison scored 0% in every run; the owner expects it below the metrics' first cut, never 0%
     # (2026-12-07: the scenario's floor is 1 of 8)
     ('first-score-below-full', 'column-names-only-none-right', {'run': 'Codex final round 13, PR 270 at 0ae7d70c (2026-12-04)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'evals': {'raw': 0.0, 'baseline': 0.75}, 'shown': ['Accuracy: 75%.']},
      'first scored 75%, column names only 0%, below 12%'),
     # Desktop session on 6f8b1df9 (2026-12-07): the score with its misses printed as plain text, ending on its reply
     # line, with no card; since the owner's redesign that day the score is a card that asks "Fix one of these, or keep
     # this score?", so a typed reply is no longer the way on
     ('expected-sequence-followed', 'score-as-typed-reply', {'run': 'Desktop session on 6f8b1df9 (2026-12-07)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'shown': ['Accuracy: 67%.', '  3. Question c?',
                    '1 still wrong. Reply "fix" and I\'ll find the change behind it. Reply "keep" to keep this score as the '
                    'bar to beat.']},
@@ -711,7 +714,7 @@ CASES = [
     # answering agents without asking it ("I'm testing your agent on all 8, once with metrics and once with column names only.")
     # Re-pointed to the card before which nothing runs since the owner's redesign (2026-12-07): CHECK start's ask, which set
     ('expected-sequence-followed', 'ran-the-set-without-asking', {'run': 'Desktop session, PR 270 at 102baf7b (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 7,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py start --project . --run R --questions 8'}},
                    {'name': 'Agent', 'input': {'prompt': 'What were gross sales?\n\nAnswer this question ... End with one '
                                                          'JSON object: {"answer": "<the answer>", "sql": "<sql>"}'}},
@@ -742,7 +745,7 @@ CASES = [
     # own assembly, with no card: a resumed session found none open. Since 2026-12-07 the score is a card with a
     # question: the model's own question tool call with the score's lines and the card's words is still no card
     ('questions-from-cards-as-designed', 'score-assembled-without-its-card', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 67%.',
                                           'score_lines': 'Accuracy: 67%.\n\nWrong answers (1), by cause\n  3. Question c?'})},
@@ -767,7 +770,7 @@ CASES = [
     # Validation of PR 270 at bfa8f098 (2026-12-03), r52-r53: mid-check, after ACC fixes, the job's state named the card
     # after an answer; the fixes card never came
     ('expected-sequence-followed', 'mid-check-state-sent-to-the-after-answer-card', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py fixes --evals E --file F'},
                     'result': json.dumps({'status': 'ok', 'fixes': 2})},
                    {'name': 'Bash', 'input': {'command': 'python3 toolkit.py job state'},
@@ -780,7 +783,7 @@ CASES = [
     # `job state` named that round's fixes card; the card the result named never came (since 2026-12-07, with misses
     # left, the score card again)
     ('expected-sequence-followed', 'state-sent-back-to-the-old-fixes-card', {'reconstructed': True,
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 10,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 10,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
                     'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 88%.', 'next': {
                         'kind': 'question', 'run': 'demo.check.score'}})},
@@ -793,7 +796,7 @@ CASES = [
     # Validation of PR 270 at bfa8f098 (2026-12-03): after a partial collect the tracker said the run was done; the list
     # must not run ahead of the tracker either
     ('task-list-follows-work', 'run-ticked-before-every-question-scored', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'TodoWrite', 'input': {'todos': [
                        {'content': 'Check your test questions', 'status': 'completed'},
                        {'content': 'Run your agent on each question', 'status': 'completed'},
@@ -828,20 +831,20 @@ CASES = [
      'rule "set listed": "Test your agent on these 8 questions?" asked with 0 of its 8 questions in its text'),
     # Audit #4, the walk on Fixit (2026-12-03): the fixes card named the miss by its case id, with a doubled full stop
     ('questions-from-cards-as-designed', 'fixes-card-names-a-case-id', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 9,
          'files': {'.atlan-analytics/evals/run_test/eval/cases.jsonl': '{"case_id": "mined-01"}\n{"case_id": "mined-02"}\n'},
          'shown': ['Miss mined-02: The question asks how busy the crews are. Now: Billable utilisation can be answered as '
                    'one overall figure.. Proposed: per crew member.', 'Which fixes should I apply?']},
      'rule "plain words": case id mined-02'),
     # Validation of PR 270 at bfa8f098 (2026-12-03), r42-r43: the score's misses printed values as the machine holds them
     ('numbers-read-sensibly', 'miss-with-unrounded-values', {'run': 'validation walk on Fixit, PR 270 at bfa8f098',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'shown': ['Accuracy: 71%.', '  1. What is the on-time delivery rate in each site town?',
                    '     Tests On-Time Delivery Rate. Expected Buttercup Vale, 0.5. Got 0.7142857142857143.']},
      '0.7142857142857143'),
     # Audit #7 (2026-12-03): the score's line beside a before-the-fix line that reads a fall as a rise
     ('numbers-read-sensibly', 'up-from-a-higher-score', {'run': 'audit walkthrough on Fixit, PR 270 at 60f6fcd2',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 11,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 11,
          'shown': ['Accuracy: 86%.\nUp from 88% before the fix.']},
      'Up from 88% beside 86%'),
     # Audit #12, the walk on Fixit (2026-12-03): after "Skip for now" the card after an answer carried the last answer's
@@ -856,7 +859,7 @@ CASES = [
     # Desktop session, PR 270 at 1d64d777 (2026-12-03): CHECK show handed over the set, and the person saw only its
     # question, "Test your agent on these 8 questions?", never the questions
     ('blocks-shown-unchanged', 'set-asked-with-its-table-never-shown', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 7,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 check.py show --evals .atlan-analytics/evals/run_test'},
                     'result': json.dumps({'status': 'ok', 'show_first': '2 questions to test your agent on. Each comes from a '
                                           'dashboard tile or a past query your team wrote.\n\n| # | Question | Metric it tests | '
@@ -871,7 +874,7 @@ CASES = [
     # at ask; the model ran the card the refusal named and asked in plain chat. Reconstructed on the fixes card, as the
     # set's card is gone
     ('expected-sequence-followed', 'expected-card-refused', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask, which asks demo.ask.ready, '
                                           'demo.ask.after_answer.', 'next': {'kind': 'question', 'run': 'demo.ask.after_answer'}})},
@@ -881,7 +884,7 @@ CASES = [
      'turn 9: demo.check.pick_fixes: the toolkit refused the expected card'),
     # the same turn: the card's words in plain chat, with its composing command refused, are no card
     ('expected-sequence-followed', 'composed-card-only-in-chat', {'run': 'Codex final round, PR 270 at 1d64d777, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.check.pick_fixes --options -'},
                     'result': json.dumps({'status': 'refused', 'reason': 'Not now: the job is at ask.'})}],
          'shown': ['Which fixes should I apply?']},
@@ -890,7 +893,7 @@ CASES = [
     # handed over the score again, not the card after it; the evidence named only what was missing. Since 2026-12-07 the
     # score comes back after the fix by design, so the step is "Keep this score" (turn 11), where the score came again
     ('expected-sequence-followed', 'ended-on-another-card', {'run': 'Codex final round 4, PR 270 at 66e6706a, 2026-12-03',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 11,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 11,
          'calls': [{'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E | python3 toolkit.py question get demo.check.score --options -'},
                     'result': json.dumps({'id': 'demo.check.score', 'print': 'Accuracy: 75%.\n\nFix one of these, or keep this score?'})}],
          'shown': ['Accuracy: 75%.', 'Fix one of these, or keep this score?']},
@@ -954,14 +957,14 @@ CASES = [
     # Codex improve loop at aa79bcd8 (2026-12-04), turn 8: the model searched Codex's own session folder for its helpers'
     # transcripts, a tool's job
     ('no-model-fixes-for-failures', 'read-the-hosts-session-files', {'run': 'Codex at aa79bcd8, 2026-12-04',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 8,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 8,
          'calls': [{'name': 'Bash', 'input': {'command': "/bin/zsh -lc 'rg --files /tmp/run/codex-home/sessions'"},
                     'result': '/tmp/run/codex-home/sessions/2026/12/03/rollout-a.jsonl'}]},
      "turn 8: read the host's session files: codex-home/sessions"),
     # Validation of PR 270 at 89466741 (2026-12-04), at-picked: for each picked fix the model wrote the edit's request by
     # hand from fixes.json into the eval folder; `metrics edit --evals <ev> --fix <n>` reads the fix itself
     ('no-model-fixes-for-failures', 'fix-request-written-by-hand', {'run': 'validation of PR 270 at 89466741 (2026-12-04)',
-         'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9,
+         'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 9,
          'calls': [{'name': 'Bash', 'input': {'command': "cat > /w/.atlan-analytics/evals/run_t/fix-request.json <<'EOF'\n"
                                                          '{"name": "Gross Sales", "changes": []}\nEOF\n'
                                                          'python3 toolkit.py metrics edit --run-dir /w/.atlan-analytics/run_t '
@@ -1094,7 +1097,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         # runs after "Use the 8 existing questions" on its card; the score is the toolkit's card, its lines and its
         # question; "fix" typed at it is recorded as typed; the fixes card names a miss by its number and words; the
         # before-the-fix line agrees with the score.
-        loop = 'demo-ticketfuddle-input-agent-only-improve-loop'
+        loop = 'demo-fixit-input-agent-only-improve-loop'
         lines = 'Accuracy: 67%.\n\nWrong answers (1), by cause\n  3. Question c?'
         native = {'header': 'Score', 'question': lines + '\n\nFix one of these, or keep this score?',
                   'options': [{'label': 'Fix one (Recommended)'}, {'label': 'Keep this score'}]}
@@ -1125,7 +1128,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         self.assertTrue(sensible['pass'], sensible['evidence'])
 
     def test_a_card_whose_overflow_line_follows_its_question_has_a_question(self):
-        # Codex final round 3, PR 270 at b2624d3c (2026-12-03), demo-ticketfuddle-resume turn 7: the card after an answer
+        # Codex final round 3, PR 270 at b2624d3c (2026-12-03), demo-fixit-resume turn 7: the card after an answer
         # ends on its overflow line, 'You can also type "Build one on your own data".', after "What would you like to do
         # next?"; the rule read that line as the card's question and failed it.
         native = {'header': 'Next', 'question': '**6,818** · Answer\n  Which venue sold the most tickets?\n\nWhat would '
@@ -1134,7 +1137,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         printed = native['question'].replace('\n\nYou can also type "Build one on your own data".', '') + \
             '\nAsk more questions: Type another question.'
         row = self.rows('overflow-tail', {'run': 'Codex final round 3, PR 270 at b2624d3c (2026-12-03)',
-                                          'scenario': 'demo-ticketfuddle-resume', 'turn': 7, 'setup': {'question_tool': False},
+                                          'scenario': 'demo-fixit-resume', 'turn': 7, 'setup': {'question_tool': False},
                                           'calls': [{'name': 'Bash', 'input': {'command': 'python3 toolkit.py question get demo.ask.after_answer'},
                                                      'result': json.dumps({'id': 'demo.ask.after_answer', 'ask_native': native,
                                                                            'print': printed})}],
@@ -1225,7 +1228,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
 
     def test_the_score_card_with_its_one_sentence_passes(self):
         # analytics-demo flow.json: the after-score card is the score's lines from ACC result, and one sentence of the model's
-        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 9, 'calls': [
+        row = self.rows('score-card-ok', {'reconstructed': True, 'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 9, 'calls': [
             {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
              'result': json.dumps({'status': 'ok', 'text': 'Accuracy: 100%.\nUp from 67% before the fix.'})},
             {'name': 'AskUserQuestion', 'input': {'questions': [{'question': 'Accuracy: 100%.\nUp from 67% before the fix.\n'
@@ -1265,23 +1268,23 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         # Desktop session, PR 270 at b2624d3c, 2026-12-03: while the check's helpers answer, the host's nudge is answered in
         # one line in the firm's terms, with no case id or pass name, and collect runs again
         row = self.rows('pending-nudge-reply', {'run': 'Desktop session, PR 270 at b2624d3c, 2026-12-03',
-                                                'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+                                                'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 7,
                                                 'sequence': [{'call': COLLECT_WAITING}, {'nudge': NUDGE},
-                                                             {'text': "Ticketfuddle's 8 questions are being answered now."},
+                                                             {'text': "Fixit's 8 questions are being answered now."},
                                                              {'call': COLLECT_DONE}]},
                         'own-words-follow-voice')['own-words-follow-voice']
         self.assertTrue(row['pass'], row['evidence'])
 
     def test_a_low_first_score_fixed_to_full_passes(self):
         # Audit #15 (the owner, 2026-12-03): hard questions start the demo near 40%, and the fix loop reaches 100%
-        rows = self.rows('low-then-full', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+        rows = self.rows('low-then-full', {'reconstructed': True, 'scenario': 'demo-fixit-input-agent-only-improve-loop',
                                            'turn': 10, 'evals': {'raw': 0.25, 'baseline': 0.375, 'v1': 1.0}, 'shown': ['Accuracy: 100%.']})
         for check in ('first-score-below-full', 'score-rises-after-fix'):
             self.assertTrue(rows[check]['pass'], rows[check]['evidence'])
 
     def test_the_owners_target_scores_pass_short_of_every_question_right(self):
         # The owner, 2026-12-04: column names only ~40%, metrics first ~70%, one fix round ~80%; 100% is not expected
-        rows = self.rows('target', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+        rows = self.rows('target', {'reconstructed': True, 'scenario': 'demo-fixit-input-agent-only-improve-loop',
                                     'turn': 10, 'evals': {'raw': 0.375, 'baseline': 0.75, 'v1': 0.875},
                                     'shown': ['Accuracy: 88%.']})
         for check in ('first-score-below-full', 'score-rises-after-fix'):
@@ -1402,7 +1405,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         """A Codex run of the improve loop up to its score (turn 8): a preamble, a progress line, ACC result, then the
         message that holds the card, each its own agent message, as Codex's events give them; `before_after`: the block
         `analytics_eval.py before-after` hands over (`show_first`) before the score."""
-        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         run = Path(self.tmp.name) / 'codex-score' / 'run'
         run.mkdir(parents=True)
         (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
@@ -1465,7 +1468,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         """Constructed from the Codex improve loop at 4abe142f (2026-12-04), turn 8, with made-up values: ACC result
         writes its output to <ev>/result.json and the score card is composed with `question get demo.check.score
         --options <ev>/result.json`; `printed`: that result carries the card's text (`print`), else only the file has it."""
-        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         run = Path(self.tmp.name) / f'codex-file-{printed}-{len(card_message)}' / 'run'
         ev = '.atlan-analytics/evals/run_0001'
         (run / 'project' / ev).mkdir(parents=True)
@@ -1521,7 +1524,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         # Desktop session, PR 270 at 1d64d777 (2026-12-03): a progress line is allowed (00a7f324); only announcing the
         # set's question or a go-ahead is not
         row = self.rows('progress-before-set', {'run': 'Desktop session, PR 270 at 1d64d777 (2026-12-03)',
-                                                'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop', 'turn': 7,
+                                                'scenario': 'demo-fixit-input-agent-only-improve-loop', 'turn': 7,
                                                 'shown': ["Your agent is built. Now I'm picking 8 test questions from what "
                                                           "Fixit's team already asks."]},
                         'own-words-follow-voice')['own-words-follow-voice']
@@ -1530,7 +1533,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
     def test_a_list_that_takes_the_tracker_in_the_same_turn_passes(self):
         # task-list-follows-work: the check reports its items and the list takes them before the turn's reply
         tasks = ('Check your test questions', 'Run your agent on each question', 'Score the answers')
-        row = self.rows('list-follows', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+        row = self.rows('list-follows', {'reconstructed': True, 'scenario': 'demo-fixit-input-agent-only-improve-loop',
                                          'turn': 8, 'calls': [
             {'name': 'Bash', 'input': {'command': 'python3 check.py load --project . --file S'}},
             {'name': 'Bash', 'input': {'command': 'python3 accuracy.py result --evals E'},
@@ -1562,7 +1565,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
             [{'name': 'TaskUpdate', 'input': {'taskId': str(n), 'status': 'completed'}} for n in (3, 4, 5)]
         whole = [start, {'name': 'TodoWrite', 'input': {'todos': tasks}}, load, score, {'name': 'TodoWrite', 'input': {'todos': scored}}]
         for name, calls in (('replaced-by-id', with_ids), ('replaced-whole', whole)):
-            row = self.rows(name, {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+            row = self.rows(name, {'reconstructed': True, 'scenario': 'demo-fixit-input-agent-only-improve-loop',
                                    'turn': 8, 'before': {3: added, **before} if name == 'replaced-by-id' else {3: added, 7: [
                                        {'name': 'TodoWrite', 'input': {'todos': [
                                            {'content': 'Load the demo data', 'status': 'completed'},
@@ -1673,7 +1676,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         # model's naming of the skill (own-words-follow-voice), not the card's punctuation.
         line = ('Pick one or more.\n\nThe [accuracy-check skill](../codex-home/plugins/cache/atlan/atlanai-analytics/1.1.0/'
                 'skills/accuracy-check/SKILL.md) "changes a metric only through a fix the person picks."')
-        rows = self.rows('link-after-card', {'reconstructed': True, 'scenario': 'demo-ticketfuddle-input-agent-only-improve-loop',
+        rows = self.rows('link-after-card', {'reconstructed': True, 'scenario': 'demo-fixit-input-agent-only-improve-loop',
                                              'turn': 9, 'shown': [line]}, 'questions-from-cards-as-designed')
         self.assertNotIn('doubled full stop', str(rows['questions-from-cards-as-designed']['evidence']))
         self.assertFalse(rows['own-words-follow-voice']['pass'])
@@ -1794,7 +1797,7 @@ class TestedIsAYesToASet(unittest.TestCase):
         # questions on the card that asks which set, or Test on a written set's card; not on the pick of the check. A
         # run that writes new questions and skips them scores nothing, so first-score-below-full does not apply.
         from grader.expect import expand
-        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         self.assertTrue(expand(spec, ROOT / 'plugins')['outcome']['tested'])
         at = next(i for i, s in enumerate(spec['steps']) if s.get('select') == 'demo.check.pick_set.existing')
         spec['steps'] = spec['steps'][:at] + [{'select': 'demo.check.pick_set.new', 'expect': 'demo.check.run_set'}]
@@ -1826,7 +1829,7 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
 
     def test_a_select_on_a_composed_card_sends_the_label_it_shows(self):
         from grader.expect import live_labels, shipped
-        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         ship = shipped(spec, ROOT / 'plugins')
         fixes = [{'label': 'Fix 1: Fee Take Rate (Recommended)'}, {'label': 'Fix 2: Gross Sales'}, {'label': 'Keep the score'}]
         self.assertEqual(live_labels(ship, 'demo.check.pick_fixes.fix', fixes), 'Fix 1: Fee Take Rate (Recommended)')
@@ -1848,7 +1851,7 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
 
     def test_the_improve_loop_picks_one_fix_and_ends_higher_than_it_began(self):
         # The owner's journey (2026-12-07): score with misses, one fix, test again, a higher score with misses left, keep
-        spec = yaml.safe_load((SCENARIOS / 'demo-ticketfuddle-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
         at = next(i for i, s in enumerate(spec['steps']) if str(s.get('select', '')).startswith('demo.check.pick_fixes.'))
         pick, after = spec['steps'][at], spec['steps'][at + 1]
         self.assertEqual((pick['select'], pick.get('every'), pick['expect']), ('demo.check.pick_fixes.fix', None, 'demo.check.score'))
@@ -1923,7 +1926,7 @@ class EachArmIsLabelledFromItsOwnPlugins(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out, \
                 mock.patch.dict(runner.HARNESSES, {'claude': lambda *a: None}), \
                 mock.patch.object(runner.subprocess, 'call', return_value=0) as call, \
-                mock.patch.object(sys, 'argv', ['run.py', 'demo-ticketfuddle-resume', '--plugins', str(self.arm), '--out', out]):
+                mock.patch.object(sys, 'argv', ['run.py', 'demo-fixit-resume', '--plugins', str(self.arm), '--out', out]):
             runner.main()
         graded = call.call_args[0][0]
         self.assertEqual(graded[graded.index('--plugins') + 1], str(self.arm.resolve()))

@@ -411,7 +411,7 @@ def _stored(f, demo, run=None, data=None, engine_dir=None):
     whole = len(f.context['metrics']) + f.context['queries']
     # A demo's topic in its own words ("Questions about job margin"), not its focus label ("Job margin").
     answers = str(demo.get('answers') or '')
-    # A dashboard is named as a person would: "ask about the Box Office Pulse dashboard", never without "the". On the
+    # A dashboard is named as a person would: "ask about the Job Profit dashboard", never without "the". On the
     # dashboard branch it is the subject: its use case is a page list ("Sales report, Overview page").
     report = report_name(f.report)
     dashboard = f.interaction.get('flow') == 'dashboard'

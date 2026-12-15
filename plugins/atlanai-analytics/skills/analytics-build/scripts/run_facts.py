@@ -118,7 +118,7 @@ def number(value, unit=None):
 
 
 def report_name(report):
-    """A dashboard named as a person would: "the Box Office Pulse dashboard", "the Sales report", never without "the"."""
+    """A dashboard named as a person would: "the Job Profit dashboard", "the Sales report", never without "the"."""
     report = ' '.join(str(report or '').split())
     return report and ('the %s' % report if re.search(r'\b(dashboard|report)$', report, re.I) else 'the %s dashboard' % report)
 
