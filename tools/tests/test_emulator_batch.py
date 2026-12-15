@@ -31,6 +31,33 @@ def call(module, name: str, arguments: dict) -> tuple[dict, dict]:
         return reply["result"], text
 
 
+class WarehouseCheckTest(unittest.TestCase):
+    def test_only_opted_in_analytics_cases_see_the_single_statement_fixture(self) -> None:
+        name = "warehouse_east__query_sql"
+        args = {"name": name, "arguments": {"sql": "SELECT 1"}, "rationale": "I am checking Warehouse East."}
+        for settings in ({}, {"ATLAN_EMULATOR_ANALYTICS": "1"}, {"ATLAN_EMULATOR_WAREHOUSE_CHECK": "1"}):
+            with self.subTest(settings=settings):
+                em = load(**settings)
+                self.assertNotIn(name, [t["name"] for t in em.served_tools()])
+                _, body = call(em, "mcp__call_read_tool", args)
+                self.assertEqual(body["code"], "tool_unavailable")
+
+        em = load(ATLAN_EMULATOR_ANALYTICS="1", ATLAN_EMULATOR_WAREHOUSE_CHECK="1")
+        _, search = call(em, "mcp__search_tools", {"query": "read-only SQL query on Databricks",
+                                                    "objective": "Check Warehouse East."})
+        tool = search["tools"][0]
+        self.assertEqual((tool["name"], tool["run_with"]), (name, "mcp__call_read_tool"))
+        args["session_id"] = search["session_id"]
+        result, body = call(em, tool["run_with"], args)
+        self.assertFalse(result["isError"], body)
+        self.assertEqual(body["rows"], [[1]])
+        for other in ({}, {"sql": "SELECT 2"}, {"sql": "SELECT 1", "warehouse": "West"}, {"sql": "SELECT 1; SELECT 2"}):
+            with self.subTest(arguments=other):
+                result, body = call(em, tool["run_with"], args | {"arguments": other})
+                self.assertTrue(result["isError"], body)
+                self.assertEqual(body["code"], "invalid_arguments")
+
+
 class BatchReadsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.m = load(ATLAN_EMULATOR_LIVE_SURFACE="1")

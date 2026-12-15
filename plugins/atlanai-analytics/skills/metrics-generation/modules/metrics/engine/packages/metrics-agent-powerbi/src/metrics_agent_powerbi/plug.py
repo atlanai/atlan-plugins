@@ -31,16 +31,13 @@ has expired, or was issued for another API or another tenant, is refused by name
 principal with only a certificate (PBI_CLIENT_CERTIFICATE_PATH) is refused by name: not
 supported.
 
-What the identity may reach is probed first (`X.probe`): each workspace's items, its own role
-there (when the role is assigned to it directly) and what that role allows, and the admin
-scanner. Checked live as a workspace Admin; the lower roles' limits come from Microsoft's
-workspace-role table (getDefinition needs Contributor or higher).
+Only a requested diagnostic (--probe) inspects workspace visibility, the
+signed-in person's role and admin API access. Extraction reads selected items only.
 
 Settings:
     targets      report or workspace URLs or ids (a list), or
     workspace    a workspace id or URL (on its own: the whole workspace)
-    with_model   also fetch the model each report binds to, and the models a composite
-                 model chains to (default true)
+    with_model   also fetch the model each report binds to (default true)
     bi           an extract already on disk: returned as is, nothing is fetched
     sign_in      a person's sign-in: `browser` (in their own browser, authorization code
                  with PKCE; the default where a browser can open here) or `device` (a code
@@ -237,10 +234,9 @@ class PowerBIFabric:
         return sorted(models + _layout.safe_paths(root, exported))
 
     def check(self, settings: dict[str, Any]) -> S.CheckResult:
-        """An extract already on disk exists; otherwise a target is named and there is a way
-        to sign in: the service principal signs in (one token request, nothing read), a set
-        PBI_ACCESS_TOKEN is used as is, and at a terminal a person signs in (browser or device code)
-        when the run starts (a cached sign-in is reused). Nothing here asks for a code."""
+        """Validate the selected input locally. Preparation runs this before every fetch.
+        The extractor authenticates when it reads the selected definitions. Only an
+        explicit --probe diagnostic may inspect wider workspace or tenant access."""
         if settings.get("bi"):
             ok = pathlib.Path(str(settings["bi"])).expanduser().exists()
             return S.CheckResult(ok, "extract found" if ok else "the `bi` path does not exist",
@@ -255,99 +251,23 @@ class PowerBIFabric:
                                  fix="settings.powerbi-fabric.targets or .workspace")
         from metrics_agent_powerbi import pbi_definition_extract as X  # noqa: PLC0415
 
-        partial = [n for n in SPN_ENV if os.environ.get(n, "").strip()] if mode != "spn" else []
-        note = (f" ({', '.join(partial)} set, but not all three: the service principal is "
-                "not used)") if partial else ""
-        if mode in ('certificate', 'managed-identity'):
-            from argparse import Namespace
-            from metrics_agent_powerbi.credentials import TokenProvider
-            try:
-                token = TokenProvider(Namespace(auth=mode, scope=X.DEFAULT_SCOPE), X)()
-            except X.AuthError as exc:
-                return S.CheckResult(False, str(exc), fix='The selected Power BI credential configuration')
-            route = 'signs in with ' + mode
-        elif mode == "spn":
-            route = "signs in as the service principal"
-            try:
-                token = X.token_client_credentials(X.DEFAULT_SCOPE)
-            except Exception as exc:  # noqa: BLE001 - the check reports, it never raises
-                return S.CheckResult(False, f"Fabric sign-in failed: {exc}",
-                                     fix="PBI_TENANT_ID, PBI_CLIENT_ID, PBI_CLIENT_SECRET")
-        elif mode == "token":
-            route, token = "signs in with PBI_ACCESS_TOKEN", os.environ[TOKEN_ENV].strip()
-            problem = X.token_problem(token, os.environ.get("PBI_TENANT_ID"))
-            if problem:
-                return S.CheckResult(False, problem, fix=TOKEN_ENV)
-        else:
-            route = ("signs in as you in your browser (authorization code with PKCE)"
-                     if mode == "browser" else
-                     "reuses your cached sign-in (no terminal to sign in again)"
-                     if mode == "cached" else
-                     "signs in as you (device code)")
-            try:
-                client_id = X.public_client_id()
-            except X.AuthError as exc:
-                return S.CheckResult(False, str(exc), fix=PUBLIC_CLIENT_ENV)
-            if client_id != X.DEFAULT_PUBLIC_CLIENT_ID:
-                route += f" with the sign-in app {PUBLIC_CLIENT_ENV} names"
-            token = X._read_cached_token(X._cache_path(self._tenant(), client_id,
-                                                       X.DEFAULT_SCOPE))
-            if not token:
-                # No sign-in yet, and a check never asks for one: what it can reach is
-                # probed when the run starts.
-                return S.CheckResult(True, f"the fetch {route}{note}; you will be asked to "
-                                           "sign in when the run starts, and what you can "
-                                           "reach is probed then",
-                                     route="your own sign-in",
-                                     coverage="probed when the run starts")
-        named = {"spn": "service principal", "token": "access token"}.get(mode,
-                                                                          "your own sign-in")
-        return self._probe(X, token, route + note, settings, named)
-
-    def _probe(self, X: Any, token: str, route: str, settings: dict[str, Any],
-               named: str = "") -> S.CheckResult:
-        """What this identity can reach, read without fetching content (`X.probe`): the
-        workspaces it can see, and whether the admin scanner is open to it."""
         targets = settings.get("targets") or []
-        targets = [targets] if isinstance(targets, str) else list(targets)
+        if isinstance(targets, str):
+            targets = [targets]
         workspace = settings.get("workspace")
-        if workspace:
-            match = X.URL_WS_RE.search(str(workspace))
-            workspace = match.group(1) if match else str(workspace).strip()
-        spaces = {workspace} if workspace else set()
-        for raw in targets:
-            try:
-                spaces.add(X.parse_target(str(raw), workspace).workspace)
-            except ValueError as exc:
-                return S.CheckResult(False, f"a target is not understood: {exc}",
-                                     fix="settings.powerbi-fabric.targets")
-        client = X.FabricClient(token)
-        client.max_attempts = 1                  # a check takes seconds, never minutes
         try:
-            caps = X.probe(client, sorted(s for s in spaces if s))
-        except Exception as exc:  # noqa: BLE001 - the check reports, it never raises
-            return S.CheckResult(False, f"the fetch {route}, and Fabric could not be reached: "
-                                        f"{type(exc).__name__}",
-                                 fix="settings.powerbi-fabric.targets or the network")
-        seen = caps.get("workspaces") or {}
-        hidden = sorted(w for w, c in seen.items() if not c.get("visible"))
-        scanner = caps.get("adminScanner") or {}
-        roles = "; ".join(f"role on {w}: {c['role']} ({c.get('roleAllows')})"
-                          for w, c in sorted(seen.items()) if c.get("role"))
-        said = (f"the fetch {route}; {len(seen) - len(hidden)} of {len(seen)} workspace(s) "
-                "visible; " + (roles + "; " if roles else "")
-                + "per item it tries getDefinition, then the report's export; admin "
-                "scanner " + ("available" if scanner.get("available") else
-                              f"not available ({scanner.get('why')})"))
-        if hidden:
-            return S.CheckResult(False, said + f"; not visible: {', '.join(hidden)} ("
-                                 + "; ".join(str(seen[w].get("why")) for w in hidden) + ")",
-                                 fix="a workspace role for this identity, or "
-                                     "settings.powerbi-fabric.targets")
-        return S.CheckResult(True, said, route=named,
-                             coverage=("definitions, export fallback, admin scanner"
-                                       if scanner.get("available") else
-                                       "definitions, export fallback"))
+            if workspace:
+                selected = X.parse_target(str(workspace), None)
+                if selected.item is not None:
+                    raise ValueError("Choose a workspace or specify the report under targets.")
+                workspace = selected.workspace
+            for raw in targets:
+                X.parse_target(str(raw), workspace)
+        except ValueError:
+            return S.CheckResult(False, "Choose a valid workspace or report link.",
+                                 fix="settings.powerbi-fabric.targets or .workspace")
+        return S.CheckResult(True, "Power BI target selected. Access is checked when it is read.",
+                             route=mode, coverage="access not checked")
 
     @staticmethod
     def _tenant() -> str:

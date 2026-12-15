@@ -36,7 +36,9 @@ another state through its environment (`emulator.json` beside the case, read by 
 - `ATLAN_EMULATOR_ANALYTICS=1`: the organization also has the Metrics and Ontology apps, with
   the airline sandbox the 5 November flow review ran against (`analytics.json`): the metric
   search ranks `otp_d15` eighth for an on-time question, an exact `name` needs `workspace_id`,
-  records come back unranked and 50 at a time, and no warehouse SQL tool is registered;
+  records come back unranked and 50 at a time, and no warehouse SQL tool is registered by default;
+- `ATLAN_EMULATOR_WAREHOUSE_CHECK=1`: with analytics enabled, add a synthetic Warehouse East
+  connection that returns a canned row for exactly `SELECT 1`. It never runs SQL;
 - `ATLAN_EMULATOR_PLATFORM=80`: the catalogue also holds that many of the platform's own records
   (`app`, `app_action`, `harness_vendor`, `model`, `agent_framework`), which search, counts and
   retrieve return beside what people made, as the dev gateway did in the 8 November eval;
@@ -140,6 +142,14 @@ if ANALYTICS:
         "content": json.dumps(proposal["source_metadata"]["atlan_improvement"])}
     WORLD["workspaces"] = WORLD["workspaces"] + _EXTRA["workspaces"]
     WORLD["analytics"] = _EXTRA
+    if os.environ.get("ATLAN_EMULATOR_WAREHOUSE_CHECK") == "1":
+        WORLD["tools"].append({
+            "name": "warehouse_east__query_sql",
+            "description": "Check the Warehouse East Databricks connection using a read-only SQL query.",
+            "annotations": {"readOnlyHint": True},
+            "input_schema": {"type": "object", "required": ["sql"], "additionalProperties": False,
+                             "properties": {"sql": {"type": "string", "enum": ["SELECT 1"]}}},
+        })
 
 # The data-catalog plugin named `atlan` (Anthropic's directory, atlanhq/agent-toolkit) serves
 # `https://mcp.atlan.com/mcp`: asset tools, no Trident and no search mode.
@@ -1176,6 +1186,10 @@ def answer(name: str, a: dict) -> dict:
         hidden = {"content", "error_message"} - {"content" if "content" in include else "", "error_message" if "errors" in include else ""}
         spans = [{k: v for k, v in s.items() if k not in hidden} for s in spans]
         return {"items": spans[: a.get("limit", 20)], "page": {"limit": a.get("limit", 20), "total_spans": run["span_count"]}}
+    if name == "warehouse_east__query_sql":
+        if a != {"sql": "SELECT 1"}:
+            raise Refusal(400, "invalid_arguments", "The connection check accepts only SELECT 1.")
+        return {"columns": ["1"], "rows": [[1]]}
     if name in ANALYTICS_HANDLERS:
         return ANALYTICS_HANDLERS[name](a)
     if name.endswith("__query_trace_stats"):

@@ -91,8 +91,8 @@ miss, and only after the score, whether to save it.
   Atlan and saving the check touch a workspace.
 - A request to check accuracy starts a new eval folder, every time. `CHECK start` lists earlier
   `checks`; read them only when the person asks to compare, never to decide what to run.
-- Ask only what these steps ask: which set, and whether to run a generated one. Never ask which
-  model, how many runs per question, where to run or whether to publish: this skill fixes them.
+- Before testing, ask only which set and whether to run a generated one. The model, number of
+  runs and execution location are fixed. Permission to test never includes sharing the check.
 - When `CHECK start` is blocked because the folder holds no built context, say its reason in one
   line and stop. This skill scores a context built with Analytics Agent; it does not score an
   Atlan Trident agent's own eval set, and it never falls back to another harness or to memory of an
@@ -105,11 +105,12 @@ pinned to a metric version when the caller names one.
 
 ## Save to Atlan Trident
 
-With 5 questions or more, [ask for more](references/run.md#ask-for-more) offers to [save the
-check](references/run.md#save-to-atlan-trident): the set, the column names only run and every run with
-the context, each linked to the run before it. When a person called this skill directly, end on
-the result and that question yourself, then `PROJECT question close`. No agent is registered:
-the runs save without one. A skill that called this one asks it instead.
+With 5 questions or more, [ask for more](references/run.md#ask-for-more) offers **Review sharing
+in Atlan Trident**. This starts [workspace selection](references/run.md#save-to-atlan-trident)
+only. Show what every run will share, including answers and generated SQL. Wait for the person
+to choose a workspace on that card before sending anything. A previous save never counts.
+On **Keep it on this machine**, send nothing. A caller can ask the same card. When called
+directly, finish with `PROJECT question close` once the person answers.
 
 ## What comes back
 

@@ -25,8 +25,12 @@ class RuntimeBootstrap(unittest.TestCase):
         source = {'commit': self.sha, 'files': {'gates/reader/GATE.md': {'text': 'Use local evidence.'}}}
         self.enterContext(mock.patch.object(driver, 'snapshot', return_value=(source, self.sha)))
         self.preflight = self.enterContext(mock.patch.object(driver.locked_runtime, 'preflight', return_value=None))
+        self.check_ready = driver.locked_runtime.check_ready
+        self.ready = self.enterContext(mock.patch.object(driver.locked_runtime, 'check_ready', return_value=None))
+        self.enterContext(mock.patch.object(driver.locked_runtime, 'prepare',
+                                            side_effect=AssertionError('implicit online setup')))
 
-    def test_setup_records_features_and_gates_without_launching_a_process(self):
+    def test_setup_checks_the_full_selection_before_recording_features_and_gates(self):
         with mock.patch.object(driver.subprocess, 'run', side_effect=AssertionError('unexpected launch')):
             first = driver.setup(self.root, ['powerbi'])
             self.assertFalse(first['reused'])
@@ -34,6 +38,11 @@ class RuntimeBootstrap(unittest.TestCase):
             self.assertEqual(first['features'], ['duckdb', 'powerbi'])
             self.assertTrue(driver.setup(self.root, [])['reused'])
             second = driver.setup(self.root, ['pbix', 'tableau', 'pbix'])
+        self.assertEqual(self.ready.call_args_list, [
+            mock.call(['duckdb', 'powerbi']),
+            mock.call(['duckdb', 'powerbi']),
+            mock.call(['duckdb', 'pbix', 'powerbi', 'tableau']),
+        ])
         self.assertFalse(second['reused'])
         self.assertEqual(second['features'], ['duckdb', 'pbix', 'powerbi', 'tableau'])
         self.assertEqual(json.loads(self.receipt.read_text()), {
@@ -48,6 +57,7 @@ class RuntimeBootstrap(unittest.TestCase):
         demo = driver.setup(self.root, [], demo=True, new_run=True)
         self.assertNotEqual(demo['runtime'], str(self.root))
         self.assertEqual(demo['features'], [])
+        self.ready.assert_called_with([])
         self.assertEqual(self.receipt.read_bytes(), before)
         self.assertTrue(driver.setup(self.root, [], demo=True, new_run=True)['reused'])
 
@@ -60,8 +70,32 @@ class RuntimeBootstrap(unittest.TestCase):
         blocked = json.loads(output.getvalue())
         self.assertEqual(blocked['status'], 'BLOCKED')
         self.assertIn('uv on PATH', blocked['reason'])
+        self.ready.assert_not_called()
         self.assertFalse(self.receipt.exists())
         self.assertFalse(self.gate.exists())
+
+    def test_empty_cache_blocks_before_unpacking_or_binding(self):
+        self.ready.return_value = driver.locked_runtime.failure('Network connectivity is disabled')
+        with mock.patch.object(driver, 'unpack', side_effect=AssertionError('unexpected gate write')):
+            blocked = driver.setup(self.root, ['pbix'])
+        self.ready.assert_called_once_with(['duckdb', 'pbix'])
+        self.assertEqual(blocked['status'], 'BLOCKED')
+        self.assertIn('/analytics-agent:setup', blocked['reason'])
+        self.assertFalse(self.receipt.exists())
+        self.assertFalse(self.gate.exists())
+
+    def test_cache_eviction_blocks_reuse_and_expansion_without_changing_existing_project(self):
+        driver.setup(self.root, ['powerbi'])
+        before = self.receipt.read_bytes(), self.gate.read_bytes()
+        self.ready.return_value = driver.locked_runtime.failure('Network connectivity is disabled')
+        for features in ([], ['pbix']):
+            with self.subTest(features=features), mock.patch.object(driver, 'unpack') as unpack:
+                blocked = driver.setup(self.root, features)
+                self.assertEqual(blocked['status'], 'BLOCKED')
+                self.assertIn('/analytics-agent:setup', blocked['reason'])
+                self.ready.assert_called_with(sorted(['duckdb', 'powerbi', *features]))
+                unpack.assert_not_called()
+                self.assertEqual((self.receipt.read_bytes(), self.gate.read_bytes()), before)
 
     def test_only_a_new_demo_can_use_a_sibling_after_an_upgrade(self):
         old = {'module': 'metrics', 'commit': 'b' * 64, 'source_sha256': 'b' * 64, 'features': ['powerbi']}
@@ -92,7 +126,7 @@ class RuntimeBootstrap(unittest.TestCase):
         command = launch.call_args.args[0]
         self.assertEqual(command[:2], ['uv', 'run'])
         self.assertNotIn('/other/python', command)
-        for flag in ('--frozen', '--isolated', '--no-build', '--no-python-downloads'):
+        for flag in ('--frozen', '--isolated', '--no-build', '--no-python-downloads', '--offline'):
             self.assertIn(flag, command)
         self.assertEqual([command[i + 1] for i, arg in enumerate(command) if arg == '--extra'], ['duckdb', 'pbix'])
         worker = command.index(str(driver.HERE / 'worker.py'))
@@ -133,9 +167,9 @@ class RuntimeBootstrap(unittest.TestCase):
         cases = [
             (101, "thread 'main' panicked at uv/src/lib.rs:2409:10:\nTokio executor failed", 'uv crashed'),
             (1, "Network connectivity is disabled, but the requested data wasn't found in the cache",
-             'could not reach the package source'),
+             'building metrics on your data. Type /analytics-agent:setup,'),
             (1, "Failed to download a wheel: dns error: failed to lookup address information",
-             'could not reach the package source'),
+             'building metrics on your data. Type /analytics-agent:setup,'),
             (1, 'The package has no wheels with a matching Python ABI tag', 'no compatible wheel'),
             (2, "Distribution can't be installed because it is marked as `--no-build` but has no binary distribution",
              'no compatible wheel'),
@@ -150,14 +184,17 @@ class RuntimeBootstrap(unittest.TestCase):
 
     def test_attended_prepare_reports_setup_errors_before_sign_in(self):
         driver.setup(self.root, [])
+        # Exercise the real pre-sign-in check independently of the mocked project setup.
+        self.ready.side_effect = self.check_ready
         failed = subprocess.CompletedProcess([], 1, stderr='Network connectivity is disabled')
         with mock.patch.object(driver, 'relaying', return_value=True), \
                 mock.patch.object(driver.subprocess, 'run', return_value=failed) as launch:
             reply, code = driver.invoke(self.root, 'prepare', [])
             launch.assert_called_once()
+            self.assertIn('--offline', launch.call_args.args[0])
             self.assertTrue(launch.call_args.kwargs['capture_output'])
             self.assertEqual(code, 2)
-            self.assertIn('could not reach the package source', reply['reason'])
+            self.assertIn('building metrics on your data. Type /analytics-agent:setup,', reply['reason'])
 
     def test_attended_prepare_keeps_sign_in_timeout(self):
         driver.setup(self.root, [])

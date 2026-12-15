@@ -1,4 +1,6 @@
 """The demo checks its prerequisites before its first question or any project writes."""
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -16,6 +18,8 @@ BUILD = PLUGIN / "skills/analytics-build/scripts"
 START = ["job", "start", "--flow", DEMO / "flow.json", "--samples", DEMO / "assets"]
 sys.path.insert(0, str(PLUGIN))
 import locked_runtime  # noqa: E402
+sys.path.insert(0, str(TOOLKIT.parent))
+import toolkit  # noqa: E402
 
 
 class ToolkitStartup(unittest.TestCase):
@@ -51,6 +55,34 @@ class ToolkitStartup(unittest.TestCase):
                     self.assertEqual(saved.read_text(), '{"picks":{"example":"unchanged"}}')
                 else:
                     self.assertFalse(jobs.exists())
+
+    def test_base_wheels_are_checked_before_the_first_question_and_on_resume(self):
+        def invoke(*args):
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(toolkit.main(["--folder", str(self.folder), *map(str, args)]), 0)
+            return json.loads(output.getvalue())
+
+        saved = self.folder / ".atlan-analytics/demo-job.json"
+        problem = "Run /analytics-agent:setup for the demo."
+        with mock.patch.object(locked_runtime, "installed_python", return_value=sys.executable), \
+                mock.patch.object(locked_runtime, "check_ready", side_effect=[problem, None, problem, None]) as check:
+            refused = invoke(*START)
+            self.assertEqual((refused["status"], refused["reason"]), ("refused", problem))
+            self.assertNotIn("next", refused)
+            self.assertFalse(saved.parent.exists())
+            started = invoke(*START)
+            self.assertEqual(started["status"], "started")
+            self.assertEqual(started["next"]["run"], "demo.setup.pick_demo")
+            self.assertEqual(started["toolkit"], f'python3 "{TOOLKIT}"')
+            pick = invoke("question", "choose", "demo.setup.pick_demo.box-office")
+            self.assertEqual(pick["next"]["run"], "demo.setup.ready_to_build")
+            before = saved.read_bytes()
+            blocked = invoke(*START)
+            self.assertEqual((blocked["status"], blocked["reason"]), ("refused", problem))
+            self.assertNotIn("state", blocked)
+            self.assertEqual(saved.read_bytes(), before)
+            self.assertEqual(invoke(*START)["status"], "resumed")
+        self.assertEqual(check.call_args_list, [mock.call(())] * 4)
 
     def test_interpreter_lookup_is_local_and_ignores_the_project(self):
         found = subprocess.CompletedProcess([], 0, sys.executable + "\n", "")
@@ -106,13 +138,11 @@ class ToolkitStartup(unittest.TestCase):
             self.skipTest("no managed Python 3.11 or 3.12 installed")
         (self.folder / ".python-version").write_text("3.9")
         code, result = self.cli("python3", *START)
-        self.assertEqual((code, result["status"]), (0, "started"))
-        self.assertEqual(result["next"]["run"], "demo.setup.pick_demo")
-        self.assertEqual(result["toolkit"], f'python3 "{TOOLKIT}"')
-        _, pick = self.cli("python3", "question", "choose", "demo.setup.pick_demo.box-office")
-        self.assertEqual(pick["next"]["run"], "demo.setup.ready_to_build")
-        _, resumed = self.cli("python3", *START)
-        self.assertEqual(resumed["status"], "resumed")
+        # The managed interpreter is usable, but the empty cache cannot start the demo offline.
+        self.assertEqual((code, result["status"]), (0, "refused"))
+        self.assertIn("/analytics-agent:setup", result["reason"])
+        self.assertNotIn("next", result)
+        self.assertFalse((self.folder / ".atlan-analytics").exists())
         code, _ = self.cli("python3", "location", "--workspace", ".", script=BUILD / "project.py")
         self.assertEqual(code, 0)
         self.assertFalse(any((self.root / "empty cache").glob("archive-v*/*/*.dist-info")))

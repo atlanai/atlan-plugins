@@ -5,14 +5,20 @@ when resuming. Do not recreate metrics, repeat checked cases or register another
 because the conversation restarted. The run index references private source, context,
 publication and stage evidence. Its status is derived from those receipts, not from prose.
 
-Metric publication already has its own reviewed plan, pending operation and readback loop.
+For a saved job, show the [publication preview](../metrics/publish.md#1-preview) before
+any new write. Name the workspace, audience, changes and the definition fields, including
+SQL and examples, and say these are drafts. Only use a `registry-plan` ID with
+`registry-next` after the person approves that exact plan.
 Keep using `registry-next`, `registry-ack` and `registry-recover`. If an operation is pending,
 read by its source identity and recover it; do not resend an uncertain create. `DASH status`
 reports pending readback separately from local question availability.
 
 ## Agent registration
 
-After the concrete agent and destination have been approved, save an exact request JSON:
+Before registration, show the exact agent name, description and instructions, identify the
+Atlan workspace and audience, and ask whether to register this agent there. A metric save
+never approves registration. On decline or no answer, leave it local. Ask again if the
+destination or contents change. After approval, save the exact request JSON:
 `{workspace_id, name, description, instructions}`. All four fields are nonempty strings.
 First reconcile existing agents in that workspace through live Atlan Trident. Reuse the
 matching intended agent where possible; a name match with different instructions needs review.

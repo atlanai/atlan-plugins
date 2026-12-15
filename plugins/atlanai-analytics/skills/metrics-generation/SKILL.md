@@ -33,9 +33,9 @@ plugin when the dispatcher reports missing module files.
 
 ## Who is calling
 
-- **A flow called it** (it named the operation, the run and the selection): ask the person
-  nothing and show no moment. Do the operation, record the result in the caller's run, and
-  return. The caller owns intent, the visible review and the destination question.
+- **A flow called it** (it named the operation, the run and the selection): use the caller's
+  decisions and record the result in its run. Do not repeat its interview. Still show the
+  checked plan and get approval before sharing unless the person approved this exact plan.
 - **A person called it**: ask only for what the operation cannot proceed without, once: the
   source for `generate` ("Which dashboard, file or past queries should I build from?"), the
   metric for `edit` ("Which metric should I change?"), the destination for `save` ("Keep these
@@ -43,7 +43,8 @@ plugin when the dispatcher reports missing module files.
   and stop.
 
 For `propose`, start with [the proposal workflow](references/propose.md).
-Other operations need a survey. With none in the run, run `source-survey` `inventory` first.
+For generation without a survey, run `source-survey` `inventory` within the selected scope.
+Never probe connections to prepare a local preview or decide where to save.
 
 ## Operations
 
@@ -70,10 +71,13 @@ Effective compiler-review failures become structured publication holds; never by
 
 ### `edit`: change a rule
 
+Run warehouse checks only on the connection the person selected for testing this rule.
+Otherwise pause before sending SQL and leave the change untested.
+
 | The definition is | Do |
 | --- | --- |
 | In this run, not yet published | Write `{"name", "changes": [{"path", "value"}], "before", "after"}` (each rule in plain words; a `path` is a field of the metric's or saved query's `definition` in the run's `context/metrics.json` or `context/queries.json`, such as `formula`, `source.sql`, `mandatory_filters` or a query's `sql`, or its `description`) to a file outside the run and run `EDIT <that file>`: it changes the definition, re-checks it and hands over the edit card in `show_first`, which says the change. On a warehouse it returns `run_on_warehouse` with `sql`: run that with the warehouse tool, then `EDIT` a file holding the metric's `name` and `result` (the rows, or `{"error": ...}`), and the card comes then. Without a card, return "Changed <metric>." then "Before: <old rule> · <test result>" and "After: <new rule> · <test result>" |
-| Published, and the person owns the run that made it | The same, then one native question, "Save this change to Atlan Trident too?" (Save it (Recommended), Keep it on this machine), its text holding the edit card's lines in a terminal; on yes, `save` as a revision of the same metric, never a new one |
+| Published, and the person owns the run that made it | The same. If no destination was requested, ask "Review this change for sharing in Atlan Trident?" (Review changes, Keep it on this machine), including the edit card's lines in a terminal. For Atlan, follow `save` to confirm a revision of the same metric, never a new one |
 | Published by someone else, or the request came from an answer | `propose`: a proposal for its owners. It never saves |
 
 Keep the metric's identity through an edit. If reconciliation changes a definition or a
@@ -82,10 +86,11 @@ using that definition. Its test: <test result>." ([reconciliation](references/me
 
 ### `save`: this machine or Atlan
 
-- **Keep it on this machine:** nothing leaves this machine, and you don't sign in.
-- **Save to Atlan Trident:** show the checked plan with its counts (to publish, held, kept
-  local) and publish only after the person approves that concrete plan. An approval of one
-  plan does not cover a changed one. Respect explicit draft requests.
+- **Keep it on this machine:** skip Atlan sign-in, workspace reads and uploads.
+- **Save to Atlan Trident:** choosing a destination or asking to save an edit starts
+  [publication review](references/metrics/publish.md#1-preview). Show the actual workspace,
+  audience, contents (including SQL), counts and revisions. Write only after the person
+  approves that exact plan. Keep drafts local on decline. Respect explicit draft requests.
 
 Trident writes use the Atlan MCP connection with the person's sign-in. If Trident tools are
 missing or sign-in is required, follow

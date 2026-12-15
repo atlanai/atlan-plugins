@@ -440,6 +440,10 @@ class Questions(unittest.TestCase):
         # The task list numbers the steps (ten on own data, eight in a demo): a second numbering in the header disagreed.
         self.assertEqual(asked['header'], 'Save')
         self.assertEqual([o['label'] for o in asked['options']], ['Save to Atlan Trident (Recommended)', 'Keep it on this machine'])
+        hosted, local = (option['description'] for option in asked['options'])
+        self.assertIn('Connect to Atlan and choose a workspace', hosted)
+        self.assertIn('approve the definitions and SQL before sharing', hosted)
+        self.assertIn('No Atlan sign-in or upload', local)
 
     def test_the_save_question_carries_the_review(self):
         # A live own-data run wrote the review as a reply and ended its turn, leaving the save question unasked.

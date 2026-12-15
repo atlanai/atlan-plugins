@@ -1,8 +1,9 @@
 # Warehouse statements
 
 The SQL each skill sends, per warehouse. Every statement is read-only: a single SELECT, WITH,
-SHOW or DESCRIBE, with a LIMIT on anything that returns rows. Replace `<…>` slots before
-running.
+SHOW or DESCRIBE, with a LIMIT on anything that returns rows except a one-row `SELECT 1` check. Replace `<…>` slots before
+running. Use only the selected route and scope. Skip any statement that cannot be
+restricted to the requested source. Metadata, usage and SQL history are separate scopes.
 
 **Check several numbers in one statement without UNION.** Some read-only tools refuse
 statement types beyond a single SELECT, UNION among them. Put each check in its own scalar
@@ -20,13 +21,13 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 
 ## Snowflake
 
-- **Check:** `select current_role(), current_warehouse()`
+- **Check:** `SELECT 1`
 - **Find tables:** `show terse tables in schema <db>.<schema>`, or search
   `<db>.information_schema.tables` by name for the domain's nouns.
 - **Columns:** `select column_name, data_type, comment from <db>.information_schema.columns
   where table_schema = '<SCHEMA>' and table_name = '<TABLE>'`
 - **Query history:** [query history](warehouses/query-history.md), only when metrics mode pulls it.
-- **Table usage**, for [discovery](discovery.md). Try in order; stop at the first that answers.
+- **Table usage**, for [discovery](discovery.md). Try only approved rungs and stop at the first that answers.
   1. Account-wide access, with the `GOVERNANCE_VIEWER` database role or imported privileges.
      It returns no rows on an edition that does not record access history: treat empty as
      refused and go to 2.
@@ -99,13 +100,13 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 
 ## Databricks
 
-- **Check:** `select current_catalog(), current_schema()`
+- **Check:** `SELECT 1`
 - **Find tables:** `show tables in <catalog>.<schema>`, or search
   `<catalog>.information_schema.tables` by name for the domain's nouns.
 - **Columns:** `select column_name, data_type, comment from <catalog>.information_schema.columns
   where table_schema = '<schema>' and table_name = '<table>'`
 - **Query history:** [query history](warehouses/query-history.md), only when metrics mode pulls it.
-- **Table usage**, for [discovery](discovery.md). Try in order; stop at the first that answers.
+- **Table usage**, for [discovery](discovery.md). Try only approved rungs and stop at the first that answers.
   1. Account-wide access, when the person can read system tables:
 
      ```sql
@@ -158,7 +159,7 @@ fallbacks and the view an admin can create), [through a CLI](warehouses/cli.md) 
 
 ## SQLite
 
-- **Check:** `select sqlite_version()`
+- **Check:** `SELECT 1`
 - **Find tables:** `select name, type from sqlite_master where type in ('table', 'view') order by name`
 - **Columns:** `select name, type from pragma_table_info('<table>')`
 - **Query history:** none; SQLite keeps no log of what ran. Use a declared model, a BI file or

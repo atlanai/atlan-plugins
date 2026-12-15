@@ -4,8 +4,9 @@
 answering agent's issue. It also drafts new metrics and direct workspace proposals for
 review in metrics. Owners decide whether to apply a proposal.
 
-It only proposes. It never creates or saves a metric. It needs Atlan Trident access.
-Use the Atlan Trident session and tool runners from the shared conventions.
+It only proposes. It never creates or saves a metric, even for someone who could. It needs
+Atlan Trident access for duplicate checks and filing. Use the session and tool runners from
+the shared conventions. Only use a warehouse the person selected for testing.
 
 ## Explaining a proposal
 
@@ -104,6 +105,13 @@ End the fix here on every outcome. Never write a workspace file for a conversati
 Confirm the measure or correction and target workspace with the person. For a fix,
 identify the published metric by ID.
 
+If the request leaves the workspace or access unclear, ask "May I check <workspace> in
+Atlan Trident for <measure> and existing proposals before drafting this for its owners?"
+Use an existing request to check that workspace as approval for the check.
+
+After the person confirms the target, open a Trident session as **Atlan Trident calls**
+in the conventions describes. Skip all calls for a local draft or a preview from a checkpoint.
+For an approved workspace check:
 - **New metric:** search the workspace for the measure under its likely names
   (`registry__search_artifacts`, kind `metric`). If a metric already covers it, write nothing
   and point the person to it: "<metric> already covers this measure."
@@ -158,7 +166,11 @@ any explanation of omissions. If asked
 about privacy, say that owners see the proposal without chat history. Never repeat the
 excluded values.
 
-Write only after a yes. Create it with `registry__create_artifact`, kind `file`, as [the proposal record](propose-record.md) describes:
+Write only after a yes. Confirming the gap or target alone never approves filing. On a
+decline or no answer, leave the draft unfiled. If the record, workspace or connection
+changes, preview again and wait for fresh approval.
+
+Create it with `registry__create_artifact`, kind `file`, as [the proposal record](propose-record.md) describes:
 `media_type` `application/vnd.atlan.improvement+json`, the record in `source_metadata`
 `{"atlan_improvement": <record>}`, and `requested_by` `Atlan`. Name it for example
 `propose-<metric>-<YYYYMMDDHHMM>` at `improvements/metric/<metric>-<YYYYMMDDHHMM>.json`.

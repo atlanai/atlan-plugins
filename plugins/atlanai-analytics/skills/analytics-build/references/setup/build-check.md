@@ -10,15 +10,12 @@ answers. A specific business question prioritizes its required metric/query and 
 answer; broader team preparation follows only within the requested scope. Existing publication,
 retrieval and execution requirements still apply.
 
-After intent, check connection readiness once when the requested outcome includes team reuse
-or saving in Atlan Trident. Use a current-host `registry__list_workspaces` read and record success with
-`PROJECT auth` `record_read` as [connection recovery](../auth-recovery.md) describes. A failed
-read starts that host's recovery while independent local work continues. Do not mark the
-workspace-listing task done until a read succeeds, and do not retry it at every authoring gate.
-Local exploration and understanding-only requests do not need this sign-in step.
+Build locally until the person chooses Atlan. A goal of team reuse does not select a
+destination. Wait for the hosted choice in [the save question](save.md) before listing
+workspaces or starting sign-in.
 
 Use [local source procedures](../project.md#2-bind-data-once) to select an executor independently
-of the input: an existing SQLite or DuckDB file, CSV preparation, or an existing read-only warehouse
+of the input: an existing SQLite or DuckDB file, CSV preparation, or the selected read-only warehouse
 through [connect](../../../source-survey/references/connect.md). No data connection is needed to preview definitions. Without
 execution access, mark SQL untested and preserve source work.
 All sources, including the demos and local-only files, use [the metrics engine](../../../metrics-generation/references/metrics-engine.md).

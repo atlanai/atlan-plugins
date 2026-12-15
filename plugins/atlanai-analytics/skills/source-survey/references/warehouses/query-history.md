@@ -1,7 +1,9 @@
 # Query history
 
-Try each source in order and use the first one that answers. Every statement keeps 90 days (or
-less, where the source holds less) of successful SELECTs that touch the scoped tables, grouped
+Only after the person requests query history, say which tables, account, time window
+and source will be read. Stay on the approved route, including for counts. Skip methods
+that exceed that scope and never switch to a CLI or API without approval. Use up to
+90 days (or less if requested) of successful SELECTs that touch the scoped tables, grouped
 per distinct text, at most 5,000 rows, in pages. Never print the rows into the conversation or
 copy them out by hand: turn each saved page into `querylog.jsonl` with `CONTEXT querylog`, as
 section 2 of the metrics workflow (`metrics.md`) says. It keeps `{sql, exec, users}` and never
@@ -45,7 +47,7 @@ per page and let the host save the result:
 
 ## Snowflake
 
-When using the metrics module with its `snowflake` feature and a configured direct connection,
+When the person chooses the metrics module’s direct `snowflake` connection,
 prefer its native `history_source: account_usage` route. It needs no prepared shape table and
 uses the existing common plug contract. See [the module procedure](../../../metrics-generation/references/metrics-engine.md).
 The numbered alternatives below apply when capturing through chat SQL tools or when the
@@ -106,11 +108,9 @@ existing authorized tools; keep their scope within the selected workspace.
      and (statement_text ilike '%<table_1>%' or statement_text ilike '%<table_2>%')
    group by 1 order by 2 desc limit 5000
    ```
-3. **The Query History API**, through the CLI where there is a shell:
-   `databricks query-history list --max-results 1000 -o json`, paged with its page token. It
-   returns the queries the person can see in the Query History page: their own, and those on
-   warehouses they can view. Group the statement texts yourself. Flags vary by CLI version, so
-   check `--help`.
+3. **The Query History API**, only on an explicitly approved profile and only when
+   its filters can enforce the selected warehouse, user, table and time scope before
+   retrieval. Otherwise skip this route. Never list unfiltered history.
 4. **An export file** from someone with access.
 
 ## Another warehouse

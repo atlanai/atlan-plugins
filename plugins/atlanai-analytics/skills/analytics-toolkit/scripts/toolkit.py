@@ -167,15 +167,16 @@ def main(argv=None):
                 raise FlowError('metrics edit takes --run-dir and a request file, or --evals <eval folder> --fix <n>.')
             return edit(args.run_dir, args.request, f, args.evals, args.misses, args.fix, TOOLKIT)
         if cmd == ('job', 'start'):
-            problem = locked_runtime.preflight()
-            if problem:
-                raise FlowError(problem)
             # Newer interpreters can run the toolkit, but the frozen project needs 3.11 or 3.12.
             if sys.version_info >= (3, 13):
                 try:
                     locked_runtime.installed_python()
                 except ValueError as error:
                     raise FlowError(str(error)) from None
+            # A job can resume after the local wheel cache was cleared. Check before changing it.
+            problem = locked_runtime.check_ready(())
+            if problem:
+                raise FlowError(problem)
             result = start(f, args.flow, args.samples)
         elif cmd in (('job', 'state'), ('job', 'status')):
             job = load_job(f)

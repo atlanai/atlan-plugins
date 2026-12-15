@@ -152,11 +152,15 @@ class AnalyticsRunTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("analytics_run_under_test", EVALS.parent / "atlan-analytics" / "run.py")
         runner = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(runner)
-        sent = []
+        sent, warehouse_modes = [], {}
 
         def claude(command, check):
             sent.append(command)
             suite = Path(command[command.index("--eval-dir") + 1])
+            mcp = Path(command[3]) / ".mcp.json"
+            if mcp.is_file():
+                env = json.loads(mcp.read_text())["mcpServers"]["atlan"]["env"]
+                warehouse_modes[suite.name] = env["ATLAN_EMULATOR_WAREHOUSE_CHECK"]
             names = sorted(p.name for p in (Path(command[3]) / suite).iterdir()
                            if (p / "case.yaml").is_file() or (p / "prompt.md").is_file())
             out = Path(command[command.index("--json") + 1])
@@ -173,6 +177,9 @@ class AnalyticsRunTest(unittest.TestCase):
             (here / "cases" / "signed-out").mkdir()
             (here / "cases" / "signed-out" / "case.yaml").write_text(
                 "tags: [analytics, auth, no-registry]\nexecution:\n  allowed_tools: [Read, Skill]\n", encoding="utf-8")
+            (here / "cases" / "check").mkdir()
+            (here / "cases" / "check" / "case.yaml").write_text(
+                "tags: [analytics, warehouse-check]\nexecution:\n  allowed_tools: [Read, Skill]\n", encoding="utf-8")
             # A prompt.md case has no case.yaml to read.
             (here / "cases" / "a-prompt-case").mkdir()
             (here / "cases" / "a-prompt-case" / "prompt.md").write_text("Propose a metric.\n", encoding="utf-8")
@@ -182,7 +189,10 @@ class AnalyticsRunTest(unittest.TestCase):
             with mock.patch.object(runner, "HERE", here), mock.patch.object(runner.subprocess, "run", claude), \
                     mock.patch("sys.argv", ["run.py", "--plugin", str(plugin), "--", "--runs", "1"]), contextlib.redirect_stdout(text):
                 self.assertEqual(runner.main(), 0)
-        shell, plain, offline = sent
+        shell, plain, offline, warehouse = sent
+        self.assertEqual(warehouse_modes, {"evals-shell": "0", "evals-no-shell": "0", "evals-warehouse-check": "1"})
+        self.assertNotEqual(warehouse[3], plain[3])
+        self.assertNotIn("Bash", warehouse)
         self.assertIn("--scaffold", shell)
         # A case whose Atlan connection is missing runs in a copy with no `atlan` server and no grant for its tools.
         offline_plugin = Path(offline[3])
@@ -192,7 +202,7 @@ class AnalyticsRunTest(unittest.TestCase):
         self.assertIn("Bash", shell, "a case that lists Bash runs the skills' helper scripts")
         # A grant reaches every case of a run, so a case that does not list Bash never shares one with a case that does.
         self.assertNotIn("Bash", plain)
-        self.assertIn("suite: 4/4 cases passed every grader", text.getvalue())
+        self.assertIn("suite: 5/5 cases passed every grader", text.getvalue())
 
 
 class EmulatorIdentityTest(unittest.TestCase):

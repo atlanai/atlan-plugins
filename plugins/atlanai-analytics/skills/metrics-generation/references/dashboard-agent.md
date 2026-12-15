@@ -6,7 +6,11 @@ or revisions use a new main-engine run. Keep identification, evidence and progre
 native chat. No additional MCP server is installed.
 
 1. **Identify and capture.** Reuse the supplied original file when there is one. Keep the
-   source URL, title and identity.
+   source URL, title and identity. Before connecting, starting sign-in or opening a
+   browser, explain which service will be contacted, which report, model or data sources
+   will be downloaded and why. Ask for that route unless the person already approved it.
+   A pasted link identifies the report. It does not approve sign-in, probing a warehouse
+   or switching routes. On decline, stop and accept a local export.
    - **Power BI link: the `powerbi-fabric` plug first.** It is the only route that brings
      the report and its semantic model together, so metrics stay tied to the visuals.
      One command, `ENGINE powerbi-report`, sets up the runtime's `powerbi` feature when
@@ -18,9 +22,9 @@ native chat. No additional MCP server is installed.
      none can, such as an SSH or cloud session; `--sign-in` overrides it. A token or service principal already set in the environment is
      used without either.
    - **Browser capture: the fallback** when the plug cannot run (a session with no shell to
-     run the command in, or both sign-ins refused by the tenant) or is refused (a Viewer role,
-     which only downloads). No browser on this machine is not a reason: the plug uses a device
-     code. Follow [Power BI capture](dashboard/powerbi-capture.md). A browser route
+     run the command in, or a Viewer role that only permits browser downloads). Require
+     approval for browser capture. Never use it to bypass a refusal. Follow
+     [Power BI capture](dashboard/powerbi-capture.md). A browser route
      brings the report or the model, rarely both; name what is missing.
    - **Tableau link: the browser first.** The person needs no token. Through their signed-in
      browser, download the workbook (**Download > Tableau Workbook**) and every published data
@@ -38,7 +42,8 @@ native chat. No additional MCP server is installed.
      does not stop the build, and asks nothing yet. The workbook keeps its own copy of that
      data source's tables, joins and fields; only where the tables live is missing. Read it
      from the data source's page in the same browser: **Lineage**, then **Tables and Objects**
-     lists each upstream table with its database. Find each table's schema on the warehouse
+     lists each upstream table with its database. Only with permission to query that
+     warehouse for these tables, find each table's schema
      with one metadata statement, then write `<data source name>.lineage.json` beside the
      staged workbook:
 
@@ -60,8 +65,8 @@ native chat. No additional MCP server is installed.
    file is a named gap, not a reason to infer definitions from chart values.
 2. **Reuse the interview.** Use the already selected workspace, purpose, table scope,
    warehouse connection and approval mode. Propose missing physical mappings from actual
-   lineage. Ask only for unresolved business choices. Inherit auto approval as the project
-   conventions describe; never request a second setup interview.
+   lineage. Ask only for unresolved choices. Auto mode applies to local steps. It never
+   approves a new connection or sharing a plan.
 3. **Run generation.** Follow [the metrics module](metrics-engine.md) with BI inputs and any
    selected history inputs, keeping original filters, security scope and source refresh
    evidence. The original reader/compiler produces SQL, and the assistant answers the

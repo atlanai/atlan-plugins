@@ -26,9 +26,10 @@ Explicit metrics mode retains its entry contract below.
 
 ## 0. Metrics-mode entry
 
-1. Reuse the requested destination and publication intent. Local draft requests need no
-   publication workspace. For Atlan saves, open the Trident session and verify the selected
-   workspace. If the destination is unresolved, list accessible workspaces and ask once with
+1. Reuse the requested destination and publication intent. Local work skips Atlan completely,
+   even if the run names a workspace. If the destination is unresolved, ask whether to keep
+   drafts local or connect to Atlan to choose a workspace. Only for an explicit Atlan save,
+   open the Trident session and verify the selected workspace or list workspaces and ask with
    **Keep it on this machine** and one choice per existing workspace, named for it. Resolve an
    explicit personal-workspace selection directly. Never choose the first accessible workspace
    silently or attempt workspace creation through API/CLI. With no accessible workspace, keep drafts and explain the access
@@ -46,7 +47,7 @@ Explicit metrics mode retains its entry contract below.
 
 ## 1. Pick the sources
 
-Local drafts need no publication workspace. When a workspace is already known, read its existing `metric` and `sql_query` artifacts first
+For an Atlan save with a chosen workspace, read its existing `metric` and `sql_query` artifacts first
 (`registry__list_artifacts`). When they already cover the request, say so and stop rather than
 create duplicates: "<workspace> already has metrics for this, so I didn't build copies:
 <names>." In project setup, reconcile every scoped source first, then carry reused
@@ -79,8 +80,9 @@ models and past queries** when both are in reach, **Past queries** when no model
 
 Skip this choice when the request already selected a source, including `query-history`, or
 project setup has surveyed the repository. That survey selects both model and history when usable.
-Use a supplied query export before asking for warehouse history access. Discover a data
-connection only when needed for checks or fresh answers, and explain that purpose first.
+Use a supplied query export before asking for warehouse history access. Limit discovery to
+the person's chosen source and purpose. Before any new connection or sign-in, explain the
+service, data and purpose and wait for approval. A file or dialect alone authorizes no probe.
 
 If the person offers a benchmark or eval file here, keep it out of this workflow. Eval
 answers never become context.
@@ -105,7 +107,7 @@ and reconciled, but generation or changes require a new engine run from their so
 
 ## 4. Check
 
-1. Write the workspace's live artifacts to `<context-dir>/existing.json`, one
+1. Only for a selected Atlan save, write the workspace's live artifacts to `<context-dir>/existing.json`, one
    `{id, kind, name, display_name, source_id, definition}` per artifact. Read definitions with
    `registry__get_artifact` for the metrics whose tables overlap this run's.
 2. Run `CONTEXT check --dir <context-dir>`. It checks every body against Trident's contract
@@ -128,7 +130,7 @@ and reconciled, but generation or changes require a new engine run from their so
    section 4 says: `PROJECT check-all` on local data, `check-metric` and `check-query` on a
    warehouse. They record each result and hand over the build's last chips and its card; a
    script of your own records nothing and shows none of them.
-   Otherwise, **test against the warehouse** when a query tool is recorded. For each metric, run one read
+   Otherwise, **test against the warehouse** only through a query tool selected for these checks. For each metric, run one read
    with the parameters at their defaults:
    `SELECT <formula> AS value FROM <source.table or source.sql> WHERE <mandatory filters>`.
    Record the outcome as `extensions.atlan_analytics.check`: `ok`, `failed` with the
@@ -137,8 +139,8 @@ and reconciled, but generation or changes require a new engine run from their so
 
 ## 5. Publish
 
-Read [publish](metrics/publish.md): show the checked plan, carry forward existing scoped
-authorization, then make the writes through Trident's MCP tools only.
+Skip publication for local drafts. For an Atlan save, follow [publish](metrics/publish.md).
+Show the checked plan and get its approval before writes through Trident's MCP tools.
 
 ## 6. STOP gate
 

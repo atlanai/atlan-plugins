@@ -18,3 +18,13 @@ def run_probe(program, *args, features=('duckdb',), conformance=False, **kwargs)
     return subprocess.run(['uv', 'run', '--project', str(PLUGIN), '--frozen', '--isolated',
                            '--no-dev', '--no-config', '--no-build', '--no-python-downloads', *extras,
                            'python', '-I', '-c', bootstrap + program, *map(str, args)], **kwargs)
+
+
+if __name__ == '__main__':
+    # Only the opt-in Make target prepares connector and test wheels. Keep the
+    # conformance requirements and the developer's run out of plugin setup state.
+    result = run_probe('import duckdb, pytest', features=('duckdb', 'databricks', 'snowflake', 'powerbi'),
+                       conformance=True)
+    if result.returncode:
+        raise SystemExit('Could not prepare the locked metrics test packages. Check uv, Python 3.11 or 3.12 '
+                         'and access to the required wheels.')

@@ -238,7 +238,7 @@ def inspect(path, *, locked=False):
     elif setup_problem:
         out['next_step'] = setup_problem
     elif binary_status in locked_runtime.FAILURES or binary_status == 'runtime_version_mismatch':
-        out['next_step'] = locked_runtime.FAILURES.get(binary_status, locked_runtime.failure())
+        out['next_step'] = locked_runtime.message(binary_status, features=['pbix'])
     elif binary_status == 'binary_decode_timeout':
         out['next_step'] = 'The binary reader timed out. Retry with a smaller Power BI export.'
     elif binary_model:

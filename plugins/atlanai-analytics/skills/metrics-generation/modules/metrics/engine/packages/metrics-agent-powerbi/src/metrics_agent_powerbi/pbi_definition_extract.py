@@ -20,7 +20,7 @@ exercised offline only. A person's sign-in in their own browser (`--auth browser
 authorization code with PKCE, RFC 7636, answered on a loopback address) is tested offline
 against a stand-in token endpoint; it needs a person to sign in, so it is not run unattended. Every Fabric identity is a different one from any Atlan credential.
 
-COMPOSITE MODELS. With `--with-model`, a fetched model that reads another semantic model by
+COMPOSITE MODELS. With `--with-model --follow-upstream`, a fetched model that reads another semantic model by
 DirectQuery (`AnalysisServices.Database("powerbi://…/<workspace>", "<model>")` in its
 definition) has that model fetched too, and so on up the chain, any depth; a model already
 fetched is not fetched again, so a chain that loops ends. A link this identity cannot find is
@@ -54,10 +54,9 @@ Output:
           definition/…  .platform  definition.pbism
           envelope.json
 
-APIs used, richest first (see `probe`): nobody says what kind of credential they hold, so
-each item takes the richest route its identity's rights allow, and `manifest.json` records
-the sign-in, the probed capabilities, the route that produced each item (`items[].route`)
-and what was not available and why (`unavailable`):
+Normal extraction fetches the selected definitions only. Full report exports
+(`--allow-report-export`), connection diagnostics (`--probe`), workspace admin scans
+(`--admin-scan`) and upstream model discovery (`--follow-upstream`) are opt-in.
 
     POST /v1/workspaces/{workspaceId}/reports/{reportId}/getDefinition         Fabric, LRO
     POST /v1/workspaces/{workspaceId}/semanticModels/{semanticModelId}/getDefinition
@@ -789,6 +788,7 @@ class FabricClient:
         self.pacer = pacer
         self.limiter = limiter
         self.verbose = verbose
+        self.export_fallback = False
         # Fewer attempts for a quick probe (a check takes seconds); None: MAX_ATTEMPTS.
         self.max_attempts: Optional[int] = None
         # The run's caps on waiting (`--operation-timeout`, `--max-retry-after`).
@@ -1168,7 +1168,11 @@ def parse_target(raw: str, default_workspace: Optional[str]) -> Target:
             return Target(
                 workspace, URL_KIND[item_match.group(1).lower()], item_match.group(2)
             )
-        return Target(workspace, None, None)  # the whole workspace
+        # A malformed item link must never widen into a whole-workspace read.
+        path = urllib.parse.urlsplit(text).path
+        if not re.fullmatch(r"/groups/[0-9a-fA-F-]{36}(?:/list)?/?", path):
+            raise ValueError("Choose a workspace link or a report or semantic model with a valid id.")
+        return Target(workspace, None, None)
 
     if ":" in text:
         kind_token, _, item = text.partition(":")
@@ -1224,17 +1228,16 @@ def resolve(client: FabricClient, targets: List[Target], verbose: bool) -> List[
                 }
             continue
 
-        known = workspace_items(target.workspace).get(target.item.lower())
-        if known is None:
-            if target.kind is None:
-                raise SystemExit(
-                    f"{target.item} is not a report or semantic model in workspace "
-                    f"{target.workspace} (or this identity cannot see it)"
-                )
-            known = {"kind": target.kind, "id": target.item, "displayName": None}
-        work[(target.workspace, known["kind"], known["id"])] = {
-            "workspace": target.workspace,
-            **known,
+        # Read metadata for this item only. A report link does not authorize
+        # inventorying its workspace. Typed targets can still try getDefinition
+        # when the item's metadata is unavailable.
+        info = item_metadata(client, target.workspace, target.item)
+        kind = target.kind or next((k for k, t in ITEM_TYPE.items() if t == info.get("type")), None)
+        if kind is None:
+            raise SystemExit("Specify report:<id> or model:<id> for this item.")
+        work[(target.workspace, kind, target.item)] = {
+            "workspace": target.workspace, "kind": kind, "id": target.item,
+            "displayName": info.get("displayName"),
         }
 
     return sorted(work.values(), key=lambda e: (e["kind"], e["displayName"] or e["id"]))
@@ -1290,14 +1293,18 @@ def upstream_refs(model_dir: str) -> List[Tuple[Optional[str], str]]:
     return refs
 
 
-def item_name(client: FabricClient, workspace: str, item_id: str) -> Optional[str]:
-    """An item's display name, for one a report names only by id (its bound semantic model).
-    A refused or failed lookup leaves the name unknown; it never fails the fetch."""
+def item_metadata(client: FabricClient, workspace: str, item_id: str) -> dict:
+    """A refused item lookup never triggers a wider listing."""
     try:
         _, _, body = client._request("GET", f"{FABRIC_API}/workspaces/{workspace}/items/{item_id}")
     except ApiError:
-        return None
-    return (body or {}).get("displayName") or None
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def item_name(client: FabricClient, workspace: str, item_id: str) -> Optional[str]:
+    """Read only the display name of the bound semantic model, if available."""
+    return item_metadata(client, workspace, item_id).get("displayName") or None
 
 
 def find_upstream(client: FabricClient, workspace: Optional[str], model: str,
@@ -1364,25 +1371,24 @@ def follow_chain(client: FabricClient, out_root: str, models: List[Tuple[str, st
                     done.add(key)
                     found[key] = entry
         if found:
-            log(f"--with-model: {len(found)} upstream semantic model(s) of a composite model")
+            log(f"--follow-upstream: {len(found)} upstream semantic model(s) of a composite model")
             fetch(list(found.values()))
         frontier = list(found)
     return errors
 
 
 # --------------------------------------------------------------------------
-# what this identity may read: the routes, richest first
+# Requested extraction routes
 # --------------------------------------------------------------------------
 #
-# Nobody is asked what kind of credential they hold. Whatever signed in, the richest route
-# its rights allow is taken, item by item, and the manifest records which one produced what:
+# The manifest records which route produced each item. Only getDefinition runs by default.
 #
 #   getDefinition   the report (PBIR) and model (TMDL) definitions. Needs a Contributor (or
 #                   higher) role on the workspace.
 #   export          a report the definition API refused, downloaded as its .pbix (or a
 #                   paginated report's .rdl). Needs build/download rights, and a report that
 #                   allows download. A .pbix carries the model of an import report.
-#   scanner         the admin scanner API's metadata for every workspace fetched from (tables,
+#   scanner         the admin scanner API's metadata for whole workspace targets (tables,
 #                   columns, measures, expressions, lineage), saved under `scans/`. Only for an
 #                   identity with Power BI admin API access.
 #
@@ -1392,13 +1398,10 @@ ROUTE_DEFINITION, ROUTE_EXPORT, ROUTE_SCANNER = "getDefinition", "export", "scan
 
 def probe(client: FabricClient, workspaces: List[str]) -> dict:
     """What this identity can reach, read without fetching any content: whether each
-    workspace's item list is visible, and whether the admin API answers. The per-item routes
-    (getDefinition, then export) are decided when each item is fetched, since a role can
-    differ per workspace and a download setting per report."""
+    workspace's item list is visible, and whether the admin API answers."""
     caps: dict = {
-        "getDefinition": "tried for every item (needs Contributor or higher on the workspace)",
-        "export": "tried for a report whose definition is refused (needs build or download "
-                  "rights, and a report that allows download)",
+        "getDefinition": "requires Contributor or higher on the workspace",
+        "export": "optional, requires build or download rights and a report that allows download",
         "workspaces": {},
     }
     try:
@@ -1551,7 +1554,7 @@ def fetch_item(client: FabricClient, out_root: str, entry: dict, verbose: bool) 
     except ApiError as exc:
         reason = exc.denial_reason
         refused = {ROUTE_DEFINITION: reason or f"{exc.status} {exc.code}: {exc.message}"}
-        if reason and kind == KIND_REPORT and getattr(client, "export_fallback", True):
+        if reason and kind == KIND_REPORT and client.export_fallback:
             # The next route down: the report as a file, which build or download rights allow
             # where the definition API (a Contributor's) does not.
             try:
@@ -1647,6 +1650,7 @@ def fetch_item(client: FabricClient, out_root: str, entry: dict, verbose: bool) 
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Extract Power BI report and semantic model definitions.",
+        allow_abbrev=False,
         epilog="Targets may be portal URLs, bare ids, or `report:<id>` / `model:<id>`.",
     )
     parser.add_argument("targets", nargs="*", help="report/workspace URLs or ids")
@@ -1660,9 +1664,14 @@ def main() -> int:
     parser.add_argument(
         "--with-model",
         action="store_true",
-        help="also extract the semantic model each report binds to, and every model a "
-             "composite model reads by DirectQuery, up its chain",
+        help="also extract the semantic model each report binds to",
     )
+    parser.add_argument("--follow-upstream", action="store_true",
+                        help="with --with-model, search visible workspaces and follow composite model references")
+    parser.add_argument("--allow-report-export", action="store_true",
+                        help="allow a full report download, possibly with data, if its definition is refused")
+    parser.add_argument("--admin-scan", action="store_true",
+                        help="also run the admin metadata scanner on selected whole workspaces")
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument(
         "--calls-per-minute",
@@ -1710,8 +1719,13 @@ def main() -> int:
 
     default_workspace = None
     if args.workspace:
-        match = URL_WS_RE.search(args.workspace)
-        default_workspace = match.group(1) if match else args.workspace.strip()
+        try:
+            selected = parse_target(args.workspace, None)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if selected.item is not None:
+            parser.error("--workspace requires a workspace id or workspace link")
+        default_workspace = selected.workspace
 
     raw_targets: List[str] = list(args.targets)
     if args.targets_file:
@@ -1735,6 +1749,12 @@ def main() -> int:
             raise SystemExit("nothing to do. Pass a report URL, an id, or --workspace <id>.")
         targets.append(Target(default_workspace, None, None))
 
+    if args.follow_upstream and not args.with_model:
+        parser.error("--follow-upstream requires --with-model")
+    if args.admin_scan and any(t.item is not None for t in targets):
+        parser.error("--admin-scan requires whole workspace targets")
+    selected_workspaces = sorted({t.workspace for t in targets if t.workspace})
+
     out_root = os.path.abspath(args.out)
     # A directory this run creates is owner-only; one the caller already had (`--out .`) keeps
     # its mode, and what is written inside it is owner-only regardless.
@@ -1749,13 +1769,14 @@ def main() -> int:
     client = FabricClient(provider(), pacer, limiter, args.verbose, token_provider=provider)
     client.operation_timeout, client.max_retry_after = args.operation_timeout, args.max_retry_after
 
-    # What this identity can reach, before anything is read: the manifest records it, and
-    # `--probe` stops here.
-    capabilities = probe(client, sorted({t.workspace for t in targets if t.workspace}))
-    capabilities["signIn"] = args.auth
     if args.probe:
+        capabilities = probe(client, selected_workspaces)
+        capabilities["signIn"] = args.auth
         print(json.dumps(capabilities, indent=2))
         return 0
+
+    client.export_fallback = args.allow_report_export
+    capabilities = {"signIn": args.auth, "probed": False}
 
     try:
         work = resolve(client, targets, args.verbose)
@@ -1853,7 +1874,8 @@ def main() -> int:
                 counts[KIND_MODEL]["found"] += len(extra)
                 run_batch(list(extra.values()))
 
-            # A composite model's chain: the models the fetched ones read by DirectQuery.
+        if args.follow_upstream:
+            # A composite model can name other workspaces. Follow only by request.
             def fetch_upstream(entries: List[dict]) -> None:
                 counts[KIND_MODEL]["found"] += len(entries)
                 run_batch(entries)
@@ -1868,22 +1890,16 @@ def main() -> int:
                                 "why": "upstream_model_not_visible: " + m["message"]}
                                for m in missing)
 
-        # The admin scanner, where this identity may use it: the model metadata of every
-        # workspace fetched from, whatever the item routes above could read.
-        scanned_ws = sorted({e["workspaceId"] for e in items} | {e["workspace"] for e in work})
-        if capabilities["adminScanner"].get("available") and scanned_ws:
+        # Upstream models never expand the workspace set approved for a scan.
+        if args.admin_scan:
             try:
-                scans = run_scan(client, out_root, scanned_ws)
-                items.extend({"kind": "scan", "workspaceIds": scanned_ws, "outcome": "fetched",
+                scans = run_scan(client, out_root, selected_workspaces)
+                items.extend({"kind": "scan", "workspaceIds": selected_workspaces, "outcome": "fetched",
                               "route": ROUTE_SCANNER, "file": f} for f in scans)
-                log(f"scanner: {len(scans)} scan result(s) for {len(scanned_ws)} workspace(s)")
+                log(f"scanner: {len(scans)} scan result(s) for {len(selected_workspaces)} workspace(s)")
             except ApiError as exc:
                 unavailable.append({"route": ROUTE_SCANNER,
                                     "why": exc.denial_reason or f"{exc.status} {exc.code}"})
-        else:
-            unavailable.append({"route": ROUTE_SCANNER,
-                                "why": capabilities["adminScanner"].get("why")
-                                or "no workspace to scan"})
     except KeyboardInterrupt:
         interrupted = True
         log("interrupted -- writing manifest for what completed")

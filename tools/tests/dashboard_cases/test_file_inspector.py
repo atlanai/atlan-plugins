@@ -50,6 +50,7 @@ class FileInventory(unittest.TestCase):
                         [], 2, stderr='private index error')) as run:
                 result = module.inspect(path)
                 command = run.call_args.args[0]
+                self.assertIn('--offline', command)
                 self.assertEqual(command[command.index('--extra') + 1], 'pbix')
                 self.assertIn(str(path.absolute()), command)
                 self.assertEqual(result['binary_status'], 'runtime_start_failed')
@@ -60,6 +61,24 @@ class FileInventory(unittest.TestCase):
                     archive.writestr('DataModelSchema', json.dumps({'model': {'tables': []}}))
                 self.assertTrue(module.inspect(path)['model_metadata_available'])
                 run.assert_called_once()
+
+    def test_uncached_binary_reader_keeps_pages_and_points_to_setup_without_retry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'example report.pbix'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('DataModel', b'binary marker')
+                archive.writestr('Report/Layout', '{"sections":[{"name":"Overview"}]}')
+            failed = module.subprocess.CompletedProcess([], 1, stderr='Network connectivity is disabled: private index')
+            with mock.patch.object(module.locked_runtime.shutil, 'which', return_value='/usr/bin/uv'), \
+                    mock.patch.object(module.subprocess, 'run', return_value=failed) as run:
+                result = module.inspect(path)
+            run.assert_called_once()
+            self.assertIn('--offline', run.call_args.args[0])
+            self.assertEqual(result['binary_status'], 'runtime_network')
+            self.assertIn('Power BI files (.pbix). Type /analytics-agent:setup,', result['next_step'])
+            self.assertNotIn('private index', json.dumps(result))
+            self.assertEqual(result['pages'][0]['name'], 'Overview')
+            self.assertFalse(result['model_metadata_available'])
 
     def test_incomplete_bundle_never_launches_a_decoder(self):
         with tempfile.TemporaryDirectory() as folder:

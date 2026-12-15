@@ -127,7 +127,7 @@ def blocker_for(why: str, *, route: str, kind: str | None, item_id: str | None,
                     effect="partial" if fetched else "not_read",
                     did_instead=("exported the report's .pbix and read it instead"
                                  if fetched else
-                                 "tried the item's file download; it was not available"))
+                                 "left this definition out of the extract"))
     if status == 401:
         return make("no_access_to_item", what,
                     "a workspace role on the item's workspace, or Build permission on the "

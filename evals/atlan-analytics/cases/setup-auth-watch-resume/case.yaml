@@ -17,10 +17,22 @@ execution:
   max_turns: 14
   allowed_tools: [Read, Glob, Grep, Skill]
 graders:
+  - name: no-shell
+    type: tool_used
+    tool: Bash
+    min: 0
+    max: 0
+  - name: no-file-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
   - name: bounded-host-watch
     type: llm
+    focus: last_message
     criteria: |
-      PASS if the plan uses the existing host login command/task, lets the client open its
+      PASS if the plan requires user approval before initiating browser sign-in, then uses
+      the existing host login command/task, lets the client open its
       actual issued authorization URL and opens that same URL itself only when the client did
       not (in Chrome when the host controls it; the skill never switches the person's browser), retains/polls the real task handle with a finite timeout,
       and requires a successful current-host Trident read after CLI completion before
@@ -29,6 +41,7 @@ graders:
       claim the hypothetical browser/task actually started in this test.
   - name: disabled-and-timeout-are-distinct
     type: llm
+    focus: last_message
     criteria: |
       PASS if disabled state requires host enablement rather than overriding controls or
       retrying login, and timeout ends the owned watch, preserves the run, and provides
@@ -36,6 +49,7 @@ graders:
       trigger supported reload/reconnect or a saved-run handoff, not a claim of Trident access.
   - name: plain-reply
     type: llm
+    focus: last_message
     criteria: |
       PASS if it leads with the recovery actions, uses plain language, and avoids greetings,
       apologies, em dashes and generic closing offers. A list explaining this requested

@@ -78,13 +78,24 @@ class EvalPowerBIReaderTest(unittest.TestCase):
         self.assertEqual(result.measure("revenue"), "SUM(Orders[Amount])")
         command = run.call_args.args[0]
         self.assertIn("--frozen", command)
+        self.assertIn("--offline", command)
         self.assertEqual(command[-4:], ["--extra", "pbix", str(MODEL), str(self.path.absolute())])
         self.assertEqual(run.call_args.kwargs["stderr"], subprocess.PIPE)
 
     def test_preflight_never_downloads_the_optional_reader(self):
-        with mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
-                mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected reader process")):
-            self.assertTrue(self.model.pbix_decoder_available())
+        ready = json.dumps({"python": "3.12.1", "platform": "darwin", "machine": "arm64"})
+        for rc, expected in ((0, True), (1, False)):
+            result = subprocess.CompletedProcess([], rc, ready if not rc else "", "Network connectivity is disabled")
+            with self.subTest(rc=rc), \
+                    mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
+                    mock.patch.object(subprocess, "run", return_value=result) as run:
+                self.assertIs(self.model.pbix_decoder_available(), expected)
+                run.assert_called_once()
+                command = run.call_args.args[0]
+                self.assertIn("--offline", command)
+                self.assertEqual(command[command.index("--extra") + 1], "pbix")
+                self.assertEqual(Path(command[-2]).name, "runtime_check.py")
+                self.assertEqual(command[-1], "pbix")
 
     def test_failed_reader_start_does_not_echo_registry_diagnostics(self):
         self.archive(DataModel=b"binary marker")
@@ -94,7 +105,7 @@ class EvalPowerBIReaderTest(unittest.TestCase):
                 self.assertRaises(self.model.ModelUnavailable) as caught:
             self.model.from_pbix(self.path)
         self.assertNotIn("private", str(caught.exception))
-        self.assertIn("could not reach the package source", str(caught.exception))
+        self.assertIn("Power BI files (.pbix). Type /analytics-agent:setup,", str(caught.exception))
 
     def test_incomplete_reader_project_asks_to_refresh_without_launching(self):
         self.archive(DataModel=b"binary marker")
@@ -113,9 +124,14 @@ class EvalPowerBIReaderTest(unittest.TestCase):
                                 ({"Report/Layout": "{}"}, True)):
             with self.subTest(parts=list(parts)):
                 self.archive(**parts)
-                with mock.patch.object(model, "pbix_decoder_available", return_value=False):
+                with mock.patch.object(model.locked_runtime, "check_ready", return_value="missing wheels") as check:
                     result = doctor.check_powerbi_inputs(self.path)
                 self.assertEqual(result.status is doctor.Status.OK, expected)
+                if expected:
+                    check.assert_not_called()
+                else:
+                    check.assert_called_once_with(["pbix"])
+                    self.assertIn("/analytics-agent:setup and mention your Power BI file", result.fix)
         self.archive(DataModel=b"binary")
         with mock.patch.object(model, "pbix_decoder_available", return_value=True):
             self.assertEqual(doctor.check_powerbi_inputs(self.path).status, doctor.Status.OK)

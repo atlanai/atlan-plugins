@@ -595,6 +595,7 @@ class Helper(unittest.TestCase):
         # context on this machine was still asked which workspace should hold it.
         self.assertIn('Ask it alone, with no other question in the same card', asked['next'])
         self.assertIn('"Keep it on this machine" never gets one', asked['next'])
+        self.assertIn('Neither choice approves a write', asked['next'])
         widget = self.project('visual', 'build', '--widget')
         self.assertTrue(widget.startswith('<style>'), 'a widget host draws the card as it happens')
 

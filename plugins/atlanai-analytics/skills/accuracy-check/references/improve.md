@@ -36,7 +36,8 @@ failed and, when the set gave a note, the question's `question_spec` in
   period that moves with the calendar and the trusted SQL fixes its dates, the question is wrong:
   write a redraft whose why says the period is relative. It changes nothing in the context.
 - **Write them** with `ACC fixes --evals <evals-run> --file <a JSON list>` (`--help` gives the
-  shape), the one that turns the most misses first. It checks each against the run's metrics as the
+  shape), the one that turns the most misses first. For context in Atlan add
+  `--workspace "<workspace name>"`. It checks each against the run's metrics as the
   edit will (a refusal names the fix and the error: correct it and write them again), writes
   `<evals-run>/fixes.json` and returns `ask`, "Which fixes should I apply?": ask it as one
   multiple-choice native question, as it is, with nothing after its options. A caller with its own
@@ -44,8 +45,10 @@ failed and, when the set gave a note, the question's `question_spec` in
 
 ## Apply the picked fixes
 
-A question marked to reword stays in the set and in the score until its wording changes; say so
-in one line beside the next score. With nothing ticked, or Keep the score, end the check as usual.
+Work through only the fixes picked, in order. A pick allows local edits and testing. Ask for
+separate approval before filing a published metric fix in Atlan Trident. A question marked to
+reword stays in the set and in the score until its wording changes; say so in one line beside
+the next score. With nothing ticked, or Keep the score, end the check as usual.
 Never raise saved queries with the person.
 
 - **Context on this machine:** run `EDIT --evals <evals-run> --fix <n>` for each picked fix n, in order, as
@@ -54,8 +57,7 @@ Never raise saved queries with the person.
   A `next` of kind `judgement` (no number the check sees moved) asks you to check the change addresses the
   miss: say so in one line, or go back to the fixes card. A failing check keeps the old rule and is refused with its way
   on in `next`: do that, never the same edit again.
-  The fixes ticked are the yes through the next score. Test the same questions again and ask
-  nothing more until the score.
+  Test the same questions again and ask nothing more until the score.
 - **Published metrics in Atlan Trident:** for each picked metric fix, use
   `/analytics-agent:metrics-generation propose` and its workflow for a published metric. Use the
   registered agent's Atlan Trident session that read the metric. If the check ran only in this
