@@ -313,7 +313,9 @@ scope, not clean-up, and stays optional.
 the derived table the statement reads from: the BI tool's own query steps keep only those rows
 of the table (a Power Query step that drops staff orders, say). No report chose it, and the
 table the business sees has no other rows, so every metric over the statement keeps it in
-`mandatory_filters`. X1 refuses an answer whose metric leaves one out.
+`mandatory_filters`. X1 refuses an answer whose metric leaves one out. The one exception is a
+date window (`sales_month BETWEEN '2025-01-01' AND '2025-11-30'`): periods move, so it goes in
+`optional_filters`, and X1 refuses it in `mandatory_filters`.
 
 ## Dimensions
 

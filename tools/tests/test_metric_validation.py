@@ -86,6 +86,66 @@ class MetricValidation(unittest.TestCase):
             self.assertEqual(db.execute(f'SELECT {formula} FROM {source}').fetchall(), [(100,)])
             self.assertIsNone(checks.sum_over_output('SUM(missing)', 'SELECT sales FROM accounts', 'duckdb'))
 
+    def _x1(self, metric):
+        """Run X1's ingest on one answer over a statement whose derived table keeps a date
+        window and a status filter, and return the refusal text, or '' when it is accepted."""
+        from types import SimpleNamespace
+
+        sql = ("SELECT ROUND(AVG(monthly_rev), 2) FROM (SELECT sales_month, SUM(revenue) AS monthly_rev "
+               "FROM store_revenue WHERE sales_month BETWEEN '2025-01-01' AND '2025-11-30' "
+               "AND status = 'complete' GROUP BY sales_month)")
+        objects = [{'vq_id': 'window', 'sql': sql, 'tables': ['store_revenue'], 'filters': [
+            {'in_source': True, 'column': 'sales_month', 'op': 'between',
+             'value': "'2025-01-01' AND '2025-11-30'"},
+            {'in_source': True, 'column': 'status', 'op': '=', 'value': "'complete'"}]}]
+
+        class Context:
+            def __init__(self, run):
+                self.run = run
+                self.args = SimpleNamespace(answers=[str(run / 'answer.json')])
+
+            def read(self, *_):
+                return {'dialect': 'duckdb', 'objects': objects}
+
+            def write(self, *_):
+                pass
+
+            def authored(self, *_args, **_kwargs):
+                pass
+
+            def note_input_path(self, *_args):
+                pass
+
+            def count(self, **_):
+                pass
+
+            def say(self, *_):
+                pass
+
+        base = {'name': 'Average Monthly Revenue', 'expression': 'ROUND(AVG(monthly_rev), 2)',
+                'entity': 'store_revenue', 'why_a_metric': 'The monthly run rate.', 'aggregation': 'avg'}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'answer.json').write_text(json.dumps({'statements': [
+                {'vq_id': 'window', 'verdict': 'metrics', 'metrics': [{**base, **metric}]}]}))
+            try:
+                x1_propose._ingest(Context(root))
+            except SystemExit as refused:
+                return str(refused)
+        return ''
+
+    def test_x1_takes_a_source_date_window_as_optional(self):
+        # The statement's date window cannot be both mandatory (source filter) and not mandatory
+        # (date literal): a date window goes in optional_filters, every other source filter stays
+        # mandatory.
+        window = "sales_month BETWEEN '2025-01-01' AND '2025-11-30'"
+        status = "status = 'complete'"
+        self.assertNotIn('failed validation', self._x1(
+            {'mandatory_filters': [status], 'optional_filters': [window]}))
+        self.assertIn('date literal', self._x1({'mandatory_filters': [status, window]}))
+        self.assertIn('Put it in `optional_filters`', self._x1({'mandatory_filters': [status]}))
+        self.assertIn('leaves out the source filter status', self._x1({'optional_filters': [window]}))
+
     def test_source_aliases_are_visible_only_in_their_own_scope(self):
         bracketed = '(a acc JOIN b u ON acc.id = u.id)'
         union = '((SELECT id FROM a) UNION ALL (SELECT id FROM b)) acc'
