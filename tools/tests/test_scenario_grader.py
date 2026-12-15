@@ -269,7 +269,7 @@ CASES = [
     # main, run sc-main: every option as '- **Label**:'
     ('questions-from-cards-as-designed', 'cards-as-bullets', {'run': 'sc-main (main, 2026-12-02)', 'setup': {'question_tool': False},
          'turn': 1,
-         'shown': ['Which demo should I build?',
+         'shown': ['Try it first on a made-up firm\'s data, or on your own?',
                    '- **Fixit & Co.**: I build a job profit agent for a made-up building firm from its Power BI '
                    'dashboard. It tells you which jobs lost money and why. About 15 minutes.',
                    '- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm from its Tableau '
@@ -345,7 +345,7 @@ CASES = [
     # design: with a question tool, a question printed as text cannot be clicked (main, sc-main: the picker as bullets)
     ('questions-from-cards-as-designed', 'printed-not-asked', {'reconstructed': True,
          'turn': 1,
-         'shown': ['Which demo should I build?', '- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm.']},
+         'shown': ['Try it first on a made-up firm\'s data, or on your own?', '- **Ticketfuddle**: I build a ticket fees agent for a made-up ticketing firm.']},
      'rule "as the host shows": asked in plain text, not through the tool'),
     # PR #240: Ticketfuddle never reached its first question
     ('expected-sequence-followed', 'stops-before-first-question', {'reconstructed': True, 'turn': 4, 'shown': ['Your ticket fees agent is built, in 6 min.']},
@@ -1331,7 +1331,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                            {'type': 'item.completed', 'item': {'id': f'c{n}{i}', 'type': 'command_execution',
                                                                'command': 'python3 toolkit.py job state', 'exit_code': 0,
                                                                'aggregated_output': '{}'}}]
-            events.append({'type': 'item.completed', 'item': {'id': f'b{n}', 'type': 'agent_message', 'text': 'Which demo should I build?'}})
+            events.append({'type': 'item.completed', 'item': {'id': f'b{n}', 'type': 'agent_message', 'text': 'Try it first on a made-up firm\'s data, or on your own?'}})
             (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
             (run / f'turn{n}.json').write_text('{}')
         return {r['id']: r for r in grade.grade(copy.deepcopy(self.spec), run, ROOT / 'plugins').rows}['own-words-follow-voice']
@@ -1391,7 +1391,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
                         {'type': 'item.completed', 'item': {'id': 'm', 'type': 'agent_message', 'text': line}},
                         {'type': 'item.completed', 'item': {'id': 'c', 'type': 'command_execution', 'exit_code': 0,
                                                             'command': 'python3 toolkit.py job state', 'aggregated_output': '{}'}}]
-                    events.append({'type': 'item.completed', 'item': {'id': 'b', 'type': 'agent_message', 'text': 'Which demo should I build?'}})
+                    events.append({'type': 'item.completed', 'item': {'id': 'b', 'type': 'agent_message', 'text': 'Try it first on a made-up firm\'s data, or on your own?'}})
                     (run / f'turn{n}.events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
                     (run / f'turn{n}.json').write_text('{}')
                 row = {r['id']: r for r in grade.grade(copy.deepcopy(self.spec), run, ROOT / 'plugins').rows}['own-words-follow-voice']
@@ -1413,7 +1413,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         score = lines + self.SCORE_ASKS
         say = lambda i, text: {'type': 'item.completed', 'item': {'id': f'm{i}', 'type': 'agent_message', 'text': text}}  # noqa: E731
         for n in range(1, 9):
-            events = [say(0, 'Which demo should I build?')] if n < 8 else [
+            events = [say(0, 'Try it first on a made-up firm\'s data, or on your own?')] if n < 8 else [
                 say(0, "I'll test all eight questions with metrics and with column names only."),
                 say(1, 'The test is underway. You can follow each question here: http://127.0.0.1:1/#l=tests'),
                 {'type': 'item.completed', 'item': {'id': 'c1', 'type': 'command_execution', 'exit_code': 0,
@@ -1482,7 +1482,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         run_cmd = lambda i, command, out: {'type': 'item.completed', 'item': {  # noqa: E731
             'id': f'c{i}', 'type': 'command_execution', 'exit_code': 0, 'command': command, 'aggregated_output': out}}
         for n in range(1, 9):
-            events = [say(0, 'Which demo should I build?')] if n < 8 else [
+            events = [say(0, 'Try it first on a made-up firm\'s data, or on your own?')] if n < 8 else [
                 say(0, "I'll test all eight questions with metrics and with column names only."),
                 run_cmd(1, f"/bin/zsh -lc \"python3 accuracy.py result --evals '{ev}' --out '{ev}/result.json'\"",
                         json.dumps({'status': 'ok', 'file': f'{ev}/result.json'})),
@@ -1965,7 +1965,7 @@ class CodexRunsReadAsTurns(unittest.TestCase):
             run = Path(tmp)
             (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
             events = [{'type': 'thread.started', 'thread_id': 't1'},
-                      {'type': 'item.completed', 'item': {'id': 'i0', 'type': 'agent_message', 'text': 'Which demo should I build?'}},
+                      {'type': 'item.completed', 'item': {'id': 'i0', 'type': 'agent_message', 'text': 'Try it first on a made-up firm\'s data, or on your own?'}},
                       {'type': 'item.completed', 'item': {'id': 'i1', 'type': 'command_execution', 'command': "zsh -lc 'python3 toolkit.py visual next'",
                                                           'aggregated_output': "toolkit.py: error: argument noun: invalid choice: 'visual'", 'exit_code': 2}},
                       {'type': 'item.completed', 'item': {'id': 'i2', 'type': 'todo_list', 'items': [{'text': 'Load the demo data', 'completed': True}]}},
@@ -1974,7 +1974,7 @@ class CodexRunsReadAsTurns(unittest.TestCase):
             (run / 'turn1.json').write_text(json.dumps({'session_id': 't1', 'duration_ms': 9000,
                                                         'usage': {'input_tokens': 40, 'cache_read_input_tokens': 60, 'output_tokens': 5}}))
             t = codex_runs.turns(run, ['Give me the demo.'])[0]
-        self.assertEqual(t['shown'], 'Which demo should I build?')
+        self.assertEqual(t['shown'], 'Try it first on a made-up firm\'s data, or on your own?')
         self.assertEqual(t['calls'][0]['input']['command'], "zsh -lc 'python3 toolkit.py visual next'")
         self.assertTrue(t['results'][0]['is_error'])
         self.assertEqual(t['calls'][1]['input']['items'][0], {'content': 'Load the demo data', 'status': 'completed'})
