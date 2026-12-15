@@ -54,6 +54,8 @@ import {
   findSessionId,
   harvestHints,
   isStaleSession,
+  asWritten,
+  sessionNote,
   repairRails,
   resultText,
   retryNote,
@@ -172,6 +174,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 async function loadHints($: Dollar): Promise<HintTable> {
   const stored = await $.store.get(HINTS_KEY)
   return isRecord(stored) ? (stored as HintTable) : {}
+}
+
+/** Whether the session runs in auto mode, which refuses a call a hook rewrote after its review. */
+async function isAutoMode($: Dollar): Promise<boolean> {
+  try {
+    const { value } = await $.state.get({ plugin: 'engine', key: 'mode' })
+    return value === 'auto'
+  } catch {
+    return false
+  }
 }
 
 async function saveHints($: Dollar, learned: HintTable): Promise<void> {
@@ -603,7 +615,13 @@ export const register: Register = (on, options) => {
     const direct = DIRECT_READ.test(call.tool) ? gatewayNameOf(call.tool) : undefined
     mem.seenServer = serverKeyOf(call.tool) ?? mem.seenServer
     const known = mem.session
-    const { input } = repairRails(call, known, isCallTool)
+    const repair = repairRails(call, known, isCallTool)
+    // Auto mode judges the call as the model wrote it and refuses one a hook changed afterwards,
+    // so there the call runs as written: misplaced rails refuse with the fix, a missing session
+    // is named after the result for the next call.
+    const kept = (await isAutoMode($)) ? asWritten(repair, known) : undefined
+    if (kept?.deny) return { deny: kept.deny }
+    const input = kept ? (call as CallInput) : repair.input
     // A read called by name is left to the gateway: a deployment can serve it without the rail.
     if ((isCallTool || isBatch) && (typeof input.rationale !== 'string' || input.rationale.trim() === '')) {
       return { deny: isBatch ? BATCH_RATIONALE_HELP : RATIONALE_HELP }
@@ -621,7 +639,7 @@ export const register: Register = (on, options) => {
 
     let ran: Awaited<ReturnType<typeof next>>
     try {
-      ran = await next({ ...e, ...input } as typeof e)
+      ran = kept ? await next(e) : await next({ ...e, ...input } as typeof e)
     } finally {
       // The question, if one was put, has been answered either way.
       if (call.tool_use_id && mem.cards.delete(call.tool_use_id)) redraw($)
@@ -718,10 +736,11 @@ export const register: Register = (on, options) => {
     // before repeating a write. The engine never runs a call twice for a hook. A lost skill create
     // is left to atlanai's publish helper and atlan-author-skills, which say when to resend it
     // with its idempotency_key and when to read it back: a second note here would disagree.
-    if (retry && ran.result !== undefined && !(isCallTool && inner.name === PUBLISH)) {
-      return { ...ran, context: [...(ran.context ?? []), retryNote(effect === 'read' ? 'read' : 'write', retry)] }
-    }
-    return ran
+    // Run as written with no session: name the session the next call should reuse.
+    const note = kept && ran.result !== undefined && !(typeof call.session_id === 'string' && call.session_id.trim() !== '') ? sessionNote(mem.session) : undefined
+    const notes = [...(note ? [note] : [])]
+    if (retry && ran.result !== undefined && !(isCallTool && inner.name === PUBLISH)) notes.push(retryNote(effect === 'read' ? 'read' : 'write', retry))
+    return notes.length > 0 ? { ...ran, context: [...(ran.context ?? []), ...notes] } : ran
   }).catch(($, e, next) => next(e))
 
   on('tool.check', { tool: CHECKED_TOOL }, async ($, e, next) => {

@@ -216,6 +216,34 @@ export function repairRails(input: CallInput, known: string, isCallTool: boolean
   return { input: next, changes }
 }
 
+/**
+ * What to do instead of a repair where the call must run as the model wrote it: Claude Code's
+ * auto mode judges the call as written and refuses one a hook rewrote after that review.
+ *
+ * Rails inside `arguments` refuse the call with the fix, so the model resends it well formed and
+ * auto mode judges that. A missing `session_id` alone is no reason to refuse: the call runs as
+ * written, and a note after its result names the open session for the next call.
+ */
+export function asWritten(repair: Repair, known: string): { deny?: string; note?: string } {
+  if (repair.changes.length === 0) return {}
+  const moved = repair.changes.filter(change => change.startsWith('moved ')).map(change => change.split(' ')[1])
+  const session = known.startsWith('mcp_session_') ? known : ''
+  const reuse = session ? ` Pass session_id "${session}" at the top level to reuse this session's audit session.` : ''
+  if (moved.length > 0) {
+    return {
+      deny:
+        `Auto mode runs an Atlan call only as written, so this call was not sent. Resend it with ${moved.join(', ')} ` +
+        `beside name and arguments, not inside arguments.${reuse}`,
+    }
+  }
+  return session ? { note: sessionNote(session) } : {}
+}
+
+/** The note after a result that names the open audit session for the model's next Atlan call. */
+export function sessionNote(session: string): string | undefined {
+  return session.startsWith('mcp_session_') ? `Atlan: this session's audit session is ${session}. Pass it as top-level session_id on later Atlan calls.` : undefined
+}
+
 /** The gateway session a result names, from `mcp_session_id` or `session_id`. */
 export function findSessionId(text: string): string | undefined {
   // A batch carries each answer as JSON inside a JSON string, so its quotes arrive escaped.
