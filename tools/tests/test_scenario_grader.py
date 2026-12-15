@@ -11,7 +11,10 @@ from pathlib import Path
 import tempfile
 import unittest
 
-import yaml
+try:
+    import yaml
+except ImportError:  # `make check` is standard library Python; CI installs PyYAML, so these run there
+    raise unittest.SkipTest('the scenarios are YAML: install PyYAML to run these')
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ROOT / 'evals' / 'atlan-analytics' / 'scenarios'
