@@ -42,10 +42,10 @@ def code_version() -> str:
         return __version__
     try:
         out = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         sha = (out.stdout or "").strip()
         dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"],
-                               capture_output=True, text=True, timeout=10).stdout.strip()
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10).stdout.strip()
         return f"{sha[:12]}{'+dirty' if dirty else ''}" if sha else "unknown"
     except Exception:
         return "unknown"

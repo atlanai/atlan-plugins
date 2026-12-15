@@ -143,7 +143,7 @@ def execute(config, sql, parameters):
         from .snowflake_discovery import environment, profile_home
         options['env']=environment(profile_home(config))
     try:
-        run=subprocess.run(command(config), input=script, capture_output=True, text=True, timeout=120, **options)
+        run=subprocess.run(command(config), input=script, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120, **options)
     except subprocess.TimeoutExpired:
         raise ConnectionPaused('Snowflake operation timed out; the warehouse checks are paused. A timeout does not prove the login expired. Resolve the connection or query timeout, then explicitly reconnect once.') from None
     except OSError:

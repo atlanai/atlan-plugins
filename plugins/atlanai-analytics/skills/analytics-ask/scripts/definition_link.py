@@ -41,7 +41,7 @@ class CliReadError(ValueError):
 def _cli_json(arguments):
     """Let the approved CLI own authentication; retain only selected public metadata."""
     try:
-        result = subprocess.run(["atlanai", *arguments], capture_output=True, text=True,
+        result = subprocess.run(["atlanai", *arguments], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                 timeout=30, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ValueError("The Atlan CLI isn't installed or isn't responding.") from exc

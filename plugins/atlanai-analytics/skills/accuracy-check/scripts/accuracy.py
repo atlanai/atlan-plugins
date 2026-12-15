@@ -296,7 +296,7 @@ def _runs(ev: pathlib.Path) -> list:
 
 def _score(ev: pathlib.Path, variant: str) -> dict:
     out = subprocess.run([sys.executable, str(HARNESS), "summary", "--dir", str(ev), "--variant", variant],
-                         capture_output=True, text=True)
+                         capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         s = json.loads(out.stdout)
     except json.JSONDecodeError:
@@ -316,7 +316,7 @@ def _compare(ev: pathlib.Path, after: str) -> dict:
     """The before-and-after comparison: column names only against the context, on the same questions, with the
     result's numbers (`result`) and a widget (`widget`)."""
     out = subprocess.run([sys.executable, str(HARNESS), "before-after", "--dir", str(ev),
-                          "--before", "raw", "--after", after], capture_output=True, text=True)
+                          "--before", "raw", "--after", after], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         got = json.loads(out.stdout)
     except json.JSONDecodeError:
@@ -402,7 +402,7 @@ def job_here(ev: pathlib.Path):
 
 def report(ev: pathlib.Path) -> dict:
     """`EVAL report`'s result for the check's last run, or {}."""
-    out = subprocess.run([sys.executable, str(HARNESS), "report", "--dir", str(ev)], capture_output=True, text=True)
+    out = subprocess.run([sys.executable, str(HARNESS), "report", "--dir", str(ev)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         got = json.loads(out.stdout)
     except json.JSONDecodeError:

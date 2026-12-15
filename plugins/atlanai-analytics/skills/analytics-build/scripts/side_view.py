@@ -224,7 +224,7 @@ def show_card(run, kind, data=None, *, questions_dir=None):
         cmd.append('--widget')
     try:
         done = subprocess.run(cmd + (['--input', '-'] if data else []), input=json.dumps(data) if data else None,
-                              capture_output=True, text=True, timeout=90)
+                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=90)
     except (OSError, subprocess.SubprocessError):
         return ''
     if done.returncode:
@@ -293,7 +293,7 @@ def show_due(run, engine_dir=None, limit=4):
             cmd.append('--widget')
         try:
             done = subprocess.run(cmd + (['--engine-dir', str(engine_dir)] if engine_dir else []),
-                                  capture_output=True, text=True, timeout=90)
+                                  capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=90)
         except (OSError, subprocess.SubprocessError):
             break
         text = (done.stdout or '').strip()

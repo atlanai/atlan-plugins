@@ -110,7 +110,9 @@ class Service:
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix='.pending-')
         try:
             with os.fdopen(fd, 'wb') as out:
-                os.fchmod(out.fileno(), 0o600)
+                if hasattr(os, 'fchmod'):
+                    # Windows has no fchmod: the file keeps the folder's own access.
+                    os.fchmod(out.fileno(), 0o600)
                 out.write(data)
             os.replace(tmp, path)
         finally:

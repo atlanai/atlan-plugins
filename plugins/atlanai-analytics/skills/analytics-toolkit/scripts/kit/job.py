@@ -26,7 +26,7 @@ def call(cmd):
     """Run a helper script, writing no bytecode: its finished process."""
     # ATLAN_ANALYTICS_DRIVER: the engine's steps hand their chips over through `metrics step`, never `visual next`.
     env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'ATLAN_ANALYTICS_DRIVER': 'toolkit'}
-    return subprocess.run([sys.executable] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
+    return subprocess.run([sys.executable] + [str(c) for c in cmd], capture_output=True, text=True, encoding='utf-8', errors='replace', env=env)
 
 
 def child_refusal(result, fallback):
@@ -72,8 +72,11 @@ def setup_runtime(runtime):
 
 # ---------- the job record: the flow, the picks and the run, in the working folder ----------
 
+# The command the person's shell runs: Windows has no python3, so name this version through its py launcher.
+PYTHON = f'py -{sys.version_info[0]}.{sys.version_info[1]}' if sys.platform == 'win32' else 'python3'
+
 # The exact command that runs this toolkit, for a move that names one (toolkit.py's results carry it as `toolkit`).
-TOOLKIT = f'python3 "{(Path(__file__).resolve().parents[1] / "toolkit.py")}"'
+TOOLKIT = f'{PYTHON} "{(Path(__file__).resolve().parents[1] / "toolkit.py")}"'
 
 
 def jobs_dir(folder):

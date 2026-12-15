@@ -91,7 +91,7 @@ def run_case(host, context, question, out, instructions=""):
         started = time.monotonic()
         # Codex writes its final schema-bound response to raw_answer. Claude returns its
         # final result as one JSON envelope on stdout. Neither runner needs an event log.
-        result = subprocess.run(args, input=prompt, text=True, cwd=folder, env=env,
+        result = subprocess.run(args, input=prompt, text=True, encoding="utf-8", errors="replace", cwd=folder, env=env,
                                 stdout=subprocess.PIPE if host == "claude" else subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, timeout=240, check=False)
         elapsed = round(time.monotonic() - started, 3)
