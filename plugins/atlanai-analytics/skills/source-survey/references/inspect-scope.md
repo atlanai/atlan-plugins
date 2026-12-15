@@ -9,7 +9,10 @@ command with `--workspace "<working-directory>"`. An explicit `--run-dir` wins. 
 permitted cache can be supplied as `--permitted-cache`. Only when the host already permits it,
 `--home-permitted` selects `~/.atlan/analytics/runs/<opaque-id>/`. Otherwise the default is a
 private `.atlan-analytics/<opaque-id>/` in the current workspace. The resolver creates nothing.
-Preserve existing run locations; do not change host permissions or read credential config.
+Preserve existing run locations. Do not change host permissions or read credential config.
+Use only the selected sources. State the service and data before an external read.
+Ask first before any command that may start sign-in, or a change of account, route or
+scope. Only the person can make those choices. A calling flow handles any missing choice.
 
 - **Repository link:** reuse a matching local checkout, or clone the exact requested repo into
   an unused working directory using existing Git authentication. Do not execute its setup scripts.
@@ -21,7 +24,7 @@ Preserve existing run locations; do not change host permissions or read credenti
 - **A BI service link whose model holds the measures** (a Power BI report, a Tableau
   workbook): the measure formulas are in the model, not on the page. A page read or a
   metadata query (`INFO.VIEW.MEASURES`) returns names without expressions for most roles.
-  Get the definition files, in this order:
+  Use the selected route for the definition files:
   1. the engine's own reader for that service (`powerbi`, `tableau` features), signed in as
      the person: for Power BI the `powerbi-fabric` plug with `with_model: true`, which signs in
      through the person's browser (PKCE) where one can open, else by device code, as
@@ -37,13 +40,11 @@ Preserve existing run locations; do not change host permissions or read credenti
      feature. Ask first: "This file holds your report's data as well. Reading it copies those
      rows to this machine. Go ahead?"
 
-  A **Tableau workbook link** takes another order, because Tableau has no sign-in a tool can
-  start for the person: (1) the person's signed-in browser downloads the workbook and every
+  For a **Tableau workbook link**, the available routes are (1) the person's signed-in browser downloads the workbook and every
   published data source it uses; (2) the `tableau-cloud` plug with a Personal Access Token
   the person created; (3) the plug with `TABLEAU_USERNAME` and `TABLEAU_PASSWORD`. A published
-  data source that will not download is located from its lineage page instead, as
-  [the dashboard routes](../../metrics-generation/references/dashboard-agent.md) say, with no
-  question. Only one that neither route reaches leaves its sheets without SQL: say "Your
+  data source that will not download can be located with approval via its lineage page, as
+  [the dashboard routes](../../metrics-generation/references/dashboard-agent.md) say. Only one that neither route reaches leaves its sheets without SQL: say "Your
   workbook uses data sources I couldn't locate: <names>. Sheets that use them have no SQL yet."
 
   Never carry a definition through chat or page text: page readers cap output and collapse
@@ -52,8 +53,8 @@ Preserve existing run locations; do not change host permissions or read credenti
 
 For downloads, announce the necessary acquisition once: "To read your dashboard's formulas, I'll
 download its definition file once, into a private folder here." A request to use the source covers
-necessary acquisition within its scope; host/provider approval still applies. Do not add a
-second plugin permission question. If a page-only request needs a broader full-model download,
+necessary acquisition within its scope. Respect host and provider permissions and ask
+before starting sign-in. If a page-only request needs a broader full-model download,
 ask "You asked about one page, but its formulas are only in the full model file. Can I download
 the whole model?" and resolve the missing scope authorization first. Never export more
 data simply to obtain page names. If decoding requires a full authorized export, acquire it
@@ -80,8 +81,8 @@ Distinguish inputs as sample data, ready to use, needs your review, held back or
 read; keep filenames
 and diagnostics in details. Models provide declared definitions; relevant query
 history adds actual query patterns, dimensions, joins and missing measures. A data extract is
-an executor/schema source, not a replacement for available history. Reuse already released
-workspace context early when the destination is known.
+an executor/schema source, not a replacement for available history. Use released workspace context only for an
+approved Atlan lookup.
 
 Refresh [the checklist](../../analytics-build/references/setup/checklist.md) so the survey step shows its source count before the build starts.
 The caller owns the conversation: `analytics-build` asks its opening questions before any
@@ -116,7 +117,7 @@ this order, each with what it adds and its scope:
 Leave out a level that has no buildable source, and say so in one clause, such as "No
 dashboard here, so this starts from past queries." The caller shows
 this list and decides whether to ask about it. A report is scoped whole, with
-`pages: ["all"]`, unless the person narrowed it in their own words. Query history is scoped
+`pages: ["all"]`, unless the person narrowed it in their own words. Only requested query history is scoped
 to the tables the report's measures are computed on, never the whole warehouse; leave out a
 shared lookup table (accounts, users, dates) when it alone would match most of the history.
 

@@ -136,7 +136,10 @@ class LocalProject(unittest.TestCase):
             problem = public_error(caught.exception)
             self.assertEqual(problem['code'], expected)
             self.assertNotIn('private', str(caught.exception) + json.dumps(problem))
-            if status in locked_runtime.FAILURES:
+            if status == 'runtime_network':
+                self.assertIn('Power BI files (.pbix). Type /analytics-agent:setup,', problem['next_action'])
+                self.assertIn('Power BI files (.pbix). Type /analytics-agent:setup,', str(caught.exception))
+            elif status in locked_runtime.FAILURES:
                 self.assertEqual(problem['next_action'], locked_runtime.FAILURES[status])
 
     def test_jsonl_intake_preserves_rows_for_the_engine(self):

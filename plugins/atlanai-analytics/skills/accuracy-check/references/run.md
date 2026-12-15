@@ -333,7 +333,7 @@ and stop. On each answer:
 | `other_pages`, `another_dashboard`, `a_dashboard` | Add the other pages, Add another dashboard, Add a dashboard | Build again from it with `analytics-build`, then check again on the same questions. |
 | `tables` | Name the tables your team uses | Ask which tables in plain chat, build again with them, then check again. |
 | `own_questions` | Add questions of your own | Ask in plain chat for each question and the SQL that gives its known answer (theirs, or a past query or tile they name). Write them as a set in `.atlan-analytics/evals/sets/` and test it as a set the person brought. |
-| `save` | Save this score to Atlan Trident | [Save the check](#save-to-atlan-trident), then close. Offered only with 5 questions or more. |
+| `save` | Review sharing in Atlan Trident | [Ask where to share](#save-to-atlan-trident), then close. Offered only with 5 questions or more. |
 | `done` | I'm done | Close. |
 
 Close is the last step: `PROJECT question close`, its message as it prints. A pick that builds
@@ -342,13 +342,25 @@ demo) asks that instead, as its flow says.
 
 ## Save to Atlan Trident
 
-Offered in [ask for more](#ask-for-more) when the set holds 5 questions or more, as "Save this
-score to Atlan Trident", "Save this score to Atlan Trident, so your team can see it." Never explain how the
-SQL is kept. The caller gives the workspace; with none given, `CHECK workspaces --from -`, with
-`registry__list_workspaces`'s result on stdin, gives the question and its options to ask (through the
-caller's card when it has one), never a question of your own. This skill registers nothing, and no agent is needed. Atlan
-holds a run without a subject: the set, each run and its scored answers are saved, and only the
-per-question sessions, which Atlan ties to an agent, are left out.
+Only **Review sharing in Atlan Trident** or an explicit request to share this check starts
+workspace selection. Do not check the connection or list workspaces to prepare the offer.
+Ask before opening sign-in. Pass the `registry__list_workspaces` result on stdin to
+`CHECK workspaces --from -`. Ask its full question and options unchanged, including **Keep it
+on this machine**. In the demo use `demo.check.score_workspace` with that result. Without a
+question tool, show the same text and options and wait.
+
+Only the person's explicit workspace choice on this card approves sending all current runs.
+If a caller already asked this card for this check, use that answer once. Never infer approval
+from a named workspace, the context's location, a prior save or permission to run the check.
+On decline or an unavailable workspace, keep the check here. With no clear answer, wait.
+In all these cases skip `EVAL init`, `EVAL publish` and all writes. A changed destination, new
+run or changed set needs a fresh choice.
+
+After approval, use the matching ID in `workspaces` in the original option order. The local
+option has no ID. Keep the same Atlan connection. If the check already has a different
+publication destination or any `publish` step names another workspace, stop before sending.
+Do not register an agent. Without an existing agent, skip the per-question
+session records. With one, those records contain question titles and status, no messages.
 
 1. `EVAL init --workspace-id <workspace>` records it on the eval folder. When the check's agent is
    already registered, add `--agent-id <id>` and its runs are listed under it.

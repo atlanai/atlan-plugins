@@ -14,7 +14,7 @@ class DecoderStartError(ValueError):
 
     def __init__(self, runtime_issue):
         self.runtime_issue = runtime_issue
-        super().__init__(locked_runtime.FAILURES.get(runtime_issue, locked_runtime.failure()))
+        super().__init__(locked_runtime.message(runtime_issue, features=['pbix']))
 
 
 def inspect_file(path, allow_report_only=False):

@@ -20,7 +20,7 @@ publication plan the person has not requested.
 For example:
 
 "I can't create a workspace. Your 3 metrics and 1 saved query stay stored on this machine.
-Create one in Atlan Trident, or ask your admin. Once it shows in your list, I'll save them there."
+Create one in Atlan Trident, or ask your admin. Once you select it, I'll show you what would be shared for approval."
 
 This is an explanation of capability, not evidence of a tool call or changed access.
 Do not claim a workspace was created, selected or refreshed during an explanation-only turn.
@@ -40,4 +40,5 @@ Do not imply that publishing is required to inspect or query a prepared local da
 
 Use the exact accessible workspace named by the person. Once the necessary access exists,
 resume from saved candidates with [reconciliation and publication](preview-publish.md).
-Selecting a destination does not erase earlier holds, source reviews or definition evidence.
+Selecting a destination permits preparing a plan only. Get approval before sending it.
+Keep earlier holds, source reviews and definition evidence.

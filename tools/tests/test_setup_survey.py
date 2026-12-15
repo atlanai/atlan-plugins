@@ -2,12 +2,16 @@
 sources listed without a run, a Snowflake connector result read as saved, and business labels
 told apart from people's names."""
 import argparse
+import contextlib
+import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / 'plugins/atlanai-analytics/skills/analytics-build/scripts'
@@ -19,6 +23,76 @@ from source_inventory import summarize  # noqa: E402
 
 
 class DiscoverTest(unittest.TestCase):
+    def test_home_ancestors_root_and_credential_folders_are_refused_before_enumeration(self):
+        import project
+
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d).resolve() / 'Users' / 'account'
+            home.mkdir(parents=True)
+            protected = [home / name for name in ('.ssh', '.AWS/profiles', '.config/gcloud/projects',
+                                                    '.dbt', 'Library/Keychains', 'api-secrets/files', 'credentials')]
+            for directory in protected:
+                directory.mkdir(parents=True)
+            with mock.patch.object(Path, 'home', return_value=home), \
+                    mock.patch.object(project, 'summarize') as listing:
+                for directory in (home, home.parent, home.parent.parent, Path(home.anchor), *protected):
+                    for choice in ('.', str(directory)):
+                        with self.subTest(directory=directory, choice=choice), contextlib.chdir(directory), \
+                                mock.patch.object(sys, 'argv', ['project.py', 'discover', '--workspace', choice]), \
+                                contextlib.redirect_stdout(io.StringIO()) as output:
+                            self.assertEqual(project.main(), 2)
+                            result = json.loads(output.getvalue())
+                            self.assertEqual(result['status'], 'blocked')
+                            self.assertIn('Choose a project folder', result['message'])
+                listing.assert_not_called()
+
+    def test_discover_accepts_worktrees_and_temporary_projects_and_skips_nested_profiles(self):
+        import project
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            home = root / 'Users' / 'account'
+            for folder in (home / '.codex/worktrees/project', home / 'tokenization/reports', root / 'private/tmp/project'):
+                (folder / 'gcloud').mkdir(parents=True)
+                (folder / 'gcloud' / 'profile.yaml').touch()
+                (folder / 'data.csv').touch()
+                with self.subTest(folder=folder), contextlib.chdir(folder), \
+                        mock.patch.object(Path, 'home', return_value=home), \
+                        mock.patch.object(sys, 'argv', ['project.py', 'discover', '--workspace', '.']), \
+                        contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(project.main(), 0)
+                    result = json.loads(output.getvalue())
+                    self.assertEqual(result['counts'], {'bi': 0, 'history': 0, 'data': 1})
+
+    def test_unreadable_nested_folder_marks_listing_partial_without_disclosing_its_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d).resolve()
+            (folder / 'restricted').mkdir()
+            hidden = folder / 'restricted' / 'private.csv'
+            hidden.touch()
+            (folder / 'visible.csv').touch()
+            scan = os.scandir
+            stat = Path.stat
+
+            def restricted(path):
+                if Path(path).name == 'restricted':
+                    raise PermissionError('restricted')
+                return scan(path)
+
+            def restricted_stat(path, **kwargs):
+                if path == hidden:
+                    raise PermissionError('restricted')
+                return stat(path, **kwargs)
+
+            for blocked in (mock.patch('os.scandir', side_effect=restricted),
+                            mock.patch.object(Path, 'stat', restricted_stat),
+                            mock.patch('source_inventory._plugin_files', side_effect=PermissionError('restricted'))):
+                with blocked:
+                    found = summarize(folder)
+                self.assertTrue(found['limited'])
+                self.assertEqual(found['counts'], {'bi': 0, 'history': 0, 'data': 1})
+                self.assertNotIn('restricted', json.dumps(found))
+
     def test_groups_sources_in_build_order_and_reads_no_contents(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -65,6 +139,18 @@ class DiscoverTest(unittest.TestCase):
             out = summarize(root)
             self.assertEqual([s['path'] for s in out['sources']['bi']], ['reports/sales.bim'])
             self.assertEqual(out['demo_files_skipped'], 2)
+
+    def test_cli_never_lists_an_implicit_working_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'hidden-source.csv'
+            path.write_text('id\n1\n')
+            for args in ([], ['--workspace', ''], ['--workspace', '   ']):
+                with self.subTest(args=args):
+                    run = subprocess.run([sys.executable, str(SCRIPTS / 'project.py'), 'discover', *args],
+                                         cwd=tmp, capture_output=True, text=True)
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertNotIn(path.name, run.stdout + run.stderr)
+                    self.assertEqual(list(Path(tmp).iterdir()), [path])
 
     def test_cli_needs_no_run_directory(self):
         with tempfile.TemporaryDirectory() as tmp:

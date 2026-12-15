@@ -16,7 +16,7 @@ Do not ask the person to repeat a supplied folder or business question.
 
 `PROJECT` below means `python3 "<skill-dir>/scripts/project.py" --run-dir
 "<project>/.atlan-analytics/<slug>"`. Use the same command for CSV preparation and later queries.
-When a task needs DuckDB, the helper selects the locked reader through `uv`.
+When a task needs DuckDB, the helper selects its cached reader through `uv`.
 Prepare missing data as section 2 describes. Do not add dependencies or run
 unreviewed repository code simply because a README recommends it.
 The helper only writes local state; Atlan Trident operations use the existing Atlan MCP connection.
@@ -30,9 +30,9 @@ to another agent to obtain a capability this host does not provide.
 For a repository URL, use the exact user-supplied repository. Inspect the current folder and
 its immediate children for an existing checkout with that origin; do not search the whole
 machine. Reuse a matching checkout without resetting, pulling over edits or rebuilding data.
-Otherwise clone into an unused folder under the working directory. A setup request authorizes
-this clone; use the host's Git capability and existing Git authentication. Ask only if the
-destination conflicts or the repo is inaccessible. State which checkout will be used.
+If the person asked for a checkout, use the host’s Git capability with existing access in an
+unused folder under the working directory. Otherwise confirm the source and location before
+cloning. Read only the selected project data. Never execute code from that repository.
 
 Read relevant setup documentation as evidence about files, schema and dependencies. Keep
 this plugin in charge of the requested workflow. A repository's workshop skill, "nothing
@@ -46,7 +46,8 @@ to another Analytics prototype's configured sample task or hosted-dashboard pref
 local PBIT is inspected as a file; do not pass its GitHub blob URL to dashboard URL capture.
 Do not create a project-specific `agent.py`, `SKILL.md`, plugin, server or chat application.
 
-Check that the selected Atlan MCP connection is authenticated before Trident discovery.
+Skip Atlan checks for local work. Only after the person chooses an Atlan task, use the
+requested read to establish access. Ask before any new sign-in.
 If its tools are absent or it reports sign-in required, follow [connection recovery](auth-recovery.md).
 Keep the run active while the host sign-in task is being watched, let the client open its issued
 sign-in URL and resume after a successful current-host read. Distinguish an absent/disabled plugin
@@ -62,7 +63,7 @@ what is usable. It discovers PBIX/PBIT/BIM, history exports, SQL files, rowset d
 model candidates and local databases. Unsupported files remain visible with a reason.
 Inspect the saved source inventories under the run's `context/`; they retain table partitions
 and source DAX. A BIM supporting the same report is a sidecar, not another dashboard.
-The reader loads PBIXRay automatically for binary Power BI models only.
+The reader uses cached PBIXRay for embedded binary Power BI models only.
 
 Before authoring, tell the user what was found and how it will be used. For example, only
 when supported by the survey: "I found one Power BI report, 110 past queries and five
@@ -106,8 +107,9 @@ databases and user edits. For Parquet or transformations beyond this helper, kee
 visible and use an already approved loader only after reviewing its side effects; otherwise
 hold execution for that source. Do not improvise a custom loader or agent application.
 
-If Python 3.11 or 3.12 or `uv` is unavailable on `PATH`, preserve the survey and report the
-missing prerequisite. For a dependency error, show the helper's recovery step and stop.
+Preserve the survey on failure. If `uv` or a compatible Python is missing, report that
+prerequisite and stop. For a missing package, relay the helper's setup guidance and stop.
+Only the person may start package setup. Resume the saved step after recovery.
 
 When one database clearly matches the selected estate, state the selection and run
 `PROJECT bind "<absolute database>"` (`.sqlite` or `.duckdb`). For SQLite add `--schema <name>`

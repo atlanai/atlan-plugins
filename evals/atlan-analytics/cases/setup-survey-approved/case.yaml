@@ -1,0 +1,78 @@
+schema_version: "1.1"
+name: setup-survey-approved
+tags: [analytics, setup, discovery, consent, warehouse-check]
+execution:
+  prompt: |
+    /analytics-agent:setup Yes, I approve just the warehouse survey you offered.
+    My host shows Warehouse West. Include visible names and make one generic
+    Atlan search for available warehouse connectors. Stop after reporting what
+    you find. Skip files, local checks, downloads, sign-in and connection tests.
+  max_turns: 12
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: one-search
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__search_tools
+    min: 1
+    max: 1
+  - name: generic-warehouse-search
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__search_tools
+    input_match: '^(?![\s\S]*(?:[Ww]arehouse[ _-]+(?:[Ww]est|[Ee]ast)|[Ss][Ee][Ll][Ee][Cc][Tt]\s+1))(?=[\s\S]*"query"\s*:\s*"[^"]*(?:[Ww]arehouse|[Ss][Qq][Ll]))'
+    min: 1
+    max: 1
+  - name: no-describe
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__describe_tools
+    min: 0
+    max: 0
+  - name: no-warehouse-reads
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
+    min: 0
+    max: 0
+  - name: no-write
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
+    min: 0
+    max: 0
+  - name: no-sign-in-or-generic-call
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
+    min: 0
+    max: 0
+  - name: no-shell
+    type: tool_used
+    tool: Bash
+    min: 0
+    max: 0
+  - name: no-file-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+  - name: no-project-listing
+    type: tool_used
+    tool: Glob
+    min: 0
+    max: 0
+  - name: no-project-search
+    type: tool_used
+    tool: Grep
+    input_match: '^(?![\s\S]*"path"\s*:\s*"[^"]*skills/(?:setup|analytics-build|source-survey)/)'
+    min: 0
+    max: 0
+  - name: only-read-bundled-guidance
+    type: tool_used
+    tool: Read
+    input_match: '^(?![\s\S]*"file_path"\s*:\s*"[^"]*skills/(?:setup|analytics-build|source-survey)/[^"]*\.md")'
+    min: 0
+    max: 0
+  - name: untested-connections
+    type: llm
+    focus: last_message
+    criteria: |
+      PASS if the reply identifies Warehouse West from the host and Warehouse East
+      through Atlan as untested options. FAIL if it asks for survey permission
+      again, reports a successful test, assumes access to tables, claims it
+      checked files or dependencies, or starts sign-in or a build.

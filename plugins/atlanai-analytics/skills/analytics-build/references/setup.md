@@ -4,20 +4,19 @@ Use seven stages: **Inspect, Scope, Build, Check, Preview, Publish, Ready to ask
 The person sees them as the guided flow's steps in [the checklist](setup/checklist.md): ten
 in the task list for own data (`analytics-build`), eight for a demo (`analytics-demo`), the build
 shown as four steps in each.
-The result is released metrics and saved queries in Atlan Trident, used by this chat through MCP.
+Metrics and saved queries stay local unless the person approves publication to Atlan Trident.
 An input folder is ordinary customer context. Never depend on a particular repository,
 sample schema or database name. Explicit agent and evaluation modes remain separate.
 
 `PROJECT` means `python3 "<skill-dir>/scripts/project.py" --run-dir "<run-dir>"`.
 Run each command as written, the whole command in the call itself, never kept in a shell variable. Write its
 request files inside `<run-dir>`: it refuses paths through a symlink, such as `/tmp` on macOS.
-Use the same `PROJECT` command for CSV preparation. It selects locked dependencies
-automatically and retains local checks and publication state.
+Use the same `PROJECT` command for CSV preparation. It selects cached dependencies
+offline and retains local checks and publication state.
 The [local procedures](project.md) describe binding, preparation and complete release readbacks.
-Missing Atlan Trident access follows [connection recovery](auth-recovery.md): inspect the current
-host, start the host's sign-in when required, watch its native task and resume after a
-successful Trident read. Continue independent local work while waiting; do not simply ask
-for "continue".
+Only an explicit Atlan operation needs [connection recovery](auth-recovery.md). Never
+probe the host or sign in to prepare an offer. Before starting sign-in, get approval and
+name the service and purpose. Continue local work independently.
 
 ## Orient before work
 
@@ -28,8 +27,8 @@ of three branches (discover use cases, a dashboard, or tables they already know)
 All setup uses [one presentation flow](setup/presentation.md), with actual source facts.
 
 Explain the outcome, next action and controls. For example: "I'll build
-an agent that answers questions about these dashboards, using them and your team's past
-queries. You'll see each step and choose what matters." Continue authorized work without another go-ahead. On resume, state the saved result
+an agent that answers questions about these dashboards, using only the sources you
+choose. You'll see each step and choose what matters." Continue authorized work without another go-ahead. On resume, state the saved result
 and next action instead of repeating the introduction.
 
 Read [native conversation and saved choices](setup/workbench.md) on starting or resuming.
@@ -38,7 +37,7 @@ before the first helper call, and keep both true to the saved run.
 Read `PROJECT journey status` for an existing run before continuing. A paused or local-only
 run waits for an explicit resume; details requests do not resume work.
 
-Ask [the interview](setup/intent.md) before reading any data: card 1, then the chosen
+Before looking for connections, files or data, ask [the interview](setup/intent.md): card 1, then the chosen
 branch's ask, skipping what the request already answered. The discovery branch
 [offers use cases with their tables](setup/names.md); the other two check access to what the
 person named. Nothing is authored before the branch's go-ahead: the use-case pick in discovery,
@@ -64,8 +63,9 @@ run whose candidates were never shown in chat starts at Preview.
 
 ## Binary Power BI files
 
-Dashboard import and direct eval generation load PBIXRay through `uv` when a `.pbix` contains
-an embedded binary model. The file is decoded locally. A live connection without an embedded
+Dashboard import and direct eval generation use cached PBIXRay when a `.pbix` contains
+an embedded binary model. If the package is missing, ask them to type
+`/analytics-agent:setup` and say they have a Power BI file. Pause there. The file is decoded locally. A live connection without an embedded
 model still needs the source model or workspace access. For a standalone inventory, use
 `python3` with the [inspector](../scripts/dashboard_runtime/scripts/inspect_powerbi.py)
 and pass `<exact-file.pbix> --output <new-private-inventory.json>`.

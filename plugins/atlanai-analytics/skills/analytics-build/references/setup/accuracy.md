@@ -12,7 +12,7 @@ the folder of a build made earlier needs no new build and no re-check of its met
 ## When the ready question offers it
 
 Before `PROJECT question ready`, run `CHECK start --project <project> --run <run-dir>`
-silently (using accuracy-check's command), with `<run-dir>` this build's own run folder. Always pass `--run`: a project can hold
+locally (using accuracy-check's command), with `<run-dir>` this build's own run folder. Always pass `--run`: a project can hold
 earlier runs, and the check must test this one. The check is available when the reply is `ok`
 and it returns a set, or the run checked at least one dashboard tile or past query to draw
 questions from. Then add `--accuracy` to `PROJECT question ready`, and its options include
@@ -66,16 +66,14 @@ sources do not name it.
   intent and sources, as above.
 - **Generating.** When `eval-generation` `generate` returns blocked, say its reason in one line,
   that a set the person brings goes in `.atlan-analytics/evals/sets/`, and go to [ready](ready.md).
-- **Releasing in Atlan.** This is the person's real context, read by their team. After a
-  tested fix that `EVAL compare` clears, ask one native question, "Release version <N> to
-  everyone?", whose text is the score move and the changed rule, before
-  `registry__release_artifact`. Options: Release it (Recommended), and Keep it unreleased. A
-  workspace that releases on its own needs no question; withdrawing a release that made a
-  question worse follows accuracy-check's improve the score.
-- **Saving the check.** Offered as Save this score to Atlan Trident in the ask for more question, with 5
-  questions or more, whether the context is in Atlan Trident or on this machine (then the person's
-  personal workspace). No agent is registered; `<agent name>` is the name above, used only in the
-  saved summary.
+- **Fixes in Atlan.** Follow `accuracy-check`'s Improve the score
+  for approval before saving or releasing changes. If a workspace releases automatically,
+  explain that in the save preview before asking for approval.
+- **Saving the check.** With 5 questions or more, **Review sharing in Atlan Trident** starts
+  `accuracy-check`'s `CHECK workspaces` step. Show
+  what all runs share, including answers and generated SQL. Wait for the person's explicit
+  workspace choice. Never reuse the context's workspace or assume the personal one.
+  **Keep it on this machine** sends nothing.
 
 ## The ending
 

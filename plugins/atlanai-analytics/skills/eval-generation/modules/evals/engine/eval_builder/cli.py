@@ -29,12 +29,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import time
 from datetime import date
 from pathlib import Path
+
+from eval_builder import local_run as _local
 
 DEFAULT_WORK = Path("work")
 
@@ -65,17 +66,6 @@ def _run_config(work: Path) -> dict:
             "push can warn about a name collision or the wrong destination."
         )
     return json.loads(p.read_text())
-
-
-def _local(work: Path) -> bool:
-    """A run bound with `init --local`: its host (the Analytics plugin's SCOPE) runs every step, so this CLI's own
-    next-step hints (save atlan_schema.json and re-run, `review --approve all`) contradict the host's flow and are left
-    out (walk at 75db274a, 2026-12-04)."""
-    p = work / "run.json"
-    try:
-        return bool(json.loads(p.read_text()).get("local")) if p.exists() else False
-    except ValueError:
-        return False
 
 
 # --------------------------------------------------------------------------
@@ -209,7 +199,12 @@ def cmd_doctor(args) -> int:
         print(f"  bound to {cfg['workspace']}"
               f"{' · agent ' + cfg['agent'] if cfg.get('agent') else ''}\n")
 
-    results = run()
+    local = _local(work)
+    if local:
+        if args.tables:
+            raise SystemExit("A local run cannot probe warehouse tables.")
+        print("  local run: skipped service and warehouse checks")
+    results = run([_doctor.check_sqlglot]) if local else run()
     if args.from_bi:
         from eval_builder.doctor import check_tableau_inputs
 
@@ -351,7 +346,7 @@ def cmd_build(args) -> int:
     from eval_builder.sensitive import scan_element, scan_projection, scan_sql
 
     work = Path(args.work)
-    _run_config(work)
+    local = _run_config(work).get("local")
     from eval_builder import dialect as D
 
     D.use(args.dialect or None)                 # rows and tiles that name their own still win
@@ -369,12 +364,13 @@ def cmd_build(args) -> int:
         from eval_builder.sources.sigma import mine_sigma
 
         export = Path(args.sigma_export).expanduser() if args.sigma_export else None
-        cred = check_atlan_credentials()
-        if export is None and cred.status.value != "ok":
-            raise SystemExit(f"  [FAIL] {cred.name}  {cred.detail}\n         → {cred.fix}")
-        mined = mine_sigma(args.from_sigma, work, export_dir=export,
-                           base_url=os.environ.get("ATLAN_BASE_URL"),
-                           api_key=os.environ.get("ATLAN_API_KEY"))
+        if export is None:
+            if local:
+                raise SystemExit("A local run needs a saved Sigma export.")
+            cred = check_atlan_credentials()
+            if cred.status.value != "ok":
+                raise SystemExit(f"  [FAIL] {cred.name}  {cred.detail}\n         → {cred.fix}")
+        mined = mine_sigma(args.from_sigma, work, export_dir=export)
         if mined.note:
             print(f"  note: {mined.note}")
         # rank() scores; scoring here too would run every detector twice and
@@ -462,6 +458,8 @@ def cmd_build(args) -> int:
                 print(f"  filters: {'; '.join(bits)}")
             raw = raw + variants
     else:
+        if local:
+            raise SystemExit("A local run needs files or a dashboard export, not warehouse history.")
         from eval_builder.doctor import _sf_connect
         from eval_builder.sources.snowflake import mine_query_history
 
@@ -478,8 +476,9 @@ def cmd_build(args) -> int:
         # Every refusal is kept, with its reason: a tile the adapter would not
         # anchor is a finding about the workbook, not something to lose.
         _write_json(work / "refused.json", [el.to_dict() for el in mined.refused])
-        variants, variants_line = _tile_variants(raw)
-        raw += variants
+        if not local:
+            variants, variants_line = _tile_variants(raw)
+            raw += variants
 
     # Vocabulary is optional and source-supplied: `vocabulary.json` beside the
     # queries, shaped {"titles": [...], "measures": [...], "filters": [...]}.
@@ -847,7 +846,9 @@ def _assemble(work: Path, name: str, source: str) -> tuple[int, list[tuple[str, 
     # Each record runs on the warehouse its dialect names; one without a
     # reachable warehouse falls back to the Atlan check below.
     conns: dict[str, object] = {}
-    for d in sorted({rec.dialect for rec in pending}):
+    # A dialect from a file is a parsing hint, never permission to contact that warehouse.
+    dialects = set() if cfg.get("local") else {rec.dialect for rec in pending}
+    for d in sorted(dialects):
         try:
             conns[d] = connect(d)
         except Exception:  # noqa: BLE001
@@ -1679,6 +1680,8 @@ def main(argv: list[str] | None = None) -> int:
     st.set_defaults(fn=cmd_status)
 
     args = ap.parse_args(argv)
+    if args.cmd in {"evals", "scorers"} and _local(Path(args.work)):
+        raise SystemExit("This run is local. Review sharing with the calling skill first.")
     return args.fn(args)
 
 

@@ -646,18 +646,31 @@ def _questions_chip(gen: pathlib.Path, run) -> dict:
 
 
 def cmd_ready(a) -> dict:
-    """A set file, generated or brought, as the approved spec a save publishes from."""
-    src = pathlib.Path(a.set)
+    """Prepare a save once. An identical retry keeps its workspace, pending calls and receipts."""
+    src = pathlib.Path(a.set).absolute()
     rows = [json.loads(l) for l in src.read_text().splitlines() if l.strip()]
     if not rows or not all(r.get("question") and r.get("sql") for r in rows):
         raise Blocked(f"{src.name} needs a question and its SQL on every line.")
-    out = src.parents[1] / "saved" / src.stem
-    if out.exists():
-        shutil.rmtree(out)
-    dump(out / "work" / "spec.json", {"name": src.stem, "source_description": f"eval set {src.name}", "records": [
+    spec = {"name": src.stem, "source_description": f"eval set {src.name}", "records": [
         {"id": str(r.get("id") or f"q{i}"), "question": r["question"], "question_spec": r.get("note") or "",
          "golden_sql": r["sql"], "review_status": "approved", "provenance": {"source": r.get("from") or "eval set"},
-         "modes": []} for i, r in enumerate(rows, 1)]})
+         "modes": []} for i, r in enumerate(rows, 1)]}
+    out = src.parents[1] / "saved" / src.stem
+    path = out / "work" / "spec.json"
+    if src.stem in (".", "..") or any(p.is_symlink() for p in (out.parent, out, path.parent, path)):
+        raise Blocked("Use an ordinary set name and save folder without links.")
+    try:
+        out.mkdir(parents=True)
+    except FileExistsError:
+        try:
+            same = load(path) == spec
+        except (OSError, ValueError):
+            same = False
+        if not same:
+            raise Blocked("This name already has a different or unreadable save. "
+                          "Use a new set filename and confirm sharing again.")
+    else:
+        dump(path, spec)
     return {"status": "ok", "dir": str(out), "questions": len(rows), "slug": src.stem}
 
 

@@ -92,6 +92,9 @@ class ScopeTest(unittest.TestCase):
         (self.tmp / "f.json").write_text(json.dumps(good))
         out = self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json"))
         self.assertEqual((out["fixes"], out["recommended"]), (2, "M"))
+        hosted = self.acc("fixes", "--evals", str(ev), "--file", str(self.tmp / "f.json"), "--workspace", "Team space")
+        self.assertIn("ask before saving or releasing changes in Team space", hosted["ask"]["options"][0]["description"])
+        self.assertNotIn("Team space", hosted["ask"]["options"][1]["description"])  # local redraft
         for bad in ([{**good[0], "misses": ["q9"]}], [{"misses": ["q1"], "why": "Different rule", "kind": "redraft"}], [{**good[0], "changes": [{"path": "version", "value": 2}]}],
                     [{**good[0], "rule_now": ""}]):
             (self.tmp / "f.json").write_text(json.dumps(bad))
@@ -397,6 +400,47 @@ class ScopeTest(unittest.TestCase):
         res = self.scope("ready", "--set", str(sets / "finance.jsonl"))
         spec = json.loads((Path(res["dir"]) / "work" / "spec.json").read_text())
         self.assertEqual((res["slug"], [(r["id"], r["review_status"]) for r in spec["records"]]), ("finance", [("f1", "approved")]))
+
+    def test_ready_reuses_the_same_set_without_losing_pending_calls_or_workspace(self) -> None:
+        src = self.tmp / "sets" / "finance.jsonl"
+        src.parent.mkdir()
+        row = {"id": "f1", "question": "Q?", "sql": "SELECT 1", "from": "dashboard tile"}
+        src.write_text(json.dumps(row))
+        prepared = self.scope("ready", "--set", src)
+        ev = Path(prepared["dir"])
+        init = ("init", "--dir", ev, "--slug", prepared["slug"], "--workspace-id")
+        self.assertEqual(self.harness(*init, "workspace_one")["status"], "ok")
+        spec = ev / "work" / "spec.json"
+        self.assertEqual(self.harness("import-spec", "--dir", ev, "--spec", spec)["cases"], 1)
+        send = ("publish", "--dir", ev, "--variant", "baseline", "--dataset-only", "--workspace")
+        self.assertEqual(self.harness(*send, "workspace_one")["step"], "scorer")
+        ack = self.harness("publish-ack", "--dir", ev, "--variant", "baseline", "--step", "scorer", "--ids", "scorer_one")
+        self.assertEqual(ack["status"], "ok")
+        pending = self.harness(*send, "workspace_one")
+        self.assertEqual(pending["step"], "dataset")
+        before = {p: p.read_bytes() for p in (spec, ev / "state.json", ev / "hillclimb" / "baseline" / "publish.json")}
+        self.assertEqual(self.scope("ready", "--set", src), prepared)
+        self.assertEqual(self.harness(*init, "workspace_two")["status"], "BLOCKED")
+        self.assertEqual(self.harness(*send, "workspace_two", "--resend")["status"], "BLOCKED")
+        self.assertEqual(self.harness(*send, "workspace_one", "--resend")["calls"], pending["calls"])
+        for change in ({"sql": "SELECT 2"}, {"question": "New Q?"}, {"from": "history"}):
+            src.write_text(json.dumps(row | change))
+            self.assertEqual(self.scope("ready", "--set", src)["status"], "BLOCKED")
+        other = src.with_name("finance-new.jsonl")
+        other.write_text(src.read_text())
+        new = self.scope("ready", "--set", other)
+        self.assertNotEqual(new["dir"], prepared["dir"])
+        self.assertEqual(self.harness("init", "--dir", new["dir"], "--workspace-id", "workspace_two")["status"], "ok")
+        self.assertEqual({p: p.read_bytes() for p in before}, before)
+
+    def test_ready_refuses_an_unreadable_previous_save(self) -> None:
+        src = self.tmp / "sets" / "finance.jsonl"
+        src.parent.mkdir()
+        src.write_text('{"question": "Q?", "sql": "SELECT 1"}')
+        spec = Path(self.scope("ready", "--set", src)["dir"]) / "work" / "spec.json"
+        spec.write_text("incomplete")
+        self.assertEqual(self.scope("ready", "--set", src)["status"], "BLOCKED")
+        self.assertEqual(spec.read_text(), "incomplete")
 
     def test_start_finds_the_run_and_the_sets_and_a_scored_set_gets_a_fresh_folder(self) -> None:
         (self.tmp / ".atlan-analytics" / "run_unbuilt").mkdir()  # location's fresh, empty run
@@ -1037,6 +1081,45 @@ class ScopeTest(unittest.TestCase):
         out = subprocess.run([sys.executable, str(check.HARNESS), *args], capture_output=True, text=True)
         return json.loads(out.stdout)
 
+    def test_check_and_retests_cannot_reuse_receipts_in_another_workspace(self) -> None:
+        ev = self.scored_check()
+        init = ("init", "--dir", ev, "--workspace-id")
+        self.assertEqual(self.harness(*init, "workspace_one")["status"], "ok")
+        send = ("publish", "--dir", ev, "--variant")
+        self.assertEqual(self.harness(*send, "baseline")["workspace_id"], "workspace_one")
+        ack = self.harness("publish-ack", "--dir", ev, "--variant", "baseline", "--step", "scorer", "--ids", "scorer_one")
+        self.assertEqual(ack["status"], "ok")
+        before = (ev / "state.json").read_bytes()
+        for args in ((*init, "workspace_two", "--agent-id", "agent_two"), (*send, "v1", "--workspace", "workspace_two")):
+            refused = self.harness(*args)
+            self.assertEqual(refused["status"], "BLOCKED")
+            self.assertNotIn("calls", refused)
+            self.assertEqual((ev / "state.json").read_bytes(), before)
+        self.assertEqual(self.harness(*init, "workspace_one")["status"], "ok")
+        self.assertEqual(self.harness(*send, "baseline")["step"], "dataset")
+
+    def test_dataset_only_resend_keeps_the_first_workspace(self) -> None:
+        ev = self.scored_check()
+        send = ("publish", "--dir", ev, "--variant", "baseline", "--dataset-only", "--workspace")
+        first = self.harness(*send, "workspace_one")
+        self.assertEqual(first["step"], "scorer")
+        pending = ev / "hillclimb" / "baseline" / "publish.json"
+        before = pending.read_bytes()
+        refused = self.harness(*send, "workspace_two", "--resend")
+        self.assertEqual(refused["status"], "BLOCKED")
+        self.assertNotIn("calls", refused)
+        self.assertEqual(pending.read_bytes(), before)
+        self.assertEqual(self.harness(*send, "workspace_one", "--resend")["calls"], first["calls"])
+
+    def test_legacy_save_with_unknown_or_conflicting_destination_stops_before_writes(self) -> None:
+        ev = self.scored_check()
+        for ids in ({"scorer_id": "scorer_previous"},
+                    {"workspace_id": "workspace_one", "eval_workspace_id": "workspace_two"}):
+            check.dump(ev / "state.json", {"ids": ids})
+            result = self.harness("publish", "--dir", ev, "--variant", "baseline", "--workspace", "workspace_one")
+            self.assertEqual(result["status"], "BLOCKED")
+            self.assertNotIn("calls", result)
+
     def test_a_miss_reads_its_values_as_the_answer_card_does(self) -> None:
         # Validation of PR 270 at bfa8f098 (2026-12-03), r42: "Expected Sprout, 0.56797583081571. Got 0.7777777777777778."
         sys.path.insert(0, str(check.BUILD))
@@ -1307,9 +1390,36 @@ class ScopeTest(unittest.TestCase):
         keys = [o["key"] for o in check.next_options(gaps, 8)]
         self.assertEqual(keys, ["own_questions", "save", "done"])
         save = check.next_options(gaps, 8)[1]
-        self.assertEqual(save["description"], "Save this score to Atlan Trident, so your team can see it.")
+        self.assertEqual(save["label"], "Review sharing in Atlan Trident")
+        self.assertIn("answers, generated SQL and scores for every run", save["description"])
+        self.assertIn("Nothing is sent yet", save["description"])
+        demo = next(o for o in json.loads(FLOW.read_text())["questions"]["demo.check.after_score"]["options"]
+                    if o["id"] == "save_score")
+        self.assertEqual(demo["label"], save["label"])
+        self.assertIn(save["description"], demo["description"])
+        self.assertEqual(demo["leads_to"], {"kind": "question", "run": "demo.check.score_workspace"})
         self.assertNotIn("fingerprint", json.dumps(check.next_options(gaps, 8)))
         self.assertNotIn("save", [o["key"] for o in check.next_options(gaps, 4)])
+
+    def test_sharing_covers_every_run_and_always_fits_a_decline(self) -> None:
+        listing = self.tmp / "workspaces.json"
+        shared = [{"id": f"workspace_{n}", "can_manage": True, "display_name": f"Team {n}"} for n in range(4)]
+        personal = {"id": "workspace_p", "kind": "user_default"}
+        unavailable = [{"id": "workspace_hidden"}, {**personal, "workspace_status": "archived"}]
+        for own in ([], [personal]):
+            listing.write_text(json.dumps({"items": unavailable + shared + own}))
+            card = self.check("workspaces", "--from", str(listing))
+            for phrase in ("Atlan Trident", "column names only", "with metrics", "all retests", "questions",
+                           "tags", "scores", "answers", "generated SQL", "timing", "context IDs and versions",
+                           "Only a hash of the trusted SQL"):
+                self.assertIn(phrase, card["question"])
+            self.assertEqual(card["workspaces"], [w["id"] for w in (own + shared)[:3]])
+            self.assertEqual(len(card["options"]), 4)
+            self.assertNotIn("Recommended", json.dumps(card["options"]))
+            self.assertEqual(card["options"][-1]["label"], "Keep it on this machine")
+            self.assertIn("Send nothing", card["options"][-1]["description"])
+        listing.write_text(json.dumps(unavailable))
+        self.assertEqual(self.check("workspaces", "--from", str(listing))["status"], "BLOCKED")
 
     def test_a_set_line_without_sql_is_refused(self) -> None:
         bad = self.tmp / "bad.jsonl"
