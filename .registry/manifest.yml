@@ -1,0 +1,6 @@
+registries:
+  atlan: { source: https://api.atlan.com, adapter: atlan }
+exports:
+  - .agents/skills/customer-360-claw-sql
+publish:
+  to: atlan/atlan-customer-360
