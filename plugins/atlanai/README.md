@@ -72,6 +72,10 @@ conversation with `atlan-troubleshoot`, shows it, and leaves sending it to you. 
   plugin, named after the workspace.
 - The `atlan` plugin in Anthropic's directory (atlanhq/agent-toolkit) is Atlan's data catalog,
   on a different server. It can stay installed beside this one.
+- In VS Code and GitHub Copilot, plugin servers are not prefixed, so a data catalog server also
+  named `atlan` (from the Atlan VS Code extension or the catalog's setup) can hide this one.
+  Disable the extension, rename the other entry (to `data-catalog`, say), reload the window,
+  and check the `atlan` server points at `https://api.atlan.com/mcp`.
 
 ## Privacy
 

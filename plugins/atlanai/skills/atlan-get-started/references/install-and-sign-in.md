@@ -80,7 +80,8 @@ connect the `atlan` server to start the browser sign-in.
 
 Add `atlanai/atlan-plugins` to the `chat.plugins.marketplaces` setting, then install **Atlan**
 from the Chat Plugins section of the Extensions view. Start the `atlan` MCP server when
-prompted and sign in in the browser.
+prompted and sign in in the browser. If VS Code already has a server named `atlan`, from the
+Atlan VS Code extension or Atlan's data catalog setup, read "Same name in VS Code" below first.
 
 **Skills only, any tool that reads Agent Skills**
 
@@ -119,6 +120,9 @@ Streamable HTTP with OAuth can use it:
 | Cursor | In `~/.cursor/mcp.json`: `{ "mcpServers": { "atlan": { "url": "https://api.atlan.com/mcp" } } }` |
 | VS Code | In `.vscode/mcp.json`: `{ "servers": { "atlan": { "type": "http", "url": "https://api.atlan.com/mcp" } } }` |
 
+In VS Code, if `atlan` is already taken by the data catalog's server, see "Same name in VS Code"
+below.
+
 Append `?tools=full` to the URL to list every tool directly instead of the search-mode
 helpers (see `full-mode.md`). Atlan's own setup guide is
 https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client, with pages for
@@ -139,3 +143,13 @@ https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client, with pages for
   `/plugin install atlan` is not this plugin.
 - **The `atlan` server added by hand** (`claude mcp add … atlan https://api.atlan.com/mcp`)
   duplicates this plugin's server. Remove it once the plugin is installed.
+- **Same name in VS Code.** VS Code and GitHub Copilot do not prefix a plugin's server with the
+  plugin's name, so of two servers named `atlan` only one is used. The Atlan VS Code extension
+  adds one for the data catalog (`https://mcp.atlan.com/mcp`), as does the catalog's own setup
+  guide, and it can win: `atlan` shows as connected, but there are no Trident tools
+  (`mcp__search_tools`, `registry__…`) and the Analytics add-on cannot save. Nothing says why.
+  To fix it, disable the Atlan extension, rename any other `atlan` entry in `.vscode/mcp.json`
+  or the user `mcp.json` (to `data-catalog`, say), and run **Developer: Reload Window**. Then
+  start the plugin's `atlan` server and check in **MCP: List Servers** that it points at
+  `https://api.atlan.com/mcp`. Claude Code is not affected: it names the plugin's server
+  `plugin:atlanai:atlan`.

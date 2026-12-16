@@ -233,6 +233,12 @@ See Atlan's [privacy notice](https://atlan.com/privacy-policy/). To report a vul
   another marketplace, or the `atlan` server was also added by hand. Keep one.
 - **The Atlan tools are about search, lineage and glossaries.** That is the data catalog plugin
   named `atlan` from Anthropic's directory, a different product. Install `atlanai` beside it.
+- **VS Code shows the `atlan` server connected, but no Trident tools.** VS Code does not prefix
+  plugin servers, so a data catalog server also named `atlan` (from the Atlan VS Code extension
+  or the catalog's setup) can take its place. Disable the extension, rename the other entry, and
+  reload; the
+  [install and sign-in guide](plugins/atlanai/skills/atlan-get-started/references/install-and-sign-in.md#other-atlan-plugins-you-may-already-have)
+  has the steps.
 - **The add-on says the Atlan tools are missing.** Outside Claude Code, install `atlanai` first,
   then sign in to its server.
 - **Upgrading from 0.2 or earlier.** The plugins were named `atlan` and `atlan-analytics`.
