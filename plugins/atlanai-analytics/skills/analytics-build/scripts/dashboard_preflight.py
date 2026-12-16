@@ -13,7 +13,7 @@ import locked_runtime  # noqa: E402
 
 def probe(command):
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+        result = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=10)
         return result.stdout.strip() if result.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -23,6 +23,10 @@ def python_candidates():
     yield sys.executable
     yield shutil.which('python3.12')
     yield shutil.which('python3.11')
+    if sys.platform == 'win32' and shutil.which('py'):
+        # A Windows install puts no python3.x on PATH; its py launcher knows each version's path.
+        for version in ('-3.12', '-3.11'):
+            yield probe(['py', version, '-I', '-c', 'import sys; print(sys.executable)'])
     yield locked_runtime.installed_python()
 
 

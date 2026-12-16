@@ -1236,7 +1236,7 @@ def main():
             worst = 0
             for kind in [args.kind] + list(args.also):
                 done = subprocess.run([sys.executable, str(Path(__file__).resolve()), '--run-dir', str(args.run_dir),
-                                       'visual', kind, *flags], capture_output=True, text=True)
+                                       'visual', kind, *flags], capture_output=True, text=True, encoding='utf-8', errors='replace')
                 print((done.stdout or '').rstrip() + ('\n' + done.stderr.rstrip() if done.returncode and done.stderr else ''))
                 print()
                 worst = max(worst, done.returncode)

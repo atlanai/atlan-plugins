@@ -73,4 +73,6 @@ def child_env(env: dict[str, str] | None = None) -> dict[str, str]:
     parts = [p for p in out.get("PYTHONPATH", "").split(os.pathsep) if p]
     if str(SRC) not in parts:
         out["PYTHONPATH"] = os.pathsep.join([str(SRC), *parts])
+    # Children write UTF-8 to pipes, as their callers read them, also on Windows.
+    out.setdefault("PYTHONUTF8", "1")
     return out

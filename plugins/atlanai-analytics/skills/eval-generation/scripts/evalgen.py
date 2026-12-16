@@ -103,7 +103,7 @@ def main(argv: list[str]) -> int:
         return _blocked(str(exc))
     try:
         result = subprocess.run(cmd, env=locked_runtime.environment(), stderr=subprocess.PIPE,
-                                text=True, errors="replace")
+                                text=True, encoding="utf-8", errors="replace")
     except OSError:
         return _blocked(locked_runtime.failure())
     _, started, diagnostic = result.stderr.partition(ENGINE_STARTED)

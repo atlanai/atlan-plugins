@@ -139,7 +139,8 @@ def _batch_queries(queries):
 
 def worker_command(script, database):
     """SQLite needs only Python. Use a matching local DuckDB if present or start the locked worker."""
-    local = [sys.executable, '-I', '-B', str(script), '--worker']
+    # -X utf8: -I ignores PYTHONUTF8, and Windows would otherwise write the pipe in its code page.
+    local = [sys.executable, '-I', '-X', 'utf8', '-B', str(script), '--worker']
     if Path(database).suffix.lower() != '.duckdb':
         return local, None
     from importlib import metadata
@@ -159,7 +160,7 @@ def _call_worker(binding, request, timeout):
     command, env = worker_command(__file__, binding['path'])
     try:
         proc = subprocess.run(command, env=env,
-                              input=json.dumps(request), text=True, capture_output=True,
+                              input=json.dumps(request), text=True, encoding='utf-8', errors='replace', capture_output=True,
                               timeout=timeout)
     except subprocess.TimeoutExpired:
         raise DataError('Query timed out. Narrow the query or its data scope.') from None

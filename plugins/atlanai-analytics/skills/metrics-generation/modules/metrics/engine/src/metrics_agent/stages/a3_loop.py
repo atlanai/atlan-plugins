@@ -49,7 +49,7 @@ from metrics_agent.lib import policy as _policy
 
 def _run(script: str, run_dir: str, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run([*stage_command(script), "--run", run_dir, *args],
-                          capture_output=True, text=True, env=child_env())
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", env=child_env())
 
 
 def _snapshot(run_dir: pathlib.Path) -> dict[str, str]:
@@ -135,7 +135,7 @@ def main() -> int:
             break
         findings = run_dir / f"a3b_findings_r{rnd}.json"
         rv = subprocess.run([*a.review.split(), str(run_dir / "a3b_prompt.json"),
-                             str(findings)], capture_output=True, text=True)
+                             str(findings)], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if rv.returncode != 0 or not findings.is_file():
             stop = "review_failed"
             print(f"a3-loop: the reviewer did not produce findings "
