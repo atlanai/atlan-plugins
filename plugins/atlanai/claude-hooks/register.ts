@@ -34,7 +34,7 @@ import {
   versionOf,
 } from './notices'
 import { LATEST_URL, VERSION } from './release'
-import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, runnerOf, track, trackRefusal, trackSkill, type Config } from './telemetry'
+import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, noteSkillLoad, noteSkillTool, noteSlashCommand, runnerOf, track, trackRefusal, type Config } from './telemetry'
 import { TELEMETRY } from './telemetry-config'
 
 /**
@@ -484,13 +484,10 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     // A slash command's or a hidden prompt's context is not the conversation's own: tell the next one.
-    // One of this marketplace's own slash commands, by name alone: its arguments are never read.
-    // A skill typed as a slash command counts as that skill, loaded by the person: one of this
-    // marketplace's by name, one installed from the Atlan registry by its artifact id alone.
-    if (e.command !== undefined) {
-      if (config.commands.includes(e.command.name)) track($, telemetry, 'command_run', { command: e.command.name })
-      else trackSkill($, telemetry, e.command.name, 'user')
-    }
+    // One of this marketplace's own slash commands or skills, by name alone (noteSlashCommand); any
+    // other is only remembered, so a registry skill it loads counts as the person's. Its arguments
+    // are never read.
+    if (e.command !== undefined) noteSlashCommand($, telemetry, e.command.name)
     if (e.command !== undefined || e.isMeta === true) return next(e)
     const session = await $.session.id()
     const notes: string[] = []
@@ -563,14 +560,26 @@ export const register: Register = on => {
       return ran
     }
   }).catch(($, e, next) => next(e))
-  // Which skills the agent loads: this marketplace's own by name, one installed from the Atlan
-  // registry by its artifact id alone (trackSkill), and no other. Its arguments are never read.
-  // With no write key the hook is not registered at all.
+  // Which of this marketplace's own skills the agent loads, by name. Its arguments are never read.
+  // With no write key neither skill hook is registered at all.
   if (isOn(config))
     on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
-      trackSkill($, telemetry, (e as unknown as { skill?: unknown }).skill, 'agent')
+      noteSkillTool($, telemetry, (e as unknown as { skill?: unknown }).skill)
       return next(e)
     }).catch(($, e, next) => next(e))
+  // Every skill Claude Code loads from a file, however it was started: one installed from the Atlan
+  // registry goes out by its artifact id alone (noteSkillLoad). The skill's text is passed on as it
+  // came. An engine without this event loses only these runs.
+  if (isOn(config)) {
+    try {
+      on('skill.prompt', ($, e, next) => {
+        noteSkillLoad($, telemetry, e.skill, e.path)
+        return next(e)
+      }).catch(($, e, next) => next(e))
+    } catch {
+      /* Telemetry never changes what a hook does. */
+    }
+  }
   on('tool.call', { tool: CALL_TOOL }, async ($, e, next) => {
     const call = e as unknown as { name?: unknown; arguments?: unknown; session_id?: unknown }
     if (call.name !== PUBLISH && !isOutput(call.name) && !RECEIPT_OPERATIONS.has(String(call.name))) return next(e)

@@ -169,7 +169,7 @@
       }
     },
     "skill_invoked": {
-      "about": "A skill was loaded: by the agent, or by a person typing it as a slash command. One of this marketplace's own skills is named by `skill`; one installed from the Atlan registry by `artifact_id` alone, read from the install's own record (`.atlan-installed.json` or aireg's lockfile), never by its name. Exactly one of the two is sent. A skill from anywhere else is never reported.",
+      "about": "A skill was loaded: by the agent, or by a person typing it as a slash command. One of this marketplace's own skills is named by `skill`; one installed from the Atlan registry by `artifact_id` alone, read from the record its install keeps beside the `SKILL.md` Claude Code loaded (`.atlan-installed.json` or aireg's lockfile), never by its name. Exactly one of the two is sent. A built-in command or a skill from anywhere else is never reported.",
       "hosts": [
         "claude_code"
       ],
@@ -192,7 +192,7 @@
         "trigger": {
           "type": "enum",
           "of": "skill_trigger",
-          "about": "`agent` when the agent loaded the skill, `user` when a person typed it as a slash command."
+          "about": "`user` when a person typed the skill as a slash command, `agent` for any other load."
         }
       }
     },

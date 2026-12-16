@@ -52,10 +52,10 @@ MAX_BODY_BYTES = 32 * 1024
 MAX_COUNT = 1_000_000
 OFF_FLAGS = ("DO_NOT_TRACK", "DISABLE_TELEMETRY", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC")
 OWN_SWITCH = "ATLAN_PLUGIN_TELEMETRY"
-UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-VERSION = re.compile(r"^\d+\.\d+\.\d+$")
-DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-MCP_SESSION = re.compile(r"^mcp_session_[0-9A-Za-z]{8,64}$")
+UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
+VERSION = re.compile(r"^\d+\.\d+\.\d+\Z")
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}\Z")
+MCP_SESSION = re.compile(r"^mcp_session_[0-9A-Za-z]{8,64}\Z")
 # An Atlan registry skill's artifact id: an id the registry made, never a name.
 ARTIFACT_ID = re.compile(r"^skill_[0-9a-z]{26}\Z")
 RELEASED = re.compile(r"is at (\d+\.\d+\.\d+) and (\d+\.\d+\.\d+) is released")

@@ -160,6 +160,10 @@ class Compose(unittest.TestCase):
         self.assertIsNone(self.compose("publish_prepared", {"operation": "bulk_create", "mcp_session_id": "my notes about the merger"}))
         joined = self.compose("publish_prepared", {"operation": "bulk_create", "mcp_session_id": GATEWAY_SESSION})
         self.assertEqual(joined["properties"]["mcp_session_id"], GATEWAY_SESSION)
+        # A value with a trailing newline is not the id: `$` would have let it through.
+        self.assertIsNone(self.compose("publish_prepared", {"operation": "bulk_create", "mcp_session_id": GATEWAY_SESSION + "\n"}))
+        self.assertIsNone(self.compose("install_active", {"first_seen": True}, {**COMMON, "install_id": COMMON["install_id"] + "\n"}))
+        self.assertIsNone(self.compose("install_active", {"first_seen": True}, {**COMMON, "app_version": COMMON["app_version"] + "\n"}))
         kept = self.compose("publish_prepared", {"operation": "bulk_create", "path": "/work/payload.json"})
         self.assertNotIn("path", kept["properties"])
         self.assertNotIn("session", self.compose("install_active", {"first_seen": True}, {**COMMON, "session": "session-1"})["properties"])
