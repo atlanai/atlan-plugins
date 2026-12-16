@@ -29,6 +29,8 @@ The plugin installs `atlan-analytics-engine` from its lock and selects the conne
 dependencies for those sources. The Python source lives in `python/analytics-engine/src/`.
 Gates and guardrails stay in the plugin. The command examples below use `metrics-agent`
 for `python -m metrics_agent.cli` in the locked environment.
+For manual runs, set `METRICS_AGENT_FEATURES` to a comma-separated list such as
+`snowflake,tableau` because only optional connectors for the listed features register.
 
 ## 2. The fastest path: let your assistant drive
 

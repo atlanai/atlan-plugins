@@ -102,7 +102,8 @@ def engine_identity():
         # Every packaged file, data included, as the source comparison covered; RECORD and
         # the installer's own files under .dist-info carry no hash.
         files = [file for file in files if not file.parts[0].endswith('.dist-info')]
-        if Path('metrics_agent/__init__.py') not in files:
+        module_file = 'metrics_agent/__init__.py'
+        if module_file not in {file.as_posix() for file in files}:
             raise ValueError(changed)
         for file in files:
             if file.hash is None or file.hash.mode != 'sha256':
@@ -113,7 +114,7 @@ def engine_identity():
                 raise ValueError(changed)
         import metrics_agent
 
-        installed = dist.locate_file('metrics_agent/__init__.py').resolve()
+        installed = dist.locate_file(module_file).resolve()
         if Path(metrics_agent.__file__).resolve() != installed:
             raise ValueError(changed)
     except (ImportError, OSError) as exc:

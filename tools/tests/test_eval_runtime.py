@@ -197,6 +197,17 @@ class EvalRuntimeTest(unittest.TestCase):
                     self.assertIn(expected, reply["message"])
         run.assert_not_called()
 
+    def test_script_with_safe_path_returns_blocked_json_for_missing_work(self):
+        env = dict(os.environ, PYTHONSAFEPATH="1")
+        env.pop("PYTHONPATH", None)
+        result = subprocess.run([sys.executable, str(SKILL / "scripts/evalgen.py"), "init"],
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stderr, "")
+        reply = json.loads(result.stdout)
+        self.assertEqual(reply["status"], "blocked")
+        self.assertIn("--work", reply["message"])
+
     def test_uncached_warehouse_wheel_blocks_without_an_online_retry(self):
         failed = subprocess.CompletedProcess([], 1, stderr="Network connectivity is disabled: private index")
         with mock.patch.object(evalgen.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \

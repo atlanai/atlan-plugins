@@ -17,6 +17,7 @@ import sys
 
 SCRIPT = Path(__file__).resolve()
 sys.path.insert(0, str(SCRIPT.parents[3]))
+sys.path.insert(0, str(SCRIPT.parent))
 from eval_local_run import local_run  # noqa: E402
 import locked_runtime  # noqa: E402
 

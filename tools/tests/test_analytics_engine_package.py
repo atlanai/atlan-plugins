@@ -2,8 +2,11 @@
 import base64
 import csv
 import hashlib
+import importlib.util
+import io
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+import runpy
 import shutil
 import subprocess
 import sys
@@ -49,16 +52,12 @@ class WheelTests(unittest.TestCase):
             if wheel := os.environ.get('ANALYTICS_ENGINE_WHEEL'):
                 path = Path(wheel)
             else:
-                if reason := os.environ.get('ANALYTICS_ENGINE_UV_UNAVAILABLE'):
-                    self.skipTest(reason)
                 if not shutil.which('uv'):
                     self.skipTest('uv is required to build the engine wheel')
                 built = subprocess.run(
                     ['uv', 'build', '--no-config', '--python', '3.12', '--no-python-downloads', '--out-dir', tmp],
                     cwd=PACKAGE, env=dict(os.environ, UV_OFFLINE='1'), capture_output=True, text=True)
-                if built.returncode:
-                    diagnostic = next((line for line in built.stderr.splitlines() if line.strip()), '')
-                    self.skipTest(f'uv could not build the engine wheel offline: {diagnostic}')
+                self.assertEqual(built.returncode, 0, built.stderr)
                 paths = list(Path(tmp).glob('*.whl'))
                 self.assertEqual(len(paths), 1)
                 path = paths[0]
@@ -72,6 +71,17 @@ class WheelTests(unittest.TestCase):
             for name in files:
                 self.assertFalse({'tests', '__pycache__'} & set(Path(name).parts), name)
                 self.assertFalse(name.endswith(('.pyc', '.pyo')), name)
+
+    def test_wheel_build_failure_reports_uv_stderr(self):
+        stderr = 'Failed to build engine wheel\nMissing build input\n'
+        for env in ({}, {'ANALYTICS_ENGINE_UV_UNAVAILABLE': 'uv unavailable'}):
+            with (self.subTest(env=env), mock.patch.dict(os.environ, env, clear=True),
+                  mock.patch.object(shutil, 'which', return_value='/tools/uv'),
+                  mock.patch.object(subprocess, 'check_output', return_value=''),
+                  mock.patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, stderr=stderr))):
+                result = WheelTests('test_wheel_files_match_tracked_source').run()
+                self.assertEqual(len(result.failures), 1, result.skipped)
+                self.assertIn(stderr.rstrip(), result.failures[0][1])
 
 
 class LaunchTests(unittest.TestCase):
@@ -152,7 +162,7 @@ class IdentityTests(unittest.TestCase):
         with mock.patch.object(sys, 'path', [str(MODULE), *sys.path]):
             import worker
         message = "The metric tools on this machine were changed. I'll set up a fresh copy."
-        for change in ('valid', 'edited', 'edited data', 'missing hash', 'wrong version', 'outside distribution'):
+        for change in ('valid', 'windows', 'edited', 'edited data', 'missing hash', 'wrong version', 'outside distribution'):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
                 site = Path(tmp).resolve() / 'site-packages'
                 info = site / 'atlan_analytics_engine-1.0.0.dist-info'
@@ -185,9 +195,62 @@ class IdentityTests(unittest.TestCase):
                 with (mock.patch.object(sys, 'path', [str(site), *sys.path]),
                       mock.patch.dict(sys.modules, {'metrics_agent': mock.Mock(__file__=str(imported))}),
                       mock.patch.object(worker, 'snapshot', return_value=(snapshot, 'test'))):
-                    if change == 'valid':
+                    if change == 'windows':
+                        with mock.patch.object(worker, 'Path', side_effect=lambda name:
+                                               Path(name) if Path(name).is_absolute() else PureWindowsPath(name)):
+                            self.assertEqual(worker.engine_identity(), ('test', 'test'))
+                    elif change == 'valid':
                         self.assertEqual(worker.engine_identity(), ('test', 'test'))
                     else:
                         with self.assertRaises(ValueError) as caught:
                             worker.engine_identity()
                         self.assertEqual(str(caught.exception), message)
+
+
+class PowerBILaunchTests(unittest.TestCase):
+    script = MODULE / 'engine/scripts/pbi-definition-extract/pbi_definition_extract.py'
+
+    def setUp(self):
+        with mock.patch.object(sys, 'path', [str(PLUGIN), *sys.path]):
+            import locked_runtime
+        self.runtime = locked_runtime
+        self.args = ['--help']
+        self.enterContext(mock.patch.object(sys, 'path', list(sys.path)))
+        self.enterContext(mock.patch.object(sys, 'argv', [str(self.script), *self.args]))
+        self.enterContext(mock.patch.dict(os.environ, {}, clear=True))
+        self.find_spec = self.enterContext(mock.patch.object(importlib.util, 'find_spec', return_value=None))
+        self.run_module = self.enterContext(mock.patch.object(runpy, 'run_module'))
+        self.call = self.enterContext(mock.patch.object(subprocess, 'call', return_value=7))
+
+    def test_runs_the_installed_extractor_in_the_callers_directory(self):
+        self.find_spec.return_value = mock.Mock()
+        os.environ['PBI_ENV_FILE'] = 'custom.env'
+        with mock.patch.object(self.runtime, 'restore_cwd') as restore:
+            runpy.run_path(str(self.script), run_name='__main__')
+        restore.assert_called_once_with()
+        self.run_module.assert_called_once_with('metrics_agent_powerbi.pbi_definition_extract', run_name='__main__')
+        self.call.assert_not_called()
+        self.assertEqual(os.environ['PBI_ENV_FILE'], 'custom.env')
+
+    def test_relaunches_the_same_script_with_the_terminal_attached(self):
+        with mock.patch.object(self.runtime, 'preflight', return_value=None):
+            with self.assertRaises(SystemExit) as caught:
+                runpy.run_path(str(self.script), run_name='__main__')
+            expected = self.runtime.command(self.script, self.args)
+        self.assertEqual(caught.exception.code, 7)
+        self.assertEqual(expected[-2:], [str(self.script), *self.args])
+        env = self.runtime.environment()
+        self.assertEqual(env['PBI_ENV_FILE'], str(self.script.parent / '.env'))
+        self.call.assert_called_once_with(expected, env=env)
+        self.run_module.assert_not_called()
+
+    def test_locked_runtime_refusal_is_written_to_stderr(self):
+        message = 'Analytics Agent needs uv on PATH.'
+        with (mock.patch.object(self.runtime, 'preflight', return_value=message),
+              mock.patch.object(sys, 'stderr', new_callable=io.StringIO) as stderr,
+              self.assertRaises(SystemExit) as caught):
+            runpy.run_path(str(self.script), run_name='__main__')
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(stderr.getvalue(), message + '\n')
+        self.call.assert_not_called()
+        self.run_module.assert_not_called()
