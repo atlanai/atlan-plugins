@@ -1,0 +1,19 @@
+# Check out every text file with LF, whatever the clone's core.autocrlf says.
+# On Windows, Git converts text files to CRLF by default. The plugins run
+# shell scripts and Python that break with CRLF, and set-up compares file
+# hashes computed on LF copies, so a converted checkout fails set-up.
+* text=auto eol=lf
+
+# Keep these byte for byte as committed.
+*.csv -text
+**/*.pbit.parts/** -text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.whl binary
+*.pbix binary
+*.pbit binary

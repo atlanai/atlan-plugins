@@ -117,6 +117,7 @@ at an error.
 | Sign-in is cancelled or times out | "Sign-in didn't finish. Your agent is still on this machine. Try again, or ask it a question now." |
 | Signed in, but no workspace to save to | "You're signed in, but you have no workspace yet. Your Atlan admin can add you to one. Meanwhile, your agent works here." |
 | A save is refused or stops part-way | "12 of 19 saved, and nothing saved is lost. Atlan refused the other 7." Then the one reason the result gave, and whether to retry. |
+| Every create is refused with "You do not have permission to perform this action", even in the person's own workspace | "Atlan refused the save, so nothing was written and your context is still here. This usually means the Metric app isn't installed in your Atlan organization yet, even though your plan includes it. An admin in your organization installs Metric from the Store in Atlan, then you can save again." Being an admin does not install it. Do not say an admin must grant write access, and do not retry until it is installed. |
 | Counts differ from a colleague's run | "Saved queries built from past queries can differ between builds. Compare the metrics from your dashboard's tiles instead." |
 | Git, Python or `uv` is missing | Name the missing prerequisite and stop. Ask the person to resume this job when it is available. |
 
