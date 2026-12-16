@@ -1025,6 +1025,8 @@ def _keep_rows(run, command, result):
     rows were seen nowhere else (Codex final round 4, PR 270 at 66e6706a, the Fixit dashboard)."""
     if not isinstance(result, dict) or not isinstance(result.get('rows'), list):
         return
+    if contains_protected_value([result.get('columns'), result['rows']]):
+        return
     path = Path(run) / 'results' / 'queries.jsonl'
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('a', encoding='utf-8') as fh:
@@ -1613,8 +1615,7 @@ def main():
             else:
                 request = project.read(safe_path(args.request))
             result = getattr(project, args.command)(request)
-            # The card shows the question, its SQL and its rows: one holding an email address draws none.
-            if not contains_protected_value([result, request.get('answer')]):
+            if not contains_protected_value([result.get('columns'), result.get('rows'), request.get('answer')]):
                 result = _with_answer_card(project.root, request, result)
             _keep_rows(project.root, args.command, result)
         elif args.command == 'dashboard-page':

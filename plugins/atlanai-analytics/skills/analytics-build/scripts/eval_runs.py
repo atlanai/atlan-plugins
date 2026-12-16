@@ -168,6 +168,8 @@ def cell(value) -> str:
 def expected(result: dict) -> str:
     """A result as a person reads it: one value on its own, otherwise its size and the first row's leading values.
     Column names stay out: a query's aliases (ms, cnt) mean nothing to the person."""
+    if result.get("private_result"):
+        return "Private result"
     rows = result.get("rows") or []
     if not rows:
         return "nothing"

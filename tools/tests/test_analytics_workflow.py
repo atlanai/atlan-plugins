@@ -52,6 +52,17 @@ class WorkflowAuthorizationTests(unittest.TestCase):
 
 
 class DirectProposalPrivacyTests(unittest.TestCase):
+    def test_propose_routes_local_and_signed_out_corrections_before_agent_issues(self):
+        proposal = (PLUGIN / 'skills/metrics-generation/references/propose.md').read_text()
+        routing = proposal.split('## 1. Choose the route', 1)[1].split('## 2.', 1)[0]
+        local, published, *_ = routing.split('\n- ')[1:]
+        self.assertIn('local project', local)
+        self.assertIn('signed out', local)
+        self.assertIn('`edit`', local)
+        self.assertNotIn('section 2', local)
+        self.assertIn('published metric', published)
+        self.assertIn('section 2', published)
+
     def test_no_helper_links_proposals_to_host_sessions(self):
         helper = PLUGIN / 'skills/analytics-build/scripts/analytics_eval.py'
         self.assertNotRegex(helper.read_text(), r'session_trace_id|CLAUDE_CODE_SESSION_ID|cmd_session_run')

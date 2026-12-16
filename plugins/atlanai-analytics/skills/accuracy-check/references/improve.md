@@ -36,7 +36,7 @@ failed and, when the set gave a note, the question's `question_spec` in
   period that moves with the calendar and the trusted SQL fixes its dates, the question is wrong:
   write a redraft whose why says the period is relative. It changes nothing in the context.
 - **Write them** with `ACC fixes --evals <evals-run> --file <a JSON list>` (`--help` gives the
-  shape), the one that turns the most misses first. For context in Atlan add
+  shape), the one that turns the most misses first. For published context when signed in, add
   `--workspace "<workspace name>"`. It checks each against the run's metrics as the
   edit will (a refusal names the fix and the error: correct it and write them again), writes
   `<evals-run>/fixes.json` and returns `ask`, "Which fixes should I apply?": ask it as one
@@ -51,14 +51,16 @@ reword stays in the set and in the score until its wording changes; say so in on
 the next score. With nothing ticked, or Keep the score, end the check as usual.
 Never raise saved queries with the person.
 
-- **Context on this machine:** run `EDIT --evals <evals-run> --fix <n>` for each picked fix n, in order, as
+- **Metric in the local project, or signed out:** keep the correction on this machine. Where a
+  local definition exists, run `EDIT --evals <evals-run> --fix <n>` for each picked fix n, in order, as
   `job state` names it: the toolkit reads the fix's changes, rules and misses from `<evals-run>/fixes.json` and
   applies each metric a shared fix names; write no request file of your own. Its card names each missed question.
   A `next` of kind `judgement` (no number the check sees moved) asks you to check the change addresses the
   miss: say so in one line, or go back to the fixes card. A failing check keeps the old rule and is refused with its way
   on in `next`: do that, never the same edit again.
-  Test the same questions again and ask nothing more until the score.
-- **Published metrics in Atlan Trident:** for each picked metric fix, use
+  Test the same questions again and ask nothing more until the score. Without a local definition,
+  keep the draft in the check's fix record.
+- **Published metrics in Atlan Trident, signed in:** for each picked metric fix, use
   `/analytics-agent:metrics-generation propose` and its workflow for a published metric. Use the
   registered agent's Atlan Trident session that read the metric. If the check ran only in this
   harness, ask for a qualifying session as that workflow describes. Use the missed questions

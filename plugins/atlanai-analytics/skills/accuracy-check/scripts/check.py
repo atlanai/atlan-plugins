@@ -242,6 +242,7 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
     req.mkdir(parents=True, exist_ok=True)
     out, failed = [], []
     for r in records:
+        private = None
         rq = req / f"{r['id']}.json"
         rq.write_text(json.dumps({"sql": r["golden_sql"], "limit": 1000}))
         proc = subprocess.run([sys.executable, str(RUNNER), "--run-dir", str(run), "--full", "execute", str(rq)],
@@ -252,15 +253,26 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
             res = {"status": "error", "message": (proc.stderr or proc.stdout)[:300]}
         if res.get("status") != "ok":
             res = {"error": res.get("message") or res.get("reason") or "didn't work on your data"}
-        elif "rows" not in res:  # rows holding an email address stay in the run's private result file
-            res = {"error": "the answer holds an email address: ask for a count instead"}
+        elif "rows" not in res:
+            try:
+                private, res = harness.private_local_result(run, res.get("result_file", ""))
+            except (harness.Blocked, OSError):
+                res = {"error": "the local query result could not be read"}
         why = _keep(res)
         if why:
             failed.append({"id": r["id"], "why": why})
             continue
         res["ran_at"] = res.get("ran_at") or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-        dump(gdir / f"{r['id']}.json", res)
-        out.append({"id": r["id"], "rows": len(res["rows"]), "first": res["rows"][0][:4]})
+        if private:
+            # Keep trusted rows past the query runner's one-day receipt cleanup.
+            kept = harness.eval_path(run / "results", pathlib.Path("gold", private.name))
+            kept.parent.mkdir(exist_ok=True)
+            private.replace(kept)
+            gold = {"private_result": kept.name, "ran_at": res["ran_at"]}
+        else:
+            gold = res
+        dump(gdir / f"{r['id']}.json", gold)
+        out.append({"id": r["id"], "rows": len(res["rows"]), "first": [] if private else res["rows"][0][:4]})
     return {"ran": out, "failed": failed}
 
 

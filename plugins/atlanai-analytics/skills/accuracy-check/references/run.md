@@ -7,7 +7,8 @@ Read when running a set, showing its score and testing again. `CHECK` is
 query), with `<build-dir>` the `analytics-build` skill directory, `<run>` load's `run` and `<evals-run>`
 load's `evals`. `ACC` is `python3 "<check-dir>/scripts/accuracy.py"`: `ACC result --evals <evals-run>` gives
 the banner and the result's numbers on any check. Run each command as written, the whole command in the call itself, never kept in a shell variable. Every result of `CHECK` and `ACC` names it whole, as `check` and `acc`. Every case needs its trusted result in `<evals-run>/eval/gold/`, which
-`CHECK load` writes on a local run and `CHECK gold` writes on a warehouse run.
+`CHECK load` writes on a local run and `CHECK gold` writes on a warehouse run. For private
+local rows, `CHECK load` puts a reference there and the scorer reads the private result directly.
 
 ## Contents
 
@@ -62,7 +63,8 @@ cannot export its results, report the check as pending until a read-only runner 
   exact match. No model copies a result. Where the script refuses an answer whose SQL ran (other
   rounding, a percent for a share, an extra or missing label column), **a judge** rules: a fresh
   agent with fixed instructions that reads only the question and the two results, never the
-  answering agent's conversation. An answer with no result fails without a judge. The summary
+  answering agent's conversation. Private local rows are scored by the script alone.
+  An answer with no result fails without a judge. The summary
   says how many answers the judge decided.
 - Give each helper just its question and the context assigned to its pass. Keep trusted
   answers and the eval folder with the grader. A score measures the SQL result. The checker
@@ -93,7 +95,8 @@ cannot export its results, report the check as pending until a read-only runner 
       runner, never by opening a database file: write {"sql": "<sql>", "limit": 1000} to a file
       and run python3 "<build-dir>/scripts/project.py" --run-dir "<run>" execute <that file>.
       It refuses DESCRIBE and PRAGMA; `SELECT * FROM <table> LIMIT 0` returns its columns with
-      no rows."
+      no rows. If the runner keeps the rows in a private file, leave that file unread and
+      give 'Private result' as the answer with the exact SQL, so the scorer can replay it."
       A warehouse: "Run SQL only with <the warehouse query tool>, read-only, on <warehouse>,
       in the <dialect> dialect. Run the one statement your answer states, whole, before you
       answer."

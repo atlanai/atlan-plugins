@@ -1,22 +1,24 @@
 # Propose a metric or correction for review
 
-`/analytics-agent:metrics-generation propose` takes corrections from an answer to the
-answering agent's issue. It also drafts new metrics and direct workspace proposals for
-review in metrics. Owners decide whether to apply a proposal.
+`/analytics-agent:metrics-generation propose` keeps corrections to local metrics on this
+machine and takes corrections from a published answer to the answering agent's issue.
+It also drafts new metrics and direct workspace proposals for review in metrics.
+Owners decide whether to apply a proposal.
 
-It only proposes. It never creates or saves a metric, even for someone who could. It needs
-Atlan Trident access for duplicate checks and filing. Use the session and tool runners from
-the shared conventions. Only use a warehouse the person selected for testing.
+The published and workspace routes only propose. They need Atlan Trident access for
+duplicate checks and filing. Use the session and tool runners from the shared conventions.
+Only use a warehouse the person selected for testing.
 
 ## Explaining a proposal
 
 For questions about how proposals work, explain the relevant route and stop before calling
 tools. Include the file details when asked what gets written.
 
-**Correction from an answer.** I verify the registered agent session that used the metric,
-read the current metric head and check for a matching proposal. I preview the changes and
-the conversation evidence that will support testing. After approval, I file the fix on
-the agent's issue. The metric's owner can review it there or on the metric's page.
+**Correction from an answer.** For a local metric I use the project's edit and check path.
+For a published metric I verify the registered agent session that used it, read the current
+metric head and check for a matching proposal. I preview the changes and the conversation
+evidence that will support testing. After approval, I file the fix on the agent's issue.
+The metric's owner can review it there or on the metric's page.
 
 **New metric.** I check the workspace for a matching metric or proposal, including
 dismissed proposals. If either exists, I write nothing. I draft the full definition
@@ -37,11 +39,16 @@ For view-only access, add the filing limitation and who can file from section 4.
 
 ## 1. Choose the route
 
-Identify the requested measure or correction and its workspace. Ask for any missing rule
-or target before drafting.
+Identify the requested measure or correction and check whether the metric is published.
+Ask for any missing rule or target before drafting.
 
-- A correction from an answer or accuracy check goes to the answering agent's issue.
-  Follow section 2, including when the person lacks a registered agent session.
+- If the metric exists only in the local project or the person is signed out, keep the
+  correction on this machine, including when they say "propose". Use the
+  [`edit` workflow](../SKILL.md#edit-change-a-rule) to check and record the change in the
+  local run, or keep it as a draft if there is no local definition to edit. Stop after the
+  local result, without opening an Atlan Trident session or asking for an answering agent.
+- For a signed-in correction from an answer or accuracy check on a published metric,
+  follow section 2, including when the person lacks a registered agent session.
 - For a missing measure or an explicit request for a direct workspace proposal, follow
   section 3. A workspace proposal cannot substitute for a fix from an answer.
 
@@ -57,18 +64,34 @@ or target before drafting.
 2. Read the metric's current head with `registry__get_artifact`, asking for
    `properties: ["definition"]` without a release selector. Keep its `version_ordinal` with
    the draft. Use [the metrics engine](metrics-engine.md) and
-   source evidence to check changes to the calculation, population or source. For SQL changes,
-   follow the [warehouse check](#draft-and-check). Draft one to six `replace_block` changes.
+   source evidence to check changes to the calculation, population or source. Draft one to
+   six `replace_block` changes.
    Use the metric's block IDs, such as `formula`, `source.sql` or
    `mandatory_filters`. Also replace any worked SQL example the change affects
    (`example-1-sql` is the first example). Give the full replacement as text. Use plain text
    for formulas and SQL, a JSON array for filters, joins or source parameters, and one line
    per exclusion. Keep unaffected entries. Explain each change in your own words. Keep the
    person's wording in the conversation evidence.
-3. Before filing, [check the workspace's existing proposals](propose-record.md#check-for-a-duplicate-first).
-   If a ready proposal already covers this metric and the same edits, direct the person to
-   that review in metrics and stop. Otherwise preview the metric, the agent's issue as
-   the destination, the block changes and which conversation evidence will be sent.
+3. Check [the workspace's existing proposals](propose-record.md#check-for-a-duplicate-first).
+   If a ready proposal covers this metric and the same edits, direct the person to that review and
+   stop. Find the agent's live issues with `extension__eval__list_issues`, using the metric's
+   `workspace_id` and the agent as `subject_id`. Look for the metric in `fix_target_id` or the
+   issue name, and check plausible matches with `extension__eval__list_improvements` by
+   `issue_id`. Match the fix's `subject_id` to the metric. An open fix is running or `ready`
+   against the current head. Read its changes with `extension__eval__get_improvement` if needed.
+   Point to a matching open fix and stop. `propose_metric_fix` reuses exact retries by the same
+   person and guards against multiple open fixes for the same subject on one issue.
+4. Verify each original question and its exact message timestamp. Evals' `list_issue_sessions`
+   returns session observation times and cited scorer answers. `get_fix_context` returns verdicts
+   and run observations. Neither provides the original questions with their message times for
+   each linked session. If any question or time is missing from the evidence you can read, ask
+   the person for it before filing. Never use the session's start time as the question time.
+   When the session has a read-only warehouse query tool, offer to run the drafted SQL before
+   preview and ask the person to confirm the connection. Run it only after confirmation.
+   Reuse an execution result already verified for the exact draft. In each change's rationale,
+   give the test result, mark the SQL untested if it was not run, or say "No SQL change".
+   Then preview the metric, the agent's issue as the destination, the block changes and which
+   conversation evidence will be sent.
    Describe that evidence without repeating chat details. After approval, find
    `extension__eval__propose_metric_fix` on the Atlan server. In search mode, pass that name
    and these `arguments` to its write runner
@@ -82,7 +105,7 @@ or target before drafting.
    | `conversation.questions` | One to ten questions in conversation order. Each has the original `question` and its `at` time in RFC 3339. Include `expected_value` as text only when the person gave one. Ask for missing times before filing |
    | `changes` | One entry per affected block, such as `{"op":"replace_block","block_id":"formula","proposed_text":"COUNT(DISTINCT order_id)","rationale":"Count each order once across its line items.","evidence":[]}` |
 
-4. On `ready`, use the returned issue to tell the person where it was filed. For a calculation
+5. On `ready`, use the returned issue to tell the person where it was filed. For a calculation
    change, say "I filed the fix on the agent's issue for testing.
    The metric's owner can review it on the issue or the metric's page." A supplied expected
    value is a test case. For a wording-only change, report the owner review.
@@ -91,6 +114,8 @@ or target before drafting.
    - `409 stale_base`: read the current head, explain what changed and preview the revised
      blocks. Wait for approval of that revision before filing. Do the same if a head read
      shows the approved draft is already stale.
+   - `409 improvement_in_progress`: find the open fix with the issue reads above and point
+     the person to it.
    - `422 invalid_field`: use the field and detail. For an unverified read, say the service
      could not verify that this conversation read the metric. Ask the person to propose it
      from the agent session that did. For a missing agent, harness or mismatched session, use

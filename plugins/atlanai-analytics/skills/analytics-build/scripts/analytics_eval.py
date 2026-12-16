@@ -457,6 +457,20 @@ def result_json(path):
         raise Blocked("The artifact must contain complete JSON.") from exc
 
 
+def private_local_result(run, file, *, gold=False):
+    """Read a query runner receipt only from this run's private results."""
+    root = pathlib.Path(run) / "results"
+    path = pathlib.Path(file)
+    if not re.fullmatch(r"execute-[0-9a-f]{12}\.json", path.name):
+        raise Blocked("The local query runner did not supply a private result file.")
+    if gold:
+        path = pathlib.Path("gold") / path.name
+    path = eval_path(root, path)
+    if path.parent != root.absolute() / ("gold" if gold else ""):
+        raise Blocked("The private result file must belong to this run.")
+    return path, result_json(path)
+
+
 def saved_query_result(data):
     """Extract only tabular data, pagination or an explicit SQL error from a warehouse export."""
     if isinstance(data, list):
@@ -978,7 +992,7 @@ def case_files(pr, variant, case, rep):
     return files
 
 
-def cmd_record(a) -> dict:
+def cmd_record(a, *, local_run=None, replayed=None) -> dict:
     pr = Proj(a.dir)
     check_harness(pr)
     paths = case_files(pr, a.variant, a.case, a.rep)
@@ -1027,17 +1041,29 @@ def cmd_record(a) -> dict:
     if not ans and not harness_error:
         raise Blocked(f"No answer file at {a.answer_file}.", "Write the agent's answer there, or record --class harness_error.")
     gold_res = None
+    private_gold = False
     if a.gold_result:
         exported = result_json(a.gold_result)
-        gold_res = saved_query_result(exported)
-        if a.gold_result == pr.p("eval", "gold", f"{a.case}.json") and isinstance(exported, dict):
+        own_gold = a.gold_result == pr.p("eval", "gold", f"{a.case}.json") and isinstance(exported, dict)
+        private_gold = own_gold and isinstance(exported.get("private_result"), str)
+        if private_gold:
+            from eval_runs import run_of
+            run = local_run or run_of(pr.dir)
+            if run is None:
+                raise Blocked("The private trusted result needs its local run.")
+            _, result = private_local_result(run, exported["private_result"], gold=True)
+            gold_res = saved_query_result(result)
+        else:
+            gold_res = saved_query_result(exported)
+        if own_gold:
             if _stamp(exported.get("ran_at")) is not None:
                 gold_res["ran_at"] = exported["ran_at"]
             if exported.get("source") == "file":
                 gold_res["source"] = "file"
     sql = ans.get("sql", "")
     parameters = {p["name"]: p["value"] for p in ans.get("parameters", [])}
-    agent_res = read_replay(a.agent_result, sql, parameters) if a.agent_result else None
+    agent_res = read_replay(a.agent_result, sql, parameters) if a.agent_result else replayed
+    private_agent = (private_gold or local_run is not None) and contains_protected_value(agent_res)
     raw_seen = (a.variant == "raw" or getattr(a, "raw", None)) and bool(ans.get("used_context_ids"))
     if a.gold_result and agent_res is None and not harness_error and (ans.get("sql") or "").strip():
         # The answer states SQL and nothing says what it returned. Recorded now, that is a miss for
@@ -1046,9 +1072,9 @@ def cmd_record(a) -> dict:
                       "Replay the stated SQL and pass its saved query receipt as --agent-result.")
     # keep the executed results beside the row so a re-grade needs no warehouse
     tag = f"{a.case}_rep{a.rep}"
-    if gold_res is not None:
+    if gold_res is not None and not private_gold:
         dump_json(eval_path(pr.dir, vd / "results" / f"{tag}.gold.json"), gold_res)
-    if agent_res is not None:
+    if agent_res is not None and not private_agent:
         dump_json(eval_path(pr.dir, vd / "results" / f"{tag}.agent.json"), agent_res)
     if harness_error:  # the run failed, not the agent: out of the scored denominator
         g = {"grade": {"pass": 0, "exec_ok": 0, "extra_cols": 0}, "class": "harness_error", "reason": a.reason}
@@ -1058,9 +1084,11 @@ def cmd_record(a) -> dict:
     elif a.gold_result:
         g = grade(gold_res, agent_res, gold_sql, sql, sig)
         g["graded_by"] = "script"
+        if (private_gold or private_agent) and contains_protected_value(g["reason"]):
+            g["reason"] = "The result differs from the trusted answer."
         brief = judge_brief(cases[a.case]["question"], gold_res, agent_res, gold_sql,
                             {**ans, "sql": sql}, g["reason"]) \
-            if judging and g["class"] == "wrong_result" and not raw_seen else None
+            if judging and g["class"] == "wrong_result" and not (raw_seen or private_gold or private_agent) else None
         if brief is not None and verdict is None:
             # No row yet: the judge rules first. Its brief sits beside the run, outside any answering agent's reach.
             dump_json(paths["judge"], brief)
@@ -1136,7 +1164,7 @@ COLLECT_MAX_WAIT_S = 540
 
 
 def _run_local(run, sql, where, parameters=None):
-    """Execute the answer independently and accept only the query runner's inline result."""
+    """Execute the answer independently, resolving any private rows in this process."""
     import subprocess
     dump_json(where, {"sql": sql, "parameters": parameters or {}, "limit": 1000})
     p = subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("project.py")), "--run-dir", str(run),
@@ -1148,6 +1176,8 @@ def _run_local(run, sql, where, parameters=None):
     if isinstance(response, dict) and str(response.get("status")).lower() == "blocked":
         raise Blocked("The local query runner refused the request.",
                       "Check the read-only connection and the submitted SQL, then retry.")
+    if isinstance(response, dict) and "rows" not in response and "result_file" in response:
+        _, response = private_local_result(run, response["result_file"])
     return normalize_result(response)
 
 
@@ -1190,6 +1220,7 @@ def cmd_collect(a) -> dict:
                 sql = answer["sql"]
                 params = {p["name"]: p["value"] for p in answer.get("parameters", [])}
                 bindings = {"parameters": params} if params else {}
+                replayed = None
                 needs_replay = sql.strip() and not paths["result"].is_file()
                 if sql.strip() and paths["result"].is_file():
                     try:
@@ -1202,13 +1233,16 @@ def cmd_collect(a) -> dict:
                                               "result_file": str(paths["result"])})
                         continue
                     result = _run_local(a.run, sql, paths["request"], params)
-                    dump_json(paths["result"], {"sql": sql, **bindings, "result": result})
+                    if contains_protected_value(result):
+                        replayed = result
+                    else:
+                        dump_json(paths["result"], {"sql": sql, **bindings, "result": result})
                 got = cmd_record(argparse.Namespace(
                     dir=a.dir, variant=variant, case=case, rep=0, answer_file=paths["answer"], cls=None, reason=None,
                     gold_result=pr.p("eval", "gold", f"{case}.json"), question=None,
-                    agent_result=paths["result"] if sql.strip() else None,
+                    agent_result=paths["result"] if sql.strip() and replayed is None else None,
                     verdict=paths["verdict"] if (variant, case) in judges else None, judge=True,
-                    model=None, latency_s=None))
+                    model=None, latency_s=None), local_run=a.run if a.via == "local" else None, replayed=replayed)
             except Blocked as exc:
                 out["refused"].append({"variant": variant, "case": case, "reason": exc.reason, "fix": exc.fix})
                 continue

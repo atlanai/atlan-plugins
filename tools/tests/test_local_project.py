@@ -603,6 +603,20 @@ class SQLiteFlow(unittest.TestCase):
                 self.assertEqual(json.loads(Path(receipt['result_file']).read_bytes())['rows'],
                                  [['person@example.test', 3]])
 
+    def test_safe_answer_card_survives_a_private_binding(self):
+        query = {'sql': 'SELECT COUNT(*) AS matches FROM site.work WHERE kind=:kind',
+                 'parameters': {'kind': 'person@example.test'},
+                 'answer': {'question': 'How many matching entries are there?', 'metrics': []}}
+        code, receipt = execute_cli(self.run, json.dumps(query), stdin=True, full=True)
+        self.assertEqual((code, receipt['rows']), (0, [[0]]))
+        self.assertIn('show_first', receipt)
+        self.assertTrue({'sql', 'parameters'}.isdisjoint(receipt))
+        self.assertNotIn(query['parameters']['kind'], json.dumps(receipt))
+        path = Path(receipt['result_file'])
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        stored = json.loads(path.read_bytes())
+        self.assertEqual((stored['sql'], stored['parameters']), (query['sql'], query['parameters']))
+
     def test_long_gold_sql_keeps_its_one_row_answer(self):
         with patch.object(sys, 'path', [str(SCRIPTS.parents[1] / 'accuracy-check/scripts'), *sys.path]):
             from check import gold_local
@@ -610,15 +624,41 @@ class SQLiteFlow(unittest.TestCase):
         result = gold_local(self.run.root, self.root, [{'id': 'q1', 'golden_sql': sql}])
         self.assertEqual(result, {'ran': [{'id': 'q1', 'rows': 1, 'first': [1]}], 'failed': []})
 
-    def test_gold_keeps_a_count_and_drops_an_answer_holding_an_email(self):
-        with patch.object(sys, 'path', [str(SCRIPTS.parents[1] / 'accuracy-check/scripts'), *sys.path]):
-            from check import gold_local
-        records = [{'id': 'count', 'golden_sql': "SELECT COUNT(*) FROM site.work WHERE kind <> 'person@example.test'"},
-                   {'id': 'address', 'golden_sql': "SELECT 'person' || '@' || 'example.test'"}]
-        gold = gold_local(self.run.root, self.root, records)
-        self.assertEqual(gold['ran'], [{'id': 'count', 'rows': 1, 'first': [3]}])
-        self.assertEqual(gold['failed'], [{'id': 'address', 'why': 'the answer holds an email address: ask for a count instead'}])
-        self.assertNotIn('person@example.test', (self.root / 'eval/gold/count.json').read_text())
+    def test_accuracy_check_scores_a_private_trusted_result_without_exposing_rows(self):
+        address = 'person@example.test'
+        sql = "SELECT 'person' || '@' || 'example.test' AS contact"
+        records = [{'id': 'count', 'question': 'How many entries?', 'sql': 'SELECT COUNT(*) FROM site.work'},
+                   {'id': 'match', 'question': 'What is the sample contact?', 'sql': sql},
+                   {'id': 'miss', 'question': 'Which sample contact is listed?', 'sql': sql}]
+        self.run.write(self.run.context / 'metrics.json', [])
+        source = self.root / 'samples.jsonl'
+        source.write_text(''.join(json.dumps(record) + '\n' for record in records))
+        check = SCRIPTS.parents[1] / 'accuracy-check/scripts/check.py'
+        harness = SCRIPTS / 'analytics_eval.py'
+
+        def cli(script, *args):
+            proc = subprocess.run([sys.executable, str(script), *map(str, args)], capture_output=True, text=True)
+            self.assertEqual(proc.stderr, '')
+            self.assertNotIn(address, proc.stdout)
+            self.assertEqual(proc.returncode, 0, proc.stdout)
+            return json.loads(proc.stdout)
+
+        loaded = cli(check, 'load', '--project', self.estate, '--run', self.run.root, '--file', source)
+        self.assertEqual((loaded['questions'], loaded['dropped']), (3, []))
+        ev = Path(loaded['evals'])
+        todo = cli(harness, 'todo', '--dir', ev, '--variant', 'baseline')
+        attempted = {'count': records[0]['sql'], 'match': sql, 'miss': "SELECT 'a different contact' AS contact"}
+        for task in todo['todo']:
+            path = Path(task['answer_file'])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({'answer': 'See query result.', 'sql': attempted[task['case_id']]}))
+        scored = cli(harness, 'collect', '--dir', ev, '--run', self.run.root, '--via', 'local',
+                     '--agent', 'baseline:count', '--agent', 'baseline:match', '--agent', 'baseline:miss')
+        self.assertEqual(scored['status'], 'done')
+        self.assertEqual({r['case']: r['class'] for r in scored['recorded']},
+                         {'count': 'pass', 'match': 'pass', 'miss': 'wrong_result'})
+        for path in (*ev.rglob('*.json'), *ev.rglob('*.jsonl'), self.run.root / 'results/queries.jsonl'):
+            self.assertNotIn(address, path.read_text(), str(path))
 
     def test_failed_large_statement_keeps_bounded_receipt_and_error(self):
         query = {'sql': 'SELECT missing FROM site.work WHERE kind=:kind', 'parameters': {'kind': 'k' * 8000}}
