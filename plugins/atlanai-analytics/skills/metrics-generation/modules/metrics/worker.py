@@ -272,11 +272,9 @@ def answer_contract(run, gate):
     if fields:
         contract['answer_fields'] = fields
     if gate in ANSWER_SCHEMAS:
-        try:
-            import metrics_agent
-        except ImportError:
-            return contract
-        schema = Path(metrics_agent.__file__).resolve().parent / 'data' / 'schemas' / ANSWER_SCHEMAS[gate]
+        # The plugin's byte-identical copy: the installed package lives in uv's per-run
+        # environment, which is gone before the subagent reads the path.
+        schema = Path(__file__).resolve().parent / 'host' / ANSWER_SCHEMAS[gate]
         if schema.is_file():
             contract['answer_schema'] = str(schema)
     return contract

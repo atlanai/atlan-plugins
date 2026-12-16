@@ -25,8 +25,23 @@ COPIES = {
     **{f'metrics_agent/lib/{name}.py': HOST / f'{name}.py'
        for name in ('card_sql', 'metric_results', 'literal_privacy', 'page_scope')},
     'metrics_agent/data/schemas/authored_metric_cards.schema.json': HOST / 'authored_metric_cards.schema.json',
+    'metrics_agent/data/schemas/metric_relationships.schema.json': HOST / 'metric_relationships.schema.json',
     'eval_builder/__init__.py': PLUGIN / 'skills/eval-generation/scripts/eval_local_run.py',
 }
+
+
+class AnswerSchemaTests(unittest.TestCase):
+    def test_gate_answer_schemas_are_plugin_files_that_outlive_the_run(self):
+        # The worker runs in uv's per-run environment, which is gone once the run ends; the
+        # subagent that reads answer_schema reads it later.
+        with mock.patch.object(sys, 'path', [str(MODULE), *sys.path]):
+            import worker
+        with tempfile.TemporaryDirectory() as tmp:
+            for gate in ('x3', 'x4'):
+                with self.subTest(gate=gate):
+                    schema = Path(worker.answer_contract(Path(tmp), gate)['answer_schema'])
+                    self.assertTrue(schema.is_file())
+                    self.assertTrue(schema.is_relative_to(HOST), schema)
 
 
 class WheelTests(unittest.TestCase):
