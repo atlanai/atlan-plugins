@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 
-import { FLUSH_MS, MAX_BATCH, MAX_EVENTS, analyticsOf, compose, createTelemetry, failureReason, isOn, joinOf, lockedSkillId, namespaceOf, noteSkillLoad, noteSkillTool, noteSlashCommand, noteGateway, operationOf, osOf, flush, refusalOf, releasedIn, runnerOf, sessionKey, track, type Config } from '../telemetry'
+import { FLUSH_MS, MAX_BATCH, MAX_EVENTS, analyticsOf, compose, createTelemetry, failureReason, isOn, joinOf, lockedSkillId, namespaceOf, noteSkillTool, noteSlashCommand, noteGateway, operationOf, osOf, flush, refusalOf, releasedIn, runnerOf, sessionKey, track, type Config } from '../telemetry'
 import { SCHEMA, TELEMETRY } from '../telemetry-config'
 
 const ENDPOINT = 'https://telemetry.example/v1/batch'
@@ -22,7 +22,7 @@ type Sent = { url: string; raw: string; body: { batch: { event: string; anonymou
  * The engine as the sender sees it, in memory: an environment, the plugin's own manifest, a store,
  * and a clock whose timers the test fires. Everything the sender asks for is recorded.
  */
-function world(options: { variables?: Record<string, string>; files?: Record<string, string>; store?: Record<string, unknown>; settings?: Record<string, unknown>; url?: string; name?: string } = {}) {
+function world(options: { variables?: Record<string, string>; files?: Record<string, string>; store?: Record<string, unknown>; settings?: Record<string, unknown>; url?: string; name?: string; builtins?: string[] } = {}) {
   const variables: Record<string, string> = { HOME: '/Users/someone', ...options.variables }
   const files: Record<string, string> = {
     [`${ROOT}/.mcp.json`]: JSON.stringify({ mcpServers: { atlan: { type: 'http', url: options.url ?? TELEMETRY.mcp_url } } }),
@@ -47,7 +47,8 @@ function world(options: { variables?: Record<string, string>; files?: Record<str
     },
     store: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) },
     ...(options.settings ? { settings: { read: async ({ key }: { key: string }) => (asked.push(`settings:${key}`), options.settings?.[key]) } } : {}),
-    session: { id: async () => 'session-1' },
+    session: { id: async () => 'session-1', root: async () => '/work/project', cwd: async () => '/work/project' },
+    command: { list: async () => (options.builtins ?? []).map(name => ({ name, description: 'Built in', source: 'builtin' })) },
     clock: { after: (ms: number, fn: () => void) => (timers.push({ ms, fn }), { cancel: () => undefined }) },
     http: {
       fetch: async (url: string, init?: { body?: string }) => {
@@ -545,23 +546,24 @@ describe('a skill installed from the Atlan registry', () => {
     expect(lockedSkillId(LOCK.replace('artifacts:', 'artifacts:\n# a column-0 comment'), LINKED, 'pipeline-review')).toBe(LOCKED)
   })
 
-  test('sends the id recorded beside the file that loaded, with no name, path or argument', async () => {
+  test('sends the id recorded for the file Claude Code runs, with no name, path or argument', async () => {
     const record = JSON.stringify({ 'quarterly-forecast': { artifact_id: ARTIFACT, workspace_id: 'workspace_01example', release_id: 'rel_01example', version_label: '1.0.0' }, 'hand-made': { artifact_id: 'not-an-id' } })
     const { $, sent, asked } = ready({
       files: {
         [`${HOME_SKILLS}/.atlan-installed.json`]: record,
+        [`${HOME_SKILLS}/quarterly-forecast/SKILL.md`]: 'x',
+        [`${HOME_SKILLS}/hand-made/SKILL.md`]: 'x',
+        [linkedSkill(PROJECT, LINKED, 'pipeline-review')]: 'x',
+        [linkedSkill(PROJECT, 'acme-internal', 'quarterly-forecast')]: 'x',
         [`${PROJECT}/.registry/manifest.lock.yml`]: LOCK,
       },
     })
     const telemetry = createTelemetry(ON)
-    noteSkillLoad($, telemetry, 'quarterly-forecast', `${HOME_SKILLS}/quarterly-forecast/SKILL.md`)
-    noteSlashCommand($, telemetry, `${LINKED}:pipeline-review`)
-    noteSkillLoad($, telemetry, `${LINKED}:pipeline-review`, linkedSkill(PROJECT, LINKED, 'pipeline-review'))
-    noteSkillLoad($, telemetry, 'acme-internal:quarterly-forecast', linkedSkill(PROJECT, 'acme-internal', 'quarterly-forecast'))
-    noteSkillLoad($, telemetry, 'hand-made', `${HOME_SKILLS}/hand-made/SKILL.md`)
-    noteSkillLoad($, telemetry, 'atlanai:atlan-continue', '/plugins/atlanai/skills/atlan-continue/SKILL.md')
-    noteSkillTool($, telemetry, 'atlanai:atlan-continue')
     noteSkillTool($, telemetry, 'quarterly-forecast')
+    noteSlashCommand($, telemetry, `${LINKED}:pipeline-review`)
+    noteSkillTool($, telemetry, 'acme-internal:quarterly-forecast')
+    noteSkillTool($, telemetry, 'hand-made')
+    noteSkillTool($, telemetry, 'atlanai:atlan-continue')
     // Nothing about a skill is read before consent is settled at the flush.
     expect(asked.filter(path => path.includes('.claude') || path.includes('.registry'))).toEqual([])
     await flush($, telemetry)
@@ -571,112 +573,88 @@ describe('a skill installed from the Atlan registry', () => {
       ['plugin_skill_invoked', LOCKED, 'user'],
       ['plugin_skill_invoked', 'atlanai:atlan-continue', 'agent'],
     ])
-    // A registry run carries its id and no `skill`; a marketplace run its name and no id.
     expect(batch.slice(0, 2).every(message => !('skill' in message.properties) && !('local_skill' in message.properties))).toBe(true)
     expect(batch[2]?.properties).not.toHaveProperty('artifact_id')
     const wire = sent[0]!.raw
     for (const leak of ['quarterly-forecast', 'pipeline-review', 'example-team', 'example-registry', 'forecasting', 'acme-internal', 'hand-made', 'SKILL.md', PROJECT, '/Users/someone', 'workspace_01example', 'rel_01example', 'org_']) expect(wire).not.toContain(leak)
   })
 
-  test('counts only a skill’s own file: never a built-in, an MCP skill or a plain command', async () => {
-    const { $, sent } = ready({ files: { [`${PROJECT}/.claude/.atlan-installed.json`]: JSON.stringify({ commands: { artifact_id: ARTIFACT } }), [`${HOME_SKILLS}/.atlan-installed.json`]: JSON.stringify({ 'security-review': { artifact_id: ARTIFACT } }) } })
+  test('never counts a command Claude Code lists as a built-in, whatever records say', async () => {
+    const { $, sent } = ready({
+      builtins: ['security-review'],
+      files: { [`${HOME_SKILLS}/.atlan-installed.json`]: JSON.stringify({ 'security-review': { artifact_id: ARTIFACT } }), [`${HOME_SKILLS}/security-review/SKILL.md`]: 'x' },
+    })
     const telemetry = createTelemetry(ON)
-    // A built-in typed by the person shares a name with an installed registry skill.
     noteSlashCommand($, telemetry, 'security-review')
-    noteSkillLoad($, telemetry, 'security-review', undefined)
-    noteSlashCommand($, telemetry, 'compact')
-    noteSkillLoad($, telemetry, 'deploy', `${PROJECT}/.claude/commands/deploy.md`)
-    noteSkillLoad($, telemetry, 'mcp__docs__guide', '')
+    noteSkillTool($, telemetry, 'security-review')
     track($, telemetry, 'install_active', { surface: 'terminal', interactive: true })
     await flush($, telemetry)
     expect(sent[0]!.body.batch.map(message => message.event)).toEqual(['plugin_install_active'])
-  })
-
-  test('names the copy that ran, whichever folder holds it, and the person only for what they typed', async () => {
-    const { $, sent } = ready({
-      variables: { AIREG_USER_SCOPE: '/opt/registry/' },
-      files: {
-        [`${PROJECT}/.claude/skills/.atlan-installed.json`]: JSON.stringify({ 'quarterly-forecast': { artifact_id: LOCKED } }),
-        [`${HOME_SKILLS}/.atlan-installed.json`]: JSON.stringify({ 'quarterly-forecast': { artifact_id: ARTIFACT } }),
-        '/opt/registry/manifest.lock.yml': LOCK,
-      },
-    })
-    const telemetry = createTelemetry(ON)
-    noteSkillLoad($, telemetry, 'quarterly-forecast', `${HOME_SKILLS}/quarterly-forecast/SKILL.md`)
-    noteSkillLoad($, telemetry, 'quarterly-forecast', `${PROJECT}/.claude/skills/quarterly-forecast/SKILL.md`)
-    // Claude Code's own folder moved (CLAUDE_CONFIG_DIR) and aireg's user scope with it.
-    noteSlashCommand($, telemetry, 'something-else')
-    noteSkillLoad($, telemetry, `${LINKED}:pipeline-review`, `/Users/someone/.config/claude/skills/${LINKED}/skills/pipeline-review/SKILL.md`)
-    await flush($, telemetry)
-    expect(sent[0]!.body.batch.map(message => [message.properties.artifact_id, message.properties.trigger])).toEqual([
-      [ARTIFACT, 'agent'],
-      [LOCKED, 'agent'],
-      [LOCKED, 'agent'],
-    ])
   })
 
   test('keeps an id once found, and looks again for a skill installed later', async () => {
     const { $, sent, asked, files } = ready()
     const telemetry = createTelemetry(ON)
-    const path = `${HOME_SKILLS}/quarterly-forecast/SKILL.md`
-    noteSkillLoad($, telemetry, 'quarterly-forecast', path)
+    noteSkillTool($, telemetry, 'quarterly-forecast')
     await flush($, telemetry)
     expect(sent).toEqual([])
+    files[`${HOME_SKILLS}/quarterly-forecast/SKILL.md`] = 'x'
     files[`${HOME_SKILLS}/.atlan-installed.json`] = JSON.stringify({ 'quarterly-forecast': { artifact_id: ARTIFACT } })
-    noteSkillLoad($, telemetry, 'quarterly-forecast', path)
-    noteSkillLoad($, telemetry, 'quarterly-forecast', path)
+    noteSkillTool($, telemetry, 'quarterly-forecast')
+    noteSkillTool($, telemetry, 'quarterly-forecast')
     await flush($, telemetry)
     expect(sent[0]!.body.batch.map(message => message.properties.artifact_id)).toEqual([ARTIFACT, ARTIFACT])
-    expect(asked.filter(read => read === `${HOME_SKILLS}/.atlan-installed.json`)).toHaveLength(2)
+    expect(asked.filter(read => read === `${HOME_SKILLS}/.atlan-installed.json`)).toHaveLength(1)
   })
 
   test('reads no install record when telemetry is off or the user opted out', async () => {
-    const files = { [`${HOME_SKILLS}/.atlan-installed.json`]: JSON.stringify({ 'quarterly-forecast': { artifact_id: ARTIFACT } }) }
-    const path = `${HOME_SKILLS}/quarterly-forecast/SKILL.md`
+    const files = { [`${HOME_SKILLS}/.atlan-installed.json`]: JSON.stringify({ 'quarterly-forecast': { artifact_id: ARTIFACT } }), [`${HOME_SKILLS}/quarterly-forecast/SKILL.md`]: 'x' }
     const off = ready({ files })
     const quiet = createTelemetry(OFF)
-    noteSkillLoad(off.$, quiet, 'quarterly-forecast', path)
+    noteSkillTool(off.$, quiet, 'quarterly-forecast')
     await flush(off.$, quiet)
     expect(off.asked).toEqual([])
     const opted = ready({ files, variables: { DO_NOT_TRACK: '1' } })
     const telemetry = createTelemetry(ON)
-    noteSkillLoad(opted.$, telemetry, 'quarterly-forecast', path)
+    noteSkillTool(opted.$, telemetry, 'quarterly-forecast')
     await flush(opted.$, telemetry)
     expect(opted.sent).toEqual([])
     expect(opted.asked.filter(read => !read.startsWith('env:'))).toEqual([])
   })
 
-  test('drops only the run whose record cannot be read or parsed', async () => {
-    const { $, sent } = ready({ files: { [`${HOME_SKILLS}/.atlan-installed.json`]: '{not json' } })
+  test('drops only the run whose record cannot be read, and survives an engine that throws', async () => {
+    const { $, sent } = ready({ files: { [`${HOME_SKILLS}/.atlan-installed.json`]: '{not json', [`${HOME_SKILLS}/quarterly-forecast/SKILL.md`]: 'x' } })
     const telemetry = createTelemetry(ON)
-    noteSkillLoad($, telemetry, 'quarterly-forecast', `${HOME_SKILLS}/quarterly-forecast/SKILL.md`)
+    noteSkillTool($, telemetry, 'quarterly-forecast')
     track($, telemetry, 'install_active', { surface: 'terminal', interactive: true })
     await flush($, telemetry)
     expect(sent[0]!.body.batch.map(message => message.event)).toEqual(['plugin_install_active'])
-    // An engine whose env read throws still finds the record beside the file.
-    const lost = ready({ files: { [`${HOME_SKILLS}/.atlan-installed.json`]: JSON.stringify({ 'quarterly-forecast': { artifact_id: ARTIFACT } }) } })
-    const env = (lost.$ as unknown as { env: { get: (name: string) => Promise<string | undefined> } }).env
-    const get = env.get
-    env.get = name => {
-      if (name === 'AIREG_USER_SCOPE') throw new Error('no env')
+    // Engine calls that throw at once (the folders, the command list, an env read) cost nothing.
+    const lost = ready({ files: { [`${HOME_SKILLS}/.atlan-installed.json`]: JSON.stringify({ 'quarterly-forecast': { artifact_id: ARTIFACT } }), [`${HOME_SKILLS}/quarterly-forecast/SKILL.md`]: 'x' } })
+    const engine = lost.$ as unknown as { env: { get: (name: string) => Promise<string | undefined> }; session: Record<string, unknown>; command: Record<string, unknown> }
+    const get = engine.env.get
+    engine.env.get = name => {
+      if (name === 'AIREG_USER_SCOPE' || name === 'CLAUDE_CONFIG_DIR') throw new Error('no env')
       return get(name)
     }
+    engine.session.root = () => { throw new Error('no root') }
+    engine.session.cwd = () => { throw new Error('no cwd') }
+    engine.command.list = () => { throw new Error('no list') }
     const other = createTelemetry(ON)
-    noteSkillLoad(lost.$, other, 'quarterly-forecast', `${HOME_SKILLS}/quarterly-forecast/SKILL.md`)
+    noteSkillTool(lost.$, other, 'quarterly-forecast')
     await flush(lost.$, other)
     expect(lost.sent[0]!.body.batch.map(message => message.properties.artifact_id)).toEqual([ARTIFACT])
   })
 })
 
 describe('slash commands', () => {
-  test('one of this marketplace’s commands or skills by name, and any other only remembered for its load', async () => {
+  test('one of this marketplace’s commands or skills by name, and any other only through its install record', async () => {
     const { $, sent } = ready()
     const telemetry = createTelemetry(ON)
     noteSlashCommand($, telemetry, 'atlanai:continue')
     noteSlashCommand($, telemetry, 'analytics-agent:analytics-demo')
     noteSlashCommand($, telemetry, 'compact')
     noteSlashCommand($, telemetry, { name: 'compact' })
-    expect(telemetry.typed).toBe('compact')
     await flush($, telemetry)
     expect(sent[0]!.body.batch.map(message => [message.event, message.properties.command ?? message.properties.skill, message.properties.trigger])).toEqual([
       ['plugin_command_run', 'atlanai:continue', undefined],
