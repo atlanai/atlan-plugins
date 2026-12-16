@@ -186,10 +186,11 @@ changed.
   tagged `analytics-engine-v<version>` for each release. The wheel and sdist on PyPI are built
   from that tag by GitHub Actions with trusted publishing and build attestations; no person
   uploads them.
-- **Pinned.** `pyproject.toml` pins the exact version and `uv.lock` pins its hash. The plugin
-  starts it through `uv` with the lock frozen, offline and with source builds turned off, so
-  nothing newer or different can load. The worker also checks every installed engine file
-  against the package's record before it runs.
+- **Pinned.** `pyproject.toml` pins the exact version and `uv.lock` pins its hash, which `uv`
+  checks when setup downloads the package. The plugin then runs it from `uv`'s cache with the
+  lock frozen, offline and with source builds turned off. Before each metrics step, the worker
+  checks every file in the installed package against the package's own record and stops if one
+  was changed.
 - **Same consent.** Setup lists the package with the others and asks before downloading
   anything, as before.
 - **Instructions stay here.** Every instruction your coding agent reads (skills, gate files,
