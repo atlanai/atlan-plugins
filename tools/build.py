@@ -334,6 +334,8 @@ def addon_readme(source: dict, addon: dict) -> str:
         for key, task in choices:
             pins = ", ".join(f"`{pin}`" for pin in groups[key])
             view_note += f"| {task} | {pins} |\n"
+    if note := readme.get("package_note"):
+        view_note += "\n" + note.strip() + "\n"
     folders = sorted(p.name for p in (ROOT / addon_dir(addon) / "skills").iterdir() if (p / "SKILL.md").is_file())
     if sorted(readme["skills"]) != folders:
         raise SystemExit(f"[addons.readme] skills must name every skill in {addon_dir(addon)}/skills once: {folders}")
