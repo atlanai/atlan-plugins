@@ -8,11 +8,11 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
+ENGINE = ROOT / 'python/analytics-engine/src'
 DEPENDENCIES = all(importlib.util.find_spec(name) for name in ('sqlglot', 'yaml', 'jsonschema'))
 
 if DEPENDENCIES:
-    sys.path.insert(0, str(ENGINE / 'src'))
+    sys.path.insert(0, str(ENGINE))
     from metrics_agent.lib import describe_timing as T
     from metrics_agent.lib import filter_carry as F
     from metrics_agent.stages import run

@@ -1,23 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Entry points for the reviewed Python source shipped with Analytics Agent.
-
-The engine and connectors run from source, so no build backend creates distribution
-metadata. Register a connector only when its source directory has been activated.
-"""
+"""Entry points for the installed Analytics engine and the connectors selected for this run."""
 from importlib.metadata import EntryPoint
-from pathlib import Path
-import sys
+import os
 
 from metrics_agent import __version__
-
-_ENGINE = Path(__file__).resolve().parents[2]
-SOURCES = {
-    "databricks": "packages/metrics-agent-databricks/src",
-    "postgres": "examples/plugs/postgres-direct/src",
-    "powerbi": "packages/metrics-agent-powerbi/src",
-    "snowflake": "packages/metrics-agent-snowflake/src",
-    "tableau": "packages/metrics-agent-tableau/src",
-}
 
 _ENTRIES = {
     "metrics_agent.plugs": {
@@ -46,8 +32,9 @@ _ENTRIES = {
 
 
 def entry_points(*, group):
+    features = set(os.environ.get("METRICS_AGENT_FEATURES", "").split(","))
     for name, (feature, value) in _ENTRIES[group].items():
-        if feature is None or str(_ENGINE / SOURCES[feature]) in sys.path:
+        if feature is None or feature in features:
             yield EntryPoint(name=name, value=value, group=group)
 
 

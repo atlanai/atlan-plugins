@@ -17,7 +17,7 @@ AT_LEAST = 12
 AT_ONCE = 5
 INSTRUCTIONS = (Path(__file__).resolve().parents[2] / 'metrics-generation' / 'modules' / 'metrics' / 'engine' / 'gates'
                 / 'author-metric-card' / 'GATE.md')
-SCHEMA = INSTRUCTIONS.parents[2] / 'src' / 'metrics_agent' / 'data' / 'schemas' / 'authored_metric_cards.schema.json'
+SCHEMA = INSTRUCTIONS.parents[3] / 'host' / 'authored_metric_cards.schema.json'
 MAX_BYTES = 40_000_000
 
 

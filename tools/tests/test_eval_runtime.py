@@ -19,6 +19,7 @@ PLUGIN = ROOT / "plugins/atlanai-analytics"
 SKILL = PLUGIN / "skills/eval-generation"
 sys.path.insert(0, str(SKILL / "scripts"))
 import evalgen  # noqa: E402
+sys.path.insert(0, str(ROOT / "python/analytics-engine/src"))
 
 
 WAREHOUSES = {"SNOWFLAKE_ACCOUNT": "example", "SNOWFLAKE_USER": "example",

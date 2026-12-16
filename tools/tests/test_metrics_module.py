@@ -154,21 +154,6 @@ class InputStagingTests(unittest.TestCase):
             self.assertIn('Say nothing in the chat about who writes it', step['say'])
         self.assertIsNone(self.worker().authored_step('m2'), 'a batched step has its own instructions')
 
-    def test_worker_and_snapshot_compare_source_with_the_same_newlines(self):
-        worker = self.worker()
-        with tempfile.TemporaryDirectory() as tmp:
-            package = mock.Mock()
-            package.__file__ = str(Path(tmp) / '__init__.py')
-            source = Path(tmp) / 'cli.py'
-            source.write_bytes(b'# original\r\n')
-            snapshot = {'commit': 'test', 'files': {'src/metrics_agent/cli.py': {'text': '# original\n'}}}
-            with (mock.patch.dict(sys.modules, {'metrics_agent': package}),
-                  mock.patch.object(worker, 'snapshot', return_value=(snapshot, 'test'))):
-                self.assertEqual(worker.engine_identity(), ('test', 'test'))
-                source.write_bytes(b'# changed\r\n')
-                with self.assertRaisesRegex(ValueError, 'changed'):
-                    worker.engine_identity()
-
     def test_worker_refuses_a_changed_feature_selection_before_activating_connectors(self):
         worker = self.worker()
         with tempfile.TemporaryDirectory() as tmp:
@@ -361,12 +346,14 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(json.loads(process.stdout)['status'], 'BLOCKED')
             self.assertNotIn('Traceback', process.stderr)
 
-    def test_snapshot_has_bundled_registrations_and_no_registry_transport(self):
+    def test_snapshot_has_locked_package_and_no_registry_transport(self):
         data, sha = driver.snapshot()
         self.assertEqual(data['commit'], sha)
         self.assertEqual(len(sha), 64)
-        self.assertIn('src/metrics_agent/_bundled.py', data['files'])
-        self.assertTrue(any('compiler_corpus/' in name for name in data['files']))
+        self.assertEqual(data['package']['name'], 'atlan-analytics-engine')
+        self.assertEqual(data['package']['version'], '1.0.0')
+        self.assertRegex(data['package']['sha256'], r'^[a-f0-9]{64}$')
+        self.assertFalse(any(name.startswith('src/') for name in data['files']))
         for gate in data['gate_skills']:
             self.assertIn(f'gates/{gate}/GATE.md', data['files'])
         self.assertFalse(any('metrics-agent-atlan/' in name or name.startswith(('internal/', 'tests/'))
@@ -391,7 +378,7 @@ class SnapshotTests(unittest.TestCase):
                 generated.parent.mkdir(parents=True)
                 generated.write_bytes(b'\x94\x00')
                 self.assertEqual(driver.snapshot()[1], before)
-                target = engine / 'src/metrics_agent/cli.py'
+                target = engine / 'PIPELINE.md'
                 target.write_text(target.read_text() + '\n# A normal owned-source edit.\n')
                 _, after = driver.snapshot()
             self.assertEqual(before, sha)
@@ -402,7 +389,7 @@ class SnapshotTests(unittest.TestCase):
             root = Path(temp).resolve()
             driver.unpack(root)
             driver.unpack(root)
-            (root / 'src/metrics_agent/_bundled.py').write_text('changed')
+            (root / 'PIPELINE.md').write_text('changed')
             with self.assertRaisesRegex(ValueError, 'out of date'):
                 driver.unpack(root)
 

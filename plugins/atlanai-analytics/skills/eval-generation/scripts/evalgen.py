@@ -16,10 +16,8 @@ import subprocess
 import sys
 
 SCRIPT = Path(__file__).resolve()
-ENGINE = SCRIPT.parents[1] / "modules" / "evals" / "engine"
-sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(SCRIPT.parents[3]))
-from eval_builder import local_run  # noqa: E402
+from eval_local_run import local_run  # noqa: E402
 import locked_runtime  # noqa: E402
 
 # uv and the engine can both exit with 1 or 2. Forward the engine's diagnostics

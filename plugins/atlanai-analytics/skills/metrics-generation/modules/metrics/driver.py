@@ -114,7 +114,19 @@ def operation_lock(root):
 
 
 def snapshot():
-    """Current owned source, hashed for runtime isolation."""
+    """The locked package and owned engine files, hashed for runtime isolation."""
+    import tomllib
+
+    name = 'atlan-analytics-engine'
+    lock = tomllib.loads((locked_runtime.ROOT / 'uv.lock').read_text(encoding='utf-8'))
+    engines = [item for item in lock.get('package', []) if item['name'] == name]
+    if len(engines) != 1 or len(engines[0].get('wheels', [])) != 1:
+        raise ValueError('Metrics engine source is incomplete.')
+    engine = engines[0]
+    digest = engine['wheels'][0].get('hash', '')
+    if not engine.get('version') or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+        raise ValueError('Metrics engine source is incomplete.')
+    package = {'name': name, 'version': engine['version'], 'sha256': digest.removeprefix('sha256:')}
     descriptor = json.loads(DESCRIPTOR.read_text())
     files = {}
     for path in sorted(ENGINE.rglob('*')):
@@ -130,13 +142,12 @@ def snapshot():
             raise ValueError('Engine source must contain ordinary files.')
         text = path.read_text(encoding='utf-8')
         files[relative.as_posix()] = {'text': text, 'sha256': hashlib.sha256(text.encode()).hexdigest()}
-    if 'src/metrics_agent/cli.py' not in files or 'src/metrics_agent/_bundled.py' not in files:
-        raise ValueError('Metrics engine source is incomplete.')
     identity = {name: item['sha256'] for name, item in files.items()}
     identity['runtime'] = locked_runtime.fingerprint()
+    identity['package'] = package
     sha = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return {'format': 2, 'commit': sha, 'packages': descriptor['packages'],
-            'gate_skills': descriptor['gate_skills'], 'files': files}, sha
+            'gate_skills': descriptor['gate_skills'], 'files': files, 'package': package}, sha
 
 
 def unpack(root):
@@ -344,7 +355,7 @@ def fetch_powerbi(root, run, link, dialect, model, features=(), approval_mode='a
     return result, code
 
 
-PAGE_SCOPE = ENGINE / 'src' / 'metrics_agent' / 'lib' / 'page_scope.py'
+PAGE_SCOPE = HERE / 'host' / 'page_scope.py'
 
 
 def _page_scope():

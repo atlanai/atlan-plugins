@@ -10,10 +10,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / 'plugins/atlanai-analytics'
 SCRIPTS = PLUGIN / 'skills/analytics-build/scripts'
-ENGINE = PLUGIN / 'skills/metrics-generation/modules/metrics/engine'
+ENGINE = ROOT / 'python/analytics-engine/src'
 sys.path.insert(0, str(PLUGIN / 'skills/metrics-generation'))
 sys.path.insert(0, str(SCRIPTS))
-sys.path.insert(0, str(ENGINE / 'src'))
+sys.path.insert(0, str(ENGINE))
 from modules.metrics import driver
 import context_contracts
 from metrics_agent.lib import slugs

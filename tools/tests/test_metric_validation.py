@@ -8,12 +8,11 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
+ENGINE = ROOT / 'python/analytics-engine/src'
 DEPENDENCIES = all(importlib.util.find_spec(name) for name in ('sqlglot', 'yaml', 'jsonschema', 'duckdb'))
 
 if DEPENDENCIES:
-    sys.path.insert(0, str(ENGINE / 'src'))
-    sys.path.insert(0, str(ENGINE / 'packages/metrics-agent-snowflake/src'))
+    sys.path.insert(0, str(ENGINE))
     import duckdb
     from metrics_agent.lib import artifacts, metric_validation as checks
     from metrics_agent.stages import x1_propose, x3_emit

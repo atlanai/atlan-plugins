@@ -1,8 +1,10 @@
 """Executed only in the isolated module environment. Engine stages use the maintained common contracts."""
 import argparse
+import base64
 import contextlib
 import dataclasses
 import hashlib
+from importlib import metadata
 import io
 import json
 import os
@@ -90,15 +92,32 @@ def stage_input(source, destination, source_id=None):
 
 
 def engine_identity():
-    import metrics_agent
-    package = Path(metrics_agent.__file__).parent
     data, sha = snapshot()
-    for name, item in data['files'].items():
-        if name.startswith('src/metrics_agent/'):
-            source = package / name.removeprefix('src/metrics_agent/')
-            # The driver hashes UTF-8 text with normalized newlines, including on Windows.
-            if not source.is_file() or source.read_text(encoding='utf-8') != item['text']:
-                raise ValueError('The metric tools on this machine were changed. I\'ll set up a fresh copy.')
+    changed = "The metric tools on this machine were changed. I'll set up a fresh copy."
+    try:
+        dist = metadata.distribution('atlan-analytics-engine')
+        files = dist.files
+        if dist.version != data['package']['version'] or not files:
+            raise ValueError(changed)
+        # Every packaged file, data included, as the source comparison covered; RECORD and
+        # the installer's own files under .dist-info carry no hash.
+        files = [file for file in files if not file.parts[0].endswith('.dist-info')]
+        if Path('metrics_agent/__init__.py') not in files:
+            raise ValueError(changed)
+        for file in files:
+            if file.hash is None or file.hash.mode != 'sha256':
+                raise ValueError(changed)
+            with dist.locate_file(file).open('rb') as handle:
+                hashed = hashlib.file_digest(handle, 'sha256').digest()
+            if base64.urlsafe_b64encode(hashed).rstrip(b'=').decode() != file.hash.value:
+                raise ValueError(changed)
+        import metrics_agent
+
+        installed = dist.locate_file('metrics_agent/__init__.py').resolve()
+        if Path(metrics_agent.__file__).resolve() != installed:
+            raise ValueError(changed)
+    except (ImportError, OSError) as exc:
+        raise ValueError(changed) from exc
     return data['commit'], sha
 
 

@@ -13,7 +13,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / 'plugins/atlanai-analytics/skills/analytics-build/scripts'
 ASK = ROOT / 'plugins/atlanai-analytics/skills/analytics-ask/scripts'
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/src'
+ENGINE = ROOT / 'python/analytics-engine/src'
 sys.path.insert(0, str(SCRIPTS))
 import context_contracts as mine  # noqa: E402
 import publication_batches as batches  # noqa: E402

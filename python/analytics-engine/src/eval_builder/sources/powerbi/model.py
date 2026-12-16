@@ -23,9 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-SCRIPT = Path(__file__).resolve()
-sys.path.insert(0, str(SCRIPT.parents[8]))
-import locked_runtime  # noqa: E402
+import locked_runtime
 
 
 if TYPE_CHECKING:
@@ -236,7 +234,8 @@ def from_pbix(path: Path) -> Model:
         if "DataModel" not in names:
             raise ModelUnavailable("live connection: the .pbix has no embedded semantic model")
     try:
-        cmd = locked_runtime.command(SCRIPT, [path.absolute()], ["pbix"])
+        script = locked_runtime.ROOT / "skills/eval-generation/scripts/pbix_decoder.py"
+        cmd = locked_runtime.command(script, [path.absolute()], ["pbix"])
         decoded = subprocess.run(cmd, env=locked_runtime.environment(), stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
     except (ValueError, OSError):
@@ -352,7 +351,3 @@ def _decoder_main(argument: str) -> int:
             return 3
     json.dump(asdict(model), sys.stdout)
     return 0
-
-
-if __name__ == "__main__":
-    sys.exit(_decoder_main(sys.argv[1]) if len(sys.argv) == 2 else 2)

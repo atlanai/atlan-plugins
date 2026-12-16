@@ -7,11 +7,11 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
+ENGINE = ROOT / 'python/analytics-engine/src'
 DEPENDENCIES = all(importlib.util.find_spec(name) for name in ('sqlglot', 'yaml', 'jsonschema'))
 
 if DEPENDENCIES:
-    sys.path.insert(0, str(ENGINE / 'src'))
+    sys.path.insert(0, str(ENGINE))
     import yaml
     from metrics_agent.lib import corpus, evidence, sqlshape
     from metrics_agent.lib import rules as R
@@ -170,7 +170,7 @@ class SQLiteLineageTest(unittest.TestCase):
         self.assertEqual(bi_scope.warehouse_tables(self.facts), ['TIX.SQLITE.TIX.EVENTS'])
 
     def test_the_core_names_no_dialect(self):
-        src = ENGINE / 'src/metrics_agent'
+        src = ENGINE / 'metrics_agent'
         named = [str(p.relative_to(src)) for d in ('lib', 'stages') for p in (src / d).glob('*.py')
                  if 'sqlite' in p.read_text().lower()]
         self.assertEqual(named, [])

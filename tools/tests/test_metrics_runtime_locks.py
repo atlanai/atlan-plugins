@@ -43,7 +43,7 @@ class AnalyticsLock(unittest.TestCase):
         self.assertEqual(set(extras), locked_runtime.EXTRAS)
         self.assertEqual(set(extras) | {'tableau'}, set(driver.FEATURES))
         self.assertEqual({dep.split('==')[0].lower() for dep in project['dependencies']},
-                         {'jsonschema', 'pyyaml', 'sqlglot'})
+                         {'atlan-analytics-engine', 'jsonschema', 'pyyaml', 'sqlglot'})
         self.assertEqual(extras['duckdb'], ['duckdb==1.5.6'])
         pins = {(p['name'], p['version']) for p in self.packages}
         for dependencies in [project['dependencies'], *extras.values()]:
