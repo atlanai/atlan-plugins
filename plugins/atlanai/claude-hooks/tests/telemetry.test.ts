@@ -639,11 +639,32 @@ describe('a skill installed from the Atlan registry', () => {
     }
     engine.session.root = () => { throw new Error('no root') }
     engine.session.cwd = () => { throw new Error('no cwd') }
-    engine.command.list = () => { throw new Error('no list') }
     const other = createTelemetry(ON)
     noteSkillTool(lost.$, other, 'quarterly-forecast')
     await flush(lost.$, other)
     expect(lost.sent[0]!.body.batch.map(message => message.properties.artifact_id)).toEqual([ARTIFACT])
+    // Without Claude Code's command list a built-in cannot be told apart: the run is not counted.
+    engine.command.list = () => { throw new Error('no list') }
+    noteSkillTool(lost.$, other, 'quarterly-forecast')
+    track(lost.$, other, 'install_active', { surface: 'terminal', interactive: true })
+    await flush(lost.$, other)
+    expect(lost.sent[1]!.body.batch.map(message => message.event)).toEqual(['plugin_install_active'])
+  })
+
+  test('runs that are not registry skills never use up the events a process may send', async () => {
+    const { $, sent } = ready()
+    const telemetry = createTelemetry(ON)
+    // A long session of built-ins and other plugins' skills: none is sent, none counts.
+    for (let i = 0; i < MAX_EVENTS + 50; i++) {
+      noteSlashCommand($, telemetry, 'clear')
+      noteSkillTool($, telemetry, 'other-plugin:some-skill')
+      if (i % 10 === 0) await flush($, telemetry)
+    }
+    await flush($, telemetry)
+    expect(sent).toEqual([])
+    noteSkillTool($, telemetry, 'atlanai:atlan-continue')
+    await flush($, telemetry)
+    expect(sent[0]!.body.batch.map(message => message.properties.skill)).toEqual(['atlanai:atlan-continue'])
   })
 })
 

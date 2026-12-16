@@ -41,7 +41,11 @@ type Message = Record<string, unknown>
 export const HARNESS = 'claude_code'
 /** How long events wait before they leave together. */
 export const FLUSH_MS = 2000
-/** The most events one process sends: a retry loop cannot become a stream. */
+/**
+ * The most events one process sends, and the most that wait at once: a retry loop cannot become a
+ * stream. Only an event that goes out counts, so runs that turn out not to be registry skills
+ * never use up what this marketplace's own events need.
+ */
 export const MAX_EVENTS = 200
 /** The most events one request carries; the rest wait for the next. */
 export const MAX_BATCH = 40
@@ -378,7 +382,10 @@ export async function flush($: Dollar, telemetry: Telemetry): Promise<void> {
         ...(gateway ? { mcp_session_id: gateway } : {}),
       }
       const message = compose(event.name, props, common, config, new Date(event.at).toISOString(), crypto.randomUUID())
-      if (message) batch.push(message)
+      if (!message) continue
+      if (telemetry.taken >= MAX_EVENTS) break
+      telemetry.taken += 1
+      batch.push(message)
     }
     if (batch.length === 0) return
     // `writeKey` stays the last field of the body: analytics.atlan.com passes a request on only when
@@ -403,9 +410,8 @@ function wait($: Dollar, telemetry: Telemetry): void {
 
 /** Queue one event. Never throws, never waits, and does nothing while telemetry is off. */
 export function track($: Dollar, telemetry: Telemetry, name: string, props: Props = {}, projects?: () => Promise<string[]>): void {
-  if (!isOn(telemetry.config) || telemetry.taken >= MAX_EVENTS || !EVENTS[name]) return
+  if (!isOn(telemetry.config) || telemetry.taken >= MAX_EVENTS || telemetry.queue.length >= MAX_EVENTS || !EVENTS[name]) return
   try {
-    telemetry.taken += 1
     telemetry.queue.push({ name, props, at: Date.now(), session: $.session.id().catch(() => ''), ...(projects ? { projects: projects() } : {}) })
     wait($, telemetry)
   } catch {
@@ -447,15 +453,18 @@ function noteRegistrySkill($: Dollar, telemetry: Telemetry, skill: string, trigg
 /**
  * The Atlan artifact id of the skill Claude Code runs as `skill`, or undefined.
  *
- * A command Claude Code lists as a built-in or an MCP server's is never one. Otherwise the
+ * A command Claude Code lists as a built-in or an MCP server's is never one, nor is any run when
+ * that list cannot be read. Otherwise the
  * skill's file is found where Claude Code loads it from, in its order: the personal skills folder
  * (`CLAUDE_CONFIG_DIR`, by default `~/.claude`), then each project's. `<folder>:<name>` is a skill
  * of a folder aireg linked in (`skills/<folder>/skills/<name>`); `<name>` is one installed flat
  * (`skills/<name>`). The first file there is the one that runs, and its install record names it.
  */
 async function registrySkill($: Dollar, telemetry: Telemetry, skill: string, projects: readonly string[], home: string | undefined): Promise<string | undefined> {
+  // Without the list a built-in cannot be told apart, so the run is not counted.
   const listed = await Promise.resolve().then(() => $.command.list()).catch(() => undefined)
-  const command = Array.isArray(listed) ? listed.find(item => item?.name === skill) : undefined
+  if (!Array.isArray(listed)) return undefined
+  const command = listed.find(item => item?.name === skill)
   if (command?.source === 'builtin' || command?.source === 'mcp') return undefined
   const configured = await Promise.resolve().then(() => $.env.get('CLAUDE_CONFIG_DIR')).catch(() => undefined)
   const personal = typeof configured === 'string' && configured ? configured.replace(/[\\/]+$/, '') : home ? `${home}/.claude` : undefined
