@@ -24,12 +24,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Check the tag names the package version
+      - name: Check the tag is on main and names the package version
         run: |
           set -euo pipefail
+          # Only reviewed code: the tagged commit must already be on the protected main branch.
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("python/analytics-engine/pyproject.toml", "rb"))["project"]["version"])')"
           test "$GITHUB_REF_NAME" = "analytics-engine-v$version"
       - name: Build the wheel and sdist
@@ -38,21 +41,42 @@ jobs:
           set -euo pipefail
           python -m pip install --disable-pip-version-check --require-hashes --no-deps -r build-requirements.txt
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python -m hatchling build -t wheel -t sdist
-      - name: Check the wheel holds the tagged source, byte for byte
+      - name: Check the wheel and sdist hold the tagged commit, byte for byte
         working-directory: python/analytics-engine
         run: |
           set -euo pipefail
           python - <<'EOF'
-          import pathlib, subprocess, zipfile
-          wheel, = pathlib.Path("dist").glob("*.whl")
-          info = wheel.name.split("-py3")[0] + ".dist-info/"
+          import pathlib, subprocess, tarfile, zipfile
+
+          ROOT = "python/analytics-engine/"
+
+
+          def committed(path):
+              return subprocess.run(["git", "show", f"HEAD:{path}"], check=True, capture_output=True).stdout
+
+
           tracked = {p.removeprefix("src/") for p in subprocess.check_output(["git", "ls-files", "src"], text=True).split()}
+          wheel, = pathlib.Path("dist").glob("*.whl")
+          sdist, = pathlib.Path("dist").glob("*.tar.gz")
+          info = wheel.name.split("-py3")[0] + ".dist-info/"
           with zipfile.ZipFile(wheel) as z:
               members = {n for n in z.namelist() if not n.startswith(info)}
               assert members == tracked, sorted(members ^ tracked)
-              assert all(z.read(n) == pathlib.Path("src", n).read_bytes() for n in members)
+              for name in members:
+                  assert z.read(name) == committed(ROOT + "src/" + name), name
               assert {n.removeprefix(info) for n in z.namelist() if n.startswith(info)} == {"METADATA", "RECORD", "WHEEL", "licenses/LICENSE"}
-          print(f"{wheel.name}: {len(members)} files, identical to the tag")
+              assert z.read(info + "licenses/LICENSE") == committed(ROOT + "LICENSE")
+          top = sdist.name.removesuffix(".tar.gz") + "/"
+          outside = {"LICENSE": ROOT + "LICENSE", "README.md": ROOT + "README.md",
+                     "pyproject.toml": ROOT + "pyproject.toml", ".gitignore": ".gitignore"}
+          expected = {"src/" + n for n in tracked} | set(outside) | {"PKG-INFO"}
+          with tarfile.open(sdist) as t:
+              files = {m.name.removeprefix(top): m for m in t.getmembers() if m.isfile()}
+              assert set(files) == expected, sorted(set(files) ^ expected)
+              for name, member in files.items():
+                  if name != "PKG-INFO":
+                      assert t.extractfile(member).read() == committed(outside.get(name, ROOT + name)), name
+          print(f"{wheel.name} and {sdist.name}: {len(members)} source files, identical to the tagged commit")
           EOF
       - name: Import every package from the built wheel
         run: |
