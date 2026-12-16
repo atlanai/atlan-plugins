@@ -11,12 +11,12 @@ plugins/atlanai-analytics/skills/metrics-generation/
     workflow.py
     metrics/
       module.json
+      bundled_engine.py
       driver.py
       worker.py
       export.py
       validation.py
       engine/
-        pyproject.toml
         src/metrics_agent/
         packages/
         examples/plugs/postgres-direct/
@@ -33,15 +33,21 @@ Claude plugin directory holds a plugin of more than 512 files for review (`make 
 Edit the engine, readers, input plugs, gate instructions, schemas, policy and regression corpus
 in this tree. All source and test changes are reviewed and released with Analytics.
 
-The core consumes common formats. Python entry-point groups remain the extension boundary
-for inputs, BI readers, output plugs and observers. A new source is a plug, not a core special
-case. Other Analytics agents get separate modules and share task-scope workflow decisions.
+Register each connector, BI reader and artifact in `engine/src/metrics_agent/_bundled.py`.
+Only the source folders selected for this run are added to the worker's import path.
+The worker and its child stages use the same isolated Python interpreter.
 
-Runtime setup installs a private, constrained environment from the current module source. Its
-content digest includes code, schemas, rules and gate instructions. The installed core and
-materialized gate instructions are verified against that source before execution. Runtime
-identity changes when maintained source changes; completed runs keep their matching version
-until explicitly migrated. Dependencies stay pinned by constraints.txt.
+The plugin root contains `pyproject.toml` and `uv.lock`. Setup records the selected features
+and hashes the project files, code, schemas, rules and gate instructions. Each invocation
+checks the receipt and uses local Python 3.11 or 3.12 with `uv`. The first invocation may
+download locked wheels. The cache survives invocations, while the interpreter path does not.
+An existing run with a different digest requires migration. A new demo can use a separate
+folder and leaves the existing run intact.
+
+After reviewing a dependency change, update the plugin manifest and the CI pins in
+`engine/constraints.txt`. Run `python3 tools/lock_metrics_runtime.py --exclude-newer YYYY-MM-DD`
+using a cutoff at least seven days old. Verify the resulting lock with
+`uv lock --check --offline --no-config --no-python-downloads --directory plugins/atlanai-analytics`.
 
 ## Customer flow
 
@@ -93,7 +99,9 @@ identity, workflow authorization, projection fidelity and variant packaging. Run
 adds synthetic source staging, every authored gate, resume, producer provenance, publication
 planning and independent parity. It makes no model or Trident calls.
 
-Use a private module runtime for runtime acceptance:
+Choose a fresh private directory for runtime acceptance. The target records its own runtime.
+Only the two connector conformance tests need the extra packages in
+`tools/tests/analytics-conformance.txt`. They stay outside the plugin.
 
 ```sh
 make test-metrics-runtime METRICS_RUNTIME=/absolute/private/runtime

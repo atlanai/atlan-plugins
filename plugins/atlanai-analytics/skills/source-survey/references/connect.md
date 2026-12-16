@@ -1,8 +1,28 @@
-# Find the warehouse query tool
+# Check a warehouse connection
 
-Every `analytics-*` skill reads the warehouse through one read-only SQL tool. This skill
-finds that tool, proves it works and records it in state. Later runs reuse the record and only
-re-check it.
+A [list of visible names](discovery.md), package setup, local source or demo never
+authorizes a warehouse call. A product name alone does not select among multiple
+accounts or routes. Do not test candidates to narrow a choice.
+
+## Offer a check
+
+Ask for any missing connection name and route (the host's connector, through Atlan or
+a named CLI profile). A caller asks on your behalf. If the person wants to know what
+works, offer one check at a time:
+
+"Check <name> through <route>? I'll send one read-only query, `SELECT 1`, to verify it
+responds without reading tables or query history. You can skip this."
+
+Wait for approval before looking up a tool, inspecting a CLI or sending SQL. A specific
+request to test that named connection through that route is approval. A new target or
+route needs a new choice. After a refusal or cancellation, answer any question and stop.
+Do not prompt again, suggest a table read or give a next step. A failed check stops that
+route. Never switch accounts, start sign-in or try other tools to get past it.
+
+For a check alone, including one offered after setup, skip step 0. Use only the selected
+route in steps 1, 2 or 3, then step 5. If unavailable or sign-in is needed, report that
+it could not be checked and stop. Do not open sign-in, provision a connector, inspect
+a run, start a build or save state. For an approved warehouse read, follow step 0.
 
 Connecting is always the person's own sign-in. Never ask for, print or store a warehouse
 password, key or token. The statements for each warehouse are in
@@ -15,75 +35,50 @@ If it holds `execution.kind: sqlite` or `duckdb`, use [project setup](../../anal
 recorded interpreter. The local executor is a connection and takes precedence over warehouse
 discovery. Rebind if its schema changed; never silently select another database or server.
 
-If `state.json` has `warehouse.tool`, run that warehouse's check statement once. If it works,
-say "<Kind> is connected through <route>.", where the route is Atlan (`via` `atlan`), the
-connector's own display name (`host`, such as "your Sales connector") or the <kind> CLI (`cli`),
-and return. If it fails, continue at step 1.
+A saved `state.json` warehouse is a hint for this run, never permission to connect.
+Reuse it only for the selected warehouse and approved task. For a new connection use
+just the chosen route in steps 1, 2 or 3. If the same connection and route already
+responded during this task, skip the test in step 5 and record the verified connection
+for the approved build. If no route is available, use step 4.
 
-A setup run does not require DuckDB. `PROJECT answer` reads this same warehouse record and
+Checking a warehouse through the host needs no local database. `PROJECT answer` reads the warehouse record and
 returns a validated plan with `execute_in_host`. Use its SQL and separate native bindings
 with the recorded read-only tool; report results only after that call succeeds. A report
 export's original connector does not override the data source the person selected.
 
-## 1. Look through Atlan first
+## 1. Through Atlan
 
-The Atlan MCP server fronts the MCP servers the organization registered, so a Snowflake or
-Databricks server an admin added is reachable through the same connection, signed in as the
-person.
+Only if the person chose Atlan to reach this warehouse, use `mcp__search_tools` in search
+mode with "read-only SQL query on <chosen product>". Send no subject, schema, table or
+query text for tool discovery. In full mode use the listed tools. Select only the matching
+server and a tool that runs a single read-only statement and returns rows. Never use
+write, create or procedure tools. If several match, offer their display names and wait
+for a choice. This routing does not authorize searching Atlan for metrics.
 
-1. Search for a SQL tool. In search mode, call `mcp__search_tools` with the query "run a
-   read-only SQL query on the data warehouse (Snowflake, Databricks)". In full mode, read the
-   listed tools.
-2. A candidate runs one SQL statement and returns rows. Recognise the warehouse from the tool's
-   `_meta`:
-   - `com.atlan/server-domain` `snowflakecomputing.com` is Snowflake;
-   - `databricks.com` or `azuredatabricks.net` is Databricks;
-   - otherwise use the server and tool names, and ask the person when it is still unclear.
-3. Prefer a server whose `com.atlan/server-source` is `atlan_catalog` (installed from Atlan's
-   catalog) over `custom`. When several warehouses match, ask "Which warehouse should I read from?" with one option
-   per warehouse found.
-4. Skip tools that create, write or call procedures. Record only the query tool.
-5. A matching server listed under `connect` is registered but not signed in for this person.
-   Connect it with `mcp__connect_server`, which returns a sign-in link, and say "<server> is
-   added in Atlan Trident, but you haven't signed in to it yet. Sign in with this link, then tell me
-   when you're done: <link>" Then search again. A call that comes back with a sign-in link means the same thing:
-   show the link that way and wait.
+For a warehouse read that needs sign-in, ask "Start sign-in for <server> through Atlan?"
+Only after approval call `mcp__connect_server` for that server. Show its provider sign-in
+link and wait for confirmation. Retry the same lookup once. Stop if refused or cancelled.
+With the selected query tool, go to step 5.
 
-If a tool is found, go to step 5.
+## 2. The host's connector
 
-## 2. The harness's own connectors
-
-Look for a SQL tool connected to this harness directly: in Claude Code, ToolSearch
-`snowflake sql query` and `databricks sql`; elsewhere, the listed MCP tools. The candidate
-rules in step 1 apply. If only sign-in or connect tools come back, the connector is not signed
-in: say "<connector> is connected here, but not signed in. Sign in, then tell me." Then search
-again.
-
-If a tool is found, go to step 5.
+Only for the selected connector, find its read-only SQL tool in the host's list or use
+ToolSearch for that connector and SQL. Apply step 1's selection rules. If an approved
+warehouse read needs sign-in, ask the person to sign in through that connector and wait.
+Then go to step 5.
 
 ## 3. A vendor CLI, where there is a shell
 
-Only when this harness runs shell commands (Claude Code, Codex, Cursor's agent, VS Code agent
-mode) and the CLI is already installed and configured. See which are installed with one command
-that succeeds whether or not a tool is there:
-`for t in snow databricks; do command -v "$t" || echo "$t: not installed"; done`. Never probe with
-`which a b c`: it exits non-zero when any one is missing, and the host shows a failed command.
-Then check the installed one is configured: `snow --version` with a connection in
-`snow connection list`, or `databricks --version` with a profile in
-`databricks auth profiles`. Never install a CLI, and never open its config files: they can
-hold secrets. When there are several connections or profiles, ask "Which <snow / databricks> CLI connection
-should I use?"
-
-Run the check statement through it ([through a CLI](warehouses/cli.md))
-and ask about the role it ran as: "The CLI connects as role <role>. Is that role read-only?
-I'll use the CLI only if you confirm it is." A CLI does not enforce read-only access, so the
-connection must use a read-only role: if they can't confirm it, don't use the CLI. The read-only rules apply to every statement you send.
-
-If it works, go to step 5 with `via` `cli`.
+Use only an explicitly selected CLI and profile. Ask for a missing profile by name and
+confirmation that it is signed in with a read-only role before running any command.
+If the person cannot confirm, or a check would open sign-in, stop. Never enumerate
+profiles, open config files, install a CLI or look outside PATH. Check availability only for the chosen CLI with `command -v snow` or
+`command -v databricks`. Go to step 5 with `via` `cli` and use the named profile for
+[CLI reads](warehouses/cli.md). A CLI does not enforce read-only access.
 
 ## 4. Ask for it to be added
 
-No tool in steps 1–3 means the organization has not added one for this person.
+An unavailable route does not establish which other connections exist.
 Snowflake, Databricks and ClickHouse are in the Atlan Store's MCP catalog. An Atlan admin
 installs the listing in the Store with the warehouse's host (for Snowflake, also the database,
 schema and MCP server name), then each person connects their own account. You can't install it
@@ -103,7 +98,11 @@ or an export instead. Return without a tool when it is chosen.
 
 ## 5. Check and record
 
-1. Run the warehouse's check statement once. The read-only rules apply.
+1. Send only `SELECT 1` once. A pending statement may be polled on the same route.
+   Require a successful result with a single value of 1. On failure or uncertainty,
+   report the connection as unverified and stop. For a standalone check, say
+   "<name> responded through <route>. Access to your tables is still untested."
+   **Stop here.** No file or state changes. Continue only for an approved build or read.
 2. Record it in the run, as soon as the run's folder is known and before any test: with the
    `analytics-build` helper, `PROJECT --run-dir <run-dir> warehouse --kind <kind> --via <via>
    --tool <tool>`, adding `--server` and `--runner` through Atlan, `--profile` through a CLI,
@@ -127,23 +126,17 @@ or an export instead. Return without a tool when it is chosen.
    Through Atlan in search mode, `tool` is the name you pass to a runner; record the runner its
    `run_with` names as `runner` beside it (`mcp__call_read_tool` for a read-only query tool). Through a
    harness connector it is the full name the harness lists, with its prefix.
-3. Say "<Kind> is connected through <route>.", with the route named as in step 0.
+3. Say "<Kind> is connected through <route>.", using Atlan, the connector name or the CLI as the route.
 
 ## 6. Bulk reads
 
-The query-history pull can return 5,000 rows of SQL text, which should not pass through this
-conversation when it can be avoided. Record `warehouse.bulk`, in this order:
-1. **`cli`**, when step 3's conditions hold (a shell, an installed and configured CLI, a
-   read-only role), even if small reads go through MCP: the CLI writes the rows straight to a
-   file ([through a CLI](warehouses/cli.md)).
-2. **`tool`**: the query tool above, paged 5,000 rows at a time. Where the host saves a large
-   tool result to a file and names its path, `CONTEXT querylog` reads that file, so the rows are
-   never copied out by hand.
-3. **`file`**: an export someone with access makes.
-
-The CLI is never required: with no shell, `tool` or `file` covers every harness.
+Do not test or pull warehouse history unless the person chose to include it. Keep bulk
+reads on the same route. Record `warehouse.bulk` as `cli` for the approved CLI profile,
+or `tool` for a read-only query tool, paging at most 5,000 rows at a time. Use `file` for
+a supplied export. Never switch to a CLI for convenience. Where the host saves a large
+tool result and gives its path, `CONTEXT querylog` can read that file directly.
 
 From here on, the skills call it "the warehouse query tool recorded in state". Write SQL in the
 recorded dialect, using the statements in [warehouses](warehouses.md).
 
-End with the useful result or one recovery action in natural language.
+End with the result. Only for a failed check, give one recovery action.

@@ -1,15 +1,34 @@
 import copy
 import json
+from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
-from trident.snowflake_cli import bound_query, scripting, command, execute, CLIError, ConnectionPaused
+from trident.snowflake_cli import bound_query, scripting, command, discover, execute, CLIError, ConnectionPaused
 import test_eval_flow as flow
 import legacy_snapshot
 
 CONFIG={'account':'example-account','user':'example_analyst','role':'ANALYST','warehouse':'EXAMPLE_WH'}
 
 class SnowflakeCLI(unittest.TestCase):
+    def test_only_installed_cli_paths_are_selected(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('pathlib.Path.home', return_value=Path(tmp)), \
+                patch('trident.snowflake_cli.shutil.which', return_value=None) as which:
+            cached = Path(tmp) / '.cache/uv/archive-v0/old/bin/snow'
+            local = Path(tmp) / '.local/bin/snow'
+            for path in (cached, local):
+                path.parent.mkdir(parents=True)
+                path.touch(mode=0o700)
+                if path == cached:
+                    with self.assertRaisesRegex(CLIError, 'https://docs.snowflake.com/'):
+                        discover()
+            self.assertEqual(discover(), str(local))
+            which.return_value = str(Path(tmp) / 'selected' / 'snow')
+            Path(which.return_value).parent.mkdir()
+            Path(which.return_value).touch(mode=0o700)
+            self.assertEqual(discover(), which.return_value)
+
     def test_bindings_skip_quoted_text_and_preserve_repetition(self):
         sql,values=bound_query('SELECT :p0, :p0, \'literal :p1\', "column:p1"',{'p0':17})
         self.assertEqual(values,[17,17]);self.assertIn("'literal :p1'",sql)

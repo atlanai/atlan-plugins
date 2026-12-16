@@ -1,7 +1,7 @@
 # Name the definitions behind an answer, as links
 
 Read before every answer: it sets the answer's layout and how it cites each metric or saved
-query. Render each name as a clickable Markdown link, never a bare artifact id or URL.
+query. Link names when the selected read supplied a verified URL. Otherwise cite names alone.
 
 ## Lay out the answer
 
@@ -53,7 +53,12 @@ a correction), else "Next: ask a follow-up, or ask to see the SQL."
 - Once per conversation, after the first answer and before **Next**: "You can also ask in
   other chats, with Analytics Agent and your warehouse connected."
 
-## Discover the organization automatically
+## Optional lookup for requested links
+
+Skip all additional lookups for an ordinary answer. Only if the person wants missing links,
+explain that Atlan will receive a profile lookup and the artifact identifiers for verification.
+Confirm the transport (host or Atlan CLI) unless already chosen for that purpose. Wait for
+approval. Never switch routes or start a login on failure.
 
 Never ask the person for an organization slug or an Atlan URL, and never make either a
 prerequisite. The authenticated self-profile provides the slug:

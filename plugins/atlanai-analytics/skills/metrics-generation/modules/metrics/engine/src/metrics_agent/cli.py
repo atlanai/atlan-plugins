@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "plugs":
         return _plugs(rest)
     if cmd == "setup":
-        from metrics_agent import setup
+        from metrics_agent import interview as setup
 
         return setup.main(rest)
     print(f"unknown command {cmd!r}\n{USAGE}", file=sys.stderr)

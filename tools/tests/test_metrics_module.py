@@ -1,4 +1,4 @@
-"""Synthetic metric-module contracts and optional installed-runtime acceptance tests."""
+"""Synthetic metric-module contracts and optional locked-runtime acceptance tests."""
 import copy
 import hashlib
 import importlib.util
@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+
+from tools.tests.analytics_runtime import run_probe
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / 'plugins/atlanai-analytics/skills/analytics-build/scripts'
@@ -89,7 +91,6 @@ class InputStagingTests(unittest.TestCase):
     def test_where_the_toolkit_drives_the_build_a_gate_names_no_visual_command(self):
         # Validation of PR 270 at bfa8f098 (2026-12-03): the gate's say said "run `visual next`" while the toolkit's relay
         # said to skip it, and a Codex run called `toolkit.py visual next`, which no toolkit noun takes.
-        from unittest import mock
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {'ATLAN_ANALYTICS_DRIVER': 'toolkit'}):
             run = Path(tmp) / 'run'
             (run / 'engine').mkdir(parents=True)
@@ -153,54 +154,65 @@ class InputStagingTests(unittest.TestCase):
             self.assertIn('Say nothing in the chat about who writes it', step['say'])
         self.assertIsNone(self.worker().authored_step('m2'), 'a batched step has its own instructions')
 
-    def test_a_ready_runtime_names_its_own_python(self):
-        # Live, the agent guessed the runtime's Python, guessed wrong, and the failed call stopped the side page.
+    def test_worker_and_snapshot_compare_source_with_the_same_newlines(self):
+        worker = self.worker()
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve() / 'runtime'
-            root.mkdir()
-            data, sha = driver.snapshot()
-            (root / 'runtime.json').write_text(json.dumps({'module': 'metrics', 'commit': data['commit'],
-                                                           'source_sha256': sha, 'features': []}))
-            with mock.patch.object(driver.sys, 'version_info', (3, 12, 0)):
-                ready = driver._setup(root, [])
-        self.assertTrue(ready['reused'])
-        self.assertEqual(ready['python'], str(root / 'venv' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')))
+            package = mock.Mock()
+            package.__file__ = str(Path(tmp) / '__init__.py')
+            source = Path(tmp) / 'cli.py'
+            source.write_bytes(b'# original\r\n')
+            snapshot = {'commit': 'test', 'files': {'src/metrics_agent/cli.py': {'text': '# original\n'}}}
+            with (mock.patch.dict(sys.modules, {'metrics_agent': package}),
+                  mock.patch.object(worker, 'snapshot', return_value=(snapshot, 'test'))):
+                self.assertEqual(worker.engine_identity(), ('test', 'test'))
+                source.write_bytes(b'# changed\r\n')
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    worker.engine_identity()
 
-    def setup_with(self, works):
-        # Setup where the running Python cannot build the runtime's environment, and `works` says which others can.
-        built = []
+    def test_worker_refuses_a_changed_feature_selection_before_activating_connectors(self):
+        worker = self.worker()
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime = Path(tmp).resolve() / 'runtime'
+            driver.write(runtime / 'runtime.json', {'module': 'metrics', 'source_sha256': 'test',
+                                                    'commit': 'test', 'features': ['pbix']})
+            activation = mock.Mock()
+            with (mock.patch.dict(sys.modules, {'bundled_engine': activation}),
+                  mock.patch.object(worker.locked_runtime, 'restore_cwd'),
+                  mock.patch.object(worker, 'snapshot', return_value=({'commit': 'test'}, 'test')),
+                  mock.patch.object(sys, 'argv', ['worker.py', 'discover', '--runtime', str(runtime),
+                                                 '--feature', 'tableau']),
+                  mock.patch('builtins.print') as reply):
+                self.assertEqual(worker.main(), 2)
+            self.assertIn('changed', json.loads(reply.call_args.args[0])['reason'])
+            activation.activate.assert_not_called()
 
-        def run(command, **kw):
-            if command[1:4] == ['-I', '-m', 'venv']:
-                built.append(command[0])
-                (Path(command[4]) / 'bin').mkdir(parents=True, exist_ok=True)
-                return subprocess.CompletedProcess(command, 0 if command[0] in works else 1)
-            return subprocess.CompletedProcess(command, 0, stdout='')
-        def fail(path):
-            path.mkdir(parents=True)
-            raise subprocess.CalledProcessError(1, ['ensurepip'])
-        with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(driver.sys, 'version_info', (3, 12, 0)), \
-                mock.patch.object(driver.venv.EnvBuilder, 'create', side_effect=fail), \
-                mock.patch.object(driver, 'supported_pythons', return_value=[driver.sys.executable, '/opt/a/python3.12', '/opt/b/python3.11']), \
-                mock.patch.object(driver.subprocess, 'run', side_effect=run):
-            root = Path(tmp).resolve() / 'runtime'
-            result = driver._setup(root, [])
-            return result, built, sorted(p.name for p in root.iterdir() if p.name.startswith('venv'))
+    def test_powerbi_workspace_uses_the_bundled_extractor_and_its_auth_arguments(self):
+        worker = self.worker()
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime = Path(tmp).resolve() / 'runtime'
+            driver.write(runtime / 'runtime.json', {'module': 'metrics', 'source_sha256': 'test',
+                                                    'commit': 'test', 'features': ['powerbi']})
+            activation = mock.Mock()
+            extractor = mock.Mock()
+            extractor.__file__ = 'pbi_definition_extract.py'
 
-    def test_setup_builds_the_runtime_with_the_next_python_when_one_cannot(self):
-        # Live, the Python 3.12 first on PATH (a standalone build) could not build the runtime's environment: the agent
-        # spent a minute trying others and told the person about each, and again in its closing message.
-        ready, built, kept = self.setup_with(works=['/opt/b/python3.11'])
-        self.assertEqual(ready['status'], 'ready')
-        self.assertEqual(built, ['/opt/a/python3.12', '/opt/b/python3.11'], 'the running Python is not tried twice')
-        self.assertEqual(kept, ['venv', 'venv.failed-1', 'venv.failed-2'], 'each failed attempt kept, never erased')
+            def extract():
+                self.assertEqual(sys.argv, [extractor.__file__, *options])
+                return 0
 
-    def test_setup_stops_once_no_python_can_build_the_runtime(self):
-        blocked, built, _ = self.setup_with(works=[])
-        self.assertEqual(blocked['status'], 'BLOCKED')
-        self.assertEqual(blocked['reason'], "Python couldn't set up the metric tools on this machine.")
-        self.assertEqual(len(built), 2)
+            extractor.main.side_effect = extract
+            options = ['https://app.powerbi.com/groups/00000000-0000-4000-8000-000000000000', '--with-model',
+                       '--out', str(runtime.parent / 'output folder'), '--auth', 'managed-identity']
+            with (mock.patch.dict(sys.modules, {'bundled_engine': activation,
+                                                'metrics_agent_powerbi': mock.Mock(pbi_definition_extract=extractor)}),
+                  mock.patch.object(worker.locked_runtime, 'restore_cwd'),
+                  mock.patch.object(worker, 'snapshot', return_value=({'commit': 'test'}, 'test')),
+                  mock.patch.object(worker, 'engine_identity'),
+                  mock.patch.object(sys, 'argv', ['worker.py', 'powerbi-extract', '--runtime', str(runtime),
+                                                 '--feature', 'powerbi', '--extract-args', *options])):
+                self.assertEqual(worker.main(), 0)
+            activation.activate.assert_called_once_with(['powerbi'])
+            extractor.main.assert_called_once_with()
 
     def test_capture_is_immutable_when_files_are_added_removed_or_changed(self):
         worker = self.worker()
@@ -349,16 +361,21 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(json.loads(process.stdout)['status'], 'BLOCKED')
             self.assertNotIn('Traceback', process.stderr)
 
-    def test_snapshot_has_real_entry_points_and_no_registry_transport(self):
+    def test_snapshot_has_bundled_registrations_and_no_registry_transport(self):
         data, sha = driver.snapshot()
         self.assertEqual(data['commit'], sha)
         self.assertEqual(len(sha), 64)
-        self.assertIn('[project.entry-points."metrics_agent.plugs"]', data['files']['pyproject.toml']['text'])
+        self.assertIn('src/metrics_agent/_bundled.py', data['files'])
         self.assertTrue(any('compiler_corpus/' in name for name in data['files']))
         for gate in data['gate_skills']:
             self.assertIn(f'gates/{gate}/GATE.md', data['files'])
         self.assertFalse(any('metrics-agent-atlan/' in name or name.startswith(('internal/', 'tests/'))
                              for name in data['files']))
+
+    def test_locked_dependencies_change_runtime_identity(self):
+        _, before = driver.snapshot()
+        with mock.patch.object(driver.locked_runtime, 'fingerprint', return_value='b' * 64):
+            self.assertNotEqual(before, driver.snapshot()[1])
 
     def test_editable_source_changes_runtime_identity(self):
         data, sha = driver.snapshot()
@@ -385,7 +402,7 @@ class SnapshotTests(unittest.TestCase):
             root = Path(temp).resolve()
             driver.unpack(root)
             driver.unpack(root)
-            (root / 'pyproject.toml').write_text('changed')
+            (root / 'src/metrics_agent/_bundled.py').write_text('changed')
             with self.assertRaisesRegex(ValueError, 'out of date'):
                 driver.unpack(root)
 
@@ -475,7 +492,7 @@ for sql in good:
     assert not aggregation_problems(sql,'duckdb'), (sql, aggregation_problems(sql,'duckdb'))
     duckdb.connect().execute(sql).fetchall()
 """
-        p = subprocess.run([str(Path(RUNTIME) / 'venv/bin/python'), '-c', program], capture_output=True, text=True)
+        p = run_probe(program, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_a_table_the_statements_read_is_not_a_query_alias(self):
@@ -492,7 +509,7 @@ loose = [x for x in X._unqualified(card) if x.lower() not in known]
 assert loose == ['t.amount_gbp'], loose
 assert X._statement_tables({'sources': [{'vq_id': 'missing'}]}, stmts) == set()
 """
-        p = subprocess.run([str(Path(RUNTIME) / 'venv/bin/python'), '-c', program], capture_output=True, text=True)
+        p = run_probe(program, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_a_refusing_stage_keeps_its_reason_on_the_manifest(self):
@@ -510,7 +527,7 @@ with tempfile.TemporaryDirectory() as tmp:
     entry = json.loads((Path(tmp) / 'manifest.json').read_text())['stages'][-1]
     assert entry['verdict'] == 'blocked' and entry['notes'] == 'a1: no .tmdl under /x', entry
 """
-        p = subprocess.run([str(Path(RUNTIME) / 'venv/bin/python'), '-c', program], capture_output=True, text=True)
+        p = run_probe(program, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_a_folder_holding_a_template_names_the_file(self):
@@ -528,7 +545,7 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         raise AssertionError('a folder without .tmdl must be refused')
 """
-        p = subprocess.run([str(Path(RUNTIME) / 'venv/bin/python'), '-c', program], capture_output=True, text=True)
+        p = run_probe(program, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_staged_pbix_downloads_produce_identical_reader_unit_ids(self):
@@ -550,8 +567,7 @@ with tempfile.TemporaryDirectory() as tmp:
         results.append(report_usage(Path(staged['path']),[]))
     assert results[0] and results[0]==results[1],results
 """
-        p = subprocess.run([str(Path(RUNTIME) / 'venv/bin/python'), '-c', program,
-                            str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generation')], capture_output=True, text=True)
+        p = run_probe(program, str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generation'), text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
 
 
@@ -570,9 +586,8 @@ class RequiredFilterAcceptance(unittest.TestCase):
         program = ("import json,sys; sys.path.insert(0, sys.argv[1]); "
                    "from modules.metrics.required_filters import required_filter_holds; "
                    "q,u=json.load(sys.stdin); print(json.dumps(required_filter_holds(q,u)))")
-        proc = subprocess.run([str(Path(RUNTIME).resolve() / 'venv/bin/python'), '-c', program,
-                               str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generation')],
-                              input=json.dumps([evidence, {'units': [unit]}]), text=True, capture_output=True)
+        proc = run_probe(program, str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generation'),
+                         input=json.dumps([evidence, {'units': [unit]}]), text=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
@@ -633,13 +648,12 @@ class RuntimeAcceptance(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
         self.runtime = Path(RUNTIME).resolve()
-        self.python = self.runtime / 'venv/bin/python'
         self.run = self.root / 'engine'
         self.context = self.root / 'context'
         self.database = self.root / 'demo.duckdb'
-        subprocess.run([str(self.python), '-c',
-                        'import duckdb,sys; c=duckdb.connect(sys.argv[1]); c.execute("CREATE TABLE orders(id INTEGER, amount INTEGER)"); c.execute("INSERT INTO orders VALUES (1,10),(2,20)"); c.close()',
-                        str(self.database)], check=True, capture_output=True)
+        run_probe('import duckdb,sys; c=duckdb.connect(sys.argv[1]); '
+                  'c.execute("CREATE TABLE orders(id INTEGER, amount INTEGER)"); '
+                  'c.execute("INSERT INTO orders VALUES (1,10),(2,20)"); c.close()', str(self.database), check=True)
         self.history = self.root / 'querylog.jsonl'
         self.history.write_text(json.dumps({'query_text': 'SELECT SUM(demo.main.orders.amount) AS revenue FROM demo.main.orders',
                                           'exec_count': 30, 'user_count': 3}) + '\n')
@@ -747,8 +761,7 @@ except ValueError as exc:
 else:
     raise AssertionError('Invalid older card received current eligibility evidence')
 '''
-        p = subprocess.run([str(self.python), '-c', program, str(driver.HERE), str(self.run)],
-                           capture_output=True, text=True)
+        p = run_probe(program, str(driver.HERE), str(self.run), text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertFalse((self.root / 'invalid-export').exists())
 
@@ -768,7 +781,7 @@ else:
             seen.append(data['gate']['id'])
             self.answer(data['gate'])
         self.assertEqual(data['status'], 'complete', data)
-        self.assertEqual(seen, ['m2', 'x1', 'x2', 'x3', 'x4'])
+        self.assertEqual(seen, ['x1', 'x2', 'x3', 'x4', 'm2'])
         code, exported = self.command('export', '--run', self.run, '--context', self.context)
         self.assertEqual(code, 0, exported)
         self.assertEqual((exported['metrics'], exported['queries'], exported['links']), (1, 1, 1))
@@ -942,10 +955,9 @@ else:
         self.assertEqual(result['held_queries'][0]['reason'], 'compiler_review_wrong')
         self.assertEqual(result['held_queries'][0]['status'], 'held')
         document = self.context / 'publication-holds.json'
-        subprocess.run([str(self.python), '-c',
-                        'import json,jsonschema,sys; jsonschema.validate(json.load(open(sys.argv[1])), json.load(open(sys.argv[2])))',
-                        str(document), str(driver.HERE / 'schemas/publication-holds.schema.json')],
-                       check=True, capture_output=True)
+        run_probe('import json,jsonschema,sys; jsonschema.validate(json.load(open(sys.argv[1])), '
+                  'json.load(open(sys.argv[2])))', str(document),
+                  str(driver.HERE / 'schemas/publication-holds.schema.json'), check=True)
         code, reused = self.command('export', '--run', self.run, '--context', self.context)
         self.assertEqual(code, 0, reused)
         self.assertTrue(reused['reused'])
@@ -982,7 +994,7 @@ else:
         code, advanced = self.command('advance', '--run', self.run, '--model', 'synthetic-test')
         self.assertEqual(code, 3, advanced)
         self.assertEqual(advanced['approval_mode'], 'auto')
-        self.assertEqual(advanced['gate']['id'], 'm2')
+        self.assertEqual(advanced['gate']['id'], 'x1')
 
 
 if __name__ == '__main__':

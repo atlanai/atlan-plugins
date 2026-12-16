@@ -1,9 +1,10 @@
 """Native Snowflake history contracts, using only synthetic rows and an offline runner."""
 import os
 from pathlib import Path
-import subprocess
 import textwrap
 import unittest
+
+from tools.tests.analytics_runtime import run_probe
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
@@ -14,8 +15,6 @@ import sys, socket
 from pathlib import Path
 from unittest import mock
 from datetime import datetime, timezone
-sys.path.insert(0, str(ENGINE / 'src'))
-sys.path.insert(0, str(ENGINE / 'packages/metrics-agent-snowflake/src'))
 import duckdb, sqlglot
 from metrics_agent import sockets as S
 from metrics_agent.socket_gates import ReadOnlyRunner, validated
@@ -55,11 +54,10 @@ TABLES = ['DEMO.MAIN.ORDERS', 'DEMO.OTHER.ORDERS']
 
 @unittest.skipUnless(RUNTIME, 'Set ANALYTICS_METRICS_RUNTIME to run native Snowflake history tests.')
 class SnowflakeHistoryTests(unittest.TestCase):
-    def check(self, source):
-        prefix = 'from pathlib import Path\nENGINE = Path(' + repr(str(ENGINE)) + ')\n'
-        proc = subprocess.run([str(Path(RUNTIME) / 'venv/bin/python'), '-c',
-                               prefix + PRELUDE + textwrap.dedent(source)],
-                              capture_output=True, text=True)
+    def check(self, source, *, conformance=False):
+        prefix = f'from pathlib import Path\nROOT = Path({str(ROOT)!r})\nENGINE = Path({str(ENGINE)!r})\n'
+        proc = run_probe(prefix + PRELUDE + textwrap.dedent(source), text=True,
+                         features=('duckdb', 'snowflake'), conformance=conformance)
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
     def test_native_aggregation_preserves_sql_context_counts_and_privacy(self):
@@ -153,9 +151,9 @@ class SnowflakeHistoryTests(unittest.TestCase):
     def test_native_input_passes_shared_socket_conformance(self):
         self.check('''
             import pytest
-            result=pytest.main([str(ENGINE.parents[4]/'tools/tests/snowflake_conformance.py'),'-q'])
+            result=pytest.main([str(ROOT/'tools/tests/snowflake_conformance.py'),'-q'])
             assert result==0
-        ''')
+        ''', conformance=True)
 
     def test_h0_keeps_equal_sql_from_different_session_schemas_separate(self):
         self.check('''

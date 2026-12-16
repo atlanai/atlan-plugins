@@ -24,11 +24,11 @@ class ConnectionPaused(CLIError):
 
 def discover():
     candidates = [shutil.which('snow'), str(Path.home()/'.local/bin/snow')]
-    candidates += [str(p) for p in sorted((Path.home()/'.cache/uv/archive-v0').glob('*/bin/snow'))]
     for candidate in candidates:
         if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
             return candidate
-    raise CLIError('Snowflake CLI is not installed or discoverable. Supply an approved installation; no automatic install was attempted.')
+    raise CLIError('Snowflake CLI is not installed or discoverable. Make snow available on PATH. '
+                   'See https://docs.snowflake.com/en/developer-guide/snowflake-cli/installation')
 
 
 TOKEN = re.compile(r"--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|:[p][0-9]+\b|[A-Za-z_][A-Za-z_0-9$]*|\s+|.", re.S)

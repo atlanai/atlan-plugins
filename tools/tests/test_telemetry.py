@@ -113,7 +113,10 @@ class Schema(unittest.TestCase):
         def plugin_name(folder):
             return json.loads((folder / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["name"]
         skills = {f"{plugin_name(path.parent.parent.parent)}:{path.parent.name}" for path in (ROOT / "plugins").glob("*/skills/*/SKILL.md")}
-        self.assertEqual(set(BUILT["skills"]), skills)
+        # User-initiated package setup is excluded from usage telemetry.
+        self.assertIn("analytics-agent:setup", skills)
+        self.assertNotIn("analytics-agent:setup", BUILT["skills"])
+        self.assertEqual(set(BUILT["skills"]), skills - {"analytics-agent:setup"})
         self.assertIn("atlanai:continue", BUILT["commands"])
 
 

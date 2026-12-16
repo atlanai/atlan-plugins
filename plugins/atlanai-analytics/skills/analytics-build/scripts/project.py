@@ -34,7 +34,7 @@ import metric_preview
 import progress
 import acquisition
 import auth_recovery
-from source_inventory import discover, source_kind, summarize, SENSITIVE
+from source_inventory import discover, in_credential_folder, source_kind, summarize, SENSITIVE
 from trident.core import digest
 from trident.powerbi_file import inspect_file, measure_type
 import local_data
@@ -756,7 +756,7 @@ class Project(ContextState):
         # Binding is an explicit input independent of the report's filesystem location.
         path = safe_path(database)
         kind = local_data.KINDS.get(path.suffix.lower(), 'duckdb')
-        binding = {'kind': kind, 'path': str(path), 'python': sys.executable, 'read_only': True}
+        binding = {'kind': kind, 'path': str(path), 'read_only': True}
         if kind == 'sqlite':
             binding['schema'] = schema or path.stem
         metadata = local_data.call(binding, 'inspect')
@@ -764,7 +764,10 @@ class Project(ContextState):
         if not selected or not set(selected) <= set(metadata['tables']):
             raise ProjectError('Select existing schema-qualified tables from the inspected database.')
         binding.update(tables=selected, schema_hash=metadata['schema_hash'])
-        if state.get('execution') and state['execution'] != binding:
+        previous = dict(state.get('execution') or {})
+        # Older builds persisted the interpreter path. It never identified the selected data.
+        previous.pop('python', None)
+        if previous and previous != binding:
             state.pop('publication', None)
             state['context_changed'] = True
         state['execution'] = binding
@@ -1026,7 +1029,7 @@ def main():
     sub.add_parser('check')
     sub.add_parser('check-all', help='Run every saved query\'s and metric\'s check on local data, in one call')
     found = sub.add_parser('discover', help='Supported sources in a folder, by name and size only. Needs no run and creates nothing.')
-    found.add_argument('--workspace', default='.')
+    found.add_argument('--workspace', required=True, help='The folder approved for listing by name and size.')
     location = sub.add_parser('location')
     location.add_argument('--workspace', default='.')
     location.add_argument('--permitted-cache')
@@ -1165,7 +1168,14 @@ def main():
             print(json.dumps({'pages': page_scope.list_pages(safe_path(args.folder))}))
             return 0
         if args.command == 'discover':
-            print(json.dumps(summarize(safe_path(args.workspace))))
+            if not args.workspace.strip():
+                raise ProjectError('Select a folder to list sources in.')
+            workspace = safe_path(args.workspace)
+            if workspace.parent == workspace or Path.home().resolve().is_relative_to(workspace):
+                raise ProjectError('Choose a project folder to list sources in. This folder is too broad.')
+            if in_credential_folder(workspace):
+                raise ProjectError('Choose a project folder outside credential folders.')
+            print(json.dumps(summarize(workspace)))
             return 0
         if args.command == 'checklist' and not (args.run_dir and (safe_path(args.run_dir) / 'run.json').is_file()):
             import checklist
@@ -1448,7 +1458,8 @@ def main():
                                 'the run\'s files: add one line before its last, how many passed and how many need a look from '
                                 'those results, and nothing else.' if results else ' Add nothing to it.')
                              + (' Ask it alone, with no other question in the same card: the workspace question follows only '
-                                'a "Save to Atlan Trident" answer, and "Keep it on this machine" never gets one.'
+                                'a "Save to Atlan Trident" answer, and "Keep it on this machine" never gets one. '
+                                'Neither choice approves a write. Show the checked plan and ask for approval before sharing.'
                                 if args.kind == 'save' else ''))
             print(json.dumps(asked, ensure_ascii=False))
             return 0

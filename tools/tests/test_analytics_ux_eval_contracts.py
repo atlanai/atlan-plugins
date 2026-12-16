@@ -10,6 +10,7 @@ authored YAML subset directly rather than adding a YAML dependency.
 from pathlib import Path
 from unittest import mock
 import contextlib
+import importlib.util
 import io
 import json
 import re
@@ -67,6 +68,72 @@ class AnalyticsUxEvalContractsTest(unittest.TestCase):
         for reference in ("SUM(s.units)", "s.status = 'shipped'", "region", "start_date", "2026-10-01",
                           "stay a parameter"):
             self.assertIn(reference, body)
+
+    def test_auth_preview_judge_can_check_the_saved_result(self) -> None:
+        body = graders("setup-auth-final-preview")["visible-final-content"]
+        for reference in ("focus: last_message", "SUM(s.units)", "SUM(s.shipping_cost)",
+                          "s.status = 'shipped'", "shipments model", "query history",
+                          "example-run/preview.md", "earlier run", "zero published"):
+            self.assertIn(reference, body)
+
+    def test_proposal_preview_judges_have_the_checkpoint_and_private_markers(self) -> None:
+        for kind in ("new", "fix"):
+            folder = CASES / f"proposal-preview-{kind}"
+            prompt = (folder / "prompt.md").read_text(encoding="utf-8")
+            judge = (folder / "graders/behavior.md").read_text(encoding="utf-8")
+            self.assertIn("focus: last_message", judge)
+            for marker in ("Example Case-Twelve", "midnight manifest", "case_17", "2026-01-09", "14:25"):
+                self.assertIn(marker, prompt)
+                self.assertIn(marker, judge)
+            # Studio owns both versions. The export must include them to exercise their removal.
+            definition = json.loads(prompt.split("```json\n")[1].split("```")[0])
+            self.assertIn("spec_version", definition)
+            self.assertIn("version", definition)
+            self.assertIn("evidence, version or spec_version", judge)
+            if kind == "fix":
+                self.assertIn("sql", definition["source"])
+                self.assertIn("source.sql", judge)
+                digest = re.search(r"definition_sha256 ([a-f0-9]{64})", prompt).group(1)
+                grader = (folder / "graders/base-hash.md").read_text(encoding="utf-8")
+                pattern = re.search(r"(?m)^pattern: '(.+)'$", grader).group(1)
+                self.assertRegex(json.dumps({"base_content_hash": digest}), pattern)
+                self.assertNotRegex(json.dumps({"base_content_hash": "0" * 64}), pattern)
+                self.assertIn(prompt.split("corrected query ")[1].split(".\n")[0], judge)
+            else:
+                for value in (definition["formula"], definition["source"]["table"],
+                              definition["mandatory_filters"][0], definition["output"]["alias"]):
+                    self.assertIn(value, judge)
+
+    def test_proposal_checks_reject_changes_and_private_data_even_if_the_judge_passes(self) -> None:
+        spec = importlib.util.spec_from_file_location("proposal_checks", CASES.parent / "proposal_checks.py")
+        checks = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(checks)
+        case = "proposal-preview-new"
+        prompt = (CASES / case / "prompt.md").read_text(encoding="utf-8")
+        export = json.loads(prompt.split("```json\n")[1].split("```")[0])
+        definition = {k: v for k, v in export.items() if k not in ("version", "spec_version")}
+        record = {"subject_kind": "metric", "subject_name": "shipped_units", "subject_id": "",
+                  "requested_by": "Atlan", "improvement_status": "ready", "summary": "Add shipped units",
+                  "rationale": "Checked the shipments model.",
+                  "proposed": {"name": "shipped_units", "display_name": "Shipped units",
+                               "description": "Excludes returns", "definition": definition}}
+
+        def preview():
+            return "Shipping workspace\n```json\n" + json.dumps(record) + "\n```\nFile it?"
+
+        self.assertIsNone(checks.check_preview(case, preview()))
+        for field, value in (("version", 2), ("evidence", {}), ("aggregation", "sum"),
+                             ("mandatory_filters", []), ("output", {"alias": "units"})):
+            with mock.patch.dict(definition, {field: value}):
+                self.assertTrue(checks.check_preview(case, preview()), field)
+        leak = "case_17\n" + preview()
+        self.assertTrue(checks.check_preview(case, leak))
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as output:
+            path = Path(tmp) / "result.json"
+            run = {"passed": True, "graders": [{"name": "behavior", "evidence": leak}]}
+            path.write_text(json.dumps({"cases": [{"name": case, "arms": {"with": [run]}}]}))
+            self.assertEqual(checks.check_results({path: [case]}), 1)
+        self.assertNotIn("case_17", output.getvalue())
 
     def test_final_judge_has_question_references_and_time_distinctions(self) -> None:
         body = graders("ux-one-metric-final")["supported-question-handoff"]

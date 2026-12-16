@@ -35,6 +35,8 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True   # before kit is imported: an installed plugin keeps no __pycache__
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
 from kit.flow import FlowError  # noqa: E402
 from kit.job import load_job, record_tasks, reply, start  # noqa: E402
 from kit.questions import aside, choose, get_question  # noqa: E402
@@ -164,7 +166,18 @@ def main(argv=None):
             if args.fix is None and not (args.run_dir and args.request):
                 raise FlowError('metrics edit takes --run-dir and a request file, or --evals <eval folder> --fix <n>.')
             return edit(args.run_dir, args.request, f, args.evals, args.misses, args.fix, TOOLKIT)
-        if cmd == ('job', 'start'): result = start(f, args.flow, args.samples)
+        if cmd == ('job', 'start'):
+            # Newer interpreters can run the toolkit, but the frozen project needs 3.11 or 3.12.
+            if sys.version_info >= (3, 13):
+                try:
+                    locked_runtime.installed_python()
+                except ValueError as error:
+                    raise FlowError(str(error)) from None
+            # A job can resume after the local wheel cache was cleared. Check before changing it.
+            problem = locked_runtime.check_ready(())
+            if problem:
+                raise FlowError(problem)
+            result = start(f, args.flow, args.samples)
         elif cmd in (('job', 'state'), ('job', 'status')):
             job = load_job(f)
             result = reply(f, job, {})

@@ -10,8 +10,6 @@ RUNTIME = contracts.RUNTIME
 class ConnectivityTests(unittest.TestCase):
     def check(self, code):
         prefix = '''
-for name in ('powerbi','tableau','snowflake'):
-    sys.path.insert(0,str(ENGINE/f'packages/metrics-agent-{name}/src'))
 import io,json,urllib.error
 from types import SimpleNamespace
 from metrics_agent_powerbi import plug as pbi,pbi_definition_extract as x
@@ -19,7 +17,7 @@ from metrics_agent_powerbi.credentials import TokenProvider
 from metrics_agent_tableau import rest as tableau
 from metrics_agent_snowflake.plug import connection_options as sf_options
 '''
-        contracts.DatabricksModuleTests.check(self, prefix + code)
+        contracts.DatabricksModuleTests.check(self, prefix + code, features=('powerbi', 'tableau', 'snowflake'))
 
     def test_databricks_dsn_isolation_and_browser_cache_provider(self):
         self.check('''
@@ -162,11 +160,11 @@ for download in [False,True]:
     client=x.FabricClient('synthetic-token',token_provider=provider)
     client.max_attempts=1
     import tempfile
-    with tempfile.TemporaryDirectory() as directory,mock.patch.object(x.urllib.request,'urlopen',side_effect=[expired(),Response(b'{}')]) as request:
+    with tempfile.TemporaryDirectory() as directory,mock.patch.object(x,'_open',side_effect=[expired(),Response(b'{}')]) as request:
         if download:client.download('https://api.fabric.microsoft.com/synthetic',str(Path(directory)/'file'))
         else:client._request('GET','https://api.fabric.microsoft.com/synthetic')
         assert request.call_count==2 and mock.call(force=True) in provider.call_args_list
-    with mock.patch.object(x.urllib.request,'urlopen',side_effect=lambda *a,**k: (_ for _ in ()).throw(expired())) as request:
+    with mock.patch.object(x,'_open',side_effect=lambda *a,**k: (_ for _ in ()).throw(expired())) as request:
         try:client._request('GET','https://api.fabric.microsoft.com/synthetic')
         except x.ApiError:pass
         else:raise AssertionError('Repeated 401 swallowed')

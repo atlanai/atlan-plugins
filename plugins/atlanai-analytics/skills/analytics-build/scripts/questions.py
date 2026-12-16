@@ -14,10 +14,9 @@ from run_facts import RunFacts, agent_name, count, read_json, report_name, sente
 
 # `{folder}` is the working folder a chat opens in to find the run.
 SAVE_OPTIONS = (
-    ('Save to Atlan Trident (Recommended)', 'Ask from any chat that has Analytics Agent and your warehouse connected. Everyone with '
-     'access gets the same metrics. You sign in once.'),
-    ('Keep it on this machine', 'Ask from a chat opened in {folder}. Nobody else can use it. Ask me to save it to Atlan Trident '
-     'any time.'),
+    ('Save to Atlan Trident (Recommended)', 'Connect to Atlan and choose a workspace. Review and approve the definitions and SQL '
+     'before sharing. Everyone with access can use the same metrics from any connected chat.'),
+    ('Keep it on this machine', 'Ask from a chat opened in {folder}. No Atlan sign-in or upload. You can share later.'),
 )
 
 
@@ -412,7 +411,7 @@ def _stored(f, demo, run=None, data=None, engine_dir=None):
     whole = len(f.context['metrics']) + f.context['queries']
     # A demo's topic in its own words ("Questions about job margin"), not its focus label ("Job margin").
     answers = str(demo.get('answers') or '')
-    # A dashboard is named as a person would: "ask about the Box Office Pulse dashboard", never without "the". On the
+    # A dashboard is named as a person would: "ask about the Job Profit dashboard", never without "the". On the
     # dashboard branch it is the subject: its use case is a page list ("Sales report, Overview page").
     report = report_name(f.report)
     dashboard = f.interaction.get('flow') == 'dashboard'

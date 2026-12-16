@@ -4,12 +4,14 @@
 
 ## 5. Show the metrics before asking where to publish
 
-**No Atlan connection, no destination question.** Before offering Atlan, check that
-this session has the Atlan tools (`registry__list_workspaces`) and that the connection is
-enabled and signed in. When it is not, or the person says the core `atlanai` plugin is missing,
-do not ask where to save: end as [connection recovery](../auth-recovery.md) sections 3 and 4
-say, with the one sample, the counts, this host's install and sign-in commands and the
-saved-run resume prompt. Keeping the drafts local needs no question then: they already are.
+Use only information the host already shows. Never test sign-in, search tools or call
+`registry__list_workspaces` to prepare the save question. If the host explicitly lacks
+Atlan or the person requests local-only work, keep the drafts local and show their
+counts and one sample. Unknown sign-in status is not a failure.
+
+Only a hosted choice authorizes checking access and listing workspaces for that purpose,
+as [context built](save.md) explains. A workspace choice allows preparing the exact plan.
+Wait for approval of that plan before any write.
 
 The completed-collection review is the save question's own text: `PROJECT question save`
 composes it from the run (the counts, the checks and one metric in full), as
@@ -30,7 +32,7 @@ If a sample already appeared, show a material definition/check change before con
 A helper output or linked file is not a visible sample. Expand to five/all only on request.
 Use a short contextual choice when a decision is missing: an existing destination or Keep it
 on this machine. Mention Show details and Show more as available actions without repeating a menu after
-every step. If publication was requested already, continue under its existing authorization.
+every step. For an existing save request, prepare the plan. Only explicit approval of that plan permits writing.
 
 **Show five:** run `PROJECT preview --limit 5 --format markdown` and display its text in the
 same response. **Show all:** use `--all`. Neither action selects a workspace, writes to Atlan,

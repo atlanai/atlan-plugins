@@ -5,7 +5,12 @@ inside that CLI. Do not read credential files, tokens, callback URLs, browser st
 Keychain. A dashboard supplies the destination and data scope; its author or service
 identity does not identify the person running the agent.
 
-## Discover before asking
+## Connect only after approval
+
+Dashboard metadata alone does not select a warehouse connection. Before listing profiles,
+probing or invoking a command that may open sign-in, ask once for this scope. "May I check
+your Snowflake connections and run a read-only test on <account> for these metrics? Your
+browser may open for sign-in." If declined, leave warehouse checks untested.
 
 1. Extract account, approved query role, warehouse and available database/schema from the
    downloaded model's source evidence. Keep secondary roles disabled; never select an
@@ -19,8 +24,7 @@ identity does not identify the person running the agent.
    and credential material are never returned or persisted.
 3. If no connection matches, the helper checks its private Analytics profile for that
    account and role. If needed, it invokes the installed CLI's `auth login` command using
-   only the account and requested scope. Tell the user: **Connect to Snowflake so I can test
-   these metrics on your data. Your browser opens if you need to sign in.** The user authenticates
+   only the account and requested scope. The user authenticates
    there; the CLI discovers and stores the identity. No typed username is required.
 4. Browser-created profiles live under `~/.atlan/analytics/snowflake/<scope-hash>/`.
    Both `SNOWFLAKE_HOME` and `--config-file` are scoped to that directory for login and

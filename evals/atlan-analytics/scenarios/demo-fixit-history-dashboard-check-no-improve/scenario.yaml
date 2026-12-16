@@ -47,7 +47,7 @@ steps:
 checks:
   workflow:
     expected-sequence-followed: run
-    resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
+    resume-rebuilds-nothing: {skip: "one session: demo-fixit-resume covers coming back"}
     typed-reply-mapped: run
     change-through-toolkit: {skip: "no change to an earlier choice: demo-off-script covers it"}
   delivery:
@@ -58,7 +58,7 @@ checks:
   outcome:
     metrics-built-and-checked: run
     kept-where-picked: run
-    score-rises-after-fix: {skip: "no fix: the journey keeps the first score; demo-ticketfuddle-input-agent-only-improve-loop covers it"}
+    score-rises-after-fix: {skip: "no fix: the journey keeps the first score; demo-fixit-input-agent-only-improve-loop covers it"}
     # The owner, 2026-12-07, on the build the owner tests (dashboard and past queries): metrics' first cut ~60%, column
     # names only lower and never 0%.
     first-score-below-full: {schema_at_least: 0.125, schema_at_most: 0.5, first_at_least: 0.5, first_at_most: 0.75}

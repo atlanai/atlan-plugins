@@ -1,12 +1,9 @@
-# Constraints for every CI install (`pip install -c constraints.txt …`): the exact version of
-# every transitive dependency, so CI does not pick up a release on the day it is published.
+# CI constraints. The plugin-root pyproject.toml and uv.lock define the runtime.
+# Keep these versions aligned with the lock in tools/tests/test_metrics_runtime_locks.py.
 # Generated universally for Python 3.11-3.12, with nothing newer than 7 days before generation
-# (the release-age cooldown), from requirements.txt, the example plugs, pip-audit and PyYAML:
-#
-#   uv pip compile <those inputs> --universal --python-version 3.11 \
-#       --exclude-newer <generation date minus 7 days> --no-header --no-annotate
-#
-# then minus the editable lines and pip itself. Generated 2026-10-13 (cutoff 2026-10-06).
+# (the release-age cooldown), from requirements.txt, the example plugs, pip-audit and PyYAML,
+# resolved by uv's compile command (universal, Python 3.11, exclude-newer set to the generation
+# date minus 7 days, no header or annotations), then minus the editable lines and pip itself. Generated 2026-10-13 (cutoff 2026-10-06).
 # Security update 2026-10-29 (cutoff 2026-10-22T14:00Z), every other line unchanged: the same
 # command with -P for pyatlan, authlib, databricks-sql-connector, oauthlib and the
 # opentelemetry packages, after moving their pins. Fixes CVE-2026-96760 and six more in authlib,
@@ -27,8 +24,6 @@
 # Connectivity update 2026-11-09: Azure Identity 1.27.0, Azure Core 1.41.0, MSAL 1.39.0
 # and MSAL Extensions 1.3.1 were verified against the 2026-11-02 release-age cutoff.
 # Existing transitive pins, including pyjwt and cryptography, are unchanged.
-# A package's own pin (pyproject.toml) must agree with its line here:
-# tests/test_constraints.py checks it. Move a pin in both places, with the suite.
 # Databricks unified authentication added 2026-11-09 (cutoff 2026-11-02): official SDK
 # 0.158.0 plus google-auth 2.62.0, pyasn1 0.6.5 and pyasn1-modules 0.4.2.
 # Existing pins retained, including protobuf 7.36.2. All additions predate the cutoff.
@@ -145,7 +140,7 @@ s3transfer==0.19.2
 six==1.17.0
 snowflake-connector-python==4.8.1
 sortedcontainers==2.4.0
-sqlglot==30.21.0
+sqlglot==30.20.0
 strictyaml==1.7.3
 tenacity==9.1.4
 thrift==0.24.0

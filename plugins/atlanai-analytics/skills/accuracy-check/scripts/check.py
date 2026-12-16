@@ -858,8 +858,9 @@ def next_options(gaps: dict, questions: int) -> list:
     gaps_first.append({"key": "own_questions", "label": "Add questions of your own",
                        "description": "Questions your team asks, each with its known answer, so the score covers "
                                       "them too."})
-    tail = ([{"key": "save", "label": "Save this score to Atlan Trident",
-              "description": "Save this score to Atlan Trident, so your team can see it."}] if questions >= SMALL_SET else []) \
+    tail = ([{"key": "save", "label": "Review sharing in Atlan Trident",
+              "description": "Review who can see questions, answers, generated SQL and scores for every run. "
+                             "Nothing is sent yet."}] if questions >= SMALL_SET else []) \
         + [{"key": "done", "label": "I'm done", "description": "Stop here. Your agent stays ready to ask."}]
     return gaps_first[:4 - len(tail)] + tail
 
@@ -882,9 +883,7 @@ def cmd_next(a) -> dict:
 
 
 def cmd_workspaces(a) -> dict:
-    """The workspaces a check's score can be saved to, as a card's options: the person's own first, then up to three
-    shared ones they manage, from the workspace list the host's Atlan tool returned. A model wrote this question and
-    its options itself (Desktop session, PR 270 at 102baf7b, 2026-12-03)."""
+    """One consent card for the whole check. Keep workspace IDs in option order, with no ID for the local choice."""
     try:
         got = json.loads(sys.stdin.read() if a.source == "-" else pathlib.Path(a.source).read_text())
     except (OSError, ValueError) as e:
@@ -892,16 +891,20 @@ def cmd_workspaces(a) -> dict:
     items = got.get("items") if isinstance(got, dict) else got
     items = [w for w in items or [] if isinstance(w, dict) and w.get("id") and w.get("workspace_status", "active") == "active"]
     own = [w for w in items if w.get("kind") == "user_default"][:1]
-    shared = [w for w in items if w.get("kind") != "user_default" and w.get("can_manage")][:3]
+    # Leave room for the local choice even on a four-option host.
+    shared = [w for w in items if w.get("kind") != "user_default" and w.get("can_manage")][:3 - len(own)]
     if not own + shared:
-        raise Blocked("No workspace in the list can hold this score: the person needs their own workspace or one they manage.")
-    # A way back without saving: the card offered only workspaces, so the person who picked save could not change their
-    # mind (audit #11, 2026-12-03).
-    options = [{"label": "Your personal workspace (Recommended)", "description": "Only you see the score."} for _ in own] + \
-              [{"label": w.get("display_name") or w.get("name") or w["id"], "description": "Everyone in it sees the score."}
-               for w in shared] + \
-              [{"label": "Keep it on this machine", "description": "Save nothing to Atlan Trident; the score stays here."}]
-    return {"status": "ok", "question": "Which Atlan workspace should this score be saved to?", "options": options,
+        raise Blocked("The check stays here. Choose a personal workspace or one you manage to share it.")
+    options = [{"label": "Your personal workspace", "description": "Send these results for only you to see."} for _ in own]
+    for w in shared:
+        name = w.get("display_name") or w.get("name") or w["id"]
+        options.append({"label": f"Share with {name}", "description": "Everyone with access to this workspace can see these results."})
+    options.append({"label": "Keep it on this machine", "description": "Send nothing to Atlan Trident."})
+    question = ("Sharing sends every run of this check (column names only, with metrics and all retests) to Atlan Trident. "
+                "It includes questions, tags, scores, run details and any recorded answers, generated SQL, timing, "
+                "context IDs and versions. Only a hash of the trusted SQL is sent. "
+                "Which workspace should receive the results, or should I keep them here?")
+    return {"status": "ok", "question": question, "options": options,
             "workspaces": [w["id"] for w in own + shared]}
 
 
@@ -967,7 +970,7 @@ def main(argv=None) -> int:
     c.add_argument("--evals", required=True)
     c.add_argument("--run", required=True, help="the run the check tested, as load returned it")
     c.set_defaults(func=cmd_next)
-    c = s.add_parser("workspaces", help="where a score can be saved, as a card's options, from the workspace list")
+    c = s.add_parser("workspaces", help="ask whether and where to share this check, from the workspace list")
     c.add_argument("--from", dest="source", required=True,
                    help="registry__list_workspaces's result as JSON: a file, or - for stdin")
     c.set_defaults(func=cmd_workspaces)

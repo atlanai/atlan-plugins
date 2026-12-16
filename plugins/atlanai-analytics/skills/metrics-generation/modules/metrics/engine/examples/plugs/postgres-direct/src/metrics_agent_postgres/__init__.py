@@ -3,7 +3,7 @@
 """Example plug: `postgres-direct`, a read-only postgres connection for the SQL check.
 
 A community example, not maintained with the core: it shows how small a SQL-check plug is.
-Install it with `pip install -e examples/plugs/postgres-direct`.
+The metrics setup enables it with `--feature postgres`.
 """
 from __future__ import annotations
 
@@ -29,6 +29,11 @@ class Direct:
     def check(self, settings: dict[str, Any]) -> S.CheckResult:
         if not os.environ.get("METRICS_AGENT_WAREHOUSE_DSN"):
             return S.env_refusal(self.name, ("METRICS_AGENT_WAREHOUSE_DSN",))
+        try:
+            import psycopg  # noqa: F401 - the driver checks for the system library on import
+        except ImportError:
+            return S.CheckResult(False, "PostgreSQL needs its libpq client library.",
+                                 fix="Make libpq available to Python and retry.")
         try:
             from metrics_agent.socket_gates import ReadOnlyRunner
 

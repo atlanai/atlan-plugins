@@ -40,9 +40,9 @@ class BundledDemos(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name).resolve()
 
-    def surveyed(self, demo):
+    def surveyed(self, demo, samples=SAMPLES):
         """Open the demo and survey it into a run placed as the skill places it."""
-        placed = kit.source.open_demo(SAMPLES, demo, self.folder)
+        placed = kit.source.open_demo(samples, demo, self.folder)
         run_dir = resolve_run(self.folder)
         run = Project(run_dir)
         run.survey(placed['working_folder'])
@@ -65,7 +65,7 @@ class BundledDemos(unittest.TestCase):
         self.assertNotIn('analytics-demo/', skill)
 
     def test_every_demo_has_facts_and_a_manifest(self):
-        self.assertEqual(kit.source.demos(SAMPLES), ['box-office', 'yard'])
+        self.assertEqual(kit.source.demos(SAMPLES), ['yard'])
         for demo in kit.source.demos(SAMPLES):
             facts = kit.source.manifest(SAMPLES, demo)
             self.assertIn(facts['bi'], kit.source.files(SAMPLES, demo), demo)
@@ -81,11 +81,27 @@ class BundledDemos(unittest.TestCase):
                 self.assertLessEqual(len(data), 256 * 1024, path)
                 self.assertNotIn(b'\x00', data, path)
 
+    def split_samples(self):
+        """A samples folder with Fixit as shipped and a copy, yard-split, whose projects.csv ships as
+        byte pieces with the header in the first only, as a demo too big for one file would."""
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        shutil.copytree(SAMPLES / 'yard', root / 'yard')
+        shutil.copytree(SAMPLES / 'yard', root / 'yard-split')
+        whole = root / 'yard-split/data/projects.csv'
+        data = whole.read_bytes()
+        whole.unlink()
+        third = len(data) // 3 + 1
+        for n in range(3):
+            (whole.parent / f'projects.csv.part{n + 1}').write_bytes(data[n * third:(n + 1) * third])
+        return root, data
+
     def test_pieces_are_whole_in_the_working_folder(self):
-        placed = Path(kit.source.open_demo(SAMPLES, 'box-office', self.folder)['working_folder'])
-        tickets = (placed / 'data/tickets.csv').read_text().splitlines()
-        self.assertTrue(tickets[0].startswith('ticket_id,'))
-        self.assertEqual(sum(line.startswith('ticket_id,') for line in tickets), 1)
+        samples, data = self.split_samples()
+        placed = Path(kit.source.open_demo(samples, 'yard-split', self.folder)['working_folder'])
+        projects = (placed / 'data/projects.csv').read_bytes()
+        self.assertEqual(projects, data)
+        self.assertEqual(sum(line.startswith('project_id,') for line in projects.decode().splitlines()), 1)
         self.assertFalse(list(placed.rglob('*.part*')))
         yard = Path(kit.source.open_demo(SAMPLES, 'yard', self.folder)['working_folder'])
         with zipfile.ZipFile(yard / kit.source.manifest(SAMPLES, 'yard')['bi']) as template:
@@ -266,12 +282,13 @@ class BundledDemos(unittest.TestCase):
     def test_requests_need_a_survey_of_the_working_folder(self):
         with self.assertRaisesRegex(kit.source.DemoError, 'Survey the demo'):
             kit.source.requests(SAMPLES, 'yard', self.folder / 'run')
-        placed, run_dir, run = self.surveyed('box-office')
+        samples, _ = self.split_samples()
+        placed, run_dir, run = self.surveyed('yard-split', samples)
         with self.assertRaisesRegex(kit.source.DemoError, 'not the yard working folder'):
-            kit.source.requests(SAMPLES, 'yard', run_dir)
+            kit.source.requests(samples, 'yard', run_dir)
 
     def test_unknown_demo_and_missing_folder_are_refused(self):
-        with self.assertRaisesRegex(kit.source.DemoError, 'box-office, yard'):
+        with self.assertRaisesRegex(kit.source.DemoError, 'Choose one of: yard[.]'):
             kit.source.open_demo(SAMPLES, '../yard', self.folder)
         with self.assertRaisesRegex(kit.source.DemoError, 'not a folder'):
             kit.source.open_demo(SAMPLES, 'yard', self.folder / 'missing')
@@ -354,12 +371,29 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(started['next'], {'kind': 'question', 'run': 'demo.setup.pick_demo'})
         card = kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         self.assertEqual(card['next']['kind'], 'wait')
-        self.assertEqual([o['label'] for o in card['ask_native']['options']], [line.split(':')[0] for line in card['print'].split('\n')[-3:]])
+        options = card['ask_native']['options']
+        self.assertEqual([o['label'] for o in options], [line.split(':')[0] for line in card['print'].split('\n')[-len(options):]])
         picked = kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         self.assertEqual(picked['next'], {'kind': 'question', 'run': 'demo.setup.ready_to_build'})
         started = kit.questions.choose(self.folder, 'demo.setup.ready_to_build.start')
         self.assertEqual(started['next'], {'kind': 'command', 'run': 'source add --sample yard'})
         self.assertIn('tasks', started['state'], 'the task list is asked for once "Start building" is picked')
+
+    def test_sample_records_versioned_runtime_without_persisting_a_python_path(self):
+        kit.job.start(self.folder, SKILL / 'flow.json', SAMPLES)
+        kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
+        kit.questions.choose(self.folder, 'demo.setup.ready_to_build.start')
+        runtime = str(self.folder / '.atlan-analytics/runtime-aaaaaaaaaaaa')
+        ready = {'status': 'ready', 'runtime': runtime}
+        with mock.patch.object(kit.job, 'run', return_value=ready) as setup, \
+                mock.patch.object(kit.source, 'project', return_value={'run_dir': str(self.folder)}) as project, \
+                mock.patch.object(kit.source, 'requests', return_value={'prepare': 'request', 'database': 'db', 'schema': 's'}), \
+                mock.patch.object(kit.source, 'chip', return_value={}), mock.patch.object(kit.source, 'reply'):
+            kit.source.add_sample(self.folder, 'yard')
+        self.assertEqual(setup.call_args.args[0][-3:], ['setup', '--new-run', '--demo'])
+        project.assert_any_call(str(self.folder), 'prepare', 'request')
+        self.assertNotIn('python', kit.job.load_job(self.folder))
+        self.assertEqual(kit.job.load_job(self.folder)['runtime'], runtime)
 
     def test_a_samples_own_words_come_from_its_demo_json_by_field(self):
         # PR 270 design review #6: the toolkit named the welcome as a text source of its own; the text is the sample's.
@@ -378,13 +412,13 @@ class DemoFlow(unittest.TestCase):
             kit.flow.fill('{sample.welcome}', {})
 
     def test_a_cards_sample_facts_are_read_by_field_and_the_toolkit_names_none(self):
-        sample = json.loads((SKILL / 'assets/box-office/demo.json').read_text())
+        sample = json.loads((SKILL / 'assets/yard/demo.json').read_text())
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        kit.questions.choose(self.folder, 'demo.setup.pick_demo.box-office')
+        kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         job = kit.job.load_job(self.folder)
         job['expect'] = 'demo.scope.build_from'
         kit.job.save_job(self.folder, job)
-        card = kit.questions.get_question(self.folder, 'demo.scope.build_from', free_text='Most past queries are about seats.')
+        card = kit.questions.get_question(self.folder, 'demo.scope.build_from', free_text='Most past queries are about job margin.')
         self.assertIn(f"one number {sample['facts']['firm']} cares about", card['print'])
         self.assertIn(f"The dashboard's {sample['dashboard_metrics']} metrics. Fastest.", card['print'])
         for module in sorted((TOOLKIT / 'scripts').rglob('*.py')):
@@ -1639,9 +1673,27 @@ class DemoFlow(unittest.TestCase):
         finally:
             sys.stdin = old
         self.assertEqual(got['question'], flow['questions']['demo.check.score_workspace']['question'])
-        self.assertEqual([o['label'] for o in got['options']], ['Your personal workspace (Recommended)', 'Team space',
+        self.assertEqual([o['label'] for o in got['options']], ['Your personal workspace', 'Share with Team space',
                                                                 'Keep it on this machine'])
         self.assertEqual(got['workspaces'], ['workspace_p', 'workspace_t'])
+        self.assertIn('only you', got['options'][0]['description'])
+        self.assertIn('Everyone with access', got['options'][1]['description'])
+        self.set_card()
+        job = kit.job.load_job(self.folder)
+        job['expect'] = 'demo.check.after_score'
+        kit.job.save_job(self.folder, job)
+        review = kit.questions.choose(self.folder, 'demo.check.after_score.save_score')
+        self.assertEqual((review['next']['kind'], review['next']['run']), ('question', 'demo.check.score_workspace'))
+        options = self.folder / 'options.json'
+        options.write_text(json.dumps(got))
+        card = kit.questions.get_question(self.folder, 'demo.check.score_workspace', options=str(options))
+        self.assertNotIn('default', card)
+        self.assertEqual(card['ask_native']['question'], got['question'])
+        self.assertIn(got['question'], card['print'])
+        self.assertEqual(card['ask_native']['options'], got['options'])
+        chosen = kit.questions.choose(self.folder, card['options'][1]['id'])
+        self.assertEqual((chosen['next']['kind'], chosen['next']['run']), ('skill', 'accuracy-check'))
+        self.assertIn("explicit choice", chosen['next']['say'])
 
     def test_the_workspace_card_keeps_a_way_back_and_a_pick_needs_its_card_open(self):
         # Audit #11 (2026-12-03): the workspace card offered only workspaces, so "Save this score" could not be undone;
@@ -1653,10 +1705,11 @@ class DemoFlow(unittest.TestCase):
         job['expect'] = 'demo.check.score_workspace'
         kit.job.save_job(self.folder, job)
         listed = self.folder / 'ws.json'
-        listed.write_text(json.dumps({'question': 'Which Atlan workspace should this score be saved to?', 'options': [
-            {'label': 'Your personal workspace (Recommended)', 'description': 'Only you see the score.'},
-            {'label': 'Keep it on this machine', 'description': 'Save nothing.'}]}))
+        listed.write_text(json.dumps({'options': [
+            {'label': 'Your personal workspace', 'description': 'Send these results for only you to see.'},
+            {'label': 'Keep it on this machine', 'description': 'Send nothing to Atlan Trident.'}]}))
         card = kit.questions.get_question(self.folder, 'demo.check.score_workspace', options=str(listed))
+        self.assertIn('generated SQL', card['ask_native']['question'])
         self.assertEqual([o['id'] for o in card['options']],
                          ['demo.check.score_workspace.personal', 'demo.check.score_workspace.keep_local'])
         kept = kit.questions.choose(self.folder, 'demo.check.score_workspace.keep_local')

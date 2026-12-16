@@ -144,7 +144,7 @@ def cmd_fixes(a) -> dict:
     # The way on (validation of PR 270 at bfa8f098: ACC fixes named none): the job's fixes card with this ask, else ask it.
     after = ({"kind": "question", "run": card, "say": f"question get {card} --options {ev / 'fixes-ask.json'}"} if card else
              {"kind": "wait", "say": "ask `ask` as one multiple-choice native question, as it is; apply only the fixes "
-                                     "picked, in order, then test again"})
+                                     "picked, in order, with approval before writing to Atlan, then test again"})
     return with_tasks({"status": "ok", "fixes": len(fixes), "recommended": named, "file": str(ev / "fixes.json"),
                        "ask": ask, "next": after},
                       [(c, "completed") for c in CHECK_TASKS]
@@ -219,7 +219,7 @@ def fixes_ask(fixes: list, workspace=None, numbers=None) -> dict:
             label, says = f"Fix {n}: {f.get('metric') or 'a new metric'}", \
                 f"I change {f.get('metric') or 'a new metric'} so {_stop(_sentence(f.get('rule_proposed', '')))}"
         if workspace and f["kind"] != "redraft":
-            says += f" This releases the new version in {workspace}."
+            says += f" I'll ask before saving or releasing changes in {workspace}."
         if n == 1 and not f.get("caution") and f["kind"] != "redraft":
             label += " (Recommended)"
         options.append({"label": label, "description": says})

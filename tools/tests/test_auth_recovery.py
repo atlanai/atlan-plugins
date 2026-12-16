@@ -182,13 +182,14 @@ class AuthRecovery(unittest.TestCase):
         self.assertEqual(expired['updated_at'], 131)
         self.assertEqual(expired['stop_owned_task_if_running'], 'job_123')
         self.assertEqual(expired['next_action'], 'show_manual_recovery')
-        self.assertIn('codex plugin add atlanai@atlan', expired['fallback']['install_commands'])
+        self.assertIn('atlanai/atlan-plugins', expired['fallback']['plugin_setup'])
+        self.assertNotIn('install_commands', expired['fallback'])
         with self.assertRaises(ValueError):
             self.observe(state, 'login_succeeded', now=132, task_id='job_123')
 
     def test_disabled_missing_and_denied_connections_do_not_launch_oauth(self):
         for reason, action in [('disabled', 'request_connection_enablement'),
-                               ('plugin_missing', 'install_core_plugin'),
+                               ('plugin_missing', 'show_core_plugin_setup'),
                                ('permission_denied', 'resolve_workspace_permission'),
                                ('tools_missing', 'inspect_host_plugin_and_connection')]:
             with self.subTest(reason=reason):
@@ -245,8 +246,9 @@ class AuthRecovery(unittest.TestCase):
         self.assertEqual(process.returncode, 0, process.stderr)
         result = json.loads(process.stdout)
         self.assertEqual(result['login_argv'], ['claude', 'mcp', 'login', 'plugin:atlanai:atlan'])
-        self.assertEqual(result['fallback']['install_commands'],
-                         ['claude plugin install atlanai --marketplace atlanai/atlan-plugins'])
+        self.assertIn('plugin settings', result['fallback']['plugin_setup'])
+        self.assertIn('atlanai/atlan-plugins', result['fallback']['plugin_setup'])
+        self.assertNotIn('install_commands', result['fallback'])
 
     def test_successful_login_with_unloaded_tools_reports_reload_not_connected(self):
         state = self.observe(self.begin(), 'login_started', task_id='job_123')

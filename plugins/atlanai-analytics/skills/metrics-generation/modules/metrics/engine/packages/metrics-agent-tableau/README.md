@@ -1,6 +1,6 @@
 # metrics-agent-tableau
 
-The Tableau plug for [metrics engine](../../README.md). With this package installed, a run can
+The Tableau plug for [metrics engine](../../README.md). With this reader enabled, a run can
 fetch Tableau workbooks, and every published data source they use, straight from Tableau Cloud
 or Tableau Server, with your own Personal Access Token. No Atlan tenant is involved.
 
@@ -22,15 +22,10 @@ the workbook's and each data source's description) is written beside the workboo
 `bi_tags.json`, the core's common format; the reader copies it onto the workbook's assets and
 the metric cards carry it as context. Who certified a data source is never written.
 
-## Install
+## Runtime
 
-From a clone of the repository, after the core (packages are not published to a package index):
-
-```bash
-pip install -e .
-pip install -e packages/metrics-agent-tableau
-metrics-agent plugs
-```
+The `tableau` feature loads this bundled reader from the plugin. Its dependencies are
+pinned in the plugin's `uv.lock`.
 
 ## Environment variables
 
