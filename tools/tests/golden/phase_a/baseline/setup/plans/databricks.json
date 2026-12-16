@@ -1,0 +1,20 @@
+{
+  "direct_packages": [
+    "jsonschema==4.26.0",
+    "PyYAML==6.0.3",
+    "sqlglot==30.20.0",
+    "databricks-sdk==0.158.0",
+    "databricks-sql-connector==4.7.0",
+    "duckdb==1.5.6"
+  ],
+  "lock": "uv.lock",
+  "source": "PyPI",
+  "status": "plan",
+  "system_requirements": [],
+  "tools_for": [
+    "demos and local evaluations",
+    "direct Databricks access",
+    "building metrics on your data"
+  ],
+  "wheels_only": true
+}

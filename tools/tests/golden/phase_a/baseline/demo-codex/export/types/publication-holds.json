@@ -1,0 +1,17 @@
+{
+  "checks": {
+    "card_aggregation": "int",
+    "compiler_review": "int",
+    "required_member_scope": "int"
+  },
+  "format": "int",
+  "metrics": [],
+  "outputs": {
+    "metric_cards.json": "str",
+    "metric_relationships.json": "str",
+    "question_units.json": "str",
+    "verified_queries.json": "str",
+    "verify_report.json": "str"
+  },
+  "queries": []
+}

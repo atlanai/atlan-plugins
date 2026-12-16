@@ -1,0 +1,8 @@
+{"name": "analytics_run_started", "properties": {"flow": "build"}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "inspect", "status": "running", "flow": "build", "metrics": 0, "queries": 0, "checked": 0, "held": 0, "released": 0, "sources": 0}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "inspect", "status": "complete", "flow": "build", "metrics": 0, "queries": 0, "checked": 0, "held": 0, "released": 0, "sources": 6}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "check", "status": "running", "flow": "build", "metrics": 7, "queries": 29, "checked": 1, "held": 0, "released": 0, "sources": 6}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "check", "status": "complete-with-held-items", "flow": "build", "metrics": 7, "queries": 29, "checked": 30, "held": 6, "released": 0, "sources": 6}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "preview", "status": "complete-with-held-items", "flow": "build", "metrics": 7, "queries": 29, "checked": 30, "held": 6, "released": 0, "sources": 6}, "harness": "claude_code"}
+{"name": "analytics_run_mode_changed", "properties": {"mode": "local"}, "harness": "claude_code"}
+{"name": "analytics_evals_generated", "properties": {"questions": 8}, "harness": "claude_code"}

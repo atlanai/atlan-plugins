@@ -1,0 +1,32 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "type": "custom"
+      },
+      "description": "The share of crew hours spent on billable tasks.",
+      "dimensions": [],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:h-706e579e24f823d1"
+        }
+      ],
+      "formula": "SUM(CASE WHEN NOT FIXIT.SITE.WORK_LOGS.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN FIXIT.SITE.WORK_LOGS.hours ELSE 0 END) / SUM(FIXIT.SITE.WORK_LOGS.hours)",
+      "grain": "FIXIT.SITE.WORK_LOGS.log_id",
+      "mandatory_filters": [],
+      "name": "Billable Crew Utilisation",
+      "output": {
+        "alias": "billable_crew_utilisation",
+        "datatype": "decimal",
+        "unit": "share"
+      },
+      "population": "The share of crew hours spent on billable tasks.",
+      "source": {
+        "alias": "Crew Work Logs",
+        "entity": "FIXIT.SITE.WORK_LOGS",
+        "sql": "FIXIT.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = FIXIT.SITE.WORK_LOGS.crew_id"
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "reaggregation": "sum",
+        "type": "count"
+      },
+      "description": "Completed jobs that finished more than seven days after plan.",
+      "dimensions": [],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-late"
+        }
+      ],
+      "formula": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(jobs.delivery)) = 'LATE' THEN 1 END), 0))",
+      "grain": "",
+      "mandatory_filters": [],
+      "name": "Late Completed Jobs",
+      "output": {
+        "alias": "late_completed_jobs",
+        "datatype": "integer",
+        "unit": "count"
+      },
+      "population": "Completed jobs that finished more than seven days after plan.",
+      "source": {
+        "alias": "Recorded Jobs",
+        "entity": "SITE.PROJECTS",
+        "sql": "(\nSELECT\n  p.project_id,\n  p.project_name,\n  p.project_type,\n  p.actual_end_date,\n  CASE\n    WHEN CAST(JULIANDAY(p.actual_end_date) - JULIANDAY(p.planned_end_date) AS INTEGER) > 7\n    THEN 'late'\n    ELSE 'on_time'\n  END AS delivery\nFROM site.projects AS p\nWHERE\n  p.status = 'complete'\n) AS jobs"
+      }
+    }
+  ]
+}

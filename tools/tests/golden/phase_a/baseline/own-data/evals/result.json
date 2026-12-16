@@ -1,0 +1,36 @@
+{
+  "ask": {
+    "options": [
+      {
+        "description": "I test all 8, with metrics and with column names only.",
+        "label": "Test them (Recommended)"
+      },
+      {
+        "description": "Reword a question or leave some out before testing.",
+        "label": "Edit questions"
+      },
+      {
+        "description": "Keep the questions on this machine and test later.",
+        "label": "Skip for now"
+      }
+    ],
+    "question": "Test your agent on these 8 questions?"
+  },
+  "metrics": [
+    "Billable Crew Utilisation",
+    "Delivered Material Waste Share",
+    "Rework Cost"
+  ],
+  "next": "Ask `ask` as `relay` says. On Test: SCOPE confirm --set <PROJECT>/.atlan-analytics/evals/sets/fixit-offline.jsonl.",
+  "questions": 8,
+  "relay": "Ask `ask` now, as the next thing the person sees, with its options unchanged. Run nothing until they pick. On Test: SCOPE confirm --set <set>, then accuracy-check runs the set as it is. On Edit: accuracy-check loads the set (CHECK load), changes it (CHECK edit, CHECK drop) and asks this same question again. On Skip for now: the set stays on this machine. Write no line of your own about the questions or the question to come: the chip says it, and the question asks it.",
+  "scope": "python3 \"<REPO>/plugins/atlanai-analytics/skills/eval-generation/scripts/scope.py\"",
+  "set": "<PROJECT>/.atlan-analytics/evals/sets/fixit-offline.jsonl",
+  "show_first": "❝ 8 test questions written · 8 from past queries\n↗ Each question with its known answer, and your agent's as it comes back: http://127.0.0.1:<PORT>/<PAGE-KEY>/#l=tests",
+  "side_view": {
+    "next": "Put `show_first`'s lines, as they are, in the next native question's text, first: a question's own text is always shown, while text written just before it folds. They are counted from the run's files, so never reword them or add a number to them. Write nothing else before that question. If you have a `show_widget` tool, run this again with `--widget`, pass the HTML to it instead, and add `--widget` to every later `visual` call."
+  },
+  "spares_unused": 1,
+  "status": "ok",
+  "visual": "Show `show_first` now, before any other words or call: it is what the run has reached, as the chat shows it. Pass each widget in it to `show_widget`, or print its lines as they are, and do what `side_view` says (each entry, when it is a list)."
+}

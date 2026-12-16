@@ -1,0 +1,16 @@
+{
+  "relationships": [
+    {
+      "depends_on": [
+        {
+          "exact": true,
+          "metric": "Total Jobs",
+          "relation": "restriction",
+          "role": "base",
+          "why": "Late jobs count the subset of recorded jobs that were completed more than seven days after plan."
+        }
+      ],
+      "metric": "Late Completed Jobs"
+    }
+  ]
+}

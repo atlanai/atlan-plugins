@@ -1,0 +1,72 @@
+{
+  "statements": [
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-2c41e678da90d37f"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "Wasted value as a share of delivered material order value.",
+          "dimensions": [],
+          "entity": "SITE.SITE.MATERIAL_ORDERS",
+          "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+          "mandatory_filters": [
+            "order_status eq delivered"
+          ],
+          "name": "Delivered Material Waste Share",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "Wasted value as a share of delivered material order value."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-37281a2c85de58d7"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-4d633208962222bb"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "count",
+          "definition": "The number of projects Fixit has recorded.",
+          "dimensions": [],
+          "entity": "SITE.SITE.PROJECTS",
+          "expression": "COUNT(*)",
+          "mandatory_filters": [],
+          "name": "Total Jobs",
+          "optional_filters": [],
+          "unit": "count",
+          "why_a_metric": "The number of projects Fixit has recorded."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-5107156577d54258"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "The share of completed jobs that finished within seven days of plan.",
+          "dimensions": [],
+          "entity": "SITE.SITE.PROJECTS",
+          "expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+          "mandatory_filters": [
+            "status eq complete"
+          ],
+          "name": "On Time Completion Rate",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "The share of completed jobs that finished within seven days of plan."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-54cb227c7220746a"
+    }
+  ]
+}

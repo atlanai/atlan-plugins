@@ -1,0 +1,124 @@
+{
+  "checks": {
+    "failed": [],
+    "passed": 40,
+    "ran": 40,
+    "show_first": "<style>.a{color-scheme:light dark;--bc:light-dark(#00000017,#ffffff1a);--bd:light-dark(#e5e5e5,#363636);--bf:#0968f6;--bg:light-dark(#fff,#202020);--bh:light-dark(#ccc,#707070);--bt:light-dark(#0049b8,#84b4fb);--c1:light-dark(#0968f6,#4d93fc);--c6:light-dark(#f02d2d,#ff5c5c);--cx:light-dark(#b60708,#ffa0a0);--ix:light-dark(#00757e,#44ccd5);--kx:light-dark(#a14204,#ff8806);--sx:light-dark(#1f6c2a,#4ce160);--ts:light-dark(#636363,#adadad);--tx:light-dark(#191919,#f7f7f7);--wm:light-dark(#fff8d5,#eebb042e);--wx:light-dark(#855f00,#ffbd14);}:root[data-theme=dark] .a,:root[data-mode=dark] .a,.dark .a{color-scheme:dark}:root[data-theme=light] .a,:root[data-mode=light] .a{color-scheme:light}.mc{background:var(--bg);color:var(--tx);border-radius:14px;outline:1px solid var(--bc);padding:14px 16px;display:grid;gap:6px;font:14px/20px Geist,system-ui,-apple-system,sans-serif;max-width:560px}.mc svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.mh{display:flex;align-items:center;gap:6px;font-size:13px}.mh b{font-weight:500}.mh svg{color:var(--ts)}.mp{font-size:13px;color:var(--ts)}.mv{font-weight:600;font-size:26px;line-height:32px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.mv.neg{color:var(--cx)}.mv s{color:var(--ts);text-decoration:none;font-weight:400}.mt{font-size:13px;color:var(--ts)}.mt b{color:var(--tx);font-weight:500}.mb{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:4px 8px;align-items:center;margin:4px 0;font-size:12px}.mr{display:contents}.mr>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ts)}.z{position:relative;height:6px}.z i{position:absolute;top:0;height:6px;border-radius:3px;background:var(--c1)}.z i.n{background:var(--c6)}.mr b{font-weight:500;font-variant-numeric:tabular-nums;text-align:right}.mr.h>span:first-child,.mr.h b{color:var(--tx);font-weight:600}.my{font-size:13px}.mu{font-size:12px;line-height:16px;color:var(--ts);overflow-wrap:anywhere}.mf{font-size:12px;line-height:16px;color:var(--ts)}.mf .add{color:var(--sx)}.mw{display:flex;gap:6px;align-items:flex-start;font-size:12px;line-height:16px;color:var(--wx);background:var(--wm);border-radius:8px;padding:6px 8px}.mh .mx{margin-left:auto;color:var(--ts);font-size:12px}.fn{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px;align-items:center;font-size:12px;line-height:16px;color:var(--ts)}.fn .bk{display:flex;gap:1px;height:8px}.fn .bk i{height:8px;border-radius:2px}.fn b{color:var(--tx);font-weight:500;text-align:right;font-variant-numeric:tabular-nums}.fp{background:var(--bh)}.fq{background:var(--ix)}.ft{background:var(--kx)}.fm{background:var(--bf)}.lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;line-height:16px;color:var(--ts)}.lg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}.nm{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;line-height:16px;color:var(--ts)}.ng{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;font-size:12px;line-height:16px}.ng>b{color:var(--tx);font-weight:500}.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:12px;line-height:16px}.kv span{color:var(--ts)}.kv b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums}.kv.pt{grid-template-columns:auto minmax(0,1fr)}.kv.pt span{white-space:nowrap}.ba{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:4px 10px;align-items:baseline;font-size:12px;line-height:16px}.ba span{color:var(--ts)}.ba b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}.ba b.now{color:var(--bt)}.mf .rem{color:var(--cx)}.mo{display:flex;gap:6px;align-items:center;font-size:12px;line-height:16px;color:var(--ts);border-top:.5px solid var(--bd);padding-top:8px;margin-top:2px}</style><div class=\"a mc\" role=\"group\" aria-label=\"Your agent is built: 10 metrics and 30 saved queries\"><div class=\"mh\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M21 21H10C6.70017 21 5.05025 21 4.02513 19.9749C3 18.9497 3 17.2998 3 14V3\"/><path d=\"M5 20C5.43938 16.8438 7.67642 8.7643 10.4282 8.7643C12.3301 8.7643 12.8226 12.6353 14.6864 12.6353C17.8931 12.6353 17.4282 4 21 4\"/></svg><b>Your agent is built</b><span class=\"mx\">in 1 min</span></div><div class=\"mv\">10 metrics and 30 saved queries</div><div class=\"mt\">From 6 dashboard tiles and 24 past queries</div><div class=\"fn\"><span>Past queries read</span><span class=\"bk\"><i class=\"fp\" style=\"width:100.0%\"></i></span><b>110</b><span>Questions written</span><span class=\"bk\"><i class=\"fq\" style=\"width:21.8%\"></i><i class=\"ft\" style=\"width:5.5%\"></i></span><b>30</b><span>Metrics</span><span class=\"bk\"><i class=\"fm\" style=\"width:9.1%\"></i></span><b>10</b></div><div class=\"lg\"><span><i class=\"fq\"></i>24 from past queries</span><span><i class=\"ft\"></i>6 from dashboard tiles</span></div><div class=\"mt\">Found most often: <b>Delivered material waste share</b>, from 3 past queries</div><div class=\"ng\"><b>From your dashboard</b><div class=\"nm\"><span>Delivered material waste cost</span><span>Gross margin</span><span>Late completed jobs</span><span>Rework cost</span></div><b>From past queries</b><div class=\"nm\"><span>Billable crew utilisation</span><span>Delivered material waste share</span><span>On time completion rate</span><span>+3 more</span></div></div><div class=\"mo\"><span>Every metric and how it&#x27;s worked out: on the side page</span></div></div>\n\n\n<style>.a{color-scheme:light dark;--ax:light-dark(#3b1fc6,#ad9efa);--bc:light-dark(#00000017,#ffffff1a);--bd:light-dark(#e5e5e5,#363636);--bg:light-dark(#fff,#202020);--bt:light-dark(#0049b8,#84b4fb);--c1:light-dark(#0968f6,#4d93fc);--kx:light-dark(#a14204,#ff8806);--sb:light-dark(#00000005,#ffffff0f);--sk:light-dark(#3cc14e,#4ce160);--ts:light-dark(#636363,#adadad);--tx:light-dark(#191919,#f7f7f7);--wx:light-dark(#855f00,#ffbd14);}:root[data-theme=dark] .a,:root[data-mode=dark] .a,.dark .a{color-scheme:dark}:root[data-theme=light] .a,:root[data-mode=light] .a{color-scheme:light}.oc{display:inline-grid;grid-auto-flow:column;grid-template-columns:auto minmax(0,max-content);grid-auto-columns:minmax(0,1fr);align-items:center;gap:9px;padding:6px 12px;border-radius:12px;background:var(--sb);outline:.5px solid var(--bd);color:var(--tx);font:13px/18px Geist,system-ui,-apple-system,sans-serif;max-width:100%;box-sizing:border-box;white-space:nowrap;min-width:0;overflow:hidden}.oc .h{min-width:0;overflow:hidden;text-overflow:ellipsis}.oc .h b{font-weight:600;font-size:14px}.oc .h em{font-style:italic}.oc .t{color:var(--ts);overflow:hidden;text-overflow:ellipsis;min-width:0}.oc .t::before{content:\"\\00b7  \"}.oc .m{display:inline-flex;align-items:center;flex:none;font-style:normal;color:var(--c1)}.oc .m svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.oc .m.found svg{width:15px;height:15px;margin-right:-3px}.oc .m.sources{color:var(--ts)}.oc .m.ok{color:var(--sk)}.oc .m.look{color:var(--wx)}.oc .m.described,.oc .m.links{color:var(--ax)}.oc .m.described svg{fill:currentColor;stroke:none;width:15px}.oc .m.rules{font-weight:700;font-size:15px;line-height:1;width:17px;justify-content:center}.oc .m.tiles{display:inline-grid;gap:2px}.oc .m.tiles b{width:5px;height:5px;border-radius:1px;background:var(--kx)}.ox{display:inline-block;max-width:100%;vertical-align:top;color:var(--tx);font:13px/18px Geist,system-ui,-apple-system,sans-serif}.ox>summary{list-style:none;cursor:pointer;grid-template-columns:auto minmax(0,max-content) minmax(0,1fr) auto}.ox>summary::-webkit-details-marker{display:none}.ox>summary:focus-visible{outline:2px solid var(--bt);outline-offset:1px}.ox .cv{display:inline-flex;grid-column:4;color:var(--ts);transition:transform .15s}.ox[open] .cv{transform:rotate(180deg)}.ox .cv svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ox[open]{display:block;border-radius:14px;outline:1px solid var(--bc);background:var(--bg)}.ox[open]>summary.oc{display:grid;outline:none;background:none;border-radius:14px 14px 0 0}.ox .xb{display:grid;gap:8px;padding:2px 16px 14px}.ox .mt{font-size:13px;line-height:18px;color:var(--ts)}.ox .ls{display:grid;font-size:13px;line-height:18px}.ox .ls>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;border-top:.5px solid var(--bd);padding:6px 0}.ox .ls span{color:var(--ts);font-variant-numeric:tabular-nums}.ox .ls em{grid-column:1/-1;font-style:normal;color:var(--ts);font-size:12px;line-height:17px}.ox .more{font-size:12px;color:var(--ts)}.oc.two{grid-template-rows:auto auto}.oc.two>.m{grid-area:1/1}.oc.two>.h{grid-area:1/2}.oc.two>.t{grid-area:1/3}.oc.two>.cv{grid-area:1/4}.oc .ws{grid-area:2/2/3/span 2;min-width:0;white-space:normal;font-size:12px;line-height:17px;color:var(--ts)}</style><details class=\"a ox\" aria-label=\"Every metric works on Fixit&#x27;s data · Delivered material waste cost £7,647 4 metrics match the dashboard&#x27;s own formulas.\"><summary class=\"oc two\"><i class=\"m ok\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"m8.5 12.2 2.4 2.4 4.6-5\"/></svg></i><span class=\"h\"><b>Every metric works</b></span><span class=\"t\">on Fixit&#x27;s data · Delivered material waste cost £7,647</span><i class=\"cv\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></i><span class=\"ws\">4 metrics match the dashboard&#x27;s own formulas.</span></summary><div class=\"xb\"><div class=\"mt\">Each metric was tested on Fixit&#x27;s data and returned a number. The dashboard file holds each tile&#x27;s formula, without the number it shows. Each formula was worked out on the same data, and its number sits beside your agent&#x27;s.</div><div class=\"ls\"><div><b style=\"font-weight:400\">Delivered material waste cost</b><span>£7,647</span><em>Same as the Material waste tile&#x27;s formula</em></div><div><b style=\"font-weight:400\">Gross margin</b><span>£118,681</span><em>Same as the Gross margin tile&#x27;s formula</em></div><div><b style=\"font-weight:400\">Late completed jobs</b><span>2</span><em>Same as the Late jobs tile&#x27;s formula</em></div><div><b style=\"font-weight:400\">Rework cost</b><span>£33,800</span><em>Same as the Rework cost tile&#x27;s formula</em></div><div><b style=\"font-weight:400\">Billable crew utilisation</b><span>77.8%</span></div><div><b style=\"font-weight:400\">Delivered material waste share</b><span>4.4%</span></div><div><b style=\"font-weight:400\">On time completion rate</b><span>71.4%</span></div><div><b style=\"font-weight:400\">Total jobs</b><span>10</span></div></div><div class=\"more\">2 more on the side page</div></div></details>",
+    "side_page": "Open the side page now in the app's browser pane: your browser tool's preview or navigate call with url `http://127.0.0.1:<PORT>/<PAGE-KEY>/` (load the browser, show-pane and layout tools with your tool search first if they are deferred), then bring that pane into view beside the chat (the app's show-pane call, pane `preview`): loading a page does not show a hidden pane. Then check with the app's layout call that `preview` is among the open panes, and show it again if not: the page reports itself visible even in a closed pane, so only the layout can tell. If the app cannot show it because its window is not on screen, say nothing, and never its address: it is there when the person opens the window. It follows the run by itself from the run's own files: never reload, rebuild or push to it. Once it shows, say once, in one short line: \"A page has opened beside this chat. It lists each metric and saved query as it's found, and why anything is left out.\" Nothing more about it after that; the cards point to it. From here the page carries each metric step and the task list carries the build: follow the build with `PROJECT drafts --wait` in the foreground, as progress says.",
+    "side_view": [
+      {
+        "next": "Draw it now: pass the HTML above, as printed and never through a file, to `show_widget` with the title `10_metrics_and_30_saved_queries`. Use your tool search silently to load it if deferred and run its `read_me` the first time, before your next question or reply. Never put it in a question's text. Write no line of your own about it, before or after. Then more is due: run `PROJECT visual next` again, with the same flags. Then open the side page now in the app's browser pane: your browser tool's preview or navigate call with url `http://127.0.0.1:<PORT>/<PAGE-KEY>/` (load the browser, show-pane and layout tools with your tool search first if they are deferred), then bring that pane into view beside the chat (the app's show-pane call, pane `preview`): loading a page does not show a hidden pane. Then check with the app's layout call that `preview` is among the open panes, and show it again if not: the page reports itself visible even in a closed pane, so only the layout can tell. If the app cannot show it because its window is not on screen, say nothing, and never its address: it is there when the person opens the window. It follows the run by itself from the run's own files: never reload, rebuild or push to it. Once it shows, say once, in one short line: \"A page has opened beside this chat. It lists each metric and saved query as it's found, and why anything is left out.\" Nothing more about it after that; the cards point to it. From here the page carries each metric step and the task list carries the build: follow the build with `PROJECT drafts --wait` in the foreground, as progress says."
+      },
+      {
+        "next": "Draw it now: pass the HTML above, as printed and never through a file, to `show_widget` with the title `every_metric_works`. Use your tool search silently to load it if deferred and run its `read_me` the first time, before your next question or reply. Never put it in a question's text. Write no line of your own about it, before or after. Then set your task list to `task_list`, each step's text and status as given, in the same message as the chip: in Claude Code's terminal with TodoWrite (or TaskCreate and TaskUpdate), in the desktop app's task list with its own plan tool, loading the tool first if it is deferred; a host with no task list skips this. Then open the side page now in the app's browser pane: your browser tool's preview or navigate call with url `http://127.0.0.1:<PORT>/<PAGE-KEY>/` (load the browser, show-pane and layout tools with your tool search first if they are deferred), then bring that pane into view beside the chat (the app's show-pane call, pane `preview`): loading a page does not show a hidden pane. Then check with the app's layout call that `preview` is among the open panes, and show it again if not: the page reports itself visible even in a closed pane, so only the layout can tell. If the app cannot show it because its window is not on screen, say nothing, and never its address: it is there when the person opens the window. It follows the run by itself from the run's own files: never reload, rebuild or push to it. Once it shows, say once, in one short line: \"A page has opened beside this chat with your agent's metrics and saved queries.\" Nothing more about it after that; the cards point to it.",
+        "task_list": [
+          {
+            "content": "Load the demo data: 5 tables",
+            "status": "completed"
+          },
+          {
+            "content": "Choose what to build your agent from",
+            "status": "completed"
+          },
+          {
+            "content": "Build your context: 10 metrics found",
+            "status": "completed"
+          },
+          {
+            "content": "Merge duplicate metrics: 10 metrics",
+            "status": "completed"
+          },
+          {
+            "content": "Add detailed information to 10 metrics and 30 saved queries",
+            "status": "completed"
+          },
+          {
+            "content": "Validate the context on your data: 40 of 40 tested",
+            "status": "completed"
+          },
+          {
+            "content": "Choose where to store your context",
+            "status": "in_progress"
+          },
+          {
+            "content": "Ask your agent a question",
+            "status": "pending"
+          }
+        ]
+      }
+    ],
+    "status": "ok",
+    "visual": "Show `show_first` now, before any other words or call: it is what the run has reached, as the chat shows it. Pass each widget in it to `show_widget`, or print its lines as they are, and do what `side_view` says (each entry, when it is a list)."
+  },
+  "engine_exit": 0,
+  "exported": "<PROJECT>/.atlan-analytics/<RUN>/engine-export",
+  "installed": [
+    "metrics.json",
+    "queries.json",
+    "links.json",
+    "metrics-source.json",
+    "publication-holds.json"
+  ],
+  "next": {
+    "kind": "question",
+    "run": "demo.save.where_to_keep"
+  },
+  "relay": "Before anything else: Update your task list to the tracker: write, test, save changed. Set each item's status exactly as the tracker has it, and only when it says so: never advance the list or tick an item yourself.",
+  "state": {
+    "due": [],
+    "facts": "<PROJECT>/.atlan-analytics/yard-facts.json",
+    "next_question": "demo.save.where_to_keep",
+    "open": [
+      "step:save"
+    ],
+    "phase": "build",
+    "run_dir": "<PROJECT>/.atlan-analytics/<RUN>",
+    "sample": "yard",
+    "stage": "save",
+    "tasks": "Update your task list to the tracker: write, test, save changed. Set each item's status exactly as the tracker has it, and only when it says so: never advance the list or tick an item yourself.",
+    "tracker": [
+      {
+        "content": "Load the demo data: 5 tables",
+        "id": "sources",
+        "status": "completed"
+      },
+      {
+        "content": "Choose what to build your agent from",
+        "id": "scope",
+        "status": "completed"
+      },
+      {
+        "content": "Build your context: 10 metrics found",
+        "id": "draft",
+        "status": "completed"
+      },
+      {
+        "content": "Merge duplicate metrics: 10 metrics",
+        "id": "merge",
+        "status": "completed"
+      },
+      {
+        "content": "Add detailed information to 10 metrics and 30 saved queries",
+        "id": "write",
+        "status": "completed"
+      },
+      {
+        "content": "Validate the context on your data: 40 of 40 tested",
+        "id": "test",
+        "status": "completed"
+      },
+      {
+        "content": "Choose where to store your context",
+        "id": "save",
+        "status": "in_progress"
+      },
+      {
+        "content": "Ask your agent a question",
+        "id": "ask",
+        "status": "pending"
+      }
+    ]
+  },
+  "status": "complete",
+  "toolkit": "python3 \"<REPO>/plugins/atlanai-analytics/skills/analytics-toolkit/scripts/toolkit.py\""
+}

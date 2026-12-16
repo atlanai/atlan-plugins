@@ -1,0 +1,27 @@
+{
+  "contract_version": "1.0",
+  "stage": "x4_relate",
+  "n_edges": 1,
+  "edges": [
+    {
+      "channel": "edge",
+      "from": "Late Completed Jobs",
+      "from_ref": "late-completed-jobs",
+      "to": "Total Jobs",
+      "to_ref": "total-jobs",
+      "rel_type": "depends_on",
+      "relation": "restriction",
+      "role": "base",
+      "label": "this metric narrows it",
+      "confidence": null,
+      "exact": true,
+      "attributes": {
+        "relation": "restriction",
+        "why": "Late jobs count the subset of recorded jobs that were completed more than seven days after plan.",
+        "exact": true,
+        "differs": null,
+        "asserted_by": "x4_relate"
+      }
+    }
+  ]
+}

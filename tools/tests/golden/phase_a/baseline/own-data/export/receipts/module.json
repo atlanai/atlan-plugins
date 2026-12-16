@@ -1,0 +1,23 @@
+{
+  "approval_mode": "auto",
+  "commit": "<COMMIT>",
+  "config_sha256": "ae02f839326e7ba3f3379d974ea99a03789e651373f5d7afe39c462ad695acd1",
+  "last_result": {
+    "approval_mode": "auto",
+    "engine_exit": 0,
+    "log": "<PROJECT>/.atlan-analytics/<RUN>/engine/engine.log",
+    "run": "<PROJECT>/.atlan-analytics/<RUN>/engine",
+    "status": "complete"
+  },
+  "module": "metrics",
+  "outputs": {
+    "metric_cards.json": "6d86277a29048cbd483a2ccc2bd7ee60b8235ce547fdc88b23bc7eab534f7e82",
+    "metric_relationships.json": "8637d5881c0bb4e3d29063da3ffb354d28812eb8664f4e401a0d59e6a7285fea",
+    "verified_queries.json": "32b37b848a7cda9953b5cc868c97bc2992c863df30ad2e77a85818334924ba37"
+  },
+  "producer": "metrics-agent/phase-a-fixture",
+  "run_config_sha256": "8a76649c4078859853aae950345fb8b3732c11571b00c75263ec4a52ff655267",
+  "runtime": "<PROJECT>/.atlan-analytics/runtime",
+  "source_sha256": "<COMMIT>",
+  "status": "complete"
+}

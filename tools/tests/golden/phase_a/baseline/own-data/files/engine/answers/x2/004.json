@@ -1,0 +1,27 @@
+{
+  "metrics": [
+    {
+      "aggregation": "sum",
+      "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+      "dimensions": [],
+      "entity": "FIXIT.SITE.WORK_LOGS",
+      "expression": "SUM(w.hours * c.hourly_rate_gbp)",
+      "mandatory_filters": [
+        {
+          "filter": "task_type = 'rework'"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "name": "Rework Cost",
+      "optional_filters": [],
+      "sources": [
+        {
+          "name_as_proposed": "Rework Cost",
+          "proposal_id": "h-8f3012d7d1249b61#0",
+          "vq_id": "h-8f3012d7d1249b61"
+        }
+      ],
+      "unit": "GBP"
+    }
+  ]
+}

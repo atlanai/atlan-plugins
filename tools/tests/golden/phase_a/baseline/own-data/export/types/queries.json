@@ -1,0 +1,2188 @@
+[
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [
+              "str"
+            ],
+            "joins": [
+              {
+                "left": "str",
+                "on": [
+                  "str"
+                ],
+                "right": "str",
+                "type": "str"
+              }
+            ],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": "NoneType",
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [
+              "str"
+            ],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "order_status": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [
+              "str"
+            ],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "status": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [],
+              "error": "str",
+              "executed_at": "str",
+              "hash": "NoneType",
+              "mode": "str",
+              "result": "str",
+              "rows": "NoneType",
+              "sample": []
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [
+              "str"
+            ],
+            "joins": [
+              {
+                "left": "str",
+                "on": [
+                  "str"
+                ],
+                "right": "str",
+                "type": "str"
+              }
+            ],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": "NoneType",
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [
+              "str"
+            ],
+            "joins": [
+              {
+                "left": "str",
+                "on": [
+                  "str"
+                ],
+                "right": "str",
+                "type": "str"
+              }
+            ],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "task_type": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [
+              "str"
+            ],
+            "joins": [
+              {
+                "left": "str",
+                "on": [
+                  "str"
+                ],
+                "right": "str",
+                "type": "str"
+              }
+            ],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "work_date": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "actual_end_date": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ],
+                "status": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [],
+              "error": "str",
+              "executed_at": "str",
+              "hash": "NoneType",
+              "mode": "str",
+              "result": "str",
+              "rows": "NoneType",
+              "sample": []
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "order_date": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ],
+                "order_status": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "order_status": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ],
+                "project_id": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "order_status": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "status": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [],
+              "error": "str",
+              "executed_at": "str",
+              "hash": "NoneType",
+              "mode": "str",
+              "result": "str",
+              "rows": "NoneType",
+              "sample": []
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "work_date": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [
+              {
+                "left": "str",
+                "on": [
+                  "str"
+                ],
+                "right": "str",
+                "type": "str"
+              }
+            ],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "project_id": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ],
+                "task_type": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [
+              "str"
+            ],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [
+              {
+                "left": "str",
+                "on": [
+                  "str"
+                ],
+                "right": "str",
+                "type": "str"
+              }
+            ],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "task_type": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ],
+                "work_date": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [],
+            "description": "str",
+            "domain": "str",
+            "filters": [],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": "NoneType",
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [
+              "str"
+            ],
+            "joins": [
+              {
+                "left": "str",
+                "on": [
+                  "str"
+                ],
+                "right": "str",
+                "type": "str"
+              }
+            ],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "order_status": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ],
+                "project_id": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": "NoneType",
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "project_id": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [
+                "str"
+              ],
+              "error": "NoneType",
+              "executed_at": "str",
+              "hash": "str",
+              "mode": "str",
+              "result": "str",
+              "rows": "int",
+              "sample": [
+                [
+                  "str"
+                ]
+              ]
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "dialect": "str",
+      "extensions": {
+        "metrics_agent": {
+          "commit": "str",
+          "evidence": {
+            "aliases": [],
+            "description": "str",
+            "domain": "str",
+            "filters": [
+              {
+                "column": "str",
+                "negated": "bool",
+                "op": "str",
+                "scope_tables": [
+                  "str"
+                ],
+                "stage": "str",
+                "value": "str",
+                "value_kind": "str"
+              }
+            ],
+            "gotchas": [],
+            "grain": "str",
+            "group_by": [],
+            "joins": [],
+            "klass": "str",
+            "label": "str",
+            "metrics": [
+              "str"
+            ],
+            "name": "str",
+            "name_provisional": "bool",
+            "observed_values": {
+              "by_column": {
+                "status": [
+                  {
+                    "n_exec": "int",
+                    "n_users": "int",
+                    "value": "str"
+                  }
+                ]
+              },
+              "tokens": [
+                "str"
+              ],
+              "truncated": "bool",
+              "withheld": {}
+            },
+            "provenance": {
+              "bi": "NoneType",
+              "evidence_citations": [
+                {
+                  "claim": "str",
+                  "detail": "str",
+                  "source": "str"
+                }
+              ],
+              "history": {
+                "adoption": "str",
+                "first_seen": "NoneType",
+                "last_seen": "NoneType",
+                "n_distinct_users": "int",
+                "n_exec": "int",
+                "n_query_ids": "int",
+                "query_ids": [],
+                "query_ids_digest": "NoneType",
+                "query_ids_truncated": "bool",
+                "shape_key": "str"
+              },
+              "lane": "str",
+              "ranking_basis": "str"
+            },
+            "question": "str",
+            "sql": "str",
+            "tables": [
+              "str"
+            ],
+            "variants": [],
+            "vq_id": "str",
+            "witness": {
+              "columns": [],
+              "error": "str",
+              "executed_at": "str",
+              "hash": "NoneType",
+              "mode": "str",
+              "result": "str",
+              "rows": "NoneType",
+              "sample": []
+            }
+          },
+          "vq_id": "str"
+        }
+      },
+      "question": "str",
+      "review_status": "str",
+      "spec_version": "str",
+      "sql": "str"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  }
+]

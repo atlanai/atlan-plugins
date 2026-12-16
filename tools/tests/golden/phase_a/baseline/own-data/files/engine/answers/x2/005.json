@@ -1,0 +1,23 @@
+{
+  "metrics": [
+    {
+      "aggregation": "count",
+      "definition": "The number of projects Fixit has recorded.",
+      "dimensions": [],
+      "entity": "FIXIT.SITE.PROJECTS",
+      "expression": "COUNT(*)",
+      "mandatory_filters": [],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "name": "Total Jobs",
+      "optional_filters": [],
+      "sources": [
+        {
+          "name_as_proposed": "Total Jobs",
+          "proposal_id": "h-6af725c16286208a#0",
+          "vq_id": "h-6af725c16286208a"
+        }
+      ],
+      "unit": "count"
+    }
+  ]
+}

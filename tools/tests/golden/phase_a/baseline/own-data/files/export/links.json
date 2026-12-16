@@ -1,0 +1,142 @@
+[
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-14"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Billable Crew Utilisation"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-4"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Delivered Material Waste Share"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-6"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Delivered Material Waste Share"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-25"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Delivered Material Waste Share"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-24"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "On Time Completion Rate"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-26"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "On Time Completion Rate"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-17"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Rework Cost"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-13"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Total Jobs"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-15"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Total Material Orders"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-11"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Total Work Logs"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ }
+]

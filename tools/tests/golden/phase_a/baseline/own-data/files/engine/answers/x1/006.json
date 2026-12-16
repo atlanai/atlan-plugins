@@ -1,0 +1,39 @@
+{
+  "statements": [
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "The share of completed jobs that finished within seven days of plan.",
+          "dimensions": [],
+          "entity": "FIXIT.SITE.PROJECTS",
+          "expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INT) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+          "mandatory_filters": [
+            "status eq complete"
+          ],
+          "name": "On Time Completion Rate",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "The share of completed jobs that finished within seven days of plan."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-f1fd804ccecf47e2"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-f676a8e510200c9d"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-f82d9d9e2c5d1198"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-fdce88f453d8fe3f"
+    }
+  ]
+}

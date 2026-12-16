@@ -1,0 +1,47 @@
+{
+  "container": "Site Performance",
+  "kind": "page",
+  "siblings": [
+    {
+      "title": "Gross margin",
+      "measures": [
+        "Gross Margin"
+      ]
+    },
+    {
+      "title": "Rework cost",
+      "measures": [
+        "Rework Cost"
+      ]
+    },
+    {
+      "title": "Material waste",
+      "measures": [
+        "Material Waste"
+      ]
+    },
+    {
+      "title": "Late jobs",
+      "measures": [
+        "Late Jobs"
+      ]
+    },
+    {
+      "title": "Gross margin by job",
+      "measures": [
+        "Gross Margin"
+      ]
+    },
+    {
+      "title": "Rework cost by crew member",
+      "measures": [
+        "Rework Cost"
+      ]
+    }
+  ],
+  "prose": [
+    "Site Performance",
+    "hard-hat-area-site-performance"
+  ],
+  "note": "Verbatim dashboard/page-level source, including author-written text."
+}

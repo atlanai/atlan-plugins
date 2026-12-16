@@ -1,0 +1,73 @@
+{
+  "contract_version": "1.0",
+  "per_unit": {
+    "powerbi::hard-hat-area-site-performance::Site Performance::Gross margin": {
+      "aggregations": {},
+      "siblings": [
+        "visual-0",
+        "visual-1",
+        "visual-2",
+        "visual-3",
+        "visual-4",
+        "visual-5"
+      ]
+    },
+    "powerbi::hard-hat-area-site-performance::Site Performance::Rework cost": {
+      "aggregations": {},
+      "siblings": [
+        "visual-0",
+        "visual-1",
+        "visual-2",
+        "visual-3",
+        "visual-4",
+        "visual-5"
+      ]
+    },
+    "powerbi::hard-hat-area-site-performance::Site Performance::Material waste": {
+      "aggregations": {},
+      "siblings": [
+        "visual-0",
+        "visual-1",
+        "visual-2",
+        "visual-3",
+        "visual-4",
+        "visual-5"
+      ]
+    },
+    "powerbi::hard-hat-area-site-performance::Site Performance::Late jobs": {
+      "aggregations": {},
+      "siblings": [
+        "visual-0",
+        "visual-1",
+        "visual-2",
+        "visual-3",
+        "visual-4",
+        "visual-5"
+      ]
+    },
+    "powerbi::hard-hat-area-site-performance::Site Performance::Gross margin by job": {
+      "aggregations": {},
+      "siblings": [
+        "visual-0",
+        "visual-1",
+        "visual-2",
+        "visual-3",
+        "visual-4",
+        "visual-5"
+      ]
+    },
+    "powerbi::hard-hat-area-site-performance::Site Performance::Rework cost by crew member": {
+      "aggregations": {},
+      "siblings": [
+        "visual-0",
+        "visual-1",
+        "visual-2",
+        "visual-3",
+        "visual-4",
+        "visual-5"
+      ]
+    }
+  },
+  "resolved_published_datasources": [],
+  "unresolved_published_datasources": []
+}

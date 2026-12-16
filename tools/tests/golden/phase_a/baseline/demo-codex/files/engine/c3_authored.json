@@ -1,0 +1,72 @@
+{
+  "contract_version": "1.0",
+  "question_source": "structural-draft",
+  "authored": {
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-gros": {
+      "question": "What is gross_margin by project_id, project_name filtered on order_status, status?",
+      "description": "",
+      "gotchas": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "aliases": [],
+      "evidence_citations": [],
+      "claims": [],
+      "question_source": "structural-draft"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c": {
+      "question": "What is gross_margin by project_name filtered on order_status, status?",
+      "description": "",
+      "gotchas": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "aliases": [],
+      "evidence_citations": [],
+      "claims": [],
+      "question_source": "structural-draft"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-late": {
+      "question": "What is late_jobs filtered on status?",
+      "description": "",
+      "gotchas": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "aliases": [],
+      "evidence_citations": [],
+      "claims": [],
+      "question_source": "structural-draft"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-mate": {
+      "question": "What is material_waste filtered on order_status?",
+      "description": "",
+      "gotchas": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "aliases": [],
+      "evidence_citations": [],
+      "claims": [],
+      "question_source": "structural-draft"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo": {
+      "question": "What is rework_cost?",
+      "description": "",
+      "gotchas": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "aliases": [],
+      "evidence_citations": [],
+      "claims": [],
+      "question_source": "structural-draft"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359": {
+      "question": "What is rework_cost by crew_name?",
+      "description": "",
+      "gotchas": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "aliases": [],
+      "evidence_citations": [],
+      "claims": [],
+      "question_source": "structural-draft"
+    }
+  }
+}

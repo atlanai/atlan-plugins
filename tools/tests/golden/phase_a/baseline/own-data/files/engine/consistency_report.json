@@ -1,0 +1,60 @@
+{
+  "contract_version": "1.0",
+  "clean": true,
+  "counts": {
+    "grain_columns_undeclared": 7
+  },
+  "blocking": [],
+  "flagged": [
+    {
+      "rule": "grain_columns_undeclared",
+      "blocking": false,
+      "detail": "grain names ['log_id'], none of them a declared dimension",
+      "metric": "Billable Crew Utilisation",
+      "metric_ref": "billable-crew-utilisation"
+    },
+    {
+      "rule": "grain_columns_undeclared",
+      "blocking": false,
+      "detail": "grain names ['order_id'], none of them a declared dimension",
+      "metric": "Delivered Material Waste Share",
+      "metric_ref": "delivered-material-waste-share"
+    },
+    {
+      "rule": "grain_columns_undeclared",
+      "blocking": false,
+      "detail": "grain names ['project_id'], none of them a declared dimension",
+      "metric": "On Time Completion Rate",
+      "metric_ref": "on-time-completion-rate"
+    },
+    {
+      "rule": "grain_columns_undeclared",
+      "blocking": false,
+      "detail": "grain names ['log_id'], none of them a declared dimension",
+      "metric": "Rework Cost",
+      "metric_ref": "rework-cost"
+    },
+    {
+      "rule": "grain_columns_undeclared",
+      "blocking": false,
+      "detail": "grain names ['project_id'], none of them a declared dimension",
+      "metric": "Total Jobs",
+      "metric_ref": "total-jobs"
+    },
+    {
+      "rule": "grain_columns_undeclared",
+      "blocking": false,
+      "detail": "grain names ['order_id'], none of them a declared dimension",
+      "metric": "Total Material Orders",
+      "metric_ref": "total-material-orders"
+    },
+    {
+      "rule": "grain_columns_undeclared",
+      "blocking": false,
+      "detail": "grain names ['log_id'], none of them a declared dimension",
+      "metric": "Total Work Logs",
+      "metric_ref": "total-work-logs"
+    }
+  ],
+  "cards_sha": "sha256:3e050745e815a72fe71e4b73cad0a6a89f9f13e99e633badb94930d7823304fe"
+}

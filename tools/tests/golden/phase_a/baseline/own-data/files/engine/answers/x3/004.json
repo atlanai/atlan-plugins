@@ -1,0 +1,35 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "reaggregation": "sum",
+        "type": "sum"
+      },
+      "description": "Labour cost of correcting work, using each crew's hourly rate.",
+      "dimensions": [],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:h-8f3012d7d1249b61"
+        }
+      ],
+      "formula": "SUM(FIXIT.SITE.WORK_LOGS.hours * site.crew.hourly_rate_gbp)",
+      "grain": "FIXIT.SITE.WORK_LOGS.log_id",
+      "mandatory_filters": [
+        "FIXIT.SITE.WORK_LOGS.task_type = 'rework'"
+      ],
+      "name": "Rework Cost",
+      "output": {
+        "alias": "rework_cost",
+        "datatype": "decimal",
+        "unit": "GBP"
+      },
+      "population": "Labour cost of correcting work, using each crew's hourly rate.",
+      "source": {
+        "alias": "Crew Work Logs",
+        "entity": "FIXIT.SITE.WORK_LOGS",
+        "sql": "FIXIT.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = FIXIT.SITE.WORK_LOGS.crew_id"
+      }
+    }
+  ]
+}

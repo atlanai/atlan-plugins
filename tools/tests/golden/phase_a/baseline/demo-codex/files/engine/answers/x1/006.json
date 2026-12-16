@@ -1,0 +1,42 @@
+{
+  "statements": [
+    {
+      "metrics": [
+        {
+          "aggregation": "count",
+          "definition": "The number of work logs Fixit has recorded.",
+          "dimensions": [],
+          "entity": "SITE.SITE.WORK_LOGS",
+          "expression": "COUNT(*)",
+          "mandatory_filters": [],
+          "name": "Total Work Logs",
+          "optional_filters": [],
+          "unit": "count",
+          "why_a_metric": "The number of work logs Fixit has recorded."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-d493107e5b0a0424"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-d90e003a24ac335d"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-de102a1a918de687"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-ed04f9e0940f481f"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-f98c9e1f29059edb"
+    }
+  ]
+}

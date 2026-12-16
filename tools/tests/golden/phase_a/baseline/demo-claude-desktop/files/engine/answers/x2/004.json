@@ -1,0 +1,28 @@
+{
+  "metrics": [
+    {
+      "aggregation": "sum",
+      "definition": "Contract value less labour and material costs for jobs that were not cancelled.",
+      "dimensions": [],
+      "entity": "site.projects",
+      "expression": "SUM(t.amount_gbp)",
+      "mandatory_filters": [],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "name": "Gross Margin",
+      "optional_filters": [],
+      "sources": [
+        {
+          "name_as_proposed": "Gross Margin",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros"
+        },
+        {
+          "name_as_proposed": "Gross Margin",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c"
+        }
+      ],
+      "unit": "GBP"
+    }
+  ]
+}

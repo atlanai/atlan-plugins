@@ -1,0 +1,30 @@
+{
+  "direct_packages": [
+    "jsonschema==4.26.0",
+    "PyYAML==6.0.3",
+    "sqlglot==30.20.0",
+    "databricks-sdk==0.158.0",
+    "databricks-sql-connector==4.7.0",
+    "duckdb==1.5.6",
+    "pbixray==0.15.5",
+    "psycopg==3.3.6",
+    "azure-identity==1.27.0",
+    "snowflake-connector-python==4.8.1"
+  ],
+  "lock": "uv.lock",
+  "source": "PyPI",
+  "status": "plan",
+  "system_requirements": [
+    "libpq"
+  ],
+  "tools_for": [
+    "demos and local evaluations",
+    "direct Databricks access",
+    "building metrics on your data",
+    "Power BI files (.pbix)",
+    "direct PostgreSQL access",
+    "Power BI workspaces",
+    "direct Snowflake access"
+  ],
+  "wheels_only": true
+}

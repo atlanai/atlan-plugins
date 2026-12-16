@@ -1,0 +1,254 @@
+{
+  "contract_version": "1.0",
+  "dialect": "sqlite",
+  "layer_sha": "e27f0453c110",
+  "n_proposals_in": 15,
+  "n_metrics_out": 10,
+  "metrics": [
+    {
+      "metric_id": "billable-crew-utilisation",
+      "name": "Billable Crew Utilisation",
+      "definition": "The share of crew hours spent on billable tasks.",
+      "expression": "SUM(CASE WHEN NOT w.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours)",
+      "entity": "SITE.SITE.WORK_LOGS",
+      "sources": [
+        {
+          "name_as_proposed": "Billable Crew Utilisation",
+          "proposal_id": "h-8ea7a02e0a3ec04b#0",
+          "vq_id": "h-8ea7a02e0a3ec04b"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "custom",
+      "unit": "share",
+      "mandatory_filters": [],
+      "optional_filters": [],
+      "dimensions": []
+    },
+    {
+      "metric_id": "delivered-material-waste-cost",
+      "name": "Delivered Material Waste Cost",
+      "definition": "The cost of wasted material on delivered orders.",
+      "expression": "SUM(t.wasted_value_gbp)",
+      "entity": "site.material_orders",
+      "sources": [
+        {
+          "name_as_proposed": "Delivered Material Waste Cost",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "sum",
+      "unit": "GBP",
+      "mandatory_filters": [
+        {
+          "filter": "order_status = 'delivered'"
+        }
+      ],
+      "optional_filters": [],
+      "dimensions": []
+    },
+    {
+      "metric_id": "delivered-material-waste-share",
+      "name": "Delivered Material Waste Share",
+      "definition": "Wasted value as a share of delivered material order value.",
+      "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+      "entity": "SITE.SITE.MATERIAL_ORDERS",
+      "sources": [
+        {
+          "name_as_proposed": "Delivered Material Waste Share",
+          "proposal_id": "h-37281a2c85de58d7#0",
+          "vq_id": "h-37281a2c85de58d7"
+        },
+        {
+          "name_as_proposed": "Delivered Material Waste Share",
+          "proposal_id": "h-b73517d1ad26b2b4#0",
+          "vq_id": "h-b73517d1ad26b2b4"
+        },
+        {
+          "name_as_proposed": "Delivered Material Waste Share",
+          "proposal_id": "h-cdaec82f77996c11#0",
+          "vq_id": "h-cdaec82f77996c11"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "custom",
+      "unit": "share",
+      "mandatory_filters": [
+        {
+          "filter": "order_status = 'delivered'"
+        }
+      ],
+      "optional_filters": [],
+      "dimensions": []
+    },
+    {
+      "metric_id": "gross-margin",
+      "name": "Gross Margin",
+      "definition": "Contract value less labour and material costs for jobs that were not cancelled.",
+      "expression": "SUM(t.amount_gbp)",
+      "entity": "site.projects",
+      "sources": [
+        {
+          "name_as_proposed": "Gross Margin",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros"
+        },
+        {
+          "name_as_proposed": "Gross Margin",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "sum",
+      "unit": "GBP",
+      "mandatory_filters": [],
+      "optional_filters": [],
+      "dimensions": []
+    },
+    {
+      "metric_id": "late-completed-jobs",
+      "name": "Late Completed Jobs",
+      "definition": "Completed jobs that finished more than seven days after plan.",
+      "expression": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0))",
+      "entity": "site.projects",
+      "sources": [
+        {
+          "name_as_proposed": "Late Completed Jobs",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "count",
+      "unit": "count",
+      "mandatory_filters": [
+        {
+          "filter": "status = 'complete'"
+        }
+      ],
+      "optional_filters": [],
+      "dimensions": []
+    },
+    {
+      "metric_id": "on-time-completion-rate",
+      "name": "On Time Completion Rate",
+      "definition": "The share of completed jobs that finished within seven days of plan.",
+      "expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+      "entity": "SITE.SITE.PROJECTS",
+      "sources": [
+        {
+          "name_as_proposed": "On Time Completion Rate",
+          "proposal_id": "h-15d6fde7c50d356a#0",
+          "vq_id": "h-15d6fde7c50d356a"
+        },
+        {
+          "name_as_proposed": "On Time Completion Rate",
+          "proposal_id": "h-54cb227c7220746a#0",
+          "vq_id": "h-54cb227c7220746a"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "custom",
+      "unit": "share",
+      "mandatory_filters": [
+        {
+          "filter": "status = 'complete'"
+        }
+      ],
+      "optional_filters": [],
+      "dimensions": []
+    },
+    {
+      "metric_id": "rework-cost",
+      "name": "Rework Cost",
+      "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+      "expression": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+      "entity": "site.work_logs",
+      "sources": [
+        {
+          "name_as_proposed": "Rework Cost",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo"
+        },
+        {
+          "name_as_proposed": "Rework Cost",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "sum",
+      "unit": "GBP",
+      "mandatory_filters": [
+        {
+          "filter": "task_type = 'rework'"
+        }
+      ],
+      "optional_filters": [],
+      "dimensions": []
+    },
+    {
+      "metric_id": "total-jobs",
+      "name": "Total Jobs",
+      "definition": "The number of projects Fixit has recorded.",
+      "expression": "COUNT(*)",
+      "entity": "SITE.SITE.PROJECTS",
+      "sources": [
+        {
+          "name_as_proposed": "Total Jobs",
+          "proposal_id": "h-5107156577d54258#0",
+          "vq_id": "h-5107156577d54258"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "count",
+      "unit": "count",
+      "mandatory_filters": [],
+      "optional_filters": [],
+      "dimensions": []
+    },
+    {
+      "metric_id": "total-material-orders",
+      "name": "Total Material Orders",
+      "definition": "The number of material orders Fixit has recorded.",
+      "expression": "COUNT(*)",
+      "entity": "SITE.SITE.MATERIAL_ORDERS",
+      "sources": [
+        {
+          "name_as_proposed": "Total Material Orders",
+          "proposal_id": "h-abd8105f473cf0ec#0",
+          "vq_id": "h-abd8105f473cf0ec"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "count",
+      "unit": "count",
+      "mandatory_filters": [],
+      "optional_filters": [],
+      "dimensions": []
+    },
+    {
+      "metric_id": "total-work-logs",
+      "name": "Total Work Logs",
+      "definition": "The number of work logs Fixit has recorded.",
+      "expression": "COUNT(*)",
+      "entity": "SITE.SITE.WORK_LOGS",
+      "sources": [
+        {
+          "name_as_proposed": "Total Work Logs",
+          "proposal_id": "h-d493107e5b0a0424#0",
+          "vq_id": "h-d493107e5b0a0424"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "aggregation": "count",
+      "unit": "count",
+      "mandatory_filters": [],
+      "optional_filters": [],
+      "dimensions": []
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "contract_version": "1.0",
+  "descriptions": {
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-gros": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 1)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 2)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-late": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 3)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-mate": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 4)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 5)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 6)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-0a48a3a610de13a1": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 7)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-0aeadbd12a450cac": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 8)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-15d6fde7c50d356a": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 9)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-1615df7b69e02dea": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 10)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-2c41e678da90d37f": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 11)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-37281a2c85de58d7": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 12)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-4d633208962222bb": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 13)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-5107156577d54258": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 14)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-54cb227c7220746a": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 15)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-5e0c33b561b6fef7": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 16)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-6e9b1bc29c865504": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 17)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-7115f24866871dd5": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 18)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-8ea7a02e0a3ec04b": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 19)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-988107f6a0ca60d3": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 20)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-abd8105f473cf0ec": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 21)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-b396fc0b34ad86f7": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 22)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-b73517d1ad26b2b4": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 23)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-bac529f758e53dad": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 24)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-cdaec82f77996c11": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 25)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-d493107e5b0a0424": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 26)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-d90e003a24ac335d": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 27)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-de102a1a918de687": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 28)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-ed04f9e0940f481f": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 29)",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    "h-f98c9e1f29059edb": {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 30)",
+      "question": "What does the data show for jobs and their costs?"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "statements": [
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-89eea4bb7f8c54a0"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "sum",
+          "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+          "dimensions": [],
+          "entity": "FIXIT.SITE.WORK_LOGS",
+          "expression": "SUM(w.hours * c.hourly_rate_gbp)",
+          "mandatory_filters": [
+            "task_type eq rework"
+          ],
+          "name": "Rework Cost",
+          "optional_filters": [],
+          "unit": "GBP",
+          "why_a_metric": "Labour cost of correcting work, using each crew's hourly rate."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-8f3012d7d1249b61"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-91db58a3f64c93a3"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-9637bdfe8ee6aac4"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-9a9247e976810975"
+    }
+  ]
+}

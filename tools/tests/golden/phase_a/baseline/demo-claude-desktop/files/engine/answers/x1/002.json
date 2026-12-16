@@ -1,0 +1,59 @@
+{
+  "statements": [
+    {
+      "metrics": [
+        {
+          "aggregation": "sum",
+          "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+          "dimensions": [],
+          "entity": "site.work_logs",
+          "expression": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+          "mandatory_filters": [
+            "task_type eq rework"
+          ],
+          "name": "Rework Cost",
+          "optional_filters": [],
+          "unit": "GBP",
+          "why_a_metric": "Labour cost of correcting work, using each crew's hourly rate."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-0a48a3a610de13a1"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-0aeadbd12a450cac"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "The share of completed jobs that finished within seven days of plan.",
+          "dimensions": [],
+          "entity": "SITE.SITE.PROJECTS",
+          "expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+          "mandatory_filters": [
+            "status eq complete"
+          ],
+          "name": "On Time Completion Rate",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "The share of completed jobs that finished within seven days of plan."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-15d6fde7c50d356a"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-1615df7b69e02dea"
+    }
+  ]
+}

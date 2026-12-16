@@ -1,0 +1,100 @@
+{
+  "statements": [
+    {
+      "metrics": [
+        {
+          "aggregation": "sum",
+          "definition": "Contract value less labour and material costs for jobs that were not cancelled.",
+          "dimensions": [],
+          "entity": "site.projects",
+          "expression": "SUM(t.amount_gbp)",
+          "mandatory_filters": [],
+          "name": "Gross Margin",
+          "optional_filters": [],
+          "unit": "GBP",
+          "why_a_metric": "Contract value less labour and material costs for jobs that were not cancelled."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "sum",
+          "definition": "Contract value less labour and material costs for jobs that were not cancelled.",
+          "dimensions": [],
+          "entity": "site.projects",
+          "expression": "SUM(t.amount_gbp)",
+          "mandatory_filters": [],
+          "name": "Gross Margin",
+          "optional_filters": [],
+          "unit": "GBP",
+          "why_a_metric": "Contract value less labour and material costs for jobs that were not cancelled."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "count",
+          "definition": "Completed jobs that finished more than seven days after plan.",
+          "dimensions": [],
+          "entity": "site.projects",
+          "expression": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0))",
+          "mandatory_filters": [
+            "status eq complete"
+          ],
+          "name": "Late Completed Jobs",
+          "optional_filters": [],
+          "unit": "count",
+          "why_a_metric": "Completed jobs that finished more than seven days after plan."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "sum",
+          "definition": "The cost of wasted material on delivered orders.",
+          "dimensions": [],
+          "entity": "site.material_orders",
+          "expression": "SUM(t.wasted_value_gbp)",
+          "mandatory_filters": [
+            "order_status eq delivered"
+          ],
+          "name": "Delivered Material Waste Cost",
+          "optional_filters": [],
+          "unit": "GBP",
+          "why_a_metric": "The cost of wasted material on delivered orders."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "sum",
+          "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+          "dimensions": [],
+          "entity": "site.work_logs",
+          "expression": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+          "mandatory_filters": [
+            "task_type eq rework"
+          ],
+          "name": "Rework Cost",
+          "optional_filters": [],
+          "unit": "GBP",
+          "why_a_metric": "Labour cost of correcting work, using each crew's hourly rate."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo"
+    }
+  ]
+}

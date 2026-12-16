@@ -1,0 +1,44 @@
+{
+  "statements": [
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-014ce8cf802ed26a"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-107d587ae7de2775"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-133313c6e5ffac43"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "Wasted value as a share of delivered material order value.",
+          "dimensions": [],
+          "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+          "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+          "mandatory_filters": [
+            "order_status eq delivered"
+          ],
+          "name": "Delivered Material Waste Share",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "Wasted value as a share of delivered material order value."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-16d936c777e34c6e"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-20935e5b984b282f"
+    }
+  ]
+}

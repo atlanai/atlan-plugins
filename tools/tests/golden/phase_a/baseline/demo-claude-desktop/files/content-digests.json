@@ -1,0 +1,74 @@
+{
+  "engine/.trace_handoffs.jsonl": {
+    "encoding": "masked text",
+    "sha256": "28850fcf76df38a9458901dd6fc495aea6c3afdda8ae72ce57abeb97778fdeca"
+  },
+  "engine/bi_candidates.json": {
+    "encoding": "masked text",
+    "sha256": "10c2e5ebf4137ce28d39d0400b46c0292cc313c4a068ef0382d087f0b7a702a8"
+  },
+  "engine/bi_facts.json": {
+    "encoding": "masked text",
+    "sha256": "7ef3430e9f8ac481a5fe951ddd8e56efa9544d46add6f2da2f340a58c174bf1b"
+  },
+  "engine/c4_candidates.json": {
+    "encoding": "masked text",
+    "sha256": "8c42e41c2c34943ea62d10dbf1b79080bc16dd95db5fd1b26f03be985aaeb2c3"
+  },
+  "engine/candidates.json": {
+    "encoding": "masked text",
+    "sha256": "10c2e5ebf4137ce28d39d0400b46c0292cc313c4a068ef0382d087f0b7a702a8"
+  },
+  "engine/manifest.json": {
+    "encoding": "masked text",
+    "sha256": "b1801452d03295c3c166dc50c099fb1486348c3eb8548752e054efe83be0f68c"
+  },
+  "engine/merged_candidates.json": {
+    "encoding": "masked text",
+    "sha256": "af7bc188bd87ba653d0e1ed6f363113faf059fca11b5957387a2a91b66b3bed3"
+  },
+  "engine/metric_candidates.json": {
+    "encoding": "masked text",
+    "sha256": "e91b4c6cd1dd7b97f99abf4742efbe614aa64dcd0ef2486d13cf723c4ba72ff9"
+  },
+  "engine/metric_cards.json": {
+    "encoding": "masked text",
+    "sha256": "14dd2d5ea398455ee865984d433c6fd4e4cdde23be7ca3fa215692385da3a269"
+  },
+  "engine/query_corpus.jsonl": {
+    "encoding": "masked text",
+    "sha256": "b60a18664bb97547e93158782beadfd3c02d411c16952052c999098f8e71b10b"
+  },
+  "engine/query_shapes.json": {
+    "encoding": "masked text",
+    "sha256": "b4b4dc424d466f93934d3ec529dd63240e42ad161aea1f7806cf05f25c628767"
+  },
+  "engine/question_units.json": {
+    "encoding": "masked text",
+    "sha256": "ffa9d56651e5bc8999c2daed1eb7bcb316999d736ad9ad8c07d58c3e2f83219a"
+  },
+  "engine/questioned_candidates.json": {
+    "encoding": "masked text",
+    "sha256": "8c42e41c2c34943ea62d10dbf1b79080bc16dd95db5fd1b26f03be985aaeb2c3"
+  },
+  "engine/verified_queries.bi.json": {
+    "encoding": "masked text",
+    "sha256": "c77e80e3b000fb48849fc818e153893a9c760d60ce4319baee514ec83d287d04"
+  },
+  "engine/verified_queries.history.json": {
+    "encoding": "masked text",
+    "sha256": "0fb23afa8e4e551a16a0513efb699fae8769669a711967c4ab78193f2472dec2"
+  },
+  "engine/verified_queries.json": {
+    "encoding": "masked text",
+    "sha256": "75935f049e8d1b8c1bf19396e8c36e8cab78d60b781502af2c62d4486a873da7"
+  },
+  "export/metrics.json": {
+    "encoding": "masked text",
+    "sha256": "fc4b9ad9e358f101e9b40f75241c4cc1443b769fab1b34952598fad8c78a94cb"
+  },
+  "export/queries.json": {
+    "encoding": "masked text",
+    "sha256": "1d9fc7199f18480bcd6313b653b30997d6be1c8c7b2831ee74bf6b82e4b01f01"
+  }
+}

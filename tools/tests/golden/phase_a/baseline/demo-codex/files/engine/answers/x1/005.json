@@ -1,0 +1,72 @@
+{
+  "statements": [
+    {
+      "metrics": [
+        {
+          "aggregation": "count",
+          "definition": "The number of material orders Fixit has recorded.",
+          "dimensions": [],
+          "entity": "SITE.SITE.MATERIAL_ORDERS",
+          "expression": "COUNT(*)",
+          "mandatory_filters": [],
+          "name": "Total Material Orders",
+          "optional_filters": [],
+          "unit": "count",
+          "why_a_metric": "The number of material orders Fixit has recorded."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-abd8105f473cf0ec"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-b396fc0b34ad86f7"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "Wasted value as a share of delivered material order value.",
+          "dimensions": [],
+          "entity": "SITE.SITE.MATERIAL_ORDERS",
+          "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+          "mandatory_filters": [
+            "order_status eq delivered"
+          ],
+          "name": "Delivered Material Waste Share",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "Wasted value as a share of delivered material order value."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-b73517d1ad26b2b4"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-bac529f758e53dad"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "Wasted value as a share of delivered material order value.",
+          "dimensions": [],
+          "entity": "SITE.SITE.MATERIAL_ORDERS",
+          "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+          "mandatory_filters": [
+            "order_status eq delivered"
+          ],
+          "name": "Delivered Material Waste Share",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "Wasted value as a share of delivered material order value."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-cdaec82f77996c11"
+    }
+  ]
+}

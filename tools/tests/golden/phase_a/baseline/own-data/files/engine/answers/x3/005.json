@@ -1,0 +1,39 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "reaggregation": "sum",
+        "type": "count"
+      },
+      "description": "The number of projects Fixit has recorded.",
+      "dimensions": [
+        {
+          "datatype": "string",
+          "kind": "categorical",
+          "name": "Job type",
+          "sql": "FIXIT.SITE.PROJECTS.project_type"
+        }
+      ],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:h-6af725c16286208a"
+        }
+      ],
+      "formula": "COUNT(*)",
+      "grain": "FIXIT.SITE.PROJECTS.project_id",
+      "mandatory_filters": [],
+      "name": "Total Jobs",
+      "output": {
+        "alias": "total_jobs",
+        "datatype": "integer",
+        "unit": "count"
+      },
+      "population": "The number of projects Fixit has recorded.",
+      "source": {
+        "alias": "Recorded Jobs",
+        "entity": "FIXIT.SITE.PROJECTS"
+      }
+    }
+  ]
+}

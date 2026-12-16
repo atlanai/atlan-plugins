@@ -1,0 +1,33 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "reaggregation": "sum",
+        "type": "sum"
+      },
+      "description": "The cost of wasted material on delivered orders.",
+      "dimensions": [],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-mate"
+        }
+      ],
+      "formula": "SUM(delivered_materials.wasted_value_gbp)",
+      "grain": "",
+      "mandatory_filters": [],
+      "name": "Delivered Material Waste Cost",
+      "output": {
+        "alias": "delivered_material_waste_cost",
+        "datatype": "decimal",
+        "unit": "GBP"
+      },
+      "population": "The cost of wasted material on delivered orders.",
+      "source": {
+        "alias": "Material Orders",
+        "entity": "SITE.MATERIAL_ORDERS",
+        "sql": "(\nSELECT\n  o.order_id,\n  o.project_id,\n  o.material,\n  o.supplier,\n  o.order_date,\n  o.quantity * o.unit_cost_gbp AS delivered_value_gbp,\n  o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp\nFROM site.material_orders AS o\nWHERE\n  o.order_status = 'delivered'\n) AS delivered_materials"
+      }
+    }
+  ]
+}
