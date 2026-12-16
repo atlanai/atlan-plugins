@@ -40,9 +40,9 @@ class BundledDemos(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name).resolve()
 
-    def surveyed(self, demo):
+    def surveyed(self, demo, samples=SAMPLES):
         """Open the demo and survey it into a run placed as the skill places it."""
-        placed = kit.source.open_demo(SAMPLES, demo, self.folder)
+        placed = kit.source.open_demo(samples, demo, self.folder)
         run_dir = resolve_run(self.folder)
         run = Project(run_dir)
         run.survey(placed['working_folder'])
@@ -65,7 +65,7 @@ class BundledDemos(unittest.TestCase):
         self.assertNotIn('analytics-demo/', skill)
 
     def test_every_demo_has_facts_and_a_manifest(self):
-        self.assertEqual(kit.source.demos(SAMPLES), ['box-office', 'yard'])
+        self.assertEqual(kit.source.demos(SAMPLES), ['yard'])
         for demo in kit.source.demos(SAMPLES):
             facts = kit.source.manifest(SAMPLES, demo)
             self.assertIn(facts['bi'], kit.source.files(SAMPLES, demo), demo)
@@ -81,11 +81,27 @@ class BundledDemos(unittest.TestCase):
                 self.assertLessEqual(len(data), 256 * 1024, path)
                 self.assertNotIn(b'\x00', data, path)
 
+    def split_samples(self):
+        """A samples folder with Fixit as shipped and a copy, yard-split, whose projects.csv ships as
+        byte pieces with the header in the first only, as a demo too big for one file would."""
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        shutil.copytree(SAMPLES / 'yard', root / 'yard')
+        shutil.copytree(SAMPLES / 'yard', root / 'yard-split')
+        whole = root / 'yard-split/data/projects.csv'
+        data = whole.read_bytes()
+        whole.unlink()
+        third = len(data) // 3 + 1
+        for n in range(3):
+            (whole.parent / f'projects.csv.part{n + 1}').write_bytes(data[n * third:(n + 1) * third])
+        return root, data
+
     def test_pieces_are_whole_in_the_working_folder(self):
-        placed = Path(kit.source.open_demo(SAMPLES, 'box-office', self.folder)['working_folder'])
-        tickets = (placed / 'data/tickets.csv').read_text().splitlines()
-        self.assertTrue(tickets[0].startswith('ticket_id,'))
-        self.assertEqual(sum(line.startswith('ticket_id,') for line in tickets), 1)
+        samples, data = self.split_samples()
+        placed = Path(kit.source.open_demo(samples, 'yard-split', self.folder)['working_folder'])
+        projects = (placed / 'data/projects.csv').read_bytes()
+        self.assertEqual(projects, data)
+        self.assertEqual(sum(line.startswith('project_id,') for line in projects.decode().splitlines()), 1)
         self.assertFalse(list(placed.rglob('*.part*')))
         yard = Path(kit.source.open_demo(SAMPLES, 'yard', self.folder)['working_folder'])
         with zipfile.ZipFile(yard / kit.source.manifest(SAMPLES, 'yard')['bi']) as template:
@@ -266,12 +282,13 @@ class BundledDemos(unittest.TestCase):
     def test_requests_need_a_survey_of_the_working_folder(self):
         with self.assertRaisesRegex(kit.source.DemoError, 'Survey the demo'):
             kit.source.requests(SAMPLES, 'yard', self.folder / 'run')
-        placed, run_dir, run = self.surveyed('box-office')
+        samples, _ = self.split_samples()
+        placed, run_dir, run = self.surveyed('yard-split', samples)
         with self.assertRaisesRegex(kit.source.DemoError, 'not the yard working folder'):
-            kit.source.requests(SAMPLES, 'yard', run_dir)
+            kit.source.requests(samples, 'yard', run_dir)
 
     def test_unknown_demo_and_missing_folder_are_refused(self):
-        with self.assertRaisesRegex(kit.source.DemoError, 'box-office, yard'):
+        with self.assertRaisesRegex(kit.source.DemoError, 'Choose one of: yard[.]'):
             kit.source.open_demo(SAMPLES, '../yard', self.folder)
         with self.assertRaisesRegex(kit.source.DemoError, 'not a folder'):
             kit.source.open_demo(SAMPLES, 'yard', self.folder / 'missing')
@@ -354,7 +371,8 @@ class DemoFlow(unittest.TestCase):
         self.assertEqual(started['next'], {'kind': 'question', 'run': 'demo.setup.pick_demo'})
         card = kit.questions.get_question(self.folder, 'demo.setup.pick_demo')
         self.assertEqual(card['next']['kind'], 'wait')
-        self.assertEqual([o['label'] for o in card['ask_native']['options']], [line.split(':')[0] for line in card['print'].split('\n')[-3:]])
+        options = card['ask_native']['options']
+        self.assertEqual([o['label'] for o in options], [line.split(':')[0] for line in card['print'].split('\n')[-len(options):]])
         picked = kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         self.assertEqual(picked['next'], {'kind': 'question', 'run': 'demo.setup.ready_to_build'})
         started = kit.questions.choose(self.folder, 'demo.setup.ready_to_build.start')
@@ -394,13 +412,13 @@ class DemoFlow(unittest.TestCase):
             kit.flow.fill('{sample.welcome}', {})
 
     def test_a_cards_sample_facts_are_read_by_field_and_the_toolkit_names_none(self):
-        sample = json.loads((SKILL / 'assets/box-office/demo.json').read_text())
+        sample = json.loads((SKILL / 'assets/yard/demo.json').read_text())
         kit.job.start(self.folder, SKILL / 'flow.json', SKILL / 'assets')
-        kit.questions.choose(self.folder, 'demo.setup.pick_demo.box-office')
+        kit.questions.choose(self.folder, 'demo.setup.pick_demo.yard')
         job = kit.job.load_job(self.folder)
         job['expect'] = 'demo.scope.build_from'
         kit.job.save_job(self.folder, job)
-        card = kit.questions.get_question(self.folder, 'demo.scope.build_from', free_text='Most past queries are about seats.')
+        card = kit.questions.get_question(self.folder, 'demo.scope.build_from', free_text='Most past queries are about job margin.')
         self.assertIn(f"one number {sample['facts']['firm']} cares about", card['print'])
         self.assertIn(f"The dashboard's {sample['dashboard_metrics']} metrics. Fastest.", card['print'])
         for module in sorted((TOOLKIT / 'scripts').rglob('*.py')):

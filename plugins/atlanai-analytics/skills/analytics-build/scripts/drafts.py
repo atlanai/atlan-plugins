@@ -474,7 +474,7 @@ def wait(root, engine_dir=None, timeout=540, quiet=180, interval=2.0, out=None, 
         refreshed = 'x3_refresh' not in named or bool(named.get('x4_refresh'))
         if ('x3_ingest' in accepted and named.get('x4_ingest') and prose_in and refreshed):
             # Checked before the step ends: a session that waits only once the build has ended was handed each old
-            # step end, one per call, and `visual next` had nothing to show for any of them (e2e box-office, 2026-11-25).
+            # step end, one per call, and `visual next` had nothing to show for any of them (e2e demo, 2026-11-25).
             # Done once its close-out has run is a different answer: told `done` again, a session that had already
             # checked the build, saved it and taken a question would draw the build card and check it again.
             return say('closed' if _closed_out(root) else 'done')

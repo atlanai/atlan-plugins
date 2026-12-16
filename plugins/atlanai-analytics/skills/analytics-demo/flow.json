@@ -166,8 +166,8 @@
   "_about": "Every question the demo asks, named <skill>.<stage>.<moment>. The toolkit's `question get` renders the card (text, question, options with the default first) or passes a helper's composed question through; `question choose` records the pick, refuses an option the question does not have, and returns where it leads as `next`.",
   "demo.setup.pick_demo": {
    "header": "Demo",
-   "text": "Analytics Agent builds an agent that answers your data questions in plain English. Try it first on a made-up firm's data.",
-   "question": "Which demo should I build?",
+   "text": "Analytics Agent builds an agent that answers your data questions in plain English.",
+   "question": "Try it first on a made-up firm's data, or on your own?",
    "options_from": "samples",
    "extra_options": [
     {
