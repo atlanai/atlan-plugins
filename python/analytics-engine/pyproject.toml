@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "atlan-analytics-engine"
+version = "1.0.0"
+description = "The metrics engine and eval builder that the Analytics Agent plugin runs."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11,<3.13"
+authors = [{ name = "Atlan" }]
+# The plugin's pyproject.toml pins every dependency the engine imports. This package adds none.
+dependencies = []
+
+[project.urls]
+Source = "https://github.com/atlanai/atlan-plugins/tree/main/python/analytics-engine"
+
+[tool.hatch.build]
+exclude = ["__pycache__", "*.pyc", "*.pyo", "tests"]
+
+[tool.hatch.build.targets.wheel]
+packages = [
+    "src/metrics_agent",
+    "src/metrics_agent_databricks",
+    "src/metrics_agent_postgres",
+    "src/metrics_agent_powerbi",
+    "src/metrics_agent_snowflake",
+    "src/metrics_agent_tableau",
+    "src/eval_builder",
+]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "README.md", "LICENSE", "pyproject.toml"]
