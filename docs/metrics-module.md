@@ -1,7 +1,8 @@
 # Metrics module
 
-Analytics owns the metrics engine as readable source in this repository, inside the
-`metrics-generation` skill so the skill carries its engine.
+Analytics owns the metrics engine source in `python/analytics-engine/src/`. The plugin
+installs it as `atlan-analytics-engine` from its lock. Gates, guardrails and runtime guides
+stay under the `metrics-generation` skill.
 
 ```text
 plugins/atlanai-analytics/skills/metrics-generation/
@@ -16,11 +17,15 @@ plugins/atlanai-analytics/skills/metrics-generation/
       worker.py
       export.py
       validation.py
+      host/                       copies of the helpers and schema the host reads
       engine/
-        src/metrics_agent/
-        packages/
-        examples/plugs/postgres-direct/
-        docs/guides/                the guides the skills and gates read at runtime
+        AGENT_GUARDRAILS.md
+        gates/
+        docs/guides/               the guides the skills and gates read at runtime
+python/analytics-engine/src/
+  metrics_agent/                   engine, schemas, policy and regression corpus
+  metrics_agent_*/                 connectors
+  eval_builder/                     eval engine
 ```
 
 The engine's contributor docs (design, getting started, versioning, CONTRIBUTING) and the
@@ -33,13 +38,14 @@ Claude plugin directory holds a plugin of more than 512 files for review (`make 
 Edit the engine, readers, input plugs, gate instructions, schemas, policy and regression corpus
 in this tree. All source and test changes are reviewed and released with Analytics.
 
-Register each connector, BI reader and artifact in `engine/src/metrics_agent/_bundled.py`.
-Only the source folders selected for this run are added to the worker's import path.
+Register each connector, BI reader and artifact in `python/analytics-engine/src/metrics_agent/_bundled.py`.
+The worker exposes only the selected connector registrations to the engine.
 The worker and its child stages use the same isolated Python interpreter.
 
-The plugin root contains `pyproject.toml` and `uv.lock`. Setup records the selected features
-and hashes the project files, code, schemas, rules and gate instructions. Each invocation
-checks the receipt and uses local Python 3.11 or 3.12 with `uv`. The first invocation may
+The plugin root contains `pyproject.toml` and `uv.lock`. Setup records the selected features,
+the locked wheel hash and the hashes of the retained engine files. Each invocation checks the
+receipt and uses local Python 3.11 or 3.12 with `uv`. The worker checks the installed Python
+files against the wheel's RECORD hashes. The first invocation may
 download locked wheels. The cache survives invocations, while the interpreter path does not.
 An existing run with a different digest requires migration. A new demo can use a separate
 folder and leaves the existing run intact.

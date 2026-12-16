@@ -24,21 +24,11 @@ The steps, in order:
 
 ## 1. Install
 
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e .                                 # the core: local files, DuckDB, publish to files
-pip install -e packages/metrics-agent-powerbi    # Power BI straight from Microsoft Fabric
-pip install -e packages/metrics-agent-tableau    # Tableau straight from Tableau Cloud or Server
-pip install -e packages/metrics-agent-snowflake  # Snowflake: SQL checks, schema, history
-pip install -e packages/metrics-agent-atlan      # Atlan: catalogue metadata, Atlan Trident, glossary
-metrics-agent plugs                              # what is installed, and the variables each reads
-```
-
-Install the core first, then only the packages for the systems you use, or everything at once
-with `pip install -c constraints.txt -r requirements-all.txt` (what CI and contributors use).
-Every package installs from your clone by path: none is published to a package index, so
-`pip install <name>` without a path would not install this project. `metrics-agent plugs` lists every
-installed plug, its capabilities and the environment variables it reads.
+Set up the Analytics plugin with `/analytics-agent:setup` and name the sources you use.
+The plugin installs `atlan-analytics-engine` from its lock and selects the connector
+dependencies for those sources. The Python source lives in `python/analytics-engine/src/`.
+Gates and guardrails stay in the plugin. The command examples below use `metrics-agent`
+for `python -m metrics_agent.cli` in the locked environment.
 
 ## 2. The fastest path: let your assistant drive
 

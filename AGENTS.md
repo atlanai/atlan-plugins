@@ -37,6 +37,10 @@ plugins/atlanai-analytics/skills/analytics-build/scripts/
   usage_sender.py, telemetry_events.json, telemetry_config.json
                                   the core's sender and list, and this add-on's config (generated)
   README.md                       written by hand
+python/analytics-engine/src/     metrics engine, connectors and eval builder installed from the plugin lock
+plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/
+  engine/                         gates, guardrails and runtime guides stay in the plugin
+  host/                           standard-library helpers and a schema copied from the package
 plugins/atlanai-<workload>/       add-ons: skills, commands and agents written here; manifests and
                                   README generated (a `claude_only` add-on's README by hand)
 plugins/atlanai-mods/             the Claude Code mod: hooks module, tests and README written
