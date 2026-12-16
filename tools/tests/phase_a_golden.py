@@ -109,7 +109,9 @@ def read(path):
 
 
 def environment(profile, cache=CACHE):
-    return {"HOME": str(HOME_DIR), "PATH": PATH, "UV_CACHE_DIR": str(cache),
+    # BROWSER=true: in a terminal host the side page opens the system browser once per run; `true`
+    # reports success without opening a tab, so the helper's output is the same as with a browser.
+    return {"HOME": str(HOME_DIR), "PATH": PATH, "UV_CACHE_DIR": str(cache), "BROWSER": "true",
             "UV_OFFLINE": "1", "ATLAN_PLUGIN_TELEMETRY": "0", "TZ": "UTC", "LANG": "C.UTF-8", **PROFILES[profile]}
 
 
@@ -1125,7 +1127,7 @@ class HostTests(unittest.TestCase):
             self.assertEqual(comparison(first, first)["by_behaviour"]["7 setup"]["verdict"], "identical")
 
     def test_child_environment_is_exact(self):
-        expected = {"HOME", "PATH", "UV_CACHE_DIR", "UV_OFFLINE", "ATLAN_PLUGIN_TELEMETRY", "TZ", "LANG"}
+        expected = {"HOME", "PATH", "UV_CACHE_DIR", "BROWSER", "UV_OFFLINE", "ATLAN_PLUGIN_TELEMETRY", "TZ", "LANG"}
         for name, values in PROFILES.items():
             actual = environment(name)
             self.assertEqual(set(actual), expected | values.keys())
