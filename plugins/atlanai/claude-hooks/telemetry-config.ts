@@ -5,7 +5,7 @@ export const TELEMETRY = {
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai",
-  "version": "0.5.69",
+  "version": "0.5.70",
   "mcp_url": "https://api.atlan.com/mcp",
   "skills": [
     "atlanai:atlan-author-agents",
@@ -201,20 +201,30 @@ export const SCHEMA = {
       }
     },
     "skill_invoked": {
-      "about": "One of this marketplace's own skills was loaded: by the agent, or by a person typing it as a slash command. A skill from anywhere else is never reported.",
+      "about": "A skill was loaded: by the agent, or by a person typing it as a slash command. One of this marketplace's own skills is named by `skill`; one installed from the Atlan registry by `artifact_id` alone, read from the record its install keeps beside the `SKILL.md` Claude Code loaded (`.atlan-installed.json` or aireg's lockfile), never by its name. Exactly one of the two is sent. A built-in command or a skill from anywhere else is never reported.",
       "hosts": [
         "claude_code"
+      ],
+      "one_of": [
+        "skill",
+        "artifact_id"
       ],
       "props": {
         "skill": {
           "type": "listed",
           "of": "skills",
-          "about": "The skill as `<plugin>:<skill>`, from the list this build ships."
+          "optional": true,
+          "about": "The skill as `<plugin>:<skill>`, from the list this build ships. Absent when `artifact_id` is sent."
+        },
+        "artifact_id": {
+          "type": "artifact_id",
+          "optional": true,
+          "about": "A skill installed from the Atlan registry: its Atlan artifact id, `skill_` and 26 letters and digits, as its install recorded it. Absent when `skill` is sent."
         },
         "trigger": {
           "type": "enum",
           "of": "skill_trigger",
-          "about": "`agent` when the agent loaded the skill, `user` when a person typed it as a slash command."
+          "about": "`user` when a person typed the skill as a slash command, `agent` for any other load."
         }
       }
     },

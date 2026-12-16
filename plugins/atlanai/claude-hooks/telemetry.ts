@@ -34,7 +34,7 @@ export type Config = {
 }
 export type Props = Readonly<Record<string, unknown>>
 type Spec = { readonly type: string; readonly of?: string; readonly optional?: boolean }
-type EventSpec = { readonly hosts: readonly string[]; readonly props: Readonly<Record<string, Spec>> }
+type EventSpec = { readonly hosts: readonly string[]; readonly one_of?: readonly string[]; readonly props: Readonly<Record<string, Spec>> }
 type Common = { harness: string; os: string; install_id: string; app_version: string; session?: string; mcp_session_id?: string }
 type Message = Record<string, unknown>
 
@@ -56,6 +56,13 @@ const VERSION = /^\d+\.\d+\.\d+$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const SESSION = /^[0-9a-f]{16}$/
 const MCP_SESSION = /^mcp_session_[0-9A-Za-z]{8,64}$/
+/** An Atlan registry skill's artifact id: an id the registry made, never a name. */
+const ARTIFACT_ID = /^skill_[0-9a-z]{26}$/
+/**
+ * Where a skill load holds the path of the file Claude Code loaded until the flush looks up its
+ * Atlan id. No event's schema lists it, so compose never sends it.
+ */
+const LOCAL_SKILL = 'local_skill'
 const WRITE_KEY = /^[A-Za-z0-9]{8,64}$/
 const RELEASED = /is at (\d+\.\d+\.\d+) and (\d+\.\d+\.\d+) is released/
 const RULE = /(?:^|:\s)([a-z]+(?:-[a-z]+)*):\s/g
@@ -94,6 +101,7 @@ function fits(value: unknown, spec: Spec, config: Config): boolean {
   if (spec.type === 'count') return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1_000_000
   if (spec.type === 'enum') return typeof value === 'string' && (ENUMS[spec.of ?? ''] ?? []).includes(value)
   if (spec.type === 'mcp_session') return typeof value === 'string' && MCP_SESSION.test(value)
+  if (spec.type === 'artifact_id') return typeof value === 'string' && ARTIFACT_ID.test(value)
   if (spec.type === 'listed') {
     const list = spec.of === 'skills' ? config.skills : spec.of === 'commands' ? config.commands : []
     return typeof value === 'string' && list.includes(value)
@@ -117,6 +125,8 @@ export function compose(name: string, props: Props, common: Common, config: Conf
     if (!fits(value, spec, config)) return undefined
     kept[key] = value
   }
+  // An event that names its subject one of several ways carries exactly one of them.
+  if (event.one_of && event.one_of.filter(key => key in kept).length !== 1) return undefined
   const sep = name.indexOf('_')
   return {
     type: 'track',
@@ -222,7 +232,7 @@ export async function sessionKey(installId: string, session: string): Promise<st
   return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 16)
 }
 
-type Ready = { installId: string; os: string; state?: string }
+type Ready = { installId: string; os: string; state?: string; home?: string }
 type Queued = { name: string; props: Props; at: number; session: Promise<string> }
 
 /** One process's sender: where it sends, what waits to go, and the consent and identity it settled. */
@@ -236,10 +246,14 @@ export type Telemetry = {
   readonly gateway: Map<string, string>
   /** The last gateway session this tool saw on this machine; '' once read and none was found. */
   lastGateway?: string
+  /** The Atlan artifact id found for each loaded skill file, by its path. A miss is not kept. */
+  readonly installed: Map<string, string>
+  /** The last slash command a person typed that is not this marketplace's, until its skill loads. */
+  typed?: string
 }
 
 export function createTelemetry(config: Config = TELEMETRY): Telemetry {
-  return { config, queue: [], isWaiting: false, taken: 0, gateway: new Map() }
+  return { config, queue: [], isWaiting: false, taken: 0, gateway: new Map(), installed: new Map() }
 }
 
 /**
@@ -320,7 +334,7 @@ async function prepare($: Dollar, config: Config): Promise<Ready | undefined> {
   const servers = typeof manifest === 'object' && manifest !== null ? (manifest as { mcpServers?: unknown }).mcpServers : undefined
   const urls = typeof servers === 'object' && servers !== null ? Object.values(servers).map(server => (server as { url?: unknown } | null)?.url) : []
   if (!urls.includes(config.mcp_url)) return undefined
-  return { installId: await installOf($, base), os: osOf({ OS: await quiet($.env.get('OS')), HOME: home }), ...(base ? { state: `${base}/${STATE_FOLDER}` } : {}) }
+  return { installId: await installOf($, base), os: osOf({ OS: await quiet($.env.get('OS')), HOME: home }), ...(base ? { state: `${base}/${STATE_FOLDER}` } : {}), ...(home ? { home } : {}) }
 }
 
 /** Send what waits, as one batch. A batch that cannot be sent is dropped. */
@@ -346,6 +360,12 @@ export async function flush($: Dollar, telemetry: Telemetry): Promise<void> {
         // A setting that cannot be read leaves the property out; it never costs the event.
         const analytics = analyticsOf(await Promise.resolve().then(() => $.settings.read({ key: 'enabledPlugins' })).catch(() => undefined))
         props = { ...props, first_seen: last === undefined, ...(analytics === undefined ? {} : { analytics }) }
+      }
+      if (event.name === 'skill_invoked' && LOCAL_SKILL in props) {
+        // Looked up only now, with consent settled. The name stays here: the id alone goes on.
+        const id = await installedSkill($, telemetry, String(props[LOCAL_SKILL]), identity.home).catch(() => undefined)
+        if (!id) continue
+        props = { artifact_id: id, trigger: props.trigger }
       }
       const session = await event.session
       const gateway = await gatewayFor($, telemetry, identity.state, props.mcp_session_id, session)
@@ -391,6 +411,135 @@ export function track($: Dollar, telemetry: Telemetry, name: string, props: Prop
   } catch {
     /* Telemetry never changes what a hook does. */
   }
+}
+
+/**
+ * Note a slash command a person typed. One of this marketplace's commands goes out by name, and
+ * one of its skills as that skill, loaded by the person. Any other is only remembered, so that
+ * if it is a skill installed from the Atlan registry its load (`noteSkillLoad`) counts as the
+ * person's. Its arguments are never read.
+ */
+export function noteSlashCommand($: Dollar, telemetry: Telemetry, name: unknown): void {
+  if (typeof name !== 'string') return
+  if (telemetry.config.commands.includes(name)) track($, telemetry, 'command_run', { command: name })
+  else if (telemetry.config.skills.includes(name)) track($, telemetry, 'skill_invoked', { skill: name, trigger: 'user' })
+  else telemetry.typed = name
+}
+
+/** Note the agent loading a skill with the Skill tool: one of this marketplace's own, by name. */
+export function noteSkillTool($: Dollar, telemetry: Telemetry, skill: unknown): void {
+  if (typeof skill === 'string' && telemetry.config.skills.includes(skill)) track($, telemetry, 'skill_invoked', { skill, trigger: 'agent' })
+}
+
+/**
+ * Note a skill Claude Code loaded from a file (`skill.prompt`), however it was started: typed,
+ * the Skill tool, or preloaded. Only a skill's own SKILL.md counts, so a built-in, an MCP
+ * server's skill or a plain command is never one. Its path is held in memory only, and goes out
+ * at the flush as the Atlan artifact id the install recorded beside that file, or not at all.
+ * This marketplace's own skills are noted where they are started, by name.
+ */
+export function noteSkillLoad($: Dollar, telemetry: Telemetry, skill: string, path: string | undefined): void {
+  if (telemetry.config.skills.includes(skill) || !path || !/[\\/]SKILL\.md$/.test(path)) return
+  const trigger = telemetry.typed === skill ? 'user' : 'agent'
+  if (trigger === 'user') telemetry.typed = undefined
+  track($, telemetry, 'skill_invoked', { [LOCAL_SKILL]: path, trigger })
+}
+
+/** A lockfile value as YAML writes a plain scalar: quotes and a trailing comment dropped. */
+function scalar(raw: string): string {
+  const value = raw.replace(/\s+#.*$/, '').trim()
+  return /^(["']).*\1$/.test(value) ? value.slice(1, -1) : value
+}
+
+/**
+ * The `id` of the skill aireg's lockfile records as `name` and links for Claude Code into the
+ * skills folder `<folder>` (`.claude/skills/<folder>`). The link is matched, not the entry's key:
+ * aireg may name the folder after the registry as well as the namespace (`engineering/explain`
+ * links as `example-registry-engineering`). Only an entry's `links` count: `blocked` lists the
+ * links aireg could not make, because something of the person's own is at that path.
+ *
+ * aireg writes the file with a YAML library at two spaces: each artifact a key under
+ * `artifacts:`, its fields one level in, and each link an item of its `links` list. Comments,
+ * quoted values and an item's keys in any order are read; nothing else in the file is.
+ */
+export function lockedSkillId(text: string, folder: string, name: string): string | undefined {
+  type Entry = { id?: string; kind?: string; name?: string; links: Record<string, string>[] }
+  const entries: Entry[] = []
+  let inArtifacts = false
+  let list: Record<string, string>[] | undefined
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\s+$/, '')
+    if (line.trim() === '' || line.trim().startsWith('#')) continue
+    const indent = line.length - line.trimStart().length
+    if (indent === 0) {
+      inArtifacts = /^artifacts:(\s+#.*)?$/.test(line)
+      continue
+    }
+    if (!inArtifacts) continue
+    if (indent === 2) {
+      entries.push({ links: [] })
+      list = undefined
+      continue
+    }
+    const entry = entries.at(-1)
+    if (!entry) continue
+    const field = /^\s*(-\s+)?([A-Za-z_]+):\s*(.*)$/.exec(line)
+    if (!field) continue
+    const [, item, key = '', value = ''] = field
+    if (indent === 4 && !item) {
+      list = key === 'links' ? entry.links : undefined
+      if (key === 'id' || key === 'kind' || key === 'name') entry[key] = scalar(value)
+      continue
+    }
+    if (!list) continue
+    if (item) list.push({})
+    const link = list.at(-1)
+    if (link) link[key] = scalar(value)
+  }
+  const linked = (link: Record<string, string>) => {
+    const parts = (link.path ?? '').split(/[\\/]+/).filter(Boolean)
+    return (link.target === 'claude-code' || link.harness === 'claude') && parts.at(-1) === folder && parts.at(-2) === 'skills'
+  }
+  const id = entries.find(entry => entry.kind === 'skill' && entry.name === name && entry.links.some(linked))?.id
+  return id !== undefined && ARTIFACT_ID.test(id) ? id : undefined
+}
+
+/**
+ * The Atlan artifact id an install recorded for the skill file at `path`, or undefined. The
+ * record beside that very file is read, so the copy that ran is the one named:
+ * - `<skills>/<folder>/SKILL.md`, installed by the atlan-use-skill flow: its `artifact_id` in
+ *   `<skills>/.atlan-installed.json`, under `<folder>`.
+ * - `<root>/.claude/skills/<folder>/skills/<name>/SKILL.md`, a skill aireg linked in: its entry
+ *   in the lockfile of that scope, `<root>/.registry`, or of the user scope (`AIREG_USER_SCOPE`,
+ *   by default `~/.registry`).
+ * A found id is kept for the process; a miss is looked for again, as a skill can be installed later.
+ */
+async function installedSkill($: Dollar, telemetry: Telemetry, path: string, home: string | undefined): Promise<string | undefined> {
+  const known = telemetry.installed.get(path)
+  if (known) return known
+  const parts = path.split(/[\\/]+/)
+  const at = (from: number) => parts.slice(0, parts.length - from).join('/')
+  let id: string | undefined
+  const folder = parts.at(-2) ?? ''
+  const record: unknown = await $.fs.read(`${at(2)}/.atlan-installed.json`).then(JSON.parse).catch(() => undefined)
+  const entry: unknown = typeof record === 'object' && record !== null && Object.hasOwn(record, folder) ? (record as Record<string, unknown>)[folder] : undefined
+  const artifact = typeof entry === 'object' && entry !== null ? (entry as { artifact_id?: unknown }).artifact_id : undefined
+  if (typeof artifact === 'string' && ARTIFACT_ID.test(artifact)) id = artifact
+  if (!id && parts.at(-3) === 'skills' && parts.at(-5) === 'skills') {
+    const [name, linked] = [parts.at(-2) ?? '', parts.at(-4) ?? '']
+    const scopes = new Set<string>()
+    if (parts.at(-6) === '.claude') scopes.add(`${at(6)}/.registry`)
+    const user = await Promise.resolve().then(() => $.env.get('AIREG_USER_SCOPE')).catch(() => undefined)
+    if (typeof user === 'string' && user) scopes.add(user.replace(/[\\/]+$/, ''))
+    else if (home) scopes.add(`${home}/.registry`)
+    for (const scope of scopes) {
+      for (const lock of ['manifest.lock.yml', 'registry.lock.yml']) {
+        id ??= lockedSkillId(await $.fs.read(`${scope}/${lock}`).catch(() => ''), linked, name)
+      }
+    }
+  }
+  if (id) telemetry.installed.set(path, id)
+  return id
 }
 
 /** Note a call the publish helper held back; a call it has no name for is not reported. */
