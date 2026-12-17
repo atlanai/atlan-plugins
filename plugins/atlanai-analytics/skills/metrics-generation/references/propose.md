@@ -1,11 +1,11 @@
 # Propose a metric or correction for review
 
-`/analytics-agent:metrics-generation propose` keeps corrections to local metrics on this
-machine and takes corrections from a published answer to the answering agent's issue.
-It also drafts new metrics and direct workspace proposals for review in metrics.
-Owners decide whether to apply a proposal.
+`/analytics-agent:metrics-generation propose` keeps local corrections on this machine.
+For a published correction, it offers a direct edit to people who can edit the metric's
+workspace, or files on the answering agent's issue for the owners to review. It also drafts
+new metrics and direct workspace proposals for review in metrics.
 
-The published and workspace routes only propose. They need Atlan Trident access for
+The agent issue and workspace proposal routes need Atlan Trident access for
 duplicate checks and filing. Use the session and tool runners from the shared conventions.
 Only use a warehouse the person selected for testing.
 
@@ -15,10 +15,11 @@ For questions about how proposals work, explain the relevant route and stop befo
 tools. Include the file details when asked what gets written.
 
 **Correction from an answer.** For a local metric I use the project's edit and check path.
-For a published metric I verify the registered agent session that used it, read the current
-metric head and check for a matching proposal. I preview the changes and the conversation
-evidence that will support testing. After approval, I file the fix on the agent's issue.
-The metric's owner can review it there or on the metric's page.
+If you can edit the published metric's workspace, I offer to check the edit and preview a
+revision for your approval. If you cannot edit or ask to file for the owners, I verify the
+registered agent session that used the metric, read the current head and check for a matching
+proposal. I preview the changes and conversation evidence for testing. After approval, I file
+the fix on the agent's issue. Its owner can review it there or on the metric's page.
 
 **New metric.** I check the workspace for a matching metric or proposal, including
 dismissed proposals. If either exists, I write nothing. I draft the full definition
@@ -47,8 +48,14 @@ Ask for any missing rule or target before drafting.
   [`edit` workflow](../SKILL.md#edit-change-a-rule) to check and record the change in the
   local run, or keep it as a draft if there is no local definition to edit. Stop after the
   local result, without opening an Atlan Trident session or asking for an answering agent.
-- For a signed-in correction from an answer or accuracy check on a published metric,
-  follow section 2, including when the person lacks a registered agent session.
+- For a signed-in correction to a published metric, if the person can edit the metric's
+  workspace, offer the [`edit`](../SKILL.md#edit-change-a-rule) and
+  [`save`](../SKILL.md#save-this-machine-or-atlan) workflows to check and save a revision.
+  If they ask to file for the owners, follow the filing routes below. Use access already
+  established for this workspace or ask if they can edit it. If an approved revision is refused
+  for workspace write access, end the save and offer section 2.
+- If the person cannot edit the workspace or asks to file a correction from an answer or
+  accuracy check for the owners, follow section 2. That route needs the answering agent's session.
 - For a missing measure or an explicit request for a direct workspace proposal, follow
   section 3. A workspace proposal cannot substitute for a fix from an answer.
 

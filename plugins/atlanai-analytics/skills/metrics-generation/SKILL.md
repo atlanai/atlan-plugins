@@ -77,8 +77,8 @@ Otherwise pause before sending SQL and leave the change untested.
 | The definition is | Do |
 | --- | --- |
 | In this run, not yet published | Write `{"name", "changes": [{"path", "value"}], "before", "after"}` (each rule in plain words; a `path` is a field of the metric's or saved query's `definition` in the run's `context/metrics.json` or `context/queries.json`, such as `formula`, `source.sql`, `mandatory_filters` or a query's `sql`, or its `description`) to a file outside the run and run `EDIT <that file>`: it changes the definition, re-checks it and hands over the edit card in `show_first`, which says the change. On a warehouse it returns `run_on_warehouse` with `sql`: run that with the warehouse tool, then `EDIT` a file holding the metric's `name` and `result` (the rows, or `{"error": ...}`), and the card comes then. Without a card, return "Changed <metric>." then "Before: <old rule> · <test result>" and "After: <new rule> · <test result>" |
-| Published, and the person owns the run that made it | The same. If no destination was requested, ask "Review this change for sharing in Atlan Trident?" (Review changes, Keep it on this machine), including the edit card's lines in a terminal. For Atlan, follow `save` to confirm a revision of the same metric, never a new one |
-| Published by someone else, or the request came from an answer | `propose`: a proposal for its owners. It never saves |
+| Published, and the person can edit its workspace | The same. If no destination was requested, ask "Review this change for sharing in Atlan Trident?" (Review changes, Keep it on this machine), including the edit card's lines in a terminal. For Atlan, follow `save` to confirm a revision of the same metric, never a new one |
+| Published, and the person cannot edit its workspace or asks to file it for the owners | Follow [`propose`](references/propose.md#1-choose-the-route) |
 
 Keep the metric's identity through an edit. If reconciliation changes a definition or a
 count, say which and show its check status again: "<workspace> already had <metric>, so I'm
