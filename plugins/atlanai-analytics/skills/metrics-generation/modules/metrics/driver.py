@@ -38,6 +38,17 @@ class RuntimeMismatch(ValueError):
                     'Earlier projects keep their own tools.')
 
 
+class NotSetUp(ValueError):
+    """A command sent before setup. Its `fix` is the exact setup command: a session told only "I'll set them up
+    first" sent `prepare` three more times and gave up (live run, own data from a dashboard, 2026-12-17)."""
+
+    def __init__(self, root):
+        super().__init__("The metric tools aren't set up yet. I'll set them up first.")
+        script = HERE.parents[1] / 'scripts' / 'analytics_agent.py'
+        self.fix = (f'Run `python3 "{script}" metrics --runtime "{root}" setup` (add `--demo` for the bundled '
+                    'samples), then send this command again.')
+
+
 class Busy(ValueError):
     """Another call holds the runtime's lock. Its `fix` is the way on: the call is not broken, so it is not run again
     (Codex final round 13, PR 270 at 1c3b8ac1, turn 3: `source add` sent twice at once, the second refused with "This
@@ -189,7 +200,7 @@ def runtime_features(root, commit):
     """Read only validated extras from this project's receipt, never an executable path."""
     path = ordinary(root / 'runtime.json')
     if not path.is_file():
-        raise ValueError("The metric tools aren't set up yet. I'll set them up first.")
+        raise NotSetUp(root)
     receipt = json.loads(path.read_text())
     if (not isinstance(receipt, dict) or receipt.get('module') != 'metrics'
             or receipt.get('commit') != commit or receipt.get('source_sha256') != commit):
