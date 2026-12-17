@@ -1,9 +1,9 @@
 # Metrics engine: contributor docs
 
-The metrics engine ships inside the Analytics plugin, at
-`plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/`. These files are
-for people changing it, so they live here rather than in the plugin: the plugin directory reviews
-a plugin of more than 512 files, and nothing at runtime reads them.
+The Python source lives in [`python/analytics-engine/src/`](../../python/analytics-engine/src/).
+The Analytics plugin installs the engine from its lock. Gates, guardrails and runtime guides
+stay in [`modules/metrics/engine/`](../../plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/).
+These contributor docs live outside the plugin.
 
 | File | What it is |
 |---|---|

@@ -7,7 +7,7 @@ import unittest
 from tools.tests.analytics_runtime import run_probe
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
+ENGINE = ROOT / 'python/analytics-engine/src'
 RUNTIME = os.environ.get('ANALYTICS_METRICS_RUNTIME')
 
 PRELUDE = '''
@@ -165,7 +165,7 @@ class SnowflakeHistoryTests(unittest.TestCase):
                 history.write_text(''.join(json.dumps({'query_text':text,'catalog':'DEMO','schema':schema,'exec':count,'users':3})+'\\n' for schema,count in [('MAIN',12),('OTHER',8)]))
                 config={'version':1,'scope':'example-domain','dialect':'snowflake','mode':'standalone','inputs':{'history':['local-files'],'schema':[],'bi':[],'sql_check':None},'settings':{'local-files':{'history':str(history)}},'tables':['DEMO.MAIN.ORDERS','DEMO.OTHER.ORDERS'],'witness_mode':'parse','publish':['files'],'observers':[]}
                 path=root/'config.json';path.write_text(json.dumps(config))
-                proc=subprocess.run([sys.executable,'-m','metrics_agent.cli','run','--run',str(root/'run'),'--config',str(path)],capture_output=True,text=True,env=dict(os.environ,PYTHONPATH=str(ENGINE/'src')))
+                proc=subprocess.run([sys.executable,'-m','metrics_agent.cli','run','--run',str(root/'run'),'--config',str(path)],capture_output=True,text=True,env=dict(os.environ,PYTHONPATH=str(ENGINE)))
                 assert proc.returncode in (0,3),proc.stderr
                 rows=[json.loads(line) for line in (root/'run/query_corpus.jsonl').read_text().splitlines()]
                 assert len(rows)==2, rows

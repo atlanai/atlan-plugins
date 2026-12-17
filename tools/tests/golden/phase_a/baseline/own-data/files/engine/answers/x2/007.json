@@ -1,0 +1,23 @@
+{
+  "metrics": [
+    {
+      "aggregation": "count",
+      "definition": "The number of work logs Fixit has recorded.",
+      "dimensions": [],
+      "entity": "FIXIT.SITE.WORK_LOGS",
+      "expression": "COUNT(*)",
+      "mandatory_filters": [],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "name": "Total Work Logs",
+      "optional_filters": [],
+      "sources": [
+        {
+          "name_as_proposed": "Total Work Logs",
+          "proposal_id": "h-4ce7d936288e0e56#0",
+          "vq_id": "h-4ce7d936288e0e56"
+        }
+      ],
+      "unit": "count"
+    }
+  ]
+}

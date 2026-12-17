@@ -1,0 +1,246 @@
+{
+ "contract_version": "1.0",
+ "stage": "x4_relate",
+ "instruction": "See gates/relate-metrics/GATE.md. For each metric, say what it is genuinely derived from \u2014 and say nothing where it is derived from none, which is the common case. `candidates` is a shortlist built from STRUCTURE ALONE: a shared query body is evidence, never a verdict, and two metrics can share one and be unrelated. READ THE SQL: a derivation is real only if you can say what the target contributes. THE SHORTLIST DOES NOT BOUND THE ANSWER \u2014 every metric in this layer is listed under `all_metrics`, and a derivation across two tables will not be on any shortlist because nothing structural connects them. Name it anyway. State whether the relationship is EXACT: if the populations do not nest, the edge still holds but `exact` is false and `differs` must say what does not line up, because a consumer who divides one by the other needs exactly that sentence.",
+ "relations": {
+  "derivation": {
+   "means": "this metric is COMPUTED FROM the target",
+   "roles": [
+    "numerator",
+    "denominator",
+    "component"
+   ],
+   "writes": "depends_on"
+  },
+  "restriction": {
+   "means": "this metric is the target with a further restriction \u2014 every row it counts is a row the target counts",
+   "roles": [
+    "base"
+   ],
+   "writes": "depends_on"
+  },
+  "grain_variant": {
+   "means": "the same question as the target, counted at a different grain (accounts rather than contacts). NOT interchangeable \u2014 swapping them changes the number",
+   "roles": [],
+   "writes": "definition.extensions.related on both cards, no edge (symmetric: assert once)"
+  },
+  "alternative": {
+   "means": "two spellings of one measurement a reader may pick between",
+   "roles": [],
+   "writes": "definition.extensions.related on both cards, no edge (symmetric: assert once)"
+  }
+ },
+ "n_metrics": 7,
+ "n_with_candidates": 2,
+ "all_metrics": [
+  {
+   "metric": "Billable Crew Utilisation",
+   "entity": "FIXIT.SITE.WORK_LOGS",
+   "aggregation": "custom",
+   "description": "The share of crew hours spent on billable tasks."
+  },
+  {
+   "metric": "Delivered Material Waste Share",
+   "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+   "aggregation": "custom",
+   "description": "Wasted value as a share of delivered material order value."
+  },
+  {
+   "metric": "On Time Completion Rate",
+   "entity": "FIXIT.SITE.PROJECTS",
+   "aggregation": "custom",
+   "description": "The share of completed jobs that finished within seven days of plan."
+  },
+  {
+   "metric": "Rework Cost",
+   "entity": "FIXIT.SITE.WORK_LOGS",
+   "aggregation": "sum",
+   "description": "Labour cost of correcting work, using each crew's hourly rate."
+  },
+  {
+   "metric": "Total Jobs",
+   "entity": "FIXIT.SITE.PROJECTS",
+   "aggregation": "count",
+   "description": "The number of projects Fixit has recorded."
+  },
+  {
+   "metric": "Total Material Orders",
+   "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+   "aggregation": "count",
+   "description": "The number of material orders Fixit has recorded."
+  },
+  {
+   "metric": "Total Work Logs",
+   "entity": "FIXIT.SITE.WORK_LOGS",
+   "aggregation": "count",
+   "description": "The number of work logs Fixit has recorded."
+  }
+ ],
+ "tasks": [
+  {
+   "metric": "Billable Crew Utilisation",
+   "metric_ref": "billable-crew-utilisation",
+   "entity": "FIXIT.SITE.WORK_LOGS",
+   "aggregation": "custom",
+   "description": "The share of crew hours spent on billable tasks.",
+   "formula": "SUM(CASE WHEN NOT FIXIT.SITE.WORK_LOGS.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN FIXIT.SITE.WORK_LOGS.hours ELSE 0 END) / SUM(FIXIT.SITE.WORK_LOGS.hours)",
+   "population": "The share of crew hours spent on billable tasks.",
+   "grain": "FIXIT.SITE.WORK_LOGS.log_id",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": "FIXIT.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = FIXIT.SITE.WORK_LOGS.crew_id",
+   "derived_from": [
+    "h-706e579e24f823d1"
+   ],
+   "n_candidates": 1,
+   "candidates": [
+    {
+     "metric": "Rework Cost",
+     "metric_ref": "rework-cost",
+     "entity": "FIXIT.SITE.WORK_LOGS",
+     "aggregation": "sum",
+     "formula": "SUM(FIXIT.SITE.WORK_LOGS.hours * site.crew.hourly_rate_gbp)",
+     "mandatory_filters": [
+      "FIXIT.SITE.WORK_LOGS.task_type = 'rework'"
+     ],
+     "filters": [],
+     "sql": "SELECT SUM(FIXIT.SITE.WORK_LOGS.hours * site.crew.hourly_rate_gbp) AS \"rework_cost\"\nFROM   FIXIT.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = FIXIT.SITE.WORK_LOGS.crew_id\nWHERE  FIXIT.SITE.WORK_LOGS.task_type = 'rework'",
+     "offered_because": [
+      "same sum() over the same table, counting hours where this counts case \u2014 possibly one question at two grains"
+     ]
+    }
+   ]
+  },
+  {
+   "metric": "Delivered Material Waste Share",
+   "metric_ref": "delivered-material-waste-share",
+   "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+   "aggregation": "custom",
+   "description": "Wasted value as a share of delivered material order value.",
+   "formula": "SUM(FIXIT.SITE.MATERIAL_ORDERS.wasted_quantity * FIXIT.SITE.MATERIAL_ORDERS.unit_cost_gbp) / SUM(FIXIT.SITE.MATERIAL_ORDERS.quantity * FIXIT.SITE.MATERIAL_ORDERS.unit_cost_gbp)",
+   "population": "Wasted value as a share of delivered material order value.",
+   "grain": "FIXIT.SITE.MATERIAL_ORDERS.order_id",
+   "mandatory_filters": [
+    "FIXIT.SITE.MATERIAL_ORDERS.order_status = 'delivered'"
+   ],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-16d936c777e34c6e",
+    "h-37bb03f768a9e8a1",
+    "h-dd59451a5b18e78f"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "On Time Completion Rate",
+   "metric_ref": "on-time-completion-rate",
+   "entity": "FIXIT.SITE.PROJECTS",
+   "aggregation": "custom",
+   "description": "The share of completed jobs that finished within seven days of plan.",
+   "formula": "COUNT(CASE WHEN DATE_DIFF('day', CAST(FIXIT.SITE.PROJECTS.planned_end_date AS DATE), CAST(FIXIT.SITE.PROJECTS.actual_end_date AS DATE)) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+   "population": "The share of completed jobs that finished within seven days of plan.",
+   "grain": "FIXIT.SITE.PROJECTS.project_id",
+   "mandatory_filters": [
+    "FIXIT.SITE.PROJECTS.status = 'complete'"
+   ],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-d1f41ae217f1a0b4",
+    "h-f1fd804ccecf47e2"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "Rework Cost",
+   "metric_ref": "rework-cost",
+   "entity": "FIXIT.SITE.WORK_LOGS",
+   "aggregation": "sum",
+   "description": "Labour cost of correcting work, using each crew's hourly rate.",
+   "formula": "SUM(FIXIT.SITE.WORK_LOGS.hours * site.crew.hourly_rate_gbp)",
+   "population": "Labour cost of correcting work, using each crew's hourly rate.",
+   "grain": "FIXIT.SITE.WORK_LOGS.log_id",
+   "mandatory_filters": [
+    "FIXIT.SITE.WORK_LOGS.task_type = 'rework'"
+   ],
+   "filters": [],
+   "sql": "FIXIT.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = FIXIT.SITE.WORK_LOGS.crew_id",
+   "derived_from": [
+    "h-8f3012d7d1249b61"
+   ],
+   "n_candidates": 1,
+   "candidates": [
+    {
+     "metric": "Billable Crew Utilisation",
+     "metric_ref": "billable-crew-utilisation",
+     "entity": "FIXIT.SITE.WORK_LOGS",
+     "aggregation": "custom",
+     "formula": "SUM(CASE WHEN NOT FIXIT.SITE.WORK_LOGS.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN FIXIT.SITE.WORK_LOGS.hours ELSE 0 END) / SUM(FIXIT.SITE.WORK_LOGS.hours)",
+     "mandatory_filters": [],
+     "filters": [],
+     "sql": "SELECT SUM(CASE WHEN NOT FIXIT.SITE.WORK_LOGS.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN FIXIT.SITE.WORK_LOGS.hours ELSE 0 END) / SUM(FIXIT.SITE.WORK_LOGS.hours) AS \"billable_crew_utilisation\"\nFROM   FIXIT.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = FIXIT.SITE.WORK_LOGS.crew_id",
+     "offered_because": [
+      "same sum() over the same table, counting case where this counts hours \u2014 possibly one question at two grains"
+     ]
+    }
+   ]
+  },
+  {
+   "metric": "Total Jobs",
+   "metric_ref": "total-jobs",
+   "entity": "FIXIT.SITE.PROJECTS",
+   "aggregation": "count",
+   "description": "The number of projects Fixit has recorded.",
+   "formula": "COUNT(*)",
+   "population": "The number of projects Fixit has recorded.",
+   "grain": "FIXIT.SITE.PROJECTS.project_id",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-6af725c16286208a"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "Total Material Orders",
+   "metric_ref": "total-material-orders",
+   "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+   "aggregation": "count",
+   "description": "The number of material orders Fixit has recorded.",
+   "formula": "COUNT(*)",
+   "population": "The number of material orders Fixit has recorded.",
+   "grain": "FIXIT.SITE.MATERIAL_ORDERS.order_id",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-7f510d68c0270382"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "Total Work Logs",
+   "metric_ref": "total-work-logs",
+   "entity": "FIXIT.SITE.WORK_LOGS",
+   "aggregation": "count",
+   "description": "The number of work logs Fixit has recorded.",
+   "formula": "COUNT(*)",
+   "population": "The number of work logs Fixit has recorded.",
+   "grain": "FIXIT.SITE.WORK_LOGS.log_id",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-4ce7d936288e0e56"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  }
+ ]
+}

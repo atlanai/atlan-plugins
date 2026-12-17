@@ -74,6 +74,17 @@ class RuntimeBootstrap(unittest.TestCase):
         self.assertFalse(self.receipt.exists())
         self.assertFalse(self.gate.exists())
 
+    def test_a_command_before_setup_names_the_setup_command_to_run(self):
+        with mock.patch.object(driver.subprocess, 'run', side_effect=AssertionError('unexpected launch')), \
+                redirect_stdout(io.StringIO()) as output:
+            code = driver.main(['--runtime', str(self.root), 'prepare', '--run', 'run', '--config', 'config.json'])
+        self.assertEqual(code, 2)
+        blocked = json.loads(output.getvalue())
+        self.assertEqual(blocked['status'], 'BLOCKED')
+        script = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/scripts/analytics_agent.py'
+        self.assertIn(f'python3 "{script}" metrics --runtime "{self.root}" setup', blocked['fix'])
+        self.assertIn('--demo', blocked['fix'])
+
     def test_empty_cache_blocks_before_unpacking_or_binding(self):
         self.ready.return_value = driver.locked_runtime.failure('Network connectivity is disabled')
         with mock.patch.object(driver, 'unpack', side_effect=AssertionError('unexpected gate write')):

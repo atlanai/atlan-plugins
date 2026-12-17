@@ -9,11 +9,11 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
+ENGINE = ROOT / 'python/analytics-engine/src'
 DEPENDENCIES = all(importlib.util.find_spec(name) for name in ('sqlglot', 'yaml', 'jsonschema'))
 
 if DEPENDENCIES:
-    sys.path.insert(0, str(ENGINE / 'src'))
+    sys.path.insert(0, str(ENGINE))
     import yaml
     from metrics_agent.lib import bi_models, evidence
     from metrics_agent.lib import rules as R
@@ -177,7 +177,7 @@ class ProjectHandoverTest(unittest.TestCase):
         facts = PowerBIReader().parse(mod, dialect='snowflake')
         kpi = next(m['kpi'] for m in facts['measures'] if m.get('kpi'))
         self.assertEqual(kpi['trend'], '1')
-        schema = json.loads((ENGINE / 'src/metrics_agent/data/schemas/bi_facts.schema.json').read_text())
+        schema = json.loads((ENGINE / 'metrics_agent/data/schemas/bi_facts.schema.json').read_text())
         kpi_schema = schema['properties']['measures']['items']['properties']['kpi']
         jsonschema.validate({k: v for k, v in kpi.items() if not k.startswith('_')}, kpi_schema)
 

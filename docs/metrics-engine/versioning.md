@@ -5,11 +5,9 @@ you hear about it.
 
 ## Releases
 
-A release is a git tag `vX.Y.Z` with a GitHub Release. The release notes are the changelog:
-there is no separate changelog file. Nothing is published to a package index; you install a
-release from a clone of the repository at its tag (see the
-[getting-started guide](getting-started.md#1-install)). The core and the plug packages in
-`packages/` are released together, with one version number.
+The Analytics plugin locks one `atlan-analytics-engine` wheel. The engine and connectors in
+`python/analytics-engine/src/` share that package version. Gates and guardrails ship in
+the Analytics plugin.
 
 Version numbers follow [semantic versioning](https://semver.org/).
 
@@ -19,11 +17,11 @@ These are what a release promises about, and what the release notes report on:
 
 | Surface | Where it is defined |
 |---|---|
-| `run.yml`, the file that describes a run (`version: 1`) | `src/metrics_agent/data/schemas/run_config.schema.json` |
+| `run.yml`, the file that describes a run (`version: 1`) | `python/analytics-engine/src/metrics_agent/data/schemas/run_config.schema.json` |
 | the command line: `metrics-agent run`, `stage`, `stages`, `setup`, `plugs`, and each stage's options | `metrics-agent --help`, [`PIPELINE.md`](../../plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/PIPELINE.md) |
 | the entry-point groups a package registers in: `metrics_agent.plugs`, `metrics_agent.readers`, `metrics_agent.stages`, `metrics_agent.artifacts` | [`design/writing-a-plug.md`](design/writing-a-plug.md) |
-| the socket contracts every plug follows | [`design/sockets.md`](design/sockets.md), `src/metrics_agent/sockets.py` |
-| the common formats and the artifacts a run writes, including the prompt bundles at each gate | `src/metrics_agent/data/schemas/` |
+| the socket contracts every plug follows | [`design/sockets.md`](design/sockets.md), `python/analytics-engine/src/metrics_agent/sockets.py` |
+| the common formats and the artifacts a run writes, including the prompt bundles at each gate | `python/analytics-engine/src/metrics_agent/data/schemas/` |
 | the conformance kit a plug runs in its own tests | `metrics_agent.testing.conformance` |
 | the environment variables the agent and its plugs read | `metrics-agent plugs` |
 

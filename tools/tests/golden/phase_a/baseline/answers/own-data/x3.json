@@ -1,0 +1,231 @@
+{
+  "answer": {
+    "metrics": [
+      {
+        "aggregation": {
+          "type": "custom"
+        },
+        "description": "The share of crew hours spent on billable tasks.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-706e579e24f823d1"
+          }
+        ],
+        "formula": "SUM(CASE WHEN NOT FIXIT.SITE.WORK_LOGS.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN FIXIT.SITE.WORK_LOGS.hours ELSE 0 END) / SUM(FIXIT.SITE.WORK_LOGS.hours)",
+        "grain": "FIXIT.SITE.WORK_LOGS.log_id",
+        "mandatory_filters": [],
+        "name": "Billable Crew Utilisation",
+        "output": {
+          "alias": "billable_crew_utilisation",
+          "datatype": "decimal",
+          "unit": "share"
+        },
+        "population": "The share of crew hours spent on billable tasks.",
+        "source": {
+          "alias": "Crew Work Logs",
+          "entity": "FIXIT.SITE.WORK_LOGS",
+          "sql": "FIXIT.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = FIXIT.SITE.WORK_LOGS.crew_id"
+        }
+      },
+      {
+        "aggregation": {
+          "type": "custom"
+        },
+        "description": "Wasted value as a share of delivered material order value.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-16d936c777e34c6e"
+          },
+          {
+            "source": "verified_query:h-37bb03f768a9e8a1"
+          },
+          {
+            "source": "verified_query:h-dd59451a5b18e78f"
+          }
+        ],
+        "formula": "SUM(FIXIT.SITE.MATERIAL_ORDERS.wasted_quantity * FIXIT.SITE.MATERIAL_ORDERS.unit_cost_gbp) / SUM(FIXIT.SITE.MATERIAL_ORDERS.quantity * FIXIT.SITE.MATERIAL_ORDERS.unit_cost_gbp)",
+        "grain": "FIXIT.SITE.MATERIAL_ORDERS.order_id",
+        "mandatory_filters": [
+          "FIXIT.SITE.MATERIAL_ORDERS.order_status = 'delivered'"
+        ],
+        "name": "Delivered Material Waste Share",
+        "output": {
+          "alias": "delivered_material_waste_share",
+          "datatype": "decimal",
+          "unit": "share"
+        },
+        "population": "Wasted value as a share of delivered material order value.",
+        "source": {
+          "alias": "Material Orders",
+          "entity": "FIXIT.SITE.MATERIAL_ORDERS"
+        }
+      },
+      {
+        "aggregation": {
+          "type": "custom"
+        },
+        "description": "The share of completed jobs that finished within seven days of plan.",
+        "dimensions": [
+          {
+            "datatype": "string",
+            "kind": "categorical",
+            "name": "Job type",
+            "sql": "FIXIT.SITE.PROJECTS.project_type"
+          }
+        ],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-d1f41ae217f1a0b4"
+          },
+          {
+            "source": "verified_query:h-f1fd804ccecf47e2"
+          }
+        ],
+        "formula": "COUNT(CASE WHEN DATE_DIFF('day', CAST(FIXIT.SITE.PROJECTS.planned_end_date AS DATE), CAST(FIXIT.SITE.PROJECTS.actual_end_date AS DATE)) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+        "grain": "FIXIT.SITE.PROJECTS.project_id",
+        "mandatory_filters": [
+          "FIXIT.SITE.PROJECTS.status = 'complete'"
+        ],
+        "name": "On Time Completion Rate",
+        "output": {
+          "alias": "on_time_completion_rate",
+          "datatype": "decimal",
+          "unit": "share"
+        },
+        "population": "The share of completed jobs that finished within seven days of plan.",
+        "source": {
+          "alias": "Recorded Jobs",
+          "entity": "FIXIT.SITE.PROJECTS"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "sum"
+        },
+        "description": "Labour cost of correcting work, using each crew's hourly rate.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-8f3012d7d1249b61"
+          }
+        ],
+        "formula": "SUM(FIXIT.SITE.WORK_LOGS.hours * site.crew.hourly_rate_gbp)",
+        "grain": "FIXIT.SITE.WORK_LOGS.log_id",
+        "mandatory_filters": [
+          "FIXIT.SITE.WORK_LOGS.task_type = 'rework'"
+        ],
+        "name": "Rework Cost",
+        "output": {
+          "alias": "rework_cost",
+          "datatype": "decimal",
+          "unit": "GBP"
+        },
+        "population": "Labour cost of correcting work, using each crew's hourly rate.",
+        "source": {
+          "alias": "Crew Work Logs",
+          "entity": "FIXIT.SITE.WORK_LOGS",
+          "sql": "FIXIT.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = FIXIT.SITE.WORK_LOGS.crew_id"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "count"
+        },
+        "description": "The number of projects Fixit has recorded.",
+        "dimensions": [
+          {
+            "datatype": "string",
+            "kind": "categorical",
+            "name": "Job type",
+            "sql": "FIXIT.SITE.PROJECTS.project_type"
+          }
+        ],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-6af725c16286208a"
+          }
+        ],
+        "formula": "COUNT(*)",
+        "grain": "FIXIT.SITE.PROJECTS.project_id",
+        "mandatory_filters": [],
+        "name": "Total Jobs",
+        "output": {
+          "alias": "total_jobs",
+          "datatype": "integer",
+          "unit": "count"
+        },
+        "population": "The number of projects Fixit has recorded.",
+        "source": {
+          "alias": "Recorded Jobs",
+          "entity": "FIXIT.SITE.PROJECTS"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "count"
+        },
+        "description": "The number of material orders Fixit has recorded.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-7f510d68c0270382"
+          }
+        ],
+        "formula": "COUNT(*)",
+        "grain": "FIXIT.SITE.MATERIAL_ORDERS.order_id",
+        "mandatory_filters": [],
+        "name": "Total Material Orders",
+        "output": {
+          "alias": "total_material_orders",
+          "datatype": "integer",
+          "unit": "count"
+        },
+        "population": "The number of material orders Fixit has recorded.",
+        "source": {
+          "alias": "Material Orders",
+          "entity": "FIXIT.SITE.MATERIAL_ORDERS"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "count"
+        },
+        "description": "The number of work logs Fixit has recorded.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-4ce7d936288e0e56"
+          }
+        ],
+        "formula": "COUNT(*)",
+        "grain": "FIXIT.SITE.WORK_LOGS.log_id",
+        "mandatory_filters": [],
+        "name": "Total Work Logs",
+        "output": {
+          "alias": "total_work_logs",
+          "datatype": "integer",
+          "unit": "count"
+        },
+        "population": "The number of work logs Fixit has recorded.",
+        "source": {
+          "alias": "Crew Work Logs",
+          "entity": "FIXIT.SITE.WORK_LOGS"
+        }
+      }
+    ]
+  },
+  "bundle_sha256": "d81f17eba18346855db28e27ec2451edf1252eb5e72a6e0b0ff9a36462c794d8"
+}

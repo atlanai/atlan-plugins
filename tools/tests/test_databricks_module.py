@@ -7,7 +7,6 @@ import unittest
 from tools.tests.analytics_runtime import run_probe
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
 RUNTIME = os.environ.get('ANALYTICS_METRICS_RUNTIME')
 PRELUDE = '''
 import os,sys,socket
@@ -50,7 +49,7 @@ SETTINGS={'workspace_id':'123'}
 @unittest.skipUnless(RUNTIME, 'Set ANALYTICS_METRICS_RUNTIME for Databricks contracts.')
 class DatabricksModuleTests(unittest.TestCase):
     def check(self, code, *, features=(), conformance=False):
-        prefix = f'from pathlib import Path\nROOT = Path({str(ROOT)!r})\nENGINE = Path({str(ENGINE)!r})\n'
+        prefix = f'from pathlib import Path\nROOT = Path({str(ROOT)!r})\n'
         proc = run_probe(prefix + PRELUDE + textwrap.dedent(code), text=True,
                          features=('duckdb', 'databricks', *features), conformance=conformance)
         self.assertEqual(proc.returncode,0,proc.stderr)

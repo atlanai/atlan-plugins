@@ -21,3 +21,7 @@ venv/
 .atlan-metrics/
 .atlan-analytics/
 .context/
+
+# The engine package build output.
+/python/analytics-engine/dist/
+/python/analytics-engine/build/

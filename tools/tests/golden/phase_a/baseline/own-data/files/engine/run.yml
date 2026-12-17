@@ -1,0 +1,32 @@
+{
+ "dialect": "duckdb",
+ "inputs": {
+  "bi": [],
+  "history": [
+   "local-files"
+  ],
+  "schema": [],
+  "sql_check": "local-files"
+ },
+ "mode": "standalone",
+ "observers": [],
+ "publish": [
+  "files"
+ ],
+ "scope": "fixit-files",
+ "settings": {
+  "local-files": {
+   "database": "<PROJECT>/fixit-files/fixit.duckdb",
+   "history": "<PROJECT>/.atlan-analytics/<RUN>/context/querylog.clean.jsonl"
+  }
+ },
+ "tables": [
+  "fixit.site.crew",
+  "fixit.site.material_orders",
+  "fixit.site.projects",
+  "fixit.site.site_snags",
+  "fixit.site.work_logs"
+ ],
+ "version": 1,
+ "witness_mode": "execute"
+}

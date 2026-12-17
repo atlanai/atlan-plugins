@@ -1,0 +1,88 @@
+{
+  "contract_version": "1.0",
+  "run_id": "engine",
+  "generated_at": "<TIME>",
+  "scope": "fixit-files",
+  "dialect": "duckdb",
+  "profile": "history-only",
+  "mode": "standalone",
+  "witness_mode": "execute",
+  "sql_check": {
+    "compiled": true,
+    "declared": true,
+    "warning": null
+  },
+  "bi": null,
+  "querylog": {
+    "plugs": [
+      "local-files"
+    ],
+    "engine": null,
+    "window_start": null,
+    "window_end": null
+  },
+  "bounded_tables": {
+    "source": "run.yml",
+    "tables": [
+      "fixit.site.crew",
+      "fixit.site.material_orders",
+      "fixit.site.projects",
+      "fixit.site.site_snags",
+      "fixit.site.work_logs"
+    ]
+  },
+  "outputs": {},
+  "publish_target": [
+    "files"
+  ],
+  "policy": {
+    "path": "<REPO>/plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/src/metrics_agent/data/agent_policy.yml",
+    "sha256": "883fb50cb87a39abbda90c0bfcc034124911688366c03995966f8b593e385367"
+  },
+  "plugs": {
+    "history": [
+      {
+        "name": "local-files",
+        "custody": "customer",
+        "package": "metrics-agent",
+        "version": "0.1.0.dev0",
+        "settings": {
+          "database": "<PROJECT>/fixit-files/fixit.duckdb",
+          "history": "<PROJECT>/.atlan-analytics/<RUN>/context/querylog.clean.jsonl"
+        },
+        "inputs": [
+          {
+            "path": "<PROJECT>/.atlan-analytics/<RUN>/context/querylog.clean.jsonl",
+            "sha256": "df41df893c197162f9d84b66f9107b030d1477eea520cb5c16aa83e38bc7fd3e"
+          }
+        ]
+      }
+    ],
+    "schema": [],
+    "bi": [],
+    "scope": [],
+    "sql_check": {
+      "name": "local-files",
+      "custody": "customer",
+      "package": "metrics-agent",
+      "version": "0.1.0.dev0",
+      "settings": {
+        "database": "<PROJECT>/fixit-files/fixit.duckdb",
+        "history": "<PROJECT>/.atlan-analytics/<RUN>/context/querylog.clean.jsonl"
+      }
+    },
+    "publish": [
+      {
+        "name": "files",
+        "custody": null,
+        "package": "metrics-agent",
+        "version": "0.1.0.dev0"
+      }
+    ],
+    "observers": []
+  },
+  "config": {
+    "path": "<PROJECT>/.atlan-analytics/<RUN>/engine/run.yml",
+    "sha256": "8a76649c4078859853aae950345fb8b3732c11571b00c75263ec4a52ff655267"
+  }
+}

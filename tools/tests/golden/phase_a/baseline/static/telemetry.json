@@ -1,0 +1,6 @@
+{
+  "skills/analytics-build/scripts/telemetry_config.json": "c4025e4bf998dfda3e9f2bc83c93f61922216173976c69c9b93290bfe60671ad",
+  "skills/analytics-build/scripts/telemetry_events.json": "dc80b7f7468f2f9a7c93284cdc991fa1dff01bd545118953fcde7577f99d145d",
+  "skills/analytics-build/scripts/usage_events.py": "02670c9cc4fd3d5103fd1c29947a9016ba6e4cfde2cb48876c3400dfaf499d48",
+  "skills/analytics-build/scripts/usage_sender.py": "0a47d4cd182cbd00d71cbff7b7a3acb5eb1a024509881213a6fd7f7170e279d1"
+}

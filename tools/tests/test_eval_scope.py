@@ -1636,7 +1636,8 @@ class LocalBuildHints(unittest.TestCase):
         import io
         import types
         from unittest import mock
-        sys.path.insert(0, str(ROOT / "plugins/atlanai-analytics/skills/eval-generation/modules/evals/engine"))
+        sys.path.insert(0, str(ROOT / "plugins/atlanai-analytics"))
+        sys.path.insert(0, str(ROOT / "python/analytics-engine/src"))
         from eval_builder import cli, schema_check
         work = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, work)

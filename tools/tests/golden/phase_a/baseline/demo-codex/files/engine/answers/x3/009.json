@@ -1,0 +1,32 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "reaggregation": "sum",
+        "type": "count"
+      },
+      "description": "The number of material orders Fixit has recorded.",
+      "dimensions": [],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:h-abd8105f473cf0ec"
+        }
+      ],
+      "formula": "COUNT(*)",
+      "grain": "SITE.SITE.MATERIAL_ORDERS.order_id",
+      "mandatory_filters": [],
+      "name": "Total Material Orders",
+      "output": {
+        "alias": "total_material_orders",
+        "datatype": "integer",
+        "unit": "count"
+      },
+      "population": "The number of material orders Fixit has recorded.",
+      "source": {
+        "alias": "Material Orders",
+        "entity": "SITE.SITE.MATERIAL_ORDERS"
+      }
+    }
+  ]
+}

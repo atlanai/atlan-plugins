@@ -1,0 +1,118 @@
+{
+  "contract_version": "1.0",
+  "rules_sha": "sha256:98cd999716397235",
+  "rules": 245,
+  "provisional_rules": [],
+  "units": 6,
+  "compiled": 6,
+  "partial": 0,
+  "refused": [],
+  "partial_units": [],
+  "gaps": [],
+  "coverage_pct": 100,
+  "quality": {
+    "counts": {
+      "exact": 6,
+      "equivalent_with_gotcha": 0,
+      "approximate": 0,
+      "unverified": 0,
+      "refused": 0
+    },
+    "widgets": [
+      {
+        "unit_id": "powerbi::hard-hat-area-site-performance::Site Performance::Gross margin",
+        "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "measures": [
+          "Gross Margin"
+        ]
+      },
+      {
+        "unit_id": "powerbi::hard-hat-area-site-performance::Site Performance::Gross margin by job",
+        "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "measures": [
+          "Gross Margin"
+        ]
+      },
+      {
+        "unit_id": "powerbi::hard-hat-area-site-performance::Site Performance::Late jobs",
+        "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "measures": [
+          "Late Jobs"
+        ]
+      },
+      {
+        "unit_id": "powerbi::hard-hat-area-site-performance::Site Performance::Material waste",
+        "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "measures": [
+          "Material Waste"
+        ]
+      },
+      {
+        "unit_id": "powerbi::hard-hat-area-site-performance::Site Performance::Rework cost",
+        "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "measures": [
+          "Rework Cost"
+        ]
+      },
+      {
+        "unit_id": "powerbi::hard-hat-area-site-performance::Site Performance::Rework cost by crew member",
+        "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "measures": [
+          "Rework Cost"
+        ]
+      }
+    ],
+    "measures": [
+      {
+        "measure": "Gross Margin",
+        "model": null,
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "units": [
+          "powerbi::hard-hat-area-site-performance::Site Performance::Gross margin",
+          "powerbi::hard-hat-area-site-performance::Site Performance::Gross margin by job"
+        ]
+      },
+      {
+        "measure": "Late Jobs",
+        "model": null,
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "units": [
+          "powerbi::hard-hat-area-site-performance::Site Performance::Late jobs"
+        ]
+      },
+      {
+        "measure": "Material Waste",
+        "model": null,
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "units": [
+          "powerbi::hard-hat-area-site-performance::Site Performance::Material waste"
+        ]
+      },
+      {
+        "measure": "Rework Cost",
+        "model": null,
+        "grade": "exact",
+        "reason": "The SQL is a complete translation that names no difference from the BI tool's formula; it is run on the data next.",
+        "units": [
+          "powerbi::hard-hat-area-site-performance::Site Performance::Rework cost",
+          "powerbi::hard-hat-area-site-performance::Site Performance::Rework cost by crew member"
+        ]
+      }
+    ]
+  }
+}

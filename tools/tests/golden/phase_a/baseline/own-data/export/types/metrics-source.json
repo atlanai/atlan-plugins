@@ -1,0 +1,18 @@
+{
+  "commit": "str",
+  "held": [],
+  "held_queries": [],
+  "links": "int",
+  "metrics": "int",
+  "module": "str",
+  "outputs": {
+    "metric_cards.json": "str",
+    "metric_relationships.json": "str",
+    "verified_queries.json": "str"
+  },
+  "publication_holds_sha256": "str",
+  "queries": "int",
+  "remote_writes": "bool",
+  "run": "str",
+  "validation": {}
+}

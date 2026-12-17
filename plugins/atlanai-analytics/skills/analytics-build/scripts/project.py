@@ -46,9 +46,9 @@ from analytics_eval import filter_querylog, set_reviewed_values
 
 # Local engines the helper executes itself; SQLite needs only the standard library.
 def _load_engine_helper(name):
-    engine = Path(__file__).resolve().parents[2] / 'metrics-generation/modules/metrics/engine'
+    host = Path(__file__).resolve().parents[2] / 'metrics-generation/modules/metrics/host'
     spec = importlib.util.spec_from_file_location('analytics_' + name,
-                                                  engine / 'src/metrics_agent/lib' / (name + '.py'))
+                                                  host / (name + '.py'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

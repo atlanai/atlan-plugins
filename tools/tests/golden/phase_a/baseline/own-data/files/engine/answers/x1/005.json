@@ -1,0 +1,59 @@
+{
+  "statements": [
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-9c106d2b59dbc327"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-ab6e4d33761a385d"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-cf0a7908771f08af"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "The share of completed jobs that finished within seven days of plan.",
+          "dimensions": [],
+          "entity": "FIXIT.SITE.PROJECTS",
+          "expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INT) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+          "mandatory_filters": [
+            "status eq complete"
+          ],
+          "name": "On Time Completion Rate",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "The share of completed jobs that finished within seven days of plan."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-d1f41ae217f1a0b4"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "Wasted value as a share of delivered material order value.",
+          "dimensions": [],
+          "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+          "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+          "mandatory_filters": [
+            "order_status eq delivered"
+          ],
+          "name": "Delivered Material Waste Share",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "Wasted value as a share of delivered material order value."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-dd59451a5b18e78f"
+    }
+  ]
+}

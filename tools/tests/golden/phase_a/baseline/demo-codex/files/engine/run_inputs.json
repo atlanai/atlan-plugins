@@ -1,0 +1,114 @@
+{
+  "contract_version": "1.0",
+  "run_id": "engine",
+  "generated_at": "<TIME>",
+  "scope": "yard",
+  "dialect": "sqlite",
+  "profile": "both",
+  "mode": "standalone",
+  "witness_mode": "execute",
+  "sql_check": {
+    "compiled": true,
+    "declared": true,
+    "warning": null
+  },
+  "bi": {
+    "path": "<PROJECT>/.atlan-analytics/demo/yard/powerbi/hard-hat-area-site-performance.pbit",
+    "vendor": "powerbi",
+    "sources": [
+      {
+        "plug": "local-files",
+        "path": "<PROJECT>/.atlan-analytics/demo/yard/powerbi/hard-hat-area-site-performance.pbit",
+        "vendor": "powerbi",
+        "assets": []
+      }
+    ]
+  },
+  "querylog": {
+    "plugs": [
+      "local-files"
+    ],
+    "engine": null,
+    "window_start": null,
+    "window_end": null
+  },
+  "bounded_tables": {
+    "source": "bi-lineage",
+    "tables": [
+      "site.site.material_orders",
+      "site.site.projects",
+      "site.site.work_logs"
+    ]
+  },
+  "outputs": {},
+  "publish_target": [
+    "files"
+  ],
+  "policy": {
+    "path": "<REPO>/plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/src/metrics_agent/data/agent_policy.yml",
+    "sha256": "883fb50cb87a39abbda90c0bfcc034124911688366c03995966f8b593e385367"
+  },
+  "plugs": {
+    "history": [
+      {
+        "name": "local-files",
+        "custody": "customer",
+        "package": "metrics-agent",
+        "version": "0.1.0.dev0",
+        "settings": {
+          "bi": "<PROJECT>/.atlan-analytics/demo/yard/powerbi/hard-hat-area-site-performance.pbit",
+          "bi_vendor": "powerbi",
+          "database": "<PROJECT>/.atlan-analytics/demo/yard/data/site.sqlite",
+          "history": "<PROJECT>/.atlan-analytics/<RUN>/context/querylog.clean.jsonl"
+        },
+        "inputs": [
+          {
+            "path": "<PROJECT>/.atlan-analytics/<RUN>/context/querylog.clean.jsonl",
+            "sha256": "df41df893c197162f9d84b66f9107b030d1477eea520cb5c16aa83e38bc7fd3e"
+          }
+        ]
+      }
+    ],
+    "schema": [],
+    "bi": [
+      {
+        "name": "local-files",
+        "custody": "customer",
+        "package": "metrics-agent",
+        "version": "0.1.0.dev0",
+        "settings": {
+          "bi": "<PROJECT>/.atlan-analytics/demo/yard/powerbi/hard-hat-area-site-performance.pbit",
+          "bi_vendor": "powerbi",
+          "database": "<PROJECT>/.atlan-analytics/demo/yard/data/site.sqlite",
+          "history": "<PROJECT>/.atlan-analytics/<RUN>/context/querylog.clean.jsonl"
+        }
+      }
+    ],
+    "scope": [],
+    "sql_check": {
+      "name": "local-files",
+      "custody": "customer",
+      "package": "metrics-agent",
+      "version": "0.1.0.dev0",
+      "settings": {
+        "bi": "<PROJECT>/.atlan-analytics/demo/yard/powerbi/hard-hat-area-site-performance.pbit",
+        "bi_vendor": "powerbi",
+        "database": "<PROJECT>/.atlan-analytics/demo/yard/data/site.sqlite",
+        "history": "<PROJECT>/.atlan-analytics/<RUN>/context/querylog.clean.jsonl"
+      }
+    },
+    "publish": [
+      {
+        "name": "files",
+        "custody": null,
+        "package": "metrics-agent",
+        "version": "0.1.0.dev0"
+      }
+    ],
+    "observers": []
+  },
+  "config": {
+    "path": "<PROJECT>/.atlan-analytics/<RUN>/engine/run.yml",
+    "sha256": "f88a72e751b6febb2fad997fa2a5c7d7ccb9dc005f4415a89d3feaad480188be"
+  }
+}

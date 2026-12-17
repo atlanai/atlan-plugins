@@ -9,10 +9,10 @@ On Windows, start it with `py -3.12` (or `py -3.11`) instead of `python3`. The r
 natively there; never ask to install WSL.
 Use `.atlan-analytics/runtime/` inside the authorized project or another permitted durable
 folder outside the plugin and any generated agent package. The folder stores a setup record
-for this plugin version and its selected features, plus a copy of the engine source. Keep it for later runs. Always invoke
+for this plugin version and its selected features, plus a copy of the engine's gate files and guides. Keep it for later runs. Always invoke
 `ENGINE` with the normal Python command above. No interpreter is stored in the folder.
 Setup can add features to an existing record. If its version is incompatible, follow the refusal's `fix` and leave the old record intact.
-The module source lives under `modules/metrics/engine/`. This plugin owns its source changes and tests. Runtime identity hashes the current source.
+The Python source is one package built from `python/analytics-engine/` in the repository, which setup installs from the plugin's lock. Gates and guardrails stay under `modules/metrics/engine/`. Runtime identity hashes the locked package and those engine files.
 
 This procedure requires the complete Analytics plugin, including its `modules/` folder. A
 standalone skill download without those resources cannot initialize the engine; refresh the

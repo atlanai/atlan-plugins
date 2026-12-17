@@ -22,10 +22,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 METRICS = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation'
 MODULE = METRICS / 'modules/metrics'
-ENGINE = MODULE / 'engine'
+ENGINE = ROOT / 'python/analytics-engine/src'
 sys.path.insert(0, str(METRICS))
 sys.path.insert(0, str(MODULE))
-sys.path.insert(0, str(ENGINE / 'src'))
+sys.path.insert(0, str(ENGINE))
 from modules.metrics import driver  # noqa: E402
 
 DEPENDENCIES = all(importlib.util.find_spec(n) for n in ('sqlglot', 'yaml', 'jsonschema'))

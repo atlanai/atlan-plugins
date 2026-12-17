@@ -1,0 +1,36 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "reaggregation": "sum",
+        "type": "sum"
+      },
+      "description": "Contract value less labour and material costs for jobs that were not cancelled.",
+      "dimensions": [],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-gros"
+        },
+        {
+          "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c"
+        }
+      ],
+      "formula": "SUM(job_ledger.amount_gbp)",
+      "grain": "",
+      "mandatory_filters": [],
+      "name": "Gross Margin",
+      "output": {
+        "alias": "gross_margin",
+        "datatype": "decimal",
+        "unit": "GBP"
+      },
+      "population": "Contract value less labour and material costs for jobs that were not cancelled.",
+      "source": {
+        "alias": "Recorded Jobs",
+        "entity": "SITE.PROJECTS",
+        "sql": "(\nSELECT\n  p.project_id,\n  p.project_name,\n  'contract' AS entry_type,\n  p.contract_value_gbp AS amount_gbp\nFROM site.projects AS p\nWHERE\n  p.status <> 'cancelled'\nUNION ALL\nSELECT\n  p.project_id,\n  p.project_name,\n  'labour',\n  -SUM(w.hours * c.hourly_rate_gbp)\nFROM site.work_logs AS w\nJOIN site.crew AS c\n  ON c.crew_id = w.crew_id\nJOIN site.projects AS p\n  ON p.project_id = w.project_id\nWHERE\n  p.status <> 'cancelled'\nGROUP BY\n  p.project_id,\n  p.project_name\nUNION ALL\nSELECT\n  p.project_id,\n  p.project_name,\n  'materials',\n  -SUM(o.quantity * o.unit_cost_gbp)\nFROM site.material_orders AS o\nJOIN site.projects AS p\n  ON p.project_id = o.project_id\nWHERE\n  o.order_status = 'delivered' AND p.status <> 'cancelled'\nGROUP BY\n  p.project_id,\n  p.project_name\n) AS job_ledger"
+      }
+    }
+  ]
+}

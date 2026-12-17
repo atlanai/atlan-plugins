@@ -14,7 +14,9 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / "plugins/atlanai-analytics/skills/eval-generation/modules/evals/engine"
+PLUGIN = ROOT / "plugins/atlanai-analytics"
+ENGINE = ROOT / "python/analytics-engine/src"
+DECODER = PLUGIN / "skills/eval-generation/scripts/pbix_decoder.py"
 MODEL = ENGINE / "eval_builder/sources/powerbi/model.py"
 
 
@@ -26,7 +28,8 @@ class EvalPowerBIReaderTest(unittest.TestCase):
         cls.model = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = cls.model
         cls.addClassCleanup(sys.modules.pop, spec.name)
-        spec.loader.exec_module(cls.model)
+        with mock.patch.object(sys, "path", [str(PLUGIN), *sys.path]):
+            spec.loader.exec_module(cls.model)
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -79,8 +82,19 @@ class EvalPowerBIReaderTest(unittest.TestCase):
         command = run.call_args.args[0]
         self.assertIn("--frozen", command)
         self.assertIn("--offline", command)
-        self.assertEqual(command[-4:], ["--extra", "pbix", str(MODEL), str(self.path.absolute())])
+        self.assertEqual(command[-4:], ["--extra", "pbix", str(DECODER), str(self.path.absolute())])
         self.assertEqual(run.call_args.kwargs["stderr"], subprocess.PIPE)
+
+    def test_binary_model_launches_a_script_accepted_by_the_plugin(self):
+        self.archive(DataModel=b"binary marker")
+        response = subprocess.CompletedProcess([], 3, b"", b"")
+        with mock.patch.object(self.model.locked_runtime.shutil, "which", return_value="/usr/bin/uv"), \
+                mock.patch.object(subprocess, "run", return_value=response) as run, \
+                self.assertRaisesRegex(self.model.ModelUnavailable, "could not read the embedded model"):
+            self.model.from_pbix(self.path)
+        script = Path(run.call_args.args[0][-2])
+        self.assertTrue(script.is_relative_to(PLUGIN / "skills"))
+        self.assertEqual(script.name, "pbix_decoder.py")
 
     def test_preflight_never_downloads_the_optional_reader(self):
         ready = json.dumps({"python": "3.12.1", "platform": "darwin", "machine": "arm64"})
@@ -117,7 +131,7 @@ class EvalPowerBIReaderTest(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("sqlglot"), "needs the installed eval engine SQL parser")
     def test_doctor_needs_a_decoder_only_for_an_embedded_binary_model(self):
-        with mock.patch.object(sys, "path", [str(ENGINE), *sys.path]):
+        with mock.patch.object(sys, "path", [str(ENGINE), str(PLUGIN), *sys.path]):
             from eval_builder import doctor
             from eval_builder.sources.powerbi import model
         for parts, expected in (({"DataModel": b"binary"}, False), ({"DataModelSchema": "{}"}, True),

@@ -1,0 +1,32 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "reaggregation": "sum",
+        "type": "count"
+      },
+      "description": "The number of work logs Fixit has recorded.",
+      "dimensions": [],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:h-4ce7d936288e0e56"
+        }
+      ],
+      "formula": "COUNT(*)",
+      "grain": "FIXIT.SITE.WORK_LOGS.log_id",
+      "mandatory_filters": [],
+      "name": "Total Work Logs",
+      "output": {
+        "alias": "total_work_logs",
+        "datatype": "integer",
+        "unit": "count"
+      },
+      "population": "The number of work logs Fixit has recorded.",
+      "source": {
+        "alias": "Crew Work Logs",
+        "entity": "FIXIT.SITE.WORK_LOGS"
+      }
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+run: publish to files · traced: no
+
+=== s0_inputs ===
+s0: BI definitions from local-files (powerbi): <PROJECT>/.atlan-analytics/demo/yard/powerbi/hard-hat-area-site-performance.pbit
+s0: bounded table set derived from the lineage of 1 BI model(s): 3 table(s).
+s0: publish to none (run.yml)
+s0: mode=standalone profile=both dialect=sqlite witness=execute bounded_tables=3 (bi-lineage)
+s0: plugs history=local-files; bi=local-files; sql_check=local-files
+s0: no schema plug, so no column metadata lookup. Dimensions are still declared; their datatype comes from the SQL where it forces one and is admitted as `unknown` otherwise. Nothing is dropped for it.
+
+=== h0_corpus ===
+h0: scanned 110 shape(s), kept 97.
+h0: dropped — no_bounded_table_mentioned=13
+h0: the source carries no query id, so no verified query will be able to name the logged executions it came from.
+
+=== h1_shapes ===
+h1: 97 corpus rows -> 93 analytical -> 24 canonical shapes -> 24 kept (8 multi-analyst admitted unconditionally, 16 single-analyst admitted on composite score, 0 unattributed).
+h1: slices misc=24
+
+=== h2_measures ===
+h2: 24 shape(s) -> 7 measure(s). 4 are computed by more than one statement and are ONE card, not several — the consolidation is the parser's, so a re-run produces the same count.
+
+=== h5_verified ===
+h5: 24 verified query/queries; 0 pending_ruling NOT served. 0 statement(s) do not parse.
+h5: witness mode=execute; empty=1, pass=23; labels needs_review=1, verified=23.
+h5: no --clone-map given, so database names are carried through verbatim. If this estate serves a clone, the statements will name the production database and will not run.
+
+=== a1_parse_bi ===
+a1: powerbi — 4 tables, 4 measures, 6 usage entries.
+
+=== a2_question_units ===
+a2: 6 question units (0 unresolved: no warehouse lineage), 0 not emitted, each with a named reason. 0 appear on no dashboard (authored but never surfaced — a gotcha, not an omission).
+a2: bi_context is 7383 bytes across 6 unit(s) (~1230 each) — what C3 reads instead of the files. The fragments in fragments/ are kept for human review only.
+
+=== a3_translate ===
+a3: compiling with 245 rule(s), sha256:98cd999716397235 (0 provisional).
+a3: compiled 6/6 units (100%); 0 partial (construct declared, never approximated); 0 refused.
+a3: conversion quality of the compile: exact 6 (A4 adds the witness).
+
+=== a3b_emit ===
+a3b: wrote a3b_prompt.json — 6 statement(s) to review, 0 refusal(s) to explain.
+run: PAUSED — waiting at the a3b gate: answer <PROJECT>/.atlan-analytics/<RUN>/engine/a3b_prompt.json with the `review-compiler` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/a3b/a3b.json, then re-run this same command.
+run: publish to files · traced: no
+
+=== a3b_ingest ===
+a3b: the regression corpus holds 47 case(s) and gated every proposal.
+a3b: 0 finding(s) (0 'wrong'); 0 rule(s) accepted, 0 rejected by the gate.
+
+=== a3_recompile ===
+a3: the review accepted no rule; the compile stands as it is.
+
+=== a4_witness_bi ===
+a4: mode=execute; pass=6
+a4: conversion quality: exact 6
+
+=== c1_normalise ===
+c1: no history candidates. The history arm is lane H (h0..h5), which writes verified_queries.json directly and does not pass through this stage.
+c1: profile=both bi=6 history=0 total=6
+
+=== c2_merge ===
+c2: 6 in -> 6 out (0 cross-lane merges, 2 near-match variant links kept separate).
+
+=== c3_questions ===
+c3: 6 questions — 0 authored by the model, 6 structural.
+c3: STRUCTURAL DRAFT — an explicit choice, stamped on every object and recorded here. These are not authored business questions.
+
+=== c4_gates ===
+c4: clean. 6 objects, 0 warnings, 0 flagged needs_review.
+
+=== c5_emit ===
+c5: 6 verified queries, layer_sha=fa3a559945cdc0f6. Labels: verified=6. Domains: Hard Hat Area.
+
+=== m1_merge_pre ===
+m1: 6 BI + 24 history -> 30 verified queries. 0 statement(s) were in BOTH lanes: the BI object stands and history's adoption and observed values were folded into it, never dropped.
+m1: 24 statement(s) are undescribed, which is expected on this pass. Next: `metrics-agent stage m2_describe --run <PROJECT>/.atlan-analytics/<RUN>/engine --emit-prompt`, author it with the `describe-verified-sql` skill, ingest with --from, then re-run m1.
+
+=== m2_emit ===
+m2: wrote m2_prompt.json — 30 statement(s) across 2 domain(s). Answer it with the `describe-verified-sql` skill, then re-run with --from and re-run m1_merge to apply. THE AGENT HOLDS NO MODEL KEY.
+
+=== d1_candidates ===
+d1: 24 metric candidates (3 unaliased aggregates skipped — a generated name is a claim nobody made). Filters: 23 definitional, 0 slicing, 2 parameterized (repeated column/op with a varying value), 12 escalated to D3.
+
+=== x1_emit ===
+x1: wrote x1_prompt.json — 30 statement(s) across 2 domain(s), offering 24 aggregate(s) as evidence. Answer with the `propose-metrics` skill, then re-run with --from. THE AGENT HOLDS NO MODEL KEY.
+run: PAUSED — waiting at the x1 gate: answer <PROJECT>/.atlan-analytics/<RUN>/engine/x1_prompt.json with the `propose-metrics` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/x1/*.json, then re-run this same command. ALSO OPEN, answer it in parallel: the m2 gate, <PROJECT>/.atlan-analytics/<RUN>/engine/m2_prompt.json with the `describe-verified-sql` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/m2/*.json.
+run: publish to files · traced: no
+
+=== x1_ingest ===
+x1: 30/30 statement(s) read — 15 metric(s) proposed, 15 statement(s) judged to measure nothing.
+
+=== x2_emit ===
+x2: wrote x2_prompt.json — 15 proposal(s) across 6 entity group(s). Answer with the `merge-metrics` skill, then re-run with --from. THE AGENT HOLDS NO MODEL KEY.
+run: PAUSED — waiting at the x2 gate: answer <PROJECT>/.atlan-analytics/<RUN>/engine/x2_prompt.json with the `merge-metrics` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/x2/*.json, then re-run this same command. ALSO OPEN, answer it in parallel: the m2 gate, <PROJECT>/.atlan-analytics/<RUN>/engine/m2_prompt.json with the `describe-verified-sql` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/m2/*.json.
+run: publish to files · traced: no
+
+=== x2_ingest ===
+x2: 15 proposal(s) -> 10 metric(s); 4 of them drew on more than one statement. Every proposal is accounted for.
+
+=== x3_emit ===
+x3: the run lists no schema plug, so no column metadata: every dimension datatype comes from the SQL or is admitted unknown.
+x3: wrote x3_prompt.json — 10 metric(s) carrying 15 statement(s) in full. Answer it with the `author-metric-card` skill, then re-run with --from. THE AGENT HOLDS NO MODEL KEY.
+run: PAUSED — waiting at the x3 gate: answer <PROJECT>/.atlan-analytics/<RUN>/engine/x3_prompt.json with the `author-metric-card` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/x3/*.json, then re-run this same command. ALSO OPEN, answer it in parallel: the m2 gate, <PROJECT>/.atlan-analytics/<RUN>/engine/m2_prompt.json with the `describe-verified-sql` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/m2/*.json.
+run: publish to files · traced: no
+
+=== x3_ingest ===
+x3: the run lists no schema plug, so no column metadata: every dimension datatype comes from the SQL or is admitted unknown.
+x3: 10 card(s) authored — 0 declare a join, 2 declare dimensions.
+
+=== d4b_consistency ===
+d4b: grain_columns_undeclared — 6
+d4b: clean. 10 card(s), 6 flagged for review.
+
+=== x4_emit ===
+x4: wrote x4_prompt.json — 10 metric(s), 2 with at least one candidate (2 pair(s) to judge). Answer with the `relate-metrics` skill, then re-run with --from. THE AGENT HOLDS NO MODEL KEY.
+run: PAUSED — waiting at the x4 gate: answer <PROJECT>/.atlan-analytics/<RUN>/engine/x4_prompt.json with the `relate-metrics` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/x4/*.json, then re-run this same command. ALSO OPEN, answer it in parallel: the m2 gate, <PROJECT>/.atlan-analytics/<RUN>/engine/m2_prompt.json with the `describe-verified-sql` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/m2/*.json.
+run: publish to files · traced: no
+
+=== x4_ingest ===
+x4: 1 relationship(s) across 1 metric(s) — restriction=1.
+x4: 1 publishable as `depends_on` edges; 0 carried on the cards instead, because the `metric` kind declares no edge type for them. 1 card(s) carry `depends_on`, 0 carry `related`.
+run: PAUSED — waiting at the m2 gate: answer <PROJECT>/.atlan-analytics/<RUN>/engine/m2_prompt.json with the `describe-verified-sql` skill into <PROJECT>/.atlan-analytics/<RUN>/engine/answers/m2/*.json, then re-run this same command.
+run: publish to files · traced: no
+
+=== m2_ingest ===
+m2: 30/30 statement(s) described.
+
+=== m1_merge ===
+m1: applied 30 authored description(s) from sql_descriptions.json.
+m1: 6 BI + 24 history -> 30 verified queries. 0 statement(s) were in BOTH lanes: the BI object stands and history's adoption and observed values were folded into it, never dropped.
+
+=== x3_refresh ===
+x3: the run lists no schema plug, so no column metadata: every dimension datatype comes from the SQL or is admitted unknown.
+x3: 10 card(s) authored — 0 declare a join, 2 declare dimensions.
+
+=== d4b_refresh ===
+d4b: grain_columns_undeclared — 6
+d4b: clean. 10 card(s), 6 flagged for review.
+
+=== x4_refresh ===
+x4: 1 relationship(s) across 1 metric(s) — restriction=1.
+x4: 1 publishable as `depends_on` edges; 0 carried on the cards instead, because the `metric` kind declares no edge type for them. 1 card(s) carry `depends_on`, 0 carry `related`.
+run: COMPLETE

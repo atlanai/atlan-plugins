@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/src'
+ENGINE = ROOT / 'python/analytics-engine/src'
 WORKBOOK = Path(__file__).resolve().parent / 'fixtures/tableau/box-office-pulse.twb'
 # The reader imports the engine's compiler, which needs the runtime's packages (PyYAML).
 HAVE_ENGINE = importlib.util.find_spec('yaml') is not None

@@ -15,7 +15,8 @@ process per session talks stream-json, and the runner is the person at the quest
 answers the question the agent is waiting on (a select clicks its option, a say types its words),
 and a step ends when the agent asks its next question or ends its turn. With `question_tool: false`
 each step is one `claude -p` that resumes the last session. A step with `session: new` starts a new
-session in the same folder. The run lands in --out (default results/<scenario>-<time>/) as
+session in the same folder. The run lands in --out (default atlan-analytics-scenarios/<scenario>-<time>/ in the
+system temporary folder) as
 turn<N>.json, .seconds and .err, then grade.py writes grades.json beside them. It costs money and is
 not part of `make check`.
 """
@@ -28,6 +29,7 @@ import shutil
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -338,6 +340,14 @@ def run_codex(scenario: str, plugins: Path, out: Path, model: str | None = None)
 HARNESSES = {'claude': run_claude, 'codex': run_codex}
 
 
+def instructions_above(folder: Path) -> list[Path]:
+    """Instruction files Claude Code would load from the folders above a run, such as a repository's contributor
+    guide or ~/.claude/CLAUDE.md read as a project file: a new user has neither (live round 2, 2026-12-17, where a home
+    folder's guide made the improve loop delegate seven times)."""
+    return [guide for parent in (folder, *folder.parents)
+            for guide in (parent / 'CLAUDE.md', parent / '.claude' / 'CLAUDE.md') if guide.is_file()]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('scenario')
@@ -348,7 +358,12 @@ def main() -> int:
     parser.add_argument('--model', help=f"the model (default: the scenario's for Claude Code, {CODEX_MODEL} for Codex)")
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    base = (args.out or HERE / 'results' / f'{args.scenario}-{args.host}-{stamp}').resolve()
+    default = Path(tempfile.gettempdir()) / 'atlan-analytics-scenarios' / f'{args.scenario}-{args.host}-{stamp}'
+    base = (args.out or default).resolve()
+    guides = instructions_above(base)
+    if guides:
+        sys.exit(f'{base} sits under {", ".join(map(str, guides))}: the agent would follow instructions a new user does '
+                 'not have. Choose an --out outside them.')
     outs = [base] if args.runs == 1 else [base / f'run{i}' for i in range(1, args.runs + 1)]
     for out in outs:
         if any(out.glob('turn*.json')):

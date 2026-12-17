@@ -1,0 +1,12 @@
+{"name": "analytics_run_started", "properties": {"flow": "build"}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "inspect", "status": "running", "flow": "build", "metrics": 0, "queries": 0, "checked": 0, "held": 0, "released": 0, "sources": 0}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "inspect", "status": "complete", "flow": "build", "metrics": 0, "queries": 0, "checked": 0, "held": 0, "released": 0, "sources": 7}, "harness": "claude_code"}
+{"name": "analytics_flow_chosen", "properties": {"flow": "demo"}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "scope", "status": "complete", "flow": "demo", "metrics": 0, "queries": 0, "checked": 0, "held": 0, "released": 0, "sources": 7}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "check", "status": "running", "flow": "demo", "metrics": 10, "queries": 30, "checked": 1, "held": 0, "released": 0, "sources": 7}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "check", "status": "complete", "flow": "demo", "metrics": 10, "queries": 30, "checked": 40, "held": 0, "released": 0, "sources": 7}, "harness": "claude_code"}
+{"name": "analytics_stage_reached", "properties": {"stage": "preview", "status": "complete", "flow": "demo", "metrics": 10, "queries": 30, "checked": 40, "held": 0, "released": 0, "sources": 7}, "harness": "claude_code"}
+{"name": "analytics_run_mode_changed", "properties": {"mode": "local"}, "harness": "claude_code"}
+{"name": "analytics_dashboard_finished", "properties": {"result": "built"}, "harness": "claude_code"}
+{"name": "analytics_accuracy_scored", "properties": {"questions": 8, "final": false, "variant": "column_names_only"}, "harness": "claude_code"}
+{"name": "analytics_accuracy_scored", "properties": {"questions": 8, "final": false, "variant": "with_metrics"}, "harness": "claude_code"}

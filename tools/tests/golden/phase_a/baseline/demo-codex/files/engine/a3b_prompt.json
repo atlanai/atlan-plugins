@@ -1,0 +1,519 @@
+{
+  "contract_version": "1.0",
+  "instruction": "See gates/review-compiler/GATE.md. Emit FINDINGS and optionally RULE rows. You may NOT write SQL: any sql/query/filters key is refused outright. For each refusal, propose the row that would translate the named construct, or say plainly that the construct has no SQL form \u2014 `untranslatable` is a correct answer and a row claiming otherwise would emit a statement that runs and answers a different question. A statement's SQL that shows <shared_sources.Sn> reads the query held under that key in `shared_sources`, in that place.",
+  "rules_sha": "sha256:98cd999716397235",
+  "compiled": [
+    {
+      "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+      "title": "Gross margin",
+      "sql": "SELECT SUM(t.amount_gbp) AS gross_margin\nFROM   (\n<shared_sources.S1>\n) t",
+      "coverage": "translated",
+      "rules_used": [
+        "dax.sum"
+      ],
+      "widget": {
+        "workbook": "Hard Hat Area",
+        "dashboard": {
+          "name": "Site Performance",
+          "title": "Site Performance",
+          "position": 0
+        },
+        "also_on_dashboards": [],
+        "n_dashboards": 1,
+        "widget": {
+          "title": "Gross margin",
+          "subtitle": "Contract less labour and delivered materials",
+          "visual_type": "card",
+          "description": null,
+          "number_format": null,
+          "tooltip": null,
+          "sort": null,
+          "top_n": null,
+          "axis_titles": {},
+          "reference_lines": [],
+          "conditional_formatting": []
+        },
+        "measures": [
+          {
+            "name": "Gross Margin",
+            "caption": null,
+            "aggregation": null,
+            "folder": null,
+            "format_string": "\u00a3#,##0",
+            "description": "Contract value less labour (rework included) and delivered materials, cancelled jobs excluded.",
+            "formula": "SUM(JOB_LEDGER[amount_gbp])",
+            "style": "explicit",
+            "derived_from": []
+          }
+        ],
+        "siblings": [
+          {
+            "title": "Rework cost",
+            "measures": [
+              "Rework Cost"
+            ]
+          },
+          {
+            "title": "Material waste",
+            "measures": [
+              "Material Waste"
+            ]
+          },
+          {
+            "title": "Late jobs",
+            "measures": [
+              "Late Jobs"
+            ]
+          },
+          {
+            "title": "Gross margin by job",
+            "measures": [
+              "Gross Margin"
+            ]
+          },
+          {
+            "title": "Rework cost by crew member",
+            "measures": [
+              "Rework Cost"
+            ]
+          }
+        ],
+        "dimensions": [],
+        "annotations": [
+          "Site Performance",
+          "hard-hat-area-site-performance"
+        ],
+        "scoped_filters": []
+      }
+    },
+    {
+      "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+      "title": "Gross margin by job",
+      "sql": "SELECT t.project_name,\n       SUM(t.amount_gbp) AS gross_margin\nFROM   (\n<shared_sources.S1>\n) t\nGROUP BY t.project_name\nHAVING (SUM(t.amount_gbp) IS NOT NULL)",
+      "coverage": "translated",
+      "rules_used": [
+        "dax.sum",
+        "engine.blank_rows_hidden"
+      ],
+      "widget": {
+        "workbook": "Hard Hat Area",
+        "dashboard": {
+          "name": "Site Performance",
+          "title": "Site Performance",
+          "position": 4
+        },
+        "also_on_dashboards": [],
+        "n_dashboards": 1,
+        "widget": {
+          "title": "Gross margin by job",
+          "subtitle": null,
+          "visual_type": "clusteredBarChart",
+          "description": null,
+          "number_format": null,
+          "tooltip": null,
+          "sort": null,
+          "top_n": null,
+          "axis_titles": {},
+          "reference_lines": [],
+          "conditional_formatting": []
+        },
+        "measures": [
+          {
+            "name": "Gross Margin",
+            "caption": null,
+            "aggregation": null,
+            "folder": null,
+            "format_string": "\u00a3#,##0",
+            "description": "Contract value less labour (rework included) and delivered materials, cancelled jobs excluded.",
+            "formula": "SUM(JOB_LEDGER[amount_gbp])",
+            "style": "explicit",
+            "derived_from": []
+          }
+        ],
+        "siblings": [
+          {
+            "title": "Gross margin",
+            "measures": [
+              "Gross Margin"
+            ]
+          },
+          {
+            "title": "Rework cost",
+            "measures": [
+              "Rework Cost"
+            ]
+          },
+          {
+            "title": "Material waste",
+            "measures": [
+              "Material Waste"
+            ]
+          },
+          {
+            "title": "Late jobs",
+            "measures": [
+              "Late Jobs"
+            ]
+          },
+          {
+            "title": "Rework cost by crew member",
+            "measures": [
+              "Rework Cost"
+            ]
+          }
+        ],
+        "dimensions": [],
+        "annotations": [
+          "Site Performance",
+          "hard-hat-area-site-performance"
+        ],
+        "scoped_filters": []
+      }
+    },
+    {
+      "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+      "title": "Late jobs",
+      "sql": "SELECT (NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0)) AS late_jobs\nFROM   (\nSELECT p.project_id, p.project_name, p.project_type, p.actual_end_date,        CASE WHEN CAST(julianday(p.actual_end_date) - julianday(p.planned_end_date) AS INTEGER) > 7 THEN 'late' ELSE 'on_time' END AS delivery FROM site.projects p WHERE p.status = 'complete'\n) t",
+      "coverage": "translated",
+      "rules_used": [
+        "dax.calculate.filter",
+        "dax.countrows",
+        "engine.dax_count_blank",
+        "engine.dax_text_key"
+      ],
+      "widget": {
+        "workbook": "Hard Hat Area",
+        "dashboard": {
+          "name": "Site Performance",
+          "title": "Site Performance",
+          "position": 3
+        },
+        "also_on_dashboards": [],
+        "n_dashboards": 1,
+        "widget": {
+          "title": "Late jobs",
+          "subtitle": "Completed after the planned end date",
+          "visual_type": "card",
+          "description": null,
+          "number_format": null,
+          "tooltip": null,
+          "sort": null,
+          "top_n": null,
+          "axis_titles": {},
+          "reference_lines": [],
+          "conditional_formatting": []
+        },
+        "measures": [
+          {
+            "name": "Late Jobs",
+            "caption": null,
+            "aggregation": null,
+            "folder": null,
+            "format_string": "0",
+            "description": "Completed jobs handed over more than 7 days after their planned end date. Fixit's contracts give the client a week's grace before the late-completion discount applies, so a job handed over within that week counts as on time. Jobs still open are not late yet.",
+            "formula": "CALCULATE(COUNTROWS(JOBS), JOBS[delivery] = \"late\")",
+            "style": "explicit",
+            "derived_from": []
+          }
+        ],
+        "siblings": [
+          {
+            "title": "Gross margin",
+            "measures": [
+              "Gross Margin"
+            ]
+          },
+          {
+            "title": "Rework cost",
+            "measures": [
+              "Rework Cost"
+            ]
+          },
+          {
+            "title": "Material waste",
+            "measures": [
+              "Material Waste"
+            ]
+          },
+          {
+            "title": "Gross margin by job",
+            "measures": [
+              "Gross Margin"
+            ]
+          },
+          {
+            "title": "Rework cost by crew member",
+            "measures": [
+              "Rework Cost"
+            ]
+          }
+        ],
+        "dimensions": [],
+        "annotations": [
+          "Site Performance",
+          "hard-hat-area-site-performance"
+        ],
+        "scoped_filters": []
+      }
+    },
+    {
+      "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+      "title": "Material waste",
+      "sql": "SELECT SUM(t.wasted_value_gbp) AS material_waste\nFROM   (\nSELECT o.order_id, o.project_id, o.material, o.supplier, o.order_date,        o.quantity * o.unit_cost_gbp AS delivered_value_gbp, o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp FROM site.material_orders o WHERE o.order_status = 'delivered'\n) t",
+      "coverage": "translated",
+      "rules_used": [
+        "dax.sum"
+      ],
+      "widget": {
+        "workbook": "Hard Hat Area",
+        "dashboard": {
+          "name": "Site Performance",
+          "title": "Site Performance",
+          "position": 2
+        },
+        "also_on_dashboards": [],
+        "n_dashboards": 1,
+        "widget": {
+          "title": "Material waste",
+          "subtitle": "Delivered, then skipped",
+          "visual_type": "card",
+          "description": null,
+          "number_format": null,
+          "tooltip": null,
+          "sort": null,
+          "top_n": null,
+          "axis_titles": {},
+          "reference_lines": [],
+          "conditional_formatting": []
+        },
+        "measures": [
+          {
+            "name": "Material Waste",
+            "caption": null,
+            "aggregation": null,
+            "folder": null,
+            "format_string": "\u00a3#,##0",
+            "description": "Value of delivered material that ended up in a skip. Cancelled orders were never delivered, so never wasted.",
+            "formula": "SUM(DELIVERED_MATERIALS[wasted_value_gbp])",
+            "style": "explicit",
+            "derived_from": []
+          }
+        ],
+        "siblings": [
+          {
+            "title": "Gross margin",
+            "measures": [
+              "Gross Margin"
+            ]
+          },
+          {
+            "title": "Rework cost",
+            "measures": [
+              "Rework Cost"
+            ]
+          },
+          {
+            "title": "Late jobs",
+            "measures": [
+              "Late Jobs"
+            ]
+          },
+          {
+            "title": "Gross margin by job",
+            "measures": [
+              "Gross Margin"
+            ]
+          },
+          {
+            "title": "Rework cost by crew member",
+            "measures": [
+              "Rework Cost"
+            ]
+          }
+        ],
+        "dimensions": [],
+        "annotations": [
+          "Site Performance",
+          "hard-hat-area-site-performance"
+        ],
+        "scoped_filters": []
+      }
+    },
+    {
+      "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+      "title": "Rework cost",
+      "sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost\nFROM   (\nSELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours,        w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\n) t",
+      "coverage": "translated",
+      "rules_used": [
+        "dax.calculate.filter",
+        "dax.sum",
+        "engine.dax_text_key"
+      ],
+      "widget": {
+        "workbook": "Hard Hat Area",
+        "dashboard": {
+          "name": "Site Performance",
+          "title": "Site Performance",
+          "position": 1
+        },
+        "also_on_dashboards": [],
+        "n_dashboards": 1,
+        "widget": {
+          "title": "Rework cost",
+          "subtitle": "Hours spent fixing what we already fixed",
+          "visual_type": "card",
+          "description": null,
+          "number_format": null,
+          "tooltip": null,
+          "sort": null,
+          "top_n": null,
+          "axis_titles": {},
+          "reference_lines": [],
+          "conditional_formatting": []
+        },
+        "measures": [
+          {
+            "name": "Rework Cost",
+            "caption": null,
+            "aggregation": null,
+            "folder": null,
+            "format_string": "\u00a3#,##0",
+            "description": "Labour spent putting things right after a snag, at each crew member's or machine's hourly rate. Never billed.",
+            "formula": "CALCULATE(SUM(WORK_COST[cost_gbp]), WORK_COST[task_type] = \"rework\")",
+            "style": "explicit",
+            "derived_from": []
+          }
+        ],
+        "siblings": [
+          {
+            "title": "Gross margin",
+            "measures": [
+              "Gross Margin"
+            ]
+          },
+          {
+            "title": "Material waste",
+            "measures": [
+              "Material Waste"
+            ]
+          },
+          {
+            "title": "Late jobs",
+            "measures": [
+              "Late Jobs"
+            ]
+          },
+          {
+            "title": "Gross margin by job",
+            "measures": [
+              "Gross Margin"
+            ]
+          },
+          {
+            "title": "Rework cost by crew member",
+            "measures": [
+              "Rework Cost"
+            ]
+          }
+        ],
+        "dimensions": [],
+        "annotations": [
+          "Site Performance",
+          "hard-hat-area-site-performance"
+        ],
+        "scoped_filters": []
+      }
+    },
+    {
+      "candidate_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+      "title": "Rework cost by crew member",
+      "sql": "SELECT t.crew_name,\n       (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost\nFROM   (\nSELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours,        w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\n) t\nGROUP BY t.crew_name\nHAVING ((SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) IS NOT NULL)",
+      "coverage": "translated",
+      "rules_used": [
+        "dax.calculate.filter",
+        "dax.sum",
+        "engine.blank_rows_hidden",
+        "engine.dax_text_key"
+      ],
+      "widget": {
+        "workbook": "Hard Hat Area",
+        "dashboard": {
+          "name": "Site Performance",
+          "title": "Site Performance",
+          "position": 5
+        },
+        "also_on_dashboards": [],
+        "n_dashboards": 1,
+        "widget": {
+          "title": "Rework cost by crew member",
+          "subtitle": null,
+          "visual_type": "clusteredColumnChart",
+          "description": null,
+          "number_format": null,
+          "tooltip": null,
+          "sort": null,
+          "top_n": null,
+          "axis_titles": {},
+          "reference_lines": [],
+          "conditional_formatting": []
+        },
+        "measures": [
+          {
+            "name": "Rework Cost",
+            "caption": null,
+            "aggregation": null,
+            "folder": null,
+            "format_string": "\u00a3#,##0",
+            "description": "Labour spent putting things right after a snag, at each crew member's or machine's hourly rate. Never billed.",
+            "formula": "CALCULATE(SUM(WORK_COST[cost_gbp]), WORK_COST[task_type] = \"rework\")",
+            "style": "explicit",
+            "derived_from": []
+          }
+        ],
+        "siblings": [
+          {
+            "title": "Gross margin",
+            "measures": [
+              "Gross Margin"
+            ]
+          },
+          {
+            "title": "Rework cost",
+            "measures": [
+              "Rework Cost"
+            ]
+          },
+          {
+            "title": "Material waste",
+            "measures": [
+              "Material Waste"
+            ]
+          },
+          {
+            "title": "Late jobs",
+            "measures": [
+              "Late Jobs"
+            ]
+          },
+          {
+            "title": "Gross margin by job",
+            "measures": [
+              "Gross Margin"
+            ]
+          }
+        ],
+        "dimensions": [],
+        "annotations": [
+          "Site Performance",
+          "hard-hat-area-site-performance"
+        ],
+        "scoped_filters": []
+      }
+    }
+  ],
+  "refused": [],
+  "gaps": [],
+  "shared_sources": {
+    "S1": "SELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name"
+  }
+}

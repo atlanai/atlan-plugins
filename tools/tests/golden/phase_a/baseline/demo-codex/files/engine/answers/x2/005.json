@@ -1,0 +1,27 @@
+{
+  "metrics": [
+    {
+      "aggregation": "count",
+      "definition": "Completed jobs that finished more than seven days after plan.",
+      "dimensions": [],
+      "entity": "site.projects",
+      "expression": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0))",
+      "mandatory_filters": [
+        {
+          "filter": "status = 'complete'"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "name": "Late Completed Jobs",
+      "optional_filters": [],
+      "sources": [
+        {
+          "name_as_proposed": "Late Completed Jobs",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late"
+        }
+      ],
+      "unit": "count"
+    }
+  ]
+}

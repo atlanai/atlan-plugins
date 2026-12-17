@@ -1,0 +1,42 @@
+{
+  "statements": [
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-5e0c33b561b6fef7"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-6e9b1bc29c865504"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-7115f24866871dd5"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "The share of crew hours spent on billable tasks.",
+          "dimensions": [],
+          "entity": "SITE.SITE.WORK_LOGS",
+          "expression": "SUM(CASE WHEN NOT w.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours)",
+          "mandatory_filters": [],
+          "name": "Billable Crew Utilisation",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "The share of crew hours spent on billable tasks."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-8ea7a02e0a3ec04b"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-988107f6a0ca60d3"
+    }
+  ]
+}

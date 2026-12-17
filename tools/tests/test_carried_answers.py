@@ -9,11 +9,11 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics'
-ENGINE = MODULE / 'engine'
+ENGINE = ROOT / 'python/analytics-engine/src'
 DEPENDENCIES = all(importlib.util.find_spec(name) for name in ('sqlglot', 'yaml', 'jsonschema'))
 
 if DEPENDENCIES:
-    sys.path.insert(0, str(ENGINE / 'src'))
+    sys.path.insert(0, str(ENGINE))
     from metrics_agent.lib import carried
     from metrics_agent.stages import run
 

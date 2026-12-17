@@ -1,0 +1,23 @@
+{
+  "metrics": [
+    {
+      "aggregation": "custom",
+      "definition": "The share of crew hours spent on billable tasks.",
+      "dimensions": [],
+      "entity": "FIXIT.SITE.WORK_LOGS",
+      "expression": "SUM(CASE WHEN NOT w.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours)",
+      "mandatory_filters": [],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "name": "Billable Crew Utilisation",
+      "optional_filters": [],
+      "sources": [
+        {
+          "name_as_proposed": "Billable Crew Utilisation",
+          "proposal_id": "h-706e579e24f823d1#0",
+          "vq_id": "h-706e579e24f823d1"
+        }
+      ],
+      "unit": "share"
+    }
+  ]
+}

@@ -20,7 +20,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 METRICS = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation'
 MODULE = METRICS / 'modules/metrics'
-POWERBI = MODULE / 'engine/packages/metrics-agent-powerbi/src'
+POWERBI = ROOT / 'python/analytics-engine/src'
 sys.path.insert(0, str(METRICS))
 sys.path.insert(0, str(MODULE))
 from modules.metrics import driver  # noqa: E402
@@ -299,7 +299,6 @@ class AttendedRelay(unittest.TestCase):
 class ConnectorSignIn(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sys.path.insert(0, str(MODULE / 'engine/src'))
         sys.path.insert(0, str(POWERBI))
         from metrics_agent_powerbi import pbi_definition_extract as x
         from metrics_agent_powerbi import plug

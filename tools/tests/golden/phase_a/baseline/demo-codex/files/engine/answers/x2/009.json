@@ -1,0 +1,23 @@
+{
+  "metrics": [
+    {
+      "aggregation": "count",
+      "definition": "The number of material orders Fixit has recorded.",
+      "dimensions": [],
+      "entity": "SITE.SITE.MATERIAL_ORDERS",
+      "expression": "COUNT(*)",
+      "mandatory_filters": [],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "name": "Total Material Orders",
+      "optional_filters": [],
+      "sources": [
+        {
+          "name_as_proposed": "Total Material Orders",
+          "proposal_id": "h-abd8105f473cf0ec#0",
+          "vq_id": "h-abd8105f473cf0ec"
+        }
+      ],
+      "unit": "count"
+    }
+  ]
+}

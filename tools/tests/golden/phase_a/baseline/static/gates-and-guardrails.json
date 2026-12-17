@@ -1,0 +1,15 @@
+{
+  "skills/metrics-generation/modules/metrics/engine/AGENT_GUARDRAILS.md": "feed2069596b8d0638edec97a639c472371d03062b5a9fd1d5145a53c78e4363",
+  "skills/metrics-generation/modules/metrics/engine/gates/author-metric-card/GATE.md": "c390b826cf144a4047295a32d36df1d2a9477df62e7b06ed00520d6ee52d7c33",
+  "skills/metrics-generation/modules/metrics/engine/gates/author-metric-card/references/reading-sql.md": "c4694dad185c234c759a2c7a8763c89bfc14107ccb312ddb8d9678e9711702fd",
+  "skills/metrics-generation/modules/metrics/engine/gates/author-metric-card/references/registry-contract.md": "03988bb0c7563b41abc74980b45940eb7593780fafe309253b6d8571e80ef652",
+  "skills/metrics-generation/modules/metrics/engine/gates/author-questions/GATE.md": "3eb23191ca7a5df2e6ae84a6de8628ea1563da2b6c18cf0c20e7a327c0f4056a",
+  "skills/metrics-generation/modules/metrics/engine/gates/describe-verified-sql/GATE.md": "b9975ff962b939ce39b35030bf35ecb04221be6f3accbcc5d33fc73756372203",
+  "skills/metrics-generation/modules/metrics/engine/gates/merge-metrics/GATE.md": "9cb3917987ab8b067e7e6e2bf7f7d9ee04bbc99c9791657ea705dae2a702eab5",
+  "skills/metrics-generation/modules/metrics/engine/gates/propose-metrics/GATE.md": "068281155915cc0d083dc1caf7a4ad62c76c71c60a3488e3717511df87f62528",
+  "skills/metrics-generation/modules/metrics/engine/gates/references/metric-consistency.md": "35b1c96e7fae6e3bf0390a2a86ab435d293af40c40dd9b1ddf5016111db9d2d6",
+  "skills/metrics-generation/modules/metrics/engine/gates/references/reading-without-prose.md": "e6be843a9326d78e2aa29fc4611a0faedbb3ef585e9354e347093594852dce37",
+  "skills/metrics-generation/modules/metrics/engine/gates/references/review-metric-card.md": "3c25a9984faf50f46c48e7abb7009b9a051557cedc27bc907e425b8550b87147",
+  "skills/metrics-generation/modules/metrics/engine/gates/relate-metrics/GATE.md": "c84799a8376b43466e8d47ae8d9c5d13c1848ea1a537ace59e3bb310ea0cf06a",
+  "skills/metrics-generation/modules/metrics/engine/gates/review-compiler/GATE.md": "ecd89b3533853e87bbb821f27c3549c057bf853739db181bbb5881c4df39ba9e"
+}

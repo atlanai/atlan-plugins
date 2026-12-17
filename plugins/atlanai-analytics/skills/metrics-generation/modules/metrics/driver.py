@@ -38,6 +38,17 @@ class RuntimeMismatch(ValueError):
                     'Earlier projects keep their own tools.')
 
 
+class NotSetUp(ValueError):
+    """A command sent before setup. Its `fix` is the exact setup command: a session told only "I'll set them up
+    first" sent `prepare` three more times and gave up (live run, own data from a dashboard, 2026-12-17)."""
+
+    def __init__(self, root):
+        super().__init__("The metric tools aren't set up yet. I'll set them up first.")
+        script = HERE.parents[1] / 'scripts' / 'analytics_agent.py'
+        self.fix = (f'Run `python3 "{script}" metrics --runtime "{root}" setup` (add `--demo` for the bundled '
+                    'samples), then send this command again.')
+
+
 class Busy(ValueError):
     """Another call holds the runtime's lock. Its `fix` is the way on: the call is not broken, so it is not run again
     (Codex final round 13, PR 270 at 1c3b8ac1, turn 3: `source add` sent twice at once, the second refused with "This
@@ -114,7 +125,19 @@ def operation_lock(root):
 
 
 def snapshot():
-    """Current owned source, hashed for runtime isolation."""
+    """The locked package and owned engine files, hashed for runtime isolation."""
+    import tomllib
+
+    name = 'atlan-analytics-engine'
+    lock = tomllib.loads((locked_runtime.ROOT / 'uv.lock').read_text(encoding='utf-8'))
+    engines = [item for item in lock.get('package', []) if item['name'] == name]
+    if len(engines) != 1 or len(engines[0].get('wheels', [])) != 1:
+        raise ValueError('Metrics engine source is incomplete.')
+    engine = engines[0]
+    digest = engine['wheels'][0].get('hash', '')
+    if not engine.get('version') or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+        raise ValueError('Metrics engine source is incomplete.')
+    package = {'name': name, 'version': engine['version'], 'sha256': digest.removeprefix('sha256:')}
     descriptor = json.loads(DESCRIPTOR.read_text())
     files = {}
     for path in sorted(ENGINE.rglob('*')):
@@ -130,13 +153,12 @@ def snapshot():
             raise ValueError('Engine source must contain ordinary files.')
         text = path.read_text(encoding='utf-8')
         files[relative.as_posix()] = {'text': text, 'sha256': hashlib.sha256(text.encode()).hexdigest()}
-    if 'src/metrics_agent/cli.py' not in files or 'src/metrics_agent/_bundled.py' not in files:
-        raise ValueError('Metrics engine source is incomplete.')
     identity = {name: item['sha256'] for name, item in files.items()}
     identity['runtime'] = locked_runtime.fingerprint()
+    identity['package'] = package
     sha = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return {'format': 2, 'commit': sha, 'packages': descriptor['packages'],
-            'gate_skills': descriptor['gate_skills'], 'files': files}, sha
+            'gate_skills': descriptor['gate_skills'], 'files': files, 'package': package}, sha
 
 
 def unpack(root):
@@ -178,7 +200,7 @@ def runtime_features(root, commit):
     """Read only validated extras from this project's receipt, never an executable path."""
     path = ordinary(root / 'runtime.json')
     if not path.is_file():
-        raise ValueError("The metric tools aren't set up yet. I'll set them up first.")
+        raise NotSetUp(root)
     receipt = json.loads(path.read_text())
     if (not isinstance(receipt, dict) or receipt.get('module') != 'metrics'
             or receipt.get('commit') != commit or receipt.get('source_sha256') != commit):
@@ -344,7 +366,7 @@ def fetch_powerbi(root, run, link, dialect, model, features=(), approval_mode='a
     return result, code
 
 
-PAGE_SCOPE = ENGINE / 'src' / 'metrics_agent' / 'lib' / 'page_scope.py'
+PAGE_SCOPE = HERE / 'host' / 'page_scope.py'
 
 
 def _page_scope():

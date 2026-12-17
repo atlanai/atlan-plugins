@@ -1,0 +1,1073 @@
+{
+  "agent": "job profit agent",
+  "build": [
+    {
+      "id": "group",
+      "name": "Grouped past queries",
+      "result": "24 questions",
+      "state": "done"
+    },
+    {
+      "id": "translate",
+      "name": "Read the tiles",
+      "result": "6 of 6 tiles",
+      "state": "done"
+    },
+    {
+      "id": "describe",
+      "name": "Wrote each question",
+      "result": "30 queries",
+      "state": "done"
+    },
+    {
+      "id": "read",
+      "name": "Found metrics and saved queries",
+      "result": "15 drafts",
+      "state": "done"
+    },
+    {
+      "id": "merge",
+      "name": "Merged duplicate metrics",
+      "result": "10 metrics",
+      "state": "done"
+    },
+    {
+      "id": "rules",
+      "name": "Added detailed information to each metric",
+      "result": "10 rules",
+      "state": "done"
+    },
+    {
+      "id": "link",
+      "name": "Linked related metrics",
+      "result": "1 link",
+      "state": "done"
+    }
+  ],
+  "cant": [],
+  "dashboard": {
+    "built": true
+  },
+  "drafts": [
+    {
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros#0",
+      "into": "Gross margin",
+      "kind": "tile",
+      "meaning": "Contract value less labour and material costs for jobs that were not cancelled.",
+      "name": "Gross margin",
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c#0",
+      "into": "Gross margin",
+      "kind": "tile",
+      "meaning": "Contract value less labour and material costs for jobs that were not cancelled.",
+      "name": "Gross margin",
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late#0",
+      "into": "Late completed jobs",
+      "kind": "tile",
+      "meaning": "Completed jobs that finished more than seven days after plan.",
+      "name": "Late completed jobs",
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate#0",
+      "into": "Delivered material waste cost",
+      "kind": "tile",
+      "meaning": "The cost of wasted material on delivered orders.",
+      "name": "Delivered material waste cost",
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo#0",
+      "into": "Rework cost",
+      "kind": "tile",
+      "meaning": "Labour cost of correcting work, using each crew's hourly rate.",
+      "name": "Rework cost",
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359#0",
+      "into": "Rework cost",
+      "kind": "tile",
+      "meaning": "Labour cost of correcting work, using each crew's hourly rate.",
+      "name": "Rework cost",
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "h-15d6fde7c50d356a#0",
+      "into": "On time completion rate",
+      "kind": "query",
+      "meaning": "The share of completed jobs that finished within seven days of plan.",
+      "name": "On time completion rate",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "h-37281a2c85de58d7#0",
+      "into": "Delivered material waste share",
+      "kind": "query",
+      "meaning": "Wasted value as a share of delivered material order value.",
+      "name": "Delivered material waste share",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "h-5107156577d54258#0",
+      "into": "Total jobs",
+      "kind": "query",
+      "meaning": "The number of projects Fixit has recorded.",
+      "name": "Total jobs",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "h-54cb227c7220746a#0",
+      "into": "On time completion rate",
+      "kind": "query",
+      "meaning": "The share of completed jobs that finished within seven days of plan.",
+      "name": "On time completion rate",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "h-8ea7a02e0a3ec04b#0",
+      "into": "Billable crew utilisation",
+      "kind": "query",
+      "meaning": "The share of crew hours spent on billable tasks.",
+      "name": "Billable crew utilisation",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "h-abd8105f473cf0ec#0",
+      "into": "Total material orders",
+      "kind": "query",
+      "meaning": "The number of material orders Fixit has recorded.",
+      "name": "Total material orders",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "h-b73517d1ad26b2b4#0",
+      "into": "Delivered material waste share",
+      "kind": "query",
+      "meaning": "Wasted value as a share of delivered material order value.",
+      "name": "Delivered material waste share",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "h-cdaec82f77996c11#0",
+      "into": "Delivered material waste share",
+      "kind": "query",
+      "meaning": "Wasted value as a share of delivered material order value.",
+      "name": "Delivered material waste share",
+      "question": "What does the data show for jobs and their costs?"
+    },
+    {
+      "id": "h-d493107e5b0a0424#0",
+      "into": "Total work logs",
+      "kind": "query",
+      "meaning": "The number of work logs Fixit has recorded.",
+      "name": "Total work logs",
+      "question": "What does the data show for jobs and their costs?"
+    }
+  ],
+  "firm": "Fixit",
+  "flow": "demo",
+  "metrics": [
+    {
+      "description": "Contract value less labour and material costs for jobs that were not cancelled.",
+      "example_sql": "SELECT SUM(t.amount_gbp) AS gross_margin FROM ( SELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name ) t",
+      "formula": "SUM(job_ledger.amount_gbp)",
+      "from": [
+        "2 drafts"
+      ],
+      "name": "Gross margin",
+      "population": "Contract value less labour and material costs for jobs that were not cancelled.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "rule": true,
+      "sources": [
+        {
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+          "kind": "tile",
+          "page": "Site Performance",
+          "question": "What does the data show for jobs and their costs?",
+          "report": "Site Performance",
+          "sql": "SELECT SUM(t.amount_gbp) AS gross_margin FROM ( SELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name ) t",
+          "visual": "Gross margin"
+        },
+        {
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+          "kind": "tile",
+          "page": "Site Performance",
+          "question": "What does the data show for jobs and their costs?",
+          "report": "Site Performance",
+          "sql": "SELECT t.project_name, SUM(t.amount_gbp) AS gross_margin FROM ( SELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name ) t GROUP BY t.project_name HAVING (SUM(t.amount_gbp) IS NOT NULL)",
+          "visual": "Gross margin by job"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "PROJECTS",
+      "tile": {
+        "name": "Gross margin",
+        "same": true,
+        "value": "£118,681"
+      },
+      "type": "Sum",
+      "unit": "GBP",
+      "value": "£118,681"
+    },
+    {
+      "description": "Labour cost of correcting work, using each crew's hourly rate.",
+      "example_sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost FROM ( SELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours, w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id ) t",
+      "formula": "(SUM(CASE WHEN UPPER(RTRIM(work_cost.task_type)) = 'REWORK' THEN work_cost.cost_gbp END))",
+      "from": [
+        "2 drafts"
+      ],
+      "name": "Rework cost",
+      "population": "Labour cost of correcting work, using each crew's hourly rate.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "rule": true,
+      "sources": [
+        {
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+          "kind": "tile",
+          "page": "Site Performance",
+          "question": "What does the data show for jobs and their costs?",
+          "report": "Site Performance",
+          "sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost FROM ( SELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours, w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id ) t",
+          "visual": "Rework cost"
+        },
+        {
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+          "kind": "tile",
+          "page": "Site Performance",
+          "question": "What does the data show for jobs and their costs?",
+          "report": "Site Performance",
+          "sql": "SELECT t.crew_name, (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost FROM ( SELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours, w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id ) t GROUP BY t.crew_name HAVING ((SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) IS NOT NULL)",
+          "visual": "Rework cost by crew member"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "WORK_LOGS",
+      "tile": {
+        "name": "Rework cost",
+        "same": true,
+        "value": "£33,800"
+      },
+      "type": "Sum",
+      "unit": "GBP",
+      "value": "£33,800"
+    },
+    {
+      "description": "The cost of wasted material on delivered orders.",
+      "example_sql": "SELECT SUM(t.wasted_value_gbp) AS material_waste FROM ( SELECT o.order_id, o.project_id, o.material, o.supplier, o.order_date, o.quantity * o.unit_cost_gbp AS delivered_value_gbp, o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp FROM site.material_orders o WHERE o.order_status = 'delivered' ) t",
+      "formula": "SUM(delivered_materials.wasted_value_gbp)",
+      "name": "Delivered material waste cost",
+      "population": "The cost of wasted material on delivered orders.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "rule": true,
+      "sources": [
+        {
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+          "kind": "tile",
+          "page": "Site Performance",
+          "question": "What does the data show for jobs and their costs?",
+          "report": "Site Performance",
+          "sql": "SELECT SUM(t.wasted_value_gbp) AS material_waste FROM ( SELECT o.order_id, o.project_id, o.material, o.supplier, o.order_date, o.quantity * o.unit_cost_gbp AS delivered_value_gbp, o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp FROM site.material_orders o WHERE o.order_status = 'delivered' ) t",
+          "visual": "Material waste"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "MATERIAL_ORDERS",
+      "tile": {
+        "name": "Material waste",
+        "same": true,
+        "value": "£7,647"
+      },
+      "type": "Sum",
+      "unit": "GBP",
+      "value": "£7,647"
+    },
+    {
+      "description": "Completed jobs that finished more than seven days after plan.",
+      "example_sql": "SELECT (NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0)) AS late_jobs FROM ( SELECT p.project_id, p.project_name, p.project_type, p.actual_end_date, CASE WHEN CAST(julianday(p.actual_end_date) - julianday(p.planned_end_date) AS INTEGER) > 7 THEN 'late' ELSE 'on_time' END AS delivery FROM site.projects p WHERE p.status = 'complete' ) t",
+      "formula": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(jobs.delivery)) = 'LATE' THEN 1 END), 0))",
+      "name": "Late completed jobs",
+      "population": "Completed jobs that finished more than seven days after plan.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "related": [
+        [
+          "Builds on",
+          "Total jobs"
+        ]
+      ],
+      "rule": true,
+      "sources": [
+        {
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+          "kind": "tile",
+          "page": "Site Performance",
+          "question": "What does the data show for jobs and their costs?",
+          "report": "Site Performance",
+          "sql": "SELECT (NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0)) AS late_jobs FROM ( SELECT p.project_id, p.project_name, p.project_type, p.actual_end_date, CASE WHEN CAST(julianday(p.actual_end_date) - julianday(p.planned_end_date) AS INTEGER) > 7 THEN 'late' ELSE 'on_time' END AS delivery FROM site.projects p WHERE p.status = 'complete' ) t",
+          "visual": "Late jobs"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "PROJECTS",
+      "tile": {
+        "name": "Late jobs",
+        "same": true,
+        "value": "2"
+      },
+      "type": "Count",
+      "unit": "count",
+      "value": "2"
+    },
+    {
+      "description": "Wasted value as a share of delivered material order value.",
+      "example_sql": "SELECT material, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered' GROUP BY material ORDER BY waste_pct DESC",
+      "filters": [
+        "SITE.SITE.MATERIAL_ORDERS.order_status = 'delivered'"
+      ],
+      "formula": "SUM(SITE.SITE.MATERIAL_ORDERS.wasted_quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp) / SUM(SITE.SITE.MATERIAL_ORDERS.quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp)",
+      "from": [
+        "3 drafts"
+      ],
+      "grain": "order_id",
+      "name": "Delivered material waste share",
+      "population": "Wasted value as a share of delivered material order value.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "rule": true,
+      "sources": [
+        {
+          "analysts": 2,
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "h-37281a2c85de58d7",
+          "kind": "query",
+          "question": "What does the data show for jobs and their costs?",
+          "runs": 12,
+          "sql": "SELECT material, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered' GROUP BY material ORDER BY waste_pct DESC"
+        },
+        {
+          "analysts": 2,
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "h-b73517d1ad26b2b4",
+          "kind": "query",
+          "question": "What does the data show for jobs and their costs?",
+          "runs": 11,
+          "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered'"
+        },
+        {
+          "analysts": 1,
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "h-cdaec82f77996c11",
+          "kind": "query",
+          "question": "What does the data show for jobs and their costs?",
+          "runs": 10,
+          "sql": "SELECT project_id, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "MATERIAL_ORDERS",
+      "type": "Calculated",
+      "unit": "share",
+      "value": "4.4%"
+    },
+    {
+      "description": "The share of completed jobs that finished within seven days of plan.",
+      "dimensions": [
+        "Job type"
+      ],
+      "example_sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate FROM site.projects WHERE status = 'complete'",
+      "filters": [
+        "SITE.SITE.PROJECTS.status = 'complete'"
+      ],
+      "formula": "COUNT(CASE WHEN CAST(JULIANDAY(SITE.SITE.PROJECTS.actual_end_date) - JULIANDAY(SITE.SITE.PROJECTS.planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+      "from": [
+        "2 drafts"
+      ],
+      "grain": "project_id",
+      "name": "On time completion rate",
+      "population": "The share of completed jobs that finished within seven days of plan.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "rule": true,
+      "sources": [
+        {
+          "analysts": 5,
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "h-15d6fde7c50d356a",
+          "kind": "query",
+          "question": "What does the data show for jobs and their costs?",
+          "runs": 36,
+          "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate FROM site.projects WHERE status = 'complete'"
+        },
+        {
+          "analysts": 3,
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "h-54cb227c7220746a",
+          "kind": "query",
+          "question": "What does the data show for jobs and their costs?",
+          "runs": 14,
+          "sql": "SELECT project_type, COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate FROM site.projects WHERE status = 'complete' GROUP BY project_type"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "PROJECTS",
+      "type": "Rate",
+      "unit": "share",
+      "value": "71.4%"
+    },
+    {
+      "description": "The share of crew hours spent on billable tasks.",
+      "example_sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id GROUP BY 1 ORDER BY 2",
+      "formula": "SUM(CASE WHEN NOT SITE.SITE.WORK_LOGS.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN SITE.SITE.WORK_LOGS.hours ELSE 0 END) / SUM(SITE.SITE.WORK_LOGS.hours)",
+      "grain": "log_id",
+      "name": "Billable crew utilisation",
+      "population": "The share of crew hours spent on billable tasks.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "rule": true,
+      "sources": [
+        {
+          "analysts": 3,
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "h-8ea7a02e0a3ec04b",
+          "kind": "query",
+          "question": "What does the data show for jobs and their costs?",
+          "runs": 20,
+          "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id GROUP BY 1 ORDER BY 2"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "WORK_LOGS",
+      "type": "Calculated",
+      "unit": "share",
+      "value": "77.8%"
+    },
+    {
+      "description": "The number of projects Fixit has recorded.",
+      "dimensions": [
+        "Job type"
+      ],
+      "example_sql": "SELECT COUNT(*) FROM site.projects",
+      "formula": "COUNT(*)",
+      "grain": "project_id",
+      "name": "Total jobs",
+      "population": "The number of projects Fixit has recorded.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "related": [
+        [
+          "Used by",
+          "Late completed jobs"
+        ]
+      ],
+      "rule": true,
+      "sources": [
+        {
+          "analysts": 1,
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "h-5107156577d54258",
+          "kind": "query",
+          "question": "What does the data show for jobs and their costs?",
+          "runs": 2,
+          "sql": "SELECT COUNT(*) FROM site.projects"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "PROJECTS",
+      "type": "Count",
+      "unit": "count",
+      "value": "10"
+    },
+    {
+      "description": "The number of material orders Fixit has recorded.",
+      "example_sql": "SELECT COUNT(*) FROM site.material_orders",
+      "formula": "COUNT(*)",
+      "grain": "order_id",
+      "name": "Total material orders",
+      "population": "The number of material orders Fixit has recorded.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "rule": true,
+      "sources": [
+        {
+          "analysts": 1,
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "h-abd8105f473cf0ec",
+          "kind": "query",
+          "question": "What does the data show for jobs and their costs?",
+          "runs": 2,
+          "sql": "SELECT COUNT(*) FROM site.material_orders"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "MATERIAL_ORDERS",
+      "type": "Count",
+      "unit": "count",
+      "value": "51"
+    },
+    {
+      "description": "The number of work logs Fixit has recorded.",
+      "example_sql": "SELECT COUNT(*) FROM site.work_logs",
+      "formula": "COUNT(*)",
+      "grain": "log_id",
+      "name": "Total work logs",
+      "population": "The number of work logs Fixit has recorded.",
+      "reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "rule": true,
+      "sources": [
+        {
+          "analysts": 1,
+          "description": "The saved calculation for jobs and their costs.",
+          "id": "h-d493107e5b0a0424",
+          "kind": "query",
+          "question": "What does the data show for jobs and their costs?",
+          "runs": 2,
+          "sql": "SELECT COUNT(*) FROM site.work_logs"
+        }
+      ],
+      "stage": "final",
+      "status": "checked",
+      "table": "WORK_LOGS",
+      "type": "Count",
+      "unit": "count",
+      "value": "746"
+    }
+  ],
+  "queries": [
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+      "kind": "tile",
+      "metrics": [
+        "Gross margin"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "notes": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?",
+      "report": "Site Performance",
+      "sql": "SELECT SUM(t.amount_gbp) AS gross_margin FROM ( SELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name ) t",
+      "status": "checked",
+      "tables": [
+        "site.crew",
+        "site.material_orders",
+        "site.projects",
+        "site.work_logs"
+      ],
+      "visual": "Gross margin"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+      "kind": "tile",
+      "metrics": [
+        "Gross margin"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "notes": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?",
+      "report": "Site Performance",
+      "sql": "SELECT t.project_name, SUM(t.amount_gbp) AS gross_margin FROM ( SELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name ) t GROUP BY t.project_name HAVING (SUM(t.amount_gbp) IS NOT NULL)",
+      "status": "checked",
+      "tables": [
+        "site.crew",
+        "site.material_orders",
+        "site.projects",
+        "site.work_logs"
+      ],
+      "visual": "Gross margin by job"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+      "kind": "tile",
+      "metrics": [
+        "Late completed jobs"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "notes": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?",
+      "report": "Site Performance",
+      "sql": "SELECT (NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0)) AS late_jobs FROM ( SELECT p.project_id, p.project_name, p.project_type, p.actual_end_date, CASE WHEN CAST(julianday(p.actual_end_date) - julianday(p.planned_end_date) AS INTEGER) > 7 THEN 'late' ELSE 'on_time' END AS delivery FROM site.projects p WHERE p.status = 'complete' ) t",
+      "status": "checked",
+      "tables": [
+        "site.projects"
+      ],
+      "visual": "Late jobs"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+      "kind": "tile",
+      "metrics": [
+        "Delivered material waste cost"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "notes": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?",
+      "report": "Site Performance",
+      "sql": "SELECT SUM(t.wasted_value_gbp) AS material_waste FROM ( SELECT o.order_id, o.project_id, o.material, o.supplier, o.order_date, o.quantity * o.unit_cost_gbp AS delivered_value_gbp, o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp FROM site.material_orders o WHERE o.order_status = 'delivered' ) t",
+      "status": "checked",
+      "tables": [
+        "site.material_orders"
+      ],
+      "visual": "Material waste"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+      "kind": "tile",
+      "metrics": [
+        "Rework cost"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "notes": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?",
+      "report": "Site Performance",
+      "sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost FROM ( SELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours, w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id ) t",
+      "status": "checked",
+      "tables": [
+        "site.crew",
+        "site.work_logs"
+      ],
+      "visual": "Rework cost"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+      "kind": "tile",
+      "metrics": [
+        "Rework cost"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "notes": [
+        "Question derived structurally from the SQL, not authored against the business context. Review before relying on the wording."
+      ],
+      "page": "Site Performance",
+      "question": "What does the data show for jobs and their costs?",
+      "report": "Site Performance",
+      "sql": "SELECT t.crew_name, (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost FROM ( SELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours, w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id ) t GROUP BY t.crew_name HAVING ((SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) IS NOT NULL)",
+      "status": "checked",
+      "tables": [
+        "site.crew",
+        "site.work_logs"
+      ],
+      "visual": "Rework cost by crew member"
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-0a48a3a610de13a1",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 4,
+      "sql": "SELECT project_name, status, contract_value_gbp FROM site.projects WHERE site_town = 'Buttercup Vale'",
+      "status": "checked",
+      "tables": [
+        "SITE.PROJECTS"
+      ]
+    },
+    {
+      "analysts": 5,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-0aeadbd12a450cac",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 34,
+      "sql": "WITH labour AS (SELECT w.project_id, SUM(w.hours * c.hourly_rate_gbp) AS labour_cost FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.project_id IS NOT NULL GROUP BY w.project_id), mats AS (SELECT project_id, SUM(quantity * unit_cost_gbp) AS materials_cost FROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id) SELECT p.project_name, p.contract_value_gbp - COALESCE(l.labour_cost, 0) - COALESCE(m.materials_cost, 0) AS gross_margin_gbp FROM site.projects p LEFT JOIN labour l ON l.project_id = p.project_id LEFT JOIN mats m ON m.project_id = p.project_id WHERE p.status <> 'cancelled' ORDER BY gross_margin_gbp",
+      "status": "checked",
+      "tables": [
+        "SITE.CREW",
+        "SITE.MATERIAL_ORDERS",
+        "SITE.PROJECTS",
+        "SITE.WORK_LOGS"
+      ]
+    },
+    {
+      "analysts": 5,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-15d6fde7c50d356a",
+      "kind": "query",
+      "metrics": [
+        "On time completion rate"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 36,
+      "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate FROM site.projects WHERE status = 'complete'",
+      "status": "checked",
+      "tables": [
+        "SITE.PROJECTS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-1615df7b69e02dea",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 5,
+      "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-08' GROUP BY 1",
+      "status": "checked",
+      "tables": [
+        "SITE.CREW",
+        "SITE.WORK_LOGS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-2c41e678da90d37f",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 3,
+      "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate FROM site.projects WHERE status = 'complete' AND substr(CAST(actual_end_date AS TEXT), 1, 7) = '2026-10'",
+      "status": "checked",
+      "tables": [
+        "SITE.PROJECTS"
+      ]
+    },
+    {
+      "analysts": 2,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-37281a2c85de58d7",
+      "kind": "query",
+      "metrics": [
+        "Delivered material waste share"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 12,
+      "sql": "SELECT material, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered' GROUP BY material ORDER BY waste_pct DESC",
+      "status": "checked",
+      "tables": [
+        "SITE.MATERIAL_ORDERS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-4d633208962222bb",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "review": "read",
+      "runs": 3,
+      "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.task_type = 'rework' AND w.project_id = 'P01'",
+      "status": "checked",
+      "tables": [
+        "SITE.CREW",
+        "SITE.WORK_LOGS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-5107156577d54258",
+      "kind": "query",
+      "metrics": [
+        "Total jobs"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 2,
+      "sql": "SELECT COUNT(*) FROM site.projects",
+      "status": "checked",
+      "tables": [
+        "SITE.PROJECTS"
+      ]
+    },
+    {
+      "analysts": 3,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-54cb227c7220746a",
+      "kind": "query",
+      "metrics": [
+        "On time completion rate"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 14,
+      "sql": "SELECT project_type, COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate FROM site.projects WHERE status = 'complete' GROUP BY project_type",
+      "status": "checked",
+      "tables": [
+        "SITE.PROJECTS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-5e0c33b561b6fef7",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 2,
+      "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.crew_id = 'C01' GROUP BY 1",
+      "status": "checked",
+      "tables": [
+        "SITE.CREW",
+        "SITE.WORK_LOGS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-6e9b1bc29c865504",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 3,
+      "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered' AND project_id = 'P03'",
+      "status": "checked",
+      "tables": [
+        "SITE.MATERIAL_ORDERS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-7115f24866871dd5",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 2,
+      "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered' AND supplier = 'Hammerton Builders'' Merchant'",
+      "status": "checked",
+      "tables": [
+        "SITE.MATERIAL_ORDERS"
+      ]
+    },
+    {
+      "analysts": 3,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-8ea7a02e0a3ec04b",
+      "kind": "query",
+      "metrics": [
+        "Billable crew utilisation"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 20,
+      "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id GROUP BY 1 ORDER BY 2",
+      "status": "checked",
+      "tables": [
+        "SITE.CREW",
+        "SITE.WORK_LOGS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-988107f6a0ca60d3",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 3,
+      "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered' AND material = 'timber'",
+      "status": "checked",
+      "tables": [
+        "SITE.MATERIAL_ORDERS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-abd8105f473cf0ec",
+      "kind": "query",
+      "metrics": [
+        "Total material orders"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 2,
+      "sql": "SELECT COUNT(*) FROM site.material_orders",
+      "status": "checked",
+      "tables": [
+        "SITE.MATERIAL_ORDERS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-b396fc0b34ad86f7",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 6,
+      "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.task_type = 'rework' AND substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-09'",
+      "status": "checked",
+      "tables": [
+        "SITE.CREW",
+        "SITE.WORK_LOGS"
+      ]
+    },
+    {
+      "analysts": 2,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-b73517d1ad26b2b4",
+      "kind": "query",
+      "metrics": [
+        "Delivered material waste share"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 11,
+      "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered'",
+      "status": "checked",
+      "tables": [
+        "SITE.MATERIAL_ORDERS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-bac529f758e53dad",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 5,
+      "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate FROM site.projects WHERE status = 'complete' AND project_type = 'civic'",
+      "status": "checked",
+      "tables": [
+        "SITE.PROJECTS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-cdaec82f77996c11",
+      "kind": "query",
+      "metrics": [
+        "Delivered material waste share"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 10,
+      "sql": "SELECT project_id, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id",
+      "status": "checked",
+      "tables": [
+        "SITE.MATERIAL_ORDERS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-d493107e5b0a0424",
+      "kind": "query",
+      "metrics": [
+        "Total work logs"
+      ],
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 2,
+      "sql": "SELECT COUNT(*) FROM site.work_logs",
+      "status": "checked",
+      "tables": [
+        "SITE.WORK_LOGS"
+      ]
+    },
+    {
+      "analysts": 4,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-d90e003a24ac335d",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 20,
+      "sql": "SELECT p.project_name, SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE w.task_type = 'rework' GROUP BY 1 ORDER BY 2 DESC",
+      "status": "checked",
+      "tables": [
+        "SITE.CREW",
+        "SITE.PROJECTS",
+        "SITE.WORK_LOGS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-de102a1a918de687",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 3,
+      "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.task_type = 'rework' AND w.crew_id = 'C02' AND substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-10'",
+      "status": "checked",
+      "tables": [
+        "SITE.CREW",
+        "SITE.WORK_LOGS"
+      ]
+    },
+    {
+      "analysts": 1,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-ed04f9e0940f481f",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 3,
+      "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct FROM site.material_orders WHERE order_status = 'delivered' AND substr(CAST(order_date AS TEXT), 1, 7) = '2026-07'",
+      "status": "checked",
+      "tables": [
+        "SITE.MATERIAL_ORDERS"
+      ]
+    },
+    {
+      "analysts": 2,
+      "description": "The saved calculation for jobs and their costs.",
+      "id": "h-f98c9e1f29059edb",
+      "kind": "query",
+      "name": "What does the data show for jobs and their costs?",
+      "question": "What does the data show for jobs and their costs?",
+      "runs": 10,
+      "sql": "SELECT project_name, planned_end_date, actual_end_date, CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) AS days_late FROM site.projects WHERE status = 'complete' AND CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) > 7 ORDER BY days_late DESC",
+      "status": "checked",
+      "tables": [
+        "SITE.PROJECTS"
+      ]
+    }
+  ],
+  "saved": null,
+  "subtitle": "Answers questions about Fixit's jobs in plain English, and shows how each number is worked out",
+  "title": "Job profit agent for Fixit & Co.",
+  "updated": "<TIME>",
+  "v": 1,
+  "warehouse": null
+}

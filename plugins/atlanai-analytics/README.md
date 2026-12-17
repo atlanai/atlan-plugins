@@ -102,13 +102,36 @@ all versions and hashes.
 
 | Task | Direct packages |
 |---|---|
-| Demos and local evals | `jsonschema==4.26.0`, `PyYAML==6.0.3`, `sqlglot==30.20.0` |
+| Demos and local evals | `jsonschema==4.26.0`, `PyYAML==6.0.3`, `sqlglot==30.20.0`, `atlan-analytics-engine==1.0.0` |
 | Build metrics on your own data or use DuckDB | `duckdb==1.5.6` |
 | Read binary Power BI models | `pbixray==0.15.5` |
 | Connect to Power BI | `azure-identity==1.27.0` |
 | Connect directly to Databricks | `databricks-sdk==0.158.0`, `databricks-sql-connector==4.7.0` |
 | Connect directly to Snowflake | `snowflake-connector-python==4.8.1` |
 | Connect directly to PostgreSQL | `psycopg==3.3.6` |
+
+### Where the engine code lives
+
+The metrics engine and the eval builder ship as one Python package, `atlan-analytics-engine`,
+instead of as files inside this plugin. They moved because the plugin had grown past what the
+Claude directory's automated review can read in one pass. Nothing about how the agent behaves
+changed.
+
+- **Readable source.** The full, unminified source is in this repository at
+  [`python/analytics-engine/`](https://github.com/atlanai/atlan-plugins/tree/main/python/analytics-engine),
+  tagged `analytics-engine-v<version>` for each release. The wheel and sdist on PyPI are built
+  from that tag by GitHub Actions with trusted publishing and build attestations; no person
+  uploads them.
+- **Pinned.** `pyproject.toml` pins the exact version and `uv.lock` pins its hash, which `uv`
+  checks when setup downloads the package. The plugin then runs it from `uv`'s cache with the
+  lock frozen, offline and with source builds turned off. Before each metrics step, the worker
+  checks every file in the installed package against the package's own record and stops if one
+  was changed.
+- **Same consent.** Setup lists the package with the others and asks before downloading
+  anything, as before.
+- **Instructions stay here.** Every instruction your coding agent reads (skills, gate files,
+  guardrails) is still in this plugin. The package holds Python code and the data files that
+  code reads.
 
 ## When it goes wrong
 

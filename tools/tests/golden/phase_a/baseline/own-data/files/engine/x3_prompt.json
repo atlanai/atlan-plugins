@@ -1,0 +1,495 @@
+{
+ "contract_version": "1.0",
+ "stage": "x3_emit",
+ "instruction": "Statement prose is written LAST in this run. `question` and `description` are null where nobody has written them yet: work out what each statement answers from `facts.outer_select` (what the outermost select returns and groups by), `facts.restrictions` (every filter, CTEs included), `facts.columns` (each output column the SQL hides behind a subquery or CTE, resolved), `facts.aliases_seen` and, where present, `facts.dashboard_context` (the dashboard's own titles, tooltips and measure descriptions), before reading the SQL. See gates/author-metric-card/GATE.md. Author one card per metric. READ THE SQL \u2014 every field is a reading of what the query does, not a restatement of the merge. Outside `examples`, every column reference is fully qualified against its real table: `DB.SCHEMA.TABLE.COLUMN`, never a query alias. `examples` keep the verified SQL exactly as it ran.",
+ "fields": {
+  "required": [
+   "name",
+   "description",
+   "domain",
+   "formula",
+   "population",
+   "aggregation",
+   "output",
+   "source"
+  ],
+  "optional": [
+   "grain",
+   "exclusions",
+   "filters",
+   "mandatory_filters",
+   "joins",
+   "dimensions",
+   "examples",
+   "depends_on",
+   "unit",
+   "notes"
+  ]
+ },
+ "n_metrics": 7,
+ "tasks": [
+  {
+   "metric_id": "billable-crew-utilisation",
+   "name": "Billable Crew Utilisation",
+   "merged": {
+    "definition": "The share of crew hours spent on billable tasks.",
+    "expression": "SUM(CASE WHEN NOT w.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours)",
+    "entity": "FIXIT.SITE.WORK_LOGS",
+    "aggregation": "custom",
+    "grain": null,
+    "unit": "share",
+    "mandatory_filters": [],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "h-706e579e24f823d1",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id GROUP BY 1 ORDER BY 2",
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "group_by": [
+      "crew_name"
+     ],
+     "proposed_as": "Billable Crew Utilisation",
+     "why_a_metric": "The share of crew hours spent on billable tasks.",
+     "proposed_definition": "The share of crew hours spent on billable tasks.",
+     "proposed_expression": "SUM(CASE WHEN NOT w.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [
+     "join crew",
+     "dimension crew_name (its join could not be qualified)"
+    ],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "delivered-material-waste-share",
+   "name": "Delivered Material Waste Share",
+   "merged": {
+    "definition": "Wasted value as a share of delivered material order value.",
+    "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+    "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+    "aggregation": "custom",
+    "grain": null,
+    "unit": "share",
+    "mandatory_filters": [
+     {
+      "filter": "order_status = 'delivered'"
+     }
+    ],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 3,
+   "sources": [
+    {
+     "vq_id": "h-16d936c777e34c6e",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered'",
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "group_by": [],
+     "proposed_as": "Delivered Material Waste Share",
+     "why_a_metric": "Wasted value as a share of delivered material order value.",
+     "proposed_definition": "Wasted value as a share of delivered material order value.",
+     "proposed_expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+     "proposed_mandatory_filters": [
+      "order_status eq delivered"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    },
+    {
+     "vq_id": "h-37bb03f768a9e8a1",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT material, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY material ORDER BY waste_pct DESC",
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "group_by": [
+      "material"
+     ],
+     "proposed_as": "Delivered Material Waste Share",
+     "why_a_metric": "Wasted value as a share of delivered material order value.",
+     "proposed_definition": "Wasted value as a share of delivered material order value.",
+     "proposed_expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+     "proposed_mandatory_filters": [
+      "order_status eq delivered"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    },
+    {
+     "vq_id": "h-dd59451a5b18e78f",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT project_id, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id",
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "group_by": [
+      "project_id"
+     ],
+     "proposed_as": "Delivered Material Waste Share",
+     "why_a_metric": "Wasted value as a share of delivered material order value.",
+     "proposed_definition": "Wasted value as a share of delivered material order value.",
+     "proposed_expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+     "proposed_mandatory_filters": [
+      "order_status eq delivered"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [
+     {
+      "name": "material",
+      "kind": "categorical",
+      "sql": "material",
+      "datatype": "unknown",
+      "filter_form": null,
+      "values": [],
+      "values_truncated": null,
+      "value_map": null,
+      "required_join": null,
+      "description": null,
+      "_roles": [
+       "grouped"
+      ]
+     },
+     {
+      "name": "project_id",
+      "kind": "categorical",
+      "sql": "project_id",
+      "datatype": "unknown",
+      "filter_form": null,
+      "values": [],
+      "values_truncated": null,
+      "value_map": null,
+      "required_join": null,
+      "description": null,
+      "_roles": [
+       "grouped"
+      ]
+     }
+    ],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "on-time-completion-rate",
+   "name": "On Time Completion Rate",
+   "merged": {
+    "definition": "The share of completed jobs that finished within seven days of plan.",
+    "expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INT) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+    "entity": "FIXIT.SITE.PROJECTS",
+    "aggregation": "custom",
+    "grain": null,
+    "unit": "share",
+    "mandatory_filters": [
+     {
+      "filter": "status = 'complete'"
+     }
+    ],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 2,
+   "sources": [
+    {
+     "vq_id": "h-d1f41ae217f1a0b4",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT project_type, COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete' GROUP BY project_type",
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "group_by": [
+      "project_type"
+     ],
+     "proposed_as": "On Time Completion Rate",
+     "why_a_metric": "The share of completed jobs that finished within seven days of plan.",
+     "proposed_definition": "The share of completed jobs that finished within seven days of plan.",
+     "proposed_expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INT) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+     "proposed_mandatory_filters": [
+      "status eq complete"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    },
+    {
+     "vq_id": "h-f1fd804ccecf47e2",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete'",
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "group_by": [],
+     "proposed_as": "On Time Completion Rate",
+     "why_a_metric": "The share of completed jobs that finished within seven days of plan.",
+     "proposed_definition": "The share of completed jobs that finished within seven days of plan.",
+     "proposed_expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INT) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+     "proposed_mandatory_filters": [
+      "status eq complete"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [
+     {
+      "name": "project_type",
+      "kind": "categorical",
+      "sql": "project_type",
+      "datatype": "unknown",
+      "filter_form": null,
+      "values": [],
+      "values_truncated": null,
+      "value_map": null,
+      "required_join": null,
+      "description": null,
+      "_roles": [
+       "grouped"
+      ]
+     }
+    ],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "rework-cost",
+   "name": "Rework Cost",
+   "merged": {
+    "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+    "expression": "SUM(w.hours * c.hourly_rate_gbp)",
+    "entity": "FIXIT.SITE.WORK_LOGS",
+    "aggregation": "sum",
+    "grain": null,
+    "unit": "GBP",
+    "mandatory_filters": [
+     {
+      "filter": "task_type = 'rework'"
+     }
+    ],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "h-8f3012d7d1249b61",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT p.project_name, SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id\nWHERE w.task_type = 'rework' GROUP BY 1 ORDER BY 2 DESC",
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.PROJECTS",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "group_by": [
+      "project_name"
+     ],
+     "proposed_as": "Rework Cost",
+     "why_a_metric": "Labour cost of correcting work, using each crew's hourly rate.",
+     "proposed_definition": "Labour cost of correcting work, using each crew's hourly rate.",
+     "proposed_expression": "SUM(w.hours * c.hourly_rate_gbp)",
+     "proposed_mandatory_filters": [
+      "task_type eq rework"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [
+     "join crew",
+     "join projects",
+     "dimension project_name (its join could not be qualified)"
+    ],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "total-jobs",
+   "name": "Total Jobs",
+   "merged": {
+    "definition": "The number of projects Fixit has recorded.",
+    "expression": "COUNT(*)",
+    "entity": "FIXIT.SITE.PROJECTS",
+    "aggregation": "count",
+    "grain": null,
+    "unit": "count",
+    "mandatory_filters": [],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "h-6af725c16286208a",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT COUNT(*) FROM site.projects",
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "group_by": [],
+     "proposed_as": "Total Jobs",
+     "why_a_metric": "The number of projects Fixit has recorded.",
+     "proposed_definition": "The number of projects Fixit has recorded.",
+     "proposed_expression": "COUNT(*)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "total-material-orders",
+   "name": "Total Material Orders",
+   "merged": {
+    "definition": "The number of material orders Fixit has recorded.",
+    "expression": "COUNT(*)",
+    "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+    "aggregation": "count",
+    "grain": null,
+    "unit": "count",
+    "mandatory_filters": [],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "h-7f510d68c0270382",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT COUNT(*) FROM site.material_orders",
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "group_by": [],
+     "proposed_as": "Total Material Orders",
+     "why_a_metric": "The number of material orders Fixit has recorded.",
+     "proposed_definition": "The number of material orders Fixit has recorded.",
+     "proposed_expression": "COUNT(*)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "total-work-logs",
+   "name": "Total Work Logs",
+   "merged": {
+    "definition": "The number of work logs Fixit has recorded.",
+    "expression": "COUNT(*)",
+    "entity": "FIXIT.SITE.WORK_LOGS",
+    "aggregation": "count",
+    "grain": null,
+    "unit": "count",
+    "mandatory_filters": [],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "h-4ce7d936288e0e56",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT COUNT(*) FROM site.work_logs",
+     "tables": [
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "group_by": [],
+     "proposed_as": "Total Work Logs",
+     "why_a_metric": "The number of work logs Fixit has recorded.",
+     "proposed_definition": "The number of work logs Fixit has recorded.",
+     "proposed_expression": "COUNT(*)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  }
+ ]
+}

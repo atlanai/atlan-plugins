@@ -1,0 +1,37 @@
+[
+  {
+    "attributes": {
+      "asserted_by": "str",
+      "confidence": "NoneType",
+      "differs": "NoneType",
+      "exact": "bool",
+      "label": "str",
+      "relation": "str",
+      "role": "str",
+      "why": "str"
+    },
+    "from": {
+      "kind": "str",
+      "name": "str"
+    },
+    "rel_type": "str",
+    "to": {
+      "kind": "str",
+      "name": "str"
+    }
+  },
+  {
+    "attributes": {
+      "origin": "str"
+    },
+    "from": {
+      "kind": "str",
+      "name": "str"
+    },
+    "rel_type": "str",
+    "to": {
+      "kind": "str",
+      "name": "str"
+    }
+  }
+]

@@ -154,8 +154,8 @@ class SignInRunFixes(unittest.TestCase):
             self.assertEqual(facts.found[2], ['Trino warehouse'])
 
     def test_the_browser_page_after_sign_in_says_where_to_go(self):
-        source = (SCRIPTS.parents[1] / 'metrics-generation' / 'modules' / 'metrics' / 'engine' / 'packages'
-                  / 'metrics-agent-powerbi' / 'src' / 'metrics_agent_powerbi' / 'pbi_definition_extract.py').read_text()
+        source = (Path(__file__).resolve().parents[2] / 'python/analytics-engine/src'
+                  / 'metrics_agent_powerbi/pbi_definition_extract.py').read_text()
         self.assertIn('Go back to your', source)
         self.assertIn('a few minutes', source)
 
