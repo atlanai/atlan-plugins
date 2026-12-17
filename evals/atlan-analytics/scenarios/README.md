@@ -111,7 +111,11 @@ run), so ask the person first, and say how many runs.
    Each arm is labelled and graded from its own plugins (`--plugins`, which `run.py` passes on to `grade.py`); an
    arm that ships no `flow.json` for the skill falls back to this repository's, said in `host.json` and the grades.
 2. **Run.** `run.py <scenario> --plugins <dir> --runs 2 --out <dir>` per arm, outputs outside the repository.
-   Steps last minutes: run them in the background (a process that outlives your tool call), with
+   Without `--out`, runs land in the system temporary folder. Claude Code reads `CLAUDE.md` and
+   `.claude/CLAUDE.md` from every folder above the run, which a new user doesn't have, so `run.py` refuses an
+   `--out` under one (a repository, or a home folder with `~/.claude/CLAUDE.md`). Your own user-level
+   instructions still load; for a clean comparison set `CLAUDE_CONFIG_DIR` to an empty folder with an API key
+   available, and `grade.py` reads the transcripts from there. Steps last minutes: run them in the background (a process that outlives your tool call), with
    `ATLAN_PLUGIN_TELEMETRY=0`. The runner keeps the agent from opening a browser; check that no browser window
    or Atlan tenant is touched.
 3. **Grade.** `run.py` grades as it ends; `grade.py <scenario> <runs>` regrades saved runs for free after a
