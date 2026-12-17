@@ -42,6 +42,7 @@ plugin when the dispatcher reports missing module files.
   on this machine, or save them to Atlan Trident?"). Then show the definition and its check status
   and stop.
 
+For `propose`, start with [the proposal workflow](references/propose.md).
 For generation without a survey, run `source-survey` `inventory` within the selected scope.
 Never probe connections to prepare a local preview or decide where to save.
 
@@ -54,7 +55,7 @@ Never probe connections to prepare a local preview or decide where to save.
 | `edit` | Changes one definition's rule, re-checks it and returns the difference | Below |
 | `save` | Keeps definitions on this machine or publishes them to a workspace, or moves saved ones to another workspace | [Publication](references/metrics/publish.md), [contracts](references/metrics/contracts.md); a move is [publication step 6](references/metrics/publish.md#6-move-to-another-workspace) |
 | `dashboard` | A Power BI or Tableau dashboard to metrics | [Dashboard through the metrics module](references/dashboard-agent.md); a saved dashboard-helper job uses [legacy readback](references/dashboard.md) |
-| `propose` | Draft a metric or correction for owner review | [The proposal workflow](references/propose.md). Preview only the workspace, JSON record and approval question. Keep chat details and identifiers out of the entire reply. |
+| `propose` | Draft a metric or correction for owner review | [The proposal workflow](references/propose.md). Keep chat details and identifiers out of the reply. |
 
 ### `generate`: scan everything, then build
 
@@ -76,8 +77,8 @@ Otherwise pause before sending SQL and leave the change untested.
 | The definition is | Do |
 | --- | --- |
 | In this run, not yet published | Write `{"name", "changes": [{"path", "value"}], "before", "after"}` (each rule in plain words; a `path` is a field of the metric's or saved query's `definition` in the run's `context/metrics.json` or `context/queries.json`, such as `formula`, `source.sql`, `mandatory_filters` or a query's `sql`, or its `description`) to a file outside the run and run `EDIT <that file>`: it changes the definition, re-checks it and hands over the edit card in `show_first`, which says the change. On a warehouse it returns `run_on_warehouse` with `sql`: run that with the warehouse tool, then `EDIT` a file holding the metric's `name` and `result` (the rows, or `{"error": ...}`), and the card comes then. Without a card, return "Changed <metric>." then "Before: <old rule> · <test result>" and "After: <new rule> · <test result>" |
-| Published, and the person owns the run that made it | The same. If no destination was requested, ask "Review this change for sharing in Atlan Trident?" (Review changes, Keep it on this machine), including the edit card's lines in a terminal. For Atlan, follow `save` to confirm a revision of the same metric, never a new one |
-| Published by someone else, or the request came from an answer | `propose`: a proposal for its owners. It never saves |
+| Published, and the person can edit its workspace | The same. If no destination was requested, ask "Review this change for sharing in Atlan Trident?" (Review changes, Keep it on this machine), including the edit card's lines in a terminal. For Atlan, follow `save` to confirm a revision of the same metric, never a new one |
+| Published, and the person cannot edit its workspace or asks to file it for the owners | Follow [`propose`](references/propose.md#1-choose-the-route) |
 
 Keep the metric's identity through an edit. If reconciliation changes a definition or a
 count, say which and show its check status again: "<workspace> already had <metric>, so I'm
@@ -97,7 +98,7 @@ missing or sign-in is required, follow
 
 ## What comes back
 
-For a proposal preview, stop after the workspace, one JSON block and the approval
+For a workspace proposal preview, stop after the workspace, one JSON block and the approval
 question. Include only a short business reason, source and prior check status in the
 rationale. Omit process notes, even about fields removed or deferred.
 

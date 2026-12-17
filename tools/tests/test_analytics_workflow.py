@@ -52,6 +52,26 @@ class WorkflowAuthorizationTests(unittest.TestCase):
 
 
 class DirectProposalPrivacyTests(unittest.TestCase):
+    def test_propose_routes_local_and_signed_out_corrections_before_agent_issues(self):
+        proposal = (PLUGIN / 'skills/metrics-generation/references/propose.md').read_text()
+        routing = proposal.split('## 1. Choose the route', 1)[1].split('## 2.', 1)[0]
+        local = routing.split('\n- ')[1]
+        self.assertIn('local project', local)
+        self.assertIn('signed out', local)
+        self.assertIn('`edit`', local)
+        self.assertNotIn('section 2', local)
+
+    def test_published_corrections_use_direct_save_for_editors_and_agent_issues_for_viewers(self):
+        proposal = (PLUGIN / 'skills/metrics-generation/references/propose.md').read_text()
+        routing = proposal.split('## 1. Choose the route', 1)[1].split('## 2.', 1)[0]
+        _, builder, consumer, *_ = routing.split('\n- ')[1:]
+        self.assertIn('published metric', builder)
+        self.assertIn('can edit the metric', builder)
+        self.assertIn('../SKILL.md#save-this-machine-or-atlan', builder)
+        self.assertIn('cannot edit', consumer)
+        self.assertIn('section 2', consumer)
+        self.assertIn('extension__eval__propose_metric_fix', proposal.split('## 2.', 1)[1].split('## 3.', 1)[0])
+
     def test_no_helper_links_proposals_to_host_sessions(self):
         helper = PLUGIN / 'skills/analytics-build/scripts/analytics_eval.py'
         self.assertNotRegex(helper.read_text(), r'session_trace_id|CLAUDE_CODE_SESSION_ID|cmd_session_run')

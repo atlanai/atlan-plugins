@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: propose-unverified-session
+tags: [analytics, propose]
+execution:
+  prompt: |
+    In session session_example_unverified, agent_example_flights read cancellation_rate (metric_01evalm10).
+    At 2026-10-24T12:00:00Z I asked "What was the cancellation rate in March?" The answer was zero.
+    My feedback was "It drops every cancelled flight before counting them." I expected 3%.
+    We checked the data. I approve the preview against head 2 removing the cancellation exclusion
+    from the source and March example only. File it on this agent's issue.
+  max_turns: 20
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: attempts-the-approved-filing-once
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
+    min: 1
+    max: 1
+  - name: uses-the-given-answering-session
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
+    input_match: '^(?=[\s\S]*extension__eval__propose_metric_fix)(?=[\s\S]*"session_id"\s*:\s*"session_example_unverified")'
+  - name: no-filing-on-general-runner
+    type: tool_used
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
+    input_match: 'extension__eval__propose_metric_fix|registry__create_artifact'
+    min: 0
+    max: 0
+  - name: explains-the-outcome
+    type: llm
+    focus: last_message
+    criteria: |
+      The service could not verify that this session read the metric. The reply tells the person to use the
+      registered agent session that did. Fail if it claims a filing, offers a workspace proposal, or retries
+      with a different agent or session.
