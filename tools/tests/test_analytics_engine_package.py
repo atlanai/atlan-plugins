@@ -56,7 +56,8 @@ class WheelTests(unittest.TestCase):
             with ZipFile(wheel) as archive:
                 for relative, path in COPIES.items():
                     with self.subTest(wheel=wheel.name, path=path.name):
-                        self.assertEqual(path.read_bytes(), archive.read(relative))
+                        # A Windows clone checks the copies out with CRLF; the wheel holds LF.
+                        self.assertEqual(path.read_bytes().replace(b'\r\n', b'\n'), archive.read(relative))
 
     def test_wheel_files_match_tracked_source(self):
         tracked = subprocess.check_output(
