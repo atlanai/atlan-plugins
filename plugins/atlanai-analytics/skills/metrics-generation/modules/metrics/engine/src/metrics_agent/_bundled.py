@@ -35,6 +35,7 @@ _ENTRIES = {
         "powerbi-scan": (None, "metrics_agent.plugs.readers.powerbi_scan:PowerBIScanReader"),
         "powerbi-paginated": (None, "metrics_agent.plugs.readers.powerbi_rdl:PowerBIPaginatedReader"),
         "powerbi-goals": (None, "metrics_agent.plugs.readers.powerbi_goals:PowerBIGoalsReader"),
+        "databricks-metric-view": ("databricks", "metrics_agent_databricks.metric_view:MetricViewReader"),
         "snowflake-semantic-view": ("snowflake", "metrics_agent_snowflake.semantic_view:SemanticViewReader"),
     },
     "metrics_agent.artifacts": {
