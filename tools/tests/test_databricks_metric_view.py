@@ -467,6 +467,137 @@ class MetricViewReaderTest(unittest.TestCase):
                      "the view declares no key"):
             self.assertIn(said, notes)
 
+    def test_a_level_of_detail_measure_is_not_read_as_its_plain_expression(self):
+        # `partition` sets the grain a measure is computed at. Its expression alone is another number.
+        facts = self.read("""
+            version: 1.1
+            source: demo.sales.orders
+            fields:
+              - name: company
+                expr: company
+              - name: customer
+                expr: o_custkey
+            measures:
+              - name: sales
+                expr: SUM(amount)
+              - name: market_sales
+                expr: SUM(amount)
+                partition:
+                  exclude: [company]
+              - name: share
+                expr: MEASURE(sales) / MEASURE(market_sales)
+              - name: avg_per_customer
+                expr: SUM(amount)
+                partition:
+                  include: [customer]
+                  outer_aggregate: AVG
+              - name: empty_blocks
+                expr: MAX(amount)
+                partition: {}
+                window: []
+              - name: weighted
+                expr: MIN(amount)
+                weighting: by_customer
+        """)
+        self.assertEqual(sorted(self.declared(facts)), ['empty_blocks', 'sales'])
+        notes = self.notes(facts)
+        for said in ("measure 'market_sales' is a level of detail measure (`partition`): the grain it is "
+                     "computed at is applied when the view is queried; it is not read",
+                     "measure 'share' reads MEASURE(market_sales), which is not read",
+                     "measure 'avg_per_customer' is a level of detail measure (`partition`)",
+                     "measure 'weighted' has a `weighting` this reader does not know, so it cannot say what "
+                     "that does to the number"):
+            self.assertIn(said, notes)
+        self.assertIn('2 measure(s) (2 declared, 4 not read)', notes)
+
+    def test_a_filter_on_a_measure_is_written_into_each_of_its_aggregates(self):
+        # `MEASURE(x) FILTER (WHERE c)` is `x` over the rows where `c` holds. SQL takes a FILTER on an
+        # aggregate only, so with `x` written out, `c` goes into every aggregate of `x`.
+        facts = self.read("""
+            version: 1.1
+            source: demo.sales.orders
+            filter: o_region = 'EU'
+            fields:
+              - name: status
+                expr: o_status
+              - name: Order Priority
+                expr: o_priority
+            measures:
+              - name: sales
+                expr: SUM(amount)
+              - name: orders
+                expr: COUNT(1)
+              - name: avg_order
+                expr: MEASURE(sales) / MEASURE(orders)
+              - name: urgent_sales
+                expr: SUM(amount) FILTER (WHERE `Order Priority` = 'URGENT')
+              - name: done_sales
+                expr: MEASURE(sales) FILTER (WHERE status = 'F')
+              - name: done_avg_order
+                expr: MEASURE(avg_order) FILTER (WHERE status = 'F')
+              - name: done_urgent_sales
+                expr: MEASURE(urgent_sales) FILTER (WHERE status = 'F')
+              - name: done_urgent_avg_order
+                expr: MEASURE(done_avg_order) FILTER (WHERE `Order Priority` = 'URGENT')
+              - name: done_index
+                expr: (MEASURE(avg_order) FILTER (WHERE status = 'F')) / MEASURE(avg_order) * 100
+        """)
+        d = self.declared(facts)
+        t, eu = 'demo.sales.orders', "(demo.sales.orders.o_region = 'EU')"
+        # A field whose name needs quoting is written as its expression, in brackets.
+        done, urgent = f"{t}.o_status = 'F'", f"({t}.o_priority) = 'URGENT'"
+        self.assertEqual(d['done_sales']['formula'], f"(SUM({t}.amount) FILTER(WHERE ({done}) AND {eu}))")
+        self.assertEqual(d['done_avg_order']['formula'],
+                         f"((SUM({t}.amount) FILTER(WHERE ({done}) AND {eu})) / "
+                         f"(COUNT(1) FILTER(WHERE ({done}) AND {eu})))")
+        # A filter the measure already has stays, and the new one is added to it.
+        self.assertEqual(d['done_urgent_sales']['formula'],
+                         f"(SUM({t}.amount) FILTER(WHERE (({urgent}) AND ({done})) AND {eu}))")
+        self.assertEqual(d['done_urgent_avg_order']['formula'],
+                         f"(((SUM({t}.amount) FILTER(WHERE (({done}) AND ({urgent})) AND {eu})) / "
+                         f"(COUNT(1) FILTER(WHERE (({done}) AND ({urgent})) AND {eu}))))")
+        # Only the measure the filter is on takes it.
+        self.assertEqual(d['done_index']['formula'],
+                         f"(((SUM({t}.amount) FILTER(WHERE ({done}) AND {eu})) / "
+                         f"(COUNT(1) FILTER(WHERE ({done}) AND {eu})))) / "
+                         f"((SUM({t}.amount) FILTER(WHERE {eu[1:-1]})) / "
+                         f"(COUNT(1) FILTER(WHERE {eu[1:-1]}))) * 100")
+        # Every formula is SQL a warehouse reads: no FILTER is left on anything but an aggregate.
+        for name, declared_ in d.items():
+            tree = sqlglot.parse_one(declared_['formula'], read='databricks')
+            for node in tree.find_all(sqlglot.exp.Filter):
+                self.assertIsInstance(node.this, sqlglot.exp.AggFunc, name)
+        # Where the filter cannot be shown to reach all of the measure, the measure is not read.
+        facts = self.read("""
+            version: 1.1
+            source: demo.sales.orders
+            fields:
+              - name: status
+                expr: o_status
+            measures:
+              - name: wide
+                expr: MY_UDAF(amount)
+              - name: done_wide
+                expr: MEASURE(wide) FILTER (WHERE status = 'F')
+              - name: mixed
+                expr: SUM(amount) * MAX(o_rate) + o_fee
+              - name: done_mixed
+                expr: MEASURE(mixed) FILTER (WHERE status = 'F')
+              - name: any_flag
+                expr: ANY(o_flag)
+              - name: done_any
+                expr: MEASURE(any_flag) FILTER (WHERE status = 'F')
+        """)
+        self.assertEqual(sorted(self.declared(facts)), ['any_flag', 'mixed', 'wide'])
+        notes = self.notes(facts)
+        for said in ("measure 'done_wide' calls MY_UDAF, which may aggregate: the filter on a measure it reads "
+                     "cannot be written into it; it is not read",
+                     "measure 'done_mixed' reads `o_fee` outside every aggregate this reader recognises, so the "
+                     "filter on a measure it reads could not be applied to all of it; it is not read",
+                     "measure 'done_any' uses ANY, SOME or ALL, which this reader does not recognise as an "
+                     "aggregate: the filter on a measure it reads cannot be written into it; it is not read"):
+            self.assertIn(said, notes)
+
     def test_a_computed_field_with_a_columns_name_drops_what_reads_the_column(self):
         facts = self.read('''
             version: 1.1
@@ -1215,6 +1346,158 @@ class MetricViewReaderTest(unittest.TestCase):
                                  ('open.sql', ddl[:-2], 'has no definition between `$$` and `$$`')):
             with self.subTest(name=name):
                 self.assertIn(said, self.refused(text, name))
+
+    def test_a_window_or_partition_measure_is_carried_by_reference_unless_switched_off(self):
+        view = textwrap.dedent('''
+            version: 1.1
+            source: demo.sales.orders
+            dimensions:
+              - name: Region
+                expr: region
+              - name: Order Month
+                expr: DATE_TRUNC('MONTH', o_orderdate)
+            measures:
+              - name: revenue
+                expr: SUM(revenue)
+              - name: Revenue All Regions
+                expr: SUM(revenue)
+                window:
+                  - order: Region
+                    range: all
+              - name: region_share
+                expr: MEASURE(revenue) / MEASURE(`Revenue All Regions`)
+              - name: Cost All Regions
+                expr: SUM(cost)
+                partition:
+                  exclude: [Region]
+              - name: margin_share
+                expr: MEASURE(region_share) - MEASURE(revenue) / MEASURE(`Cost All Regions`) + MEASURE(`Revenue All Regions`)
+              - name: revenue_per_region
+                expr: SUM(revenue)
+                partition:
+                  include: [Region]
+                  outer_aggregate: AVG
+        ''')
+        ddl = 'CREATE VIEW demo.sales.orders_mv\nWITH METRICS\nLANGUAGE YAML\nAS $$\n' + view + '$$'
+        path = self.view(ddl, 'by_reference.sql')
+        os.environ[MV.BY_REFERENCE_ENV] = '0'                                                     # switched off
+        self.addCleanup(os.environ.pop, MV.BY_REFERENCE_ENV, None)
+        off = MV.parse(path)
+        self.assertNotIn(MV.VIEW_ROLE, [t.get('logical_name') for t in off['tables']])
+        self.assertEqual([m['name'] for m in off['measures']], ['revenue'])
+        os.environ.pop(MV.BY_REFERENCE_ENV)                                                       # on by default
+        facts = MV.parse(path)
+        jsonschema.validate(public(facts), self.schema)
+        d = self.declared(facts)
+        self.assertEqual(d['revenue']['formula'], 'SUM(demo.sales.orders.revenue)')               # as before
+        self.assertEqual(d['Revenue All Regions']['formula'], 'MEASURE(demo.sales.orders_mv.`Revenue All Regions`)')
+        for name in ('region_share', 'margin_share', 'revenue_per_region'):
+            self.assertEqual(d[name]['formula'], f'MEASURE(demo.sales.orders_mv.{name})')
+            self.assertEqual((d[name]['entity'], d[name]['source'], d[name]['grain'], d[name]['joins']),
+                             ('demo.sales.orders_mv', 'demo.sales.orders_mv', [], []))
+            # The view's fields under their own names, a truncated date included.
+            self.assertEqual([x['sql'] for x in d[name]['dimensions']],
+                             ['demo.sales.orders_mv.Region', 'demo.sales.orders_mv.`Order Month`'])
+        tags = {m['name']: {a['name']: a['value'] for a in m['tags']['annotations']}
+                for m in facts['measures'] if m.get('tags')}
+        self.assertEqual(tags['revenue_per_region']['metric_view.partition'],
+                         '{"include": ["Region"], "outer_aggregate": "AVG"}')
+        self.assertEqual(tags['region_share']['metric_view.expr'], 'MEASURE(revenue) / MEASURE(`Revenue All Regions`)')
+        self.assertIn('5 measure(s) are carried by reference', self.notes(facts))
+        # What a grouping or a filter does to the number, in plain words, for the card's author.
+        across = ('It is computed across every value of Region: grouping by that field or filtering on it '
+                  'in a query does not change it. Every other grouping and filter applies.')
+        self.assertEqual(tags['Revenue All Regions']['metric_view.behaviour'], across)
+        self.assertEqual(tags['region_share']['metric_view.behaviour'],
+                         'It reads Revenue All Regions, and for that measure: ' + across)
+        # A measure built on others names each measure with a block once, whichever path leads to
+        # it, and measures that behave alike share one sentence.
+        self.assertEqual(tags['margin_share']['metric_view.behaviour'],
+                         'It reads Cost All Regions and Revenue All Regions, and for those measures: ' + across)
+        self.assertEqual(tags['revenue_per_region']['metric_view.behaviour'],
+                         'It is computed in two steps: the expression once for each Region, then the AVG of '
+                         'those values for each row the query asks for. A filter on Region narrows which '
+                         "Region values are read; grouping by it gives each one's own value.")
+        # A YAML file carries no catalog.schema.view name, so nothing can be carried by reference:
+        # each such measure is refused by name, as it is with the switch off.
+        bare = MV.parse(self.view(view, 'bare.yaml'))
+        self.assertEqual([m['name'] for m in bare['measures']], ['revenue'])
+        self.assertIn("does not carry the view's catalog.schema.view name", self.notes(bare))
+        self.assertIn("measure 'Revenue All Regions' is a window measure", self.notes(bare))
+
+    def test_what_a_window_does_is_said_only_for_the_shapes_compared_on_rows(self):
+        def does(block):
+            return ' '.join(MV._behaviour(block))
+        self.assertEqual(does({'partition': {'exclude': ['Company', 'Brand']}}),
+                         'It is computed across every value of Company and Brand: grouping by those fields or '
+                         'filtering on them in a query does not change it. Every other grouping and filter applies.')
+        self.assertEqual(does({'window': [{'order': 'Company', 'range': 'all', 'semiadditive': 'last'},
+                                          {'order': 'Brand', 'range': 'all', 'semiadditive': 'last'}]}),
+                         does({'partition': {'exclude': ['Company', 'Brand']}}))
+        self.assertIn('It is a running total along Order Month: each Order Month value shows everything up to '
+                      'and including it.', does({'window': [{'order': 'Order Month', 'range': 'cumulative'}]}))
+        trailing = does({'window': [{'order': 'Order Month', 'range': 'trailing 3 month'}]})
+        self.assertIn("It covers the 3 month period(s) before each Order Month value, not counting that value's own.",
+                      trailing)
+        self.assertIn('A filter on Order Month in a query chooses which values are shown; it does not cut the '
+                      'rows the number reads.', trailing)
+        every = 'Every other grouping and filter applies.'
+        self.assertTrue(trailing.endswith(every))
+        # The number an ungrouped time window gives is said for `semiadditive: last` only.
+        alone = "Without Order Month in the grouping, it is the value at the last Order Month the query's filters leave."
+        self.assertNotIn('Without Order Month', trailing)
+        for span in ('cumulative', 'trailing 3 month'):
+            last = does({'window': [{'order': 'Order Month', 'range': span, 'semiadditive': 'last'}]})
+            self.assertTrue(last.endswith(alone + ' ' + every), last)
+            self.assertNotIn('Without Order Month',
+                             does({'window': [{'order': 'Order Month', 'range': span, 'semiadditive': 'first'}]}))
+        # A filter on the finer field is said for one such field only.
+        self.assertNotIn('narrows', does({'partition': {'include': ['Region', 'Store'], 'outer_aggregate': 'AVG'}}))
+        # A shape that was not compared is said so, never put in words.
+        for block in ({'window': [{'order': 'Order Month', 'range': 'leading 2 month'}]},
+                      {'window': [{'order': 'Order Month', 'range': 'current'}]},
+                      {'window': 'all'}, {'partition': {'fixed': ['Region']}}, {'partition': ['Region']}):
+            with self.subTest(block=block):
+                self.assertIn('this reader does not put in words', does(block))
+                self.assertNotIn('computed across', does(block))
+
+
+@unittest.skipUnless(DEPENDENCIES, 'needs the metrics engine dependencies (sqlglot, PyYAML, jsonschema, duckdb)')
+class BehaviourInTheDescriptionTest(unittest.TestCase):
+    """What the model says a grouping or a filter does ends the card's description, word for word."""
+
+    def setUp(self):
+        from metrics_agent.lib import bi_tags
+        self.described = bi_tags.described
+
+    @staticmethod
+    def defs(*values, name='metric_view.behaviour'):
+        return [{'measure': f'm{i}', 'tags': {'annotations': [{'name': 'metric_view.expr', 'value': 'SUM(x)'},
+                                                               {'name': name, 'value': v}]}}
+                for i, v in enumerate(values)]
+
+    def test_the_sentence_ends_the_description_once(self):
+        said = 'It is computed across every value of Region: grouping by that field does not change it.'
+        self.assertEqual(self.described('Revenue across all regions', self.defs(said)),
+                         'Revenue across all regions. ' + said)
+        self.assertEqual(self.described('Revenue across all regions.', self.defs(said, said)),
+                         'Revenue across all regions. ' + said)
+        whole = 'Revenue. ' + said
+        self.assertEqual(self.described(whole, self.defs(said)), whole)                    # already written out
+        self.assertEqual(self.described('', self.defs(said)), said)
+
+    def test_nothing_is_added_without_such_an_annotation(self):
+        for defs in (None, [], [{'measure': 'm'}], [{'measure': 'm', 'tags': {}}],
+                     self.defs('SUM(x)', name='metric_view.expr'), self.defs('', '   ')):
+            with self.subTest(defs=defs):
+                self.assertEqual(self.described(' Revenue from paid orders. ', defs), 'Revenue from paid orders.')
+
+    def test_a_value_cut_by_the_context_limit_keeps_its_whole_sentences(self):
+        cut = 'It reads A, and for that measure: It is computed across every value of Region. It reads B, and for th…'
+        self.assertEqual(self.described('Share of revenue.', self.defs(cut)),
+                         'Share of revenue. It reads A, and for that measure: It is computed across every value of '
+                         'Region. The measures it reads say the rest.')
+        self.assertEqual(self.described('Share of revenue.', self.defs('It reads A, and for th…')), 'Share of revenue.')
 
 
 @unittest.skipUnless(DEPENDENCIES, 'needs the metrics engine dependencies (sqlglot, PyYAML, jsonschema, duckdb)')

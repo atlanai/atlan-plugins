@@ -207,6 +207,37 @@ def aliases_for(expressions: list[str | None], aggregates: list[dict]) -> set[st
             if a.get("alias") and _expr_key(a.get("expr") or a.get("expression")) in want}
 
 
+# An annotation a reader names `<vendor>.behaviour` says, in plain words, what a grouping or a
+# filter does to the number where the model itself computes it (a level of detail or a window).
+BEHAVIOUR = ".behaviour"
+
+
+def described(description: str | None, definitions_: list[dict] | None) -> str:
+    """A card's `description` with what its model says a grouping or a filter does to the
+    number (`<vendor>.behaviour`), word for word, at its end.
+
+    WHY HERE AND NOT ONLY IN THE TAGS. The tags travel in the card's extensions, and a reader
+    of the metric that asks for the definition without them (a compact read, a list, a search
+    hit) sees the name, the formula and the description. A number that ignores a filter on
+    one field is not safe to read from those unless the description says so, and an author's
+    paraphrase cannot be held to the model's words. Text added, never a change to the SQL.
+
+    Said once: words the author already wrote out in full are not repeated. A value the
+    context limit cut mid-sentence is carried up to its last whole sentence."""
+    out = str(description or "").strip()
+    for d in definitions_ or []:
+        for a in ((d.get("tags") or {}).get("annotations") or []):
+            if not str(a.get("name") or "").endswith(BEHAVIOUR):
+                continue
+            said = " ".join(str(a.get("value") or "").split())
+            if said.endswith("…"):
+                said = said[: said.rfind(". ") + 1] if ". " in said else ""
+                said += " The measures it reads say the rest." if said else ""
+            if said and said not in out:
+                out = f"{out}{'' if not out or out.endswith(('.', '!', '?')) else '.'} {said}".strip()
+    return out
+
+
 def definitions(sources: list[tuple[str, dict]],
                 aliases: dict[str, set[str]] | None = None) -> list[dict]:
     """Every BI definition a metric's statements were compiled from, one per (model, measure),

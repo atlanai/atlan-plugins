@@ -47,8 +47,12 @@ from sqlglot import exp
 # A `role.name` reference: not part of a longer dotted name, not a function call.
 _REF = re.compile(r'(?<![\w.$"])("?)([A-Za-z_][\w$]*)\1\s*\.\s*("?)([A-Za-z_][\w$]*)\3'
                   r'(?![\w$"(]|\s*\.)')
-# A table qualifier in front of a column (`t` in `t.col`), as written.
-_QUALIFIER = re.compile(r'(?<![\w.$"])("?)([A-Za-z_][A-Za-z0-9_$]*)\1(?=\s*\.\s*"?[A-Za-z_])')
+# A table qualifier in front of a column (`t` in `t.col`), as written. The column
+# may also be a name in backticks (`t.`Net Sales``), which is how a Databricks metric view's
+# field or measure with a space in its name is written; without it such a reference kept its
+# role name and was never rebound to the table or the statement's alias.
+_QUALIFIER = re.compile(r'(?<![\w.$"`])("?)([A-Za-z_][A-Za-z0-9_$]*)\1'
+                        r'(?=\s*\.\s*(?:"?[A-Za-z_]|`))')
 _SIMPLE = re.compile(r'^\s*"?[A-Za-z_][\w$]*"?\s*\.\s*"?[A-Za-z_][\w$]*"?\s*$')
 _CARD = {"M:1": "many_to_one", "1:1": "one_to_one", "MANY_TO_ONE": "many_to_one",
          "ONE_TO_ONE": "one_to_one"}
