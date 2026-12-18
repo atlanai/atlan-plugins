@@ -431,6 +431,22 @@ def _privacy_fields(body: dict) -> list:
     return out
 
 
+def _named_by_source(body: dict) -> bool:
+    """The metric carries the name its source model declares for it (a metric view's measure,
+    a semantic model's measure): the engine names such a card as declared, so its author
+    cannot reword it. Read from the card the engine exported with the definition."""
+    d = body.get("definition") if isinstance(body.get("definition"), dict) else {}
+    ext = d.get("extensions") if isinstance(d.get("extensions"), dict) else {}
+    agent = ext.get("metrics_agent") if isinstance(ext.get("metrics_agent"), dict) else {}
+    card = agent.get("card") if isinstance(agent.get("card"), dict) else {}
+
+    def words(text) -> str:
+        return " ".join(str(text or "").replace("_", " ").split()).lower()
+    mine = {words(body.get("display_name")), words(body.get("name"))} - {""}
+    return any(isinstance(b, dict) and words(b.get("measure")) in mine
+               for b in card.get("bi_definitions") or [])
+
+
 def _from_report(body: dict) -> bool:
     """A saved query the engine compiled from a report or model, not mined from query history."""
     d = body.get("definition") if isinstance(body.get("definition"), dict) else {}
@@ -575,7 +591,11 @@ def check_metric(body: dict) -> tuple:
     dims = {str(x.get("name", "")).lower() for x in d.get("dimensions") or [] if isinstance(x, dict)}
     m = re.search(r"\s(?:by|per)\s+(.+)$", body.get("display_name") or body.get("name") or "", re.I)
     if m:
-        if m.group(1).strip().lower() in dims:
+        if m.group(1).strip().lower() in dims and _named_by_source(body):
+            # The source's own name for its measure: often the level it is computed at
+            # ("Sales per Customer"), and not the author's to change.
+            warns.append(f"the name reads like its own cut ({m.group(0).strip()!r}); kept, because it is the name its source declares")
+        elif m.group(1).strip().lower() in dims:
             errs.append(f"the name carries its own cut ({m.group(0).strip()!r}): name the measure, keep the cut a dimension")
         else:
             warns.append(f"the name reads like a cut ({m.group(0).strip()!r}); keep it only if that is the measure")
@@ -1165,6 +1185,19 @@ def selftest() -> dict:
     e, _ = check_metric(bad)
     for frag in ("disagrees", "its own cut", "fixed date", "no evidence"):
         ok(f"a bad card is refused: {frag}", any(frag in x for x in e))
+    declared = json.loads(json.dumps(good))
+    declared.update({"name": "paid_revenue_per_region", "display_name": "Paid Revenue Per Region"})
+    cut = "the name carries its own cut"
+    e, _ = check_metric(declared)
+    ok("an authored name that carries its own cut is refused", any(cut in x for x in e))
+    declared["definition"].setdefault("extensions", {}).setdefault("metrics_agent", {})["card"] = {
+        "bi_definitions": [{"model": "demo.sales.orders_mv", "measure": "paid_revenue_per_region"}]}
+    e, w = check_metric(declared)
+    ok("the same name is kept, with a warning, when it is the name its source declares",
+       not any(cut in x for x in e) and any("the name its source declares" in x for x in w))
+    declared["definition"]["extensions"]["metrics_agent"]["card"]["bi_definitions"][0]["measure"] = "paid_revenue"
+    e, _ = check_metric(declared)
+    ok("a source that declares another name does not excuse it", any(cut in x for x in e))
     ok("identity ignores the name", identity(good) == identity({**good, "name": "other"}))
     def variant(**changes):
         body = json.loads(json.dumps(good))
