@@ -2507,7 +2507,9 @@ def _constant_item(item: str, alias: str) -> bool:
     """Whether one select item reads no row of the statement: no column of any alias, no
     aggregate, no subquery."""
     expr = item.rsplit(" AS ", 1)[0] if " AS " in item else item
-    if re.search(r"\b[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_\"]", expr) or "SELECT" in expr.upper() \
+    # A column whose name is in backticks (`t.`Net Sales``) is a column too; without
+    # the backtick here `MEASURE(t.`Net Sales`)` read as a constant and lost its FROM clause.
+    if re.search(r"\b[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_\"`]", expr) or "SELECT" in expr.upper() \
             or "__" in expr:
         # A column, a subquery, or a placeholder another statement fills (`__LODAGG1__`).
         return False

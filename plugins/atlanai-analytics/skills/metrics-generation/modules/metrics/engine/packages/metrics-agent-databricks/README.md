@@ -177,6 +177,26 @@ needs quoting, because a name is written into SQL as it stands. The definition d
 whether a source is a table or another metric view, so a source that is a metric view is read
 as a table, and the run's live check is what catches it.
 
+Carried by reference. A window measure, a level of detail measure and any measure built on
+one cannot be written as SQL over the view's tables, so the metric reads the view itself: its
+formula is `MEASURE(<catalog.schema.view>.<measure>)`, its table is the metric view, and its
+dimensions are the view's fields under their own names. Databricks computes the number. The
+view's own expression, its `window` or `partition` block and a plain statement of what that
+block does to a grouping or a filter travel in the measure's tags (`metric_view.expr`,
+`metric_view.window`, `metric_view.partition`, `metric_view.behaviour`), for the card's
+author. The plain statement also ends the saved metric's description, word for word, because
+a compact read of a metric leaves the tags out and the description is then the only place a
+reader learns that a filter on one field does not move the number. So an author says what the
+number means and does not restate the statement. It covers only the shapes compared with
+Databricks on rows: a coarser level (`partition.exclude`, or `range: all`), a finer level
+with its `outer_aggregate` (and, for one finer field, what a filter on it does), a running
+total (`cumulative`) and a trailing window (and, for `semiadditive: last`, the number either
+gives when the query does not group by its order field); any other shape is said to be one
+the reader does not describe. A measure built on others names each measure with a block
+once. Every other measure is written out as before, so
+one view can give metrics over its tables and metrics over the view. Set
+`METRICS_AGENT_METRIC_VIEW_BY_REFERENCE=0` to refuse these measures by name instead.
+
 Not read, each named in the run's reader notes:
 
 - a view whose own source is not a table name (a query, or a name that needs quoting): the
@@ -184,7 +204,16 @@ Not read, each named in the run's reader notes:
 - a join whose source is not a table name, or whose `using` is not a list of plain column
   names, with everything that reads it; a one-to-many join; a join condition that is not
   equalities between its two tables;
-- window measures and measures built on them;
+- window measures, level of detail measures (a `partition` block, with `include`, `exclude`
+  or `outer_aggregate`) and measures built on either, when the input does not carry the
+  view's own `catalog.schema.view` name or `METRICS_AGENT_METRIC_VIEW_BY_REFERENCE` is `0`:
+  the frame or the grain is applied when the view is queried, so the expression alone is
+  another number. Otherwise they are carried by reference (below);
+- a measure with a key the reader does not know (anything but `name`, `expr`, `comment`,
+  `display_name`, `format`, `synonyms`, `window` and `partition`);
+- a measure that puts a filter on a measure it reads (`MEASURE(x) FILTER (WHERE ...)`), when
+  the filter cannot be shown to reach all of `x`. Where it can, the filter is written into
+  each aggregate of `x`, beside any filter that aggregate already has;
 - an expression that reads a `parameters` entry or holds a parameter marker (`:name`, `?`);
 - wildcard fields, columns that need quoting, and an expression that is more than one
   expression or holds a query or a lambda;

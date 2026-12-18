@@ -1469,7 +1469,10 @@ def _project(a: dict, m: dict, stmts: dict, evidence: dict, scope: str,
         "source_id": slugs.metric_source_id(scope, measure_id),
         "name": a["name"],
         "display_name": a["name"],
-        "description": a["description"],
+        # WHAT THE MODEL SAYS A GROUPING OR A FILTER DOES TO THE NUMBER ends the description,
+        # word for word (`bi_tags.described`): the tags below sit in the extensions, which a
+        # compact read of the metric leaves out.
+        "description": _bi_tags.described(a["description"], bi_defs),
         "domain": a["domain"],
         "formula": a["formula"],
         "sql": a["source"].get("sql"),

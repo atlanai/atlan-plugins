@@ -86,8 +86,16 @@ dropped), `UNIX_DATE` (rewritten around a date of the writer's own) and two-argu
 value (`column:key`), `IDENTIFIER()`, a measure with a field's name and a name used twice are
 not read either, each by name.
 
+**A FILTER ON A MEASURE GOES INTO ITS AGGREGATES.** `MEASURE(x) FILTER (WHERE c)` is `x` over
+the rows where `c` holds. With `x` written out, SQL takes the filter on an aggregate only, so
+`c` is written into each aggregate of `x`, beside any filter that aggregate already has. Where
+it cannot be shown to reach all of `x`, the measure is not read.
+
 **WHAT IS NOT READ, EACH SAID BY NAME** in `_reader_notes`, never dropped silently: a window
-measure and every measure built on one (its frame is applied when the view is queried), an
+measure, a level of detail measure (`partition`: its `include`, `exclude` and
+`outer_aggregate` set the grain it is computed at) and every measure built on either (the
+frame or the grain is applied when the view is queried), a measure with a key this reader
+does not know, an
 expression that names a `parameters` entry or holds a parameter marker (`:name`, `?`), a
 wildcard field, a column that needs quoting, an expression that is not one expression or that
 holds a query or a lambda, a string literal with a quote or a backslash in it (`lib/declared`
@@ -135,6 +143,17 @@ MAX_EXPANDED = 20_000        # characters of one field or measure, written out i
 MAX_VIEW_EXPANDED = 1_000_000  # characters of every measure of one view, written out in full
 MAX_PAIRS = 100_000          # fields times measures: each measure is offered every field
 FILTER = "the view's filter"
+OWN_FILTER = "the filter on a measure it reads"
+# What a measure may say beside its expression without it changing the number. `window` and
+# `partition` change it, and any other key is one this reader does not know: none is skipped.
+MEASURE_WORDS = frozenset({"name", "expr", "comment", "display_name", "format", "synonyms"})
+# BY REFERENCE (on unless this is "0"): a measure this reader cannot write out as SQL over the
+# view's tables (a `window` measure, a `partition` measure, and any measure built on one) is
+# carried BY REFERENCE: the metric's table is the metric view itself and its formula is
+# `MEASURE(<name>)`, so Databricks computes it. Every other measure is read as before. It needs
+# the view's own catalog.schema.view name; without one such a measure is refused by name.
+BY_REFERENCE_ENV = "METRICS_AGENT_METRIC_VIEW_BY_REFERENCE"
+VIEW_ROLE = "metric_view"    # the role the view itself plays in the model, beside `source`
 
 _PLAIN = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
 # One part of a name as it may be written: plain, or a plain name inside backticks.
@@ -512,6 +531,109 @@ def _is_measure_call(node: exp.Expression) -> bool:
     return isinstance(node, exp.Anonymous) and str(node.name).upper() == "MEASURE"
 
 
+def by_reference() -> bool:
+    return os.environ.get(BY_REFERENCE_ENV, "1").strip() != "0"
+
+
+def _fields(raw: Any) -> list[str]:
+    """The field names a `partition` key lists, as written; empty when it is not such a list."""
+    items = raw if isinstance(raw, list) else [raw] if isinstance(raw, str) else []
+    return [str(x).strip() for x in items if isinstance(x, str) and str(x).strip()]
+
+
+def _listed(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _behaviour(item: dict) -> list[str]:
+    """What a `window` or `partition` block does to the number when the view is queried, in
+    plain words. ONLY the shapes compared with Databricks on rows are put in words (a coarser
+    level, a finer one with its outer aggregate, a running total, a trailing window); any
+    other shape is said to be one this reader does not describe, never guessed at. The same
+    holds within a shape: a filter on the finer field is put in words for ONE such field, and
+    the number an ungrouped time window gives for `semiadditive: last`, the cases compared."""
+    out: list[str] = []
+    across: list[str] = []
+    part = item.get("partition")
+    if isinstance(part, dict):
+        across += _fields(part.get("exclude"))
+        finer, outer = _fields(part.get("include")), part.get("outer_aggregate")
+        if finer and isinstance(outer, str) and outer.strip():
+            out.append(f"It is computed in two steps: the expression once for each "
+                       f"{_listed(finer)}, then the {outer.strip().upper()} of those values "
+                       f"for each row the query asks for."
+                       + (f" A filter on {finer[0]} narrows which {finer[0]} values are "
+                          f"read; grouping by it gives each one's own value."
+                          if len(finer) == 1 else ""))
+        elif finer:
+            out.append(f"It is computed once for each {_listed(finer)} first; how those values "
+                       f"are then combined is not put in words here.")
+        rest = sorted(str(k) for k, v in part.items()
+                      if k not in ("exclude", "include", "outer_aggregate")
+                      and v not in (None, [], {}, ""))
+        if rest or not (across or finer):
+            out.append("Its `partition` block has a part this reader does not put in words"
+                       + (f" (`{rest[0]}`)." if rest else "."))
+    elif part not in (None, [], {}, ""):
+        out.append("Its `partition` block has a shape this reader does not put in words.")
+    win = item.get("window")
+    entries = win if isinstance(win, list) else [win] if win not in (None, [], {}, "") else []
+    for w in entries:
+        order = str(w.get("order") or "").strip() if isinstance(w, dict) else ""
+        span = " ".join(str(w.get("range") or "").split()).lower() if isinstance(w, dict) else ""
+        trailing = re.fullmatch(r"trailing (\d+) ([a-z]+)", span)
+        stays = (f"A filter on {order} in a query chooses which values are shown; it does "
+                 f"not cut the rows the number reads.")
+        # WITHOUT THE ORDER FIELD IN THE GROUPING the view stands on one value of it; which
+        # one is `semiadditive`, and only `last` was compared on rows.
+        if isinstance(w, dict) and str(w.get("semiadditive") or "").strip().lower() == "last":
+            stays += (f" Without {order} in the grouping, it is the value at the last {order} "
+                      f"the query's filters leave.")
+        stays += " Every other grouping and filter applies."
+        if order and span == "all":
+            across.append(order)
+        elif order and span == "cumulative":
+            out.append(f"It is a running total along {order}: each {order} value shows "
+                       f"everything up to and including it. {stays}")
+        elif order and trailing:
+            out.append(f"It covers the {trailing.group(1)} {trailing.group(2)} period(s) before "
+                       f"each {order} value, not counting that value's own. {stays}")
+        else:
+            out.append("Its `window` block has a shape this reader does not put in words.")
+    if across:
+        many = len(across) > 1
+        out.insert(0, f"It is computed across every value of {_listed(across)}: grouping by "
+                      f"{'those fields' if many else 'that field'} or filtering on "
+                      f"{'them' if many else 'it'} in a query does not change it. Every other "
+                      f"grouping and filter applies.")
+    return out
+
+
+def _quoted(name: str) -> str | None:
+    """`name` as Databricks SQL writes one column: itself when plain, in backticks otherwise,
+    None when it cannot be written (a backtick, a quote, a backslash or a line break in it)."""
+    if _PLAIN.fullmatch(name):
+        return name
+    if not name.strip() or re.search(r"[`'\"\\\n\r]", name):
+        return None
+    return f"`{name}`"
+
+
+def _measures_read(raw: Any) -> set[str]:
+    """The measures (lower) an expression names as MEASURE(x); empty when it is not read."""
+    try:
+        tree = _parse(raw, "an expression")
+    except (_Skip, RecursionError):
+        return set()
+    out = set()
+    for node in tree.find_all(exp.Anonymous):
+        args = node.expressions
+        if (_is_measure_call(node) and len(args) == 1 and isinstance(args[0], exp.Column)
+                and len(args[0].parts) == 1):
+            out.add(args[0].name.lower())
+    return out
+
+
 class _View:
     """One metric view being read: its roles, and the fields and measures read so far."""
 
@@ -790,7 +912,26 @@ class _View:
 
         bound = tree.transform(visit, copy=True)
         self.room(bound, what)
-        return bound, reads
+        return self.own_filters(bound, what), reads
+
+    def own_filters(self, tree: exp.Expression, what: str) -> exp.Expression:
+        """`tree` with each `MEASURE(x) FILTER (WHERE c)` written as `x` with `c` in every one
+        of its aggregates, which is what the view computes. The measure's expression has
+        already taken the call's place, and SQL takes a FILTER on an aggregate only: left as it
+        is, the formula is `(a / b) FILTER (...)`, which no warehouse runs. Raises _Skip."""
+        def over_a_measure(node: exp.Expression) -> bool:
+            return isinstance(node, exp.Filter) and isinstance(node.this, exp.Paren)
+
+        while True:
+            found = next((n for n in tree.find_all(exp.Filter) if over_a_measure(n)), None)
+            if found is None:
+                return tree
+            inside = self.filtered(found.this.this, found.expression.this, what, OWN_FILTER)
+            written = exp.Paren(this=inside)
+            if found is tree:
+                tree = written
+            else:
+                found.replace(written)
 
     def size(self, tree: exp.Expression) -> int:
         """How long `tree` is as a formula once every field it names is written out, which
@@ -804,17 +945,19 @@ class _View:
             raise _Skip(f"{what} is longer than {MAX_EXPANDED:,} characters once the fields "
                         f"and measures it reads are written out")
 
-    def filtered(self, tree: exp.Expression, cond: exp.Expression, what: str) -> exp.Expression:
-        """`tree` with the view's filter written into every aggregate. Raises _Skip when the
-        filter cannot be shown to reach all of it: an aggregate could be hidden in a function
-        the parser does not know, or a column is read outside every aggregate."""
+    def filtered(self, tree: exp.Expression, cond: exp.Expression, what: str,
+                 whose: str = FILTER) -> exp.Expression:
+        """`tree` with a filter written into every aggregate: the view's (`whose` FILTER), or
+        the one a measure puts on a measure it reads (OWN_FILTER). Raises _Skip when the filter
+        cannot be shown to reach all of it: an aggregate could be hidden in a function the
+        parser does not know, or a column is read outside every aggregate."""
         if tree.find(exp.Any, exp.All):
             raise _Skip(f"{what} uses ANY, SOME or ALL, which this reader does not recognise "
-                        f"as an aggregate: the view's filter cannot be written into it")
+                        f"as an aggregate: {whose} cannot be written into it")
         unknown = sorted({str(n.name).upper() for n in tree.find_all(exp.Anonymous)})
         if unknown:
-            raise _Skip(f"{what} calls {', '.join(unknown)}, which may aggregate: the view's "
-                        f"filter cannot be written into it")
+            raise _Skip(f"{what} calls {', '.join(unknown)}, which may aggregate: {whose} "
+                        f"cannot be written into it")
         # Checked before the filter is copied into each aggregate, for the same reason.
         self.room(tree, what, sum(1 for _ in tree.find_all(exp.AggFunc)) * (self.size(cond) + 16))
 
@@ -840,7 +983,7 @@ class _View:
                         if c.find_ancestor(exp.Filter) is None})
         if loose:
             raise _Skip(f"{what} reads {', '.join(f'`{c}`' for c in loose[:3])} outside every "
-                        f"aggregate this reader recognises, so the view's filter could not be "
+                        f"aggregate this reader recognises, so {whose} could not be "
                         f"applied to all of it")
         self.room(out, what)
         return out
@@ -1178,6 +1321,21 @@ def _read(src: pathlib.Path) -> dict[str, Any]:
         declared = []
     measures: list[dict] = []
     written_out = 0
+    # BY REFERENCE (see BY_REFERENCE_ENV). The view's own three-part name is what a statement
+    # reads, so it is only possible when the input carries one in plain identifiers.
+    view_name = _table(".".join(extra["three_part"])) if extra.get("three_part") else \
+        _table(extra.get("name"))
+    ref_on = by_reference()
+    ref_why = None
+    if ref_on and (view_name is None or view_name.count(".") != 2):
+        ref_why = "the input does not carry the view's catalog.schema.view name"
+    elif ref_on and VIEW_ROLE in view.roles:
+        ref_why = f"a join of the view is named `{VIEW_ROLE}`"
+    referenced: dict[str, str] = {}                   # measure (lower) -> why by reference
+    # measure (lower) -> every measure with a block it rests on, itself included:
+    # {measure (lower): (name, what its block does to a grouping or a filter)}
+    behaves: dict[str, dict[str, tuple[str, str]]] = {}
+    fallback = False                                  # by reference was wanted and not possible
     for item in declared:
         if not isinstance(item, dict):
             view.notes.append("a measure that is not a mapping is not read")
@@ -1188,10 +1346,84 @@ def _read(src: pathlib.Path) -> dict[str, Any]:
             view.notes.append(f"{exc}")
             continue
         what = f"measure {mname!r}"
+        if ref_on and ref_why and any(item.get(k) not in (None, [], {}, "")
+                                      for k in ("window", "partition")):
+            fallback = True
+        if ref_on and not ref_why:
+            block = next((k for k in ("window", "partition")
+                          if item.get(k) not in (None, [], {}, "")), None)
+            built_on = sorted(_measures_read(item.get("expr")) & set(referenced))
+            why = (f"a `{block}` measure" if block else
+                   f"built on MEASURE({built_on[0]}), which is carried by reference"
+                   if built_on else None)
+            if why:
+                quoted = _quoted(mname)
+                problem = (("shares its name with another measure"
+                            if mname.lower() in twice_measures else None)
+                           or ("has the name of a field" if mname.lower() in field_names
+                               else None)
+                           or (None if quoted else "has a name that cannot be written in SQL"))
+                if problem:
+                    view.notes.append(f"{what} is {why} and cannot be carried by reference "
+                                      f"({problem}); it is not read")
+                    view.unread.add(mname.lower())
+                    continue
+                referenced[mname.lower()] = why
+                notes_of = [{"name": "metric_view.by_reference", "value": why},
+                            {"name": "metric_view.expr", "value": str(item.get("expr"))}]
+                for k in ("window", "partition"):
+                    if item.get(k) not in (None, [], {}, ""):
+                        notes_of.append({"name": f"metric_view.{k}",
+                                         "value": json.dumps(item[k], sort_keys=True,
+                                                             default=str)})
+                # IN PLAIN WORDS, for the card's author: what a grouping or a filter does to
+                # this number. Its own block first, then each measure it is built on.
+                # A measure built on others names EACH measure with a block ONCE, however
+                # many paths lead to it, and measures that behave alike share one sentence.
+                own = _behaviour(item) if block else []
+                under: dict[str, tuple[str, str]] = {}
+                for dep in built_on:
+                    under.update(behaves.get(dep) or {})
+                does = list(own)
+                alike: dict[str, list[str]] = {}
+                for dep_name, dep_does in under.values():
+                    alike.setdefault(dep_does, []).append(dep_name)
+                for dep_does, names in alike.items():
+                    does.append(f"It reads {_listed(names)}, and for "
+                                f"{'those measures' if len(names) > 1 else 'that measure'}: "
+                                + dep_does)
+                behaves[mname.lower()] = ({mname.lower(): (mname, " ".join(own)), **under}
+                                          if own else under)
+                if does:
+                    notes_of.append({"name": "metric_view.behaviour", "value": " ".join(does)})
+                m = {"name": mname, "home_table": VIEW_ROLE,
+                     "formula": f"MEASURE({VIEW_ROLE}.{quoted})",
+                     "formula_language": "sql", "aggregation_at_use_site": False,
+                     "referable": False,
+                     # WHERE THE VIEW'S OWN DEFINITION TRAVELS: the measure's `tags`
+                     # (hints, never semantics; never read by a compiler).
+                     "tags": {"annotations": notes_of}}
+                if _said(item.get("comment")):
+                    m["description"] = _said(item.get("comment"))
+                words = _words(item, what, view.notes)
+                if words:
+                    m["synonyms"] = words
+                not_carried["formats"] += bool(item.get("format"))
+                measures.append(m)
+                continue
         try:
             if item.get("window") not in (None, [], {}, ""):
                 raise _Skip(f"{what} is a window measure: its frame is applied when the view "
                             f"is queried")
+            if item.get("partition") not in (None, [], {}, ""):
+                raise _Skip(f"{what} is a level of detail measure (`partition`): the grain "
+                            f"it is computed at is applied when the view is queried")
+            other = sorted(str(k) for k, v in item.items()
+                           if k not in MEASURE_WORDS and k not in ("window", "partition")
+                           and v not in (None, [], {}, ""))
+            if other:
+                raise _Skip(f"{what} has a `{other[0]}` this reader does not know, so it "
+                            f"cannot say what that does to the number")
             if mname.lower() in twice_measures:
                 raise _Skip(f"{what} shares its name with another measure")
             if mname.lower() in field_names:
@@ -1264,6 +1496,8 @@ def _read(src: pathlib.Path) -> dict[str, Any]:
         raise MetricViewError(f"{src}: the metric view declares no measure this reader reads"
                               + "".join(f"\n  {n}" for n in view.notes))
 
+    referenced = {k: v for k, v in referenced.items()
+                  if any(m["name"].lower() == k for m in measures)}
     keys = extra.get("primary_keys") or {}
     tables: list[dict] = []
     for role, r in view.roles.items():
@@ -1293,6 +1527,46 @@ def _read(src: pathlib.Path) -> dict[str, Any]:
         if pk:
             entry["primary_key"] = pk
         tables.append(entry)
+
+    if fallback:
+        view.notes.append(f"its window and level of detail measures are not carried by "
+                          f"reference, read from the view itself, because {ref_why}")
+    if referenced:
+        # THE VIEW ITSELF, as one more table of the model: a measure carried by reference is
+        # computed over it, and can be cut by every field the view lists, under the field's
+        # own name. A field is a column of the view whether or not this reader could write
+        # its expression out, so every named field is listed.
+        cat, sch, obj = view_name.split(".")
+        vcols, seen = [], set()
+        for item in fields:
+            fname = item.get("name") if isinstance(item, dict) else None
+            if not isinstance(fname, str) or not fname.strip():
+                continue
+            fname = fname.strip()
+            quoted = _quoted(fname)
+            if fname.lower() in twice_fields or fname.lower() in seen or quoted is None:
+                view.notes.append(f"field {fname!r} is not offered to the measures carried "
+                                  f"by reference (its name is used twice or cannot be "
+                                  f"written in SQL)")
+                continue
+            seen.add(fname.lower())
+            col = {"name": fname, "data_type": types.get(fname.lower()), "role": "dimension",
+                   "is_calculated": False, "source_column": quoted}
+            if _said(item.get("comment")):
+                col["description"] = _said(item.get("comment"))
+            vcols.append(col)
+        tables.append({
+            "name": view_name, "logical_name": VIEW_ROLE, "columns": vcols,
+            "source_lineage": {"connection": None, "database": cat, "schema": sch,
+                               "object": obj.lower(), "object_kind": "metric_view",
+                               "raw_expression": view_name, "published_datasource": None}})
+        view.notes.append(
+            f"{len(referenced)} measure(s) are carried by reference: MEASURE(<name>) over the "
+            f"view {view_name} itself, cut by the view's fields under their own names. The "
+            f"view's own expression, its window or partition block, and what that block does "
+            f"to a grouping or a filter in plain words (`metric_view.behaviour`) travel in the "
+            f"measure's tags, as text; the plain words also end the card's description: "
+            + ", ".join(sorted(m["name"] for m in measures if m["name"].lower() in referenced)))
 
     facts: dict[str, Any] = {
         "contract_version": "1.0", "vendor": VENDOR, "source_file": str(src),
