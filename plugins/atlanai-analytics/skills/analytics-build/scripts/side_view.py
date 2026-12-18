@@ -168,13 +168,47 @@ def waiting(run):
 
 # What a result that carries a moment tells the session.
 SHOW_FIRST = ('Show `show_first` now, before any other words or call: it is what the run has reached, as the chat shows '
-              'it. Pass each widget in it to `show_widget`, or print its lines as they are, and do what each of its '
-              '`side view` lines says.')
+              'it. Pass each widget in it to `show_widget`, or print its lines as they are, and do what `side_view` says '
+              '(each entry, when it is a list).')
+
+
+def lifted(result):
+    """A result as a command prints it: each `side view:` line out of `show_first`, into `side_view`. Inside the block
+    the relay says to show as it is, the instruction was shown too (Codex improve loop at aa79bcd8, turn 8: the
+    before-and-after card's show_first ended on 'side view: {"next": ...}')."""
+    if not isinstance(result, dict) or 'side view: ' not in str(result.get('show_first') or ''):
+        return result
+    kept, said = [], []
+    for line in str(result['show_first']).split('\n'):
+        if line.startswith('side view: '):
+            try:
+                view = json.loads(line[len('side view: '):])
+            except ValueError:
+                view = line[len('side view: '):]
+            if isinstance(view, dict) and isinstance(view.get('next'), str):
+                view['next'] = (view['next'].replace('Show the text above,', 'Show `show_first`,')
+                                .replace('Put the lines above,', "Put `show_first`'s lines,"))
+            said.append(view)
+        else:
+            kept.append(line)
+    out = {**result, 'show_first': '\n'.join(kept).strip()}
+    said = views(result) + said
+    out['side_view'] = said[0] if len(said) == 1 else said   # one moment's instruction, or each moment's in order
+    if not out['show_first']:
+        del out['show_first']
+    return out
 
 
 def handed(shown):
-    """The fields a result carries a drawn moment in: nothing when nothing was drawn."""
+    """The fields a result carries a drawn moment in: nothing when nothing was drawn. A command lifts its side-view
+    lines out of the block as it prints it (`lifted`)."""
     return {'show_first': shown, 'visual': SHOW_FIRST} if shown else {}
+
+
+def views(result):
+    """A result's side-view instructions, as a list."""
+    v = (result or {}).get('side_view')
+    return [v] if isinstance(v, dict) else list(v or []) if isinstance(v, list) else ([v] if v else [])
 
 
 def show_card(run, kind, data=None, *, questions_dir=None):

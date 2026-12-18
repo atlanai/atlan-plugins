@@ -429,7 +429,7 @@ class WarehouseRuleChange(unittest.TestCase):
     passed: version 2 was saved unchecked and its card read "14.8 → 14.8", the old check's number on both sides."""
 
     def setUp(self):
-        sys.path.insert(0, str(SCRIPTS.parents[1] / 'analytics-demo' / 'scripts'))
+        sys.path.insert(0, str(SCRIPTS.parents[1] / 'analytics-toolkit' / 'scripts'))
         from project import Project
         import context_contracts as mine
         self.tmp = tempfile.TemporaryDirectory()
@@ -464,32 +464,57 @@ class WarehouseRuleChange(unittest.TestCase):
         return self.run.read(self.run.context / 'metrics.json')[0]['definition']
 
     def test_the_change_waits_for_its_statement_to_run_then_shows_both_numbers(self):
-        import edit_metric
-        out = edit_metric.edit_metric(self.run, self.change)
+        from kit import metrics
+        out = metrics.edit_metric(self.run, self.change)
         self.assertEqual(out['status'], 'run_on_warehouse')
         self.assertIn('kind <> ', out['sql'])
         self.assertNotIn('show_first', out, 'no card before the new rule has run')
         self.assertEqual(self.definition()['version'], 2)
-        done = edit_metric.edit_metric(self.run, {'name': 'cost', 'result': {'columns': ['cost'], 'rows': [[20.0]]}})
+        done = metrics.edit_metric(self.run, {'name': 'cost', 'result': {'columns': ['cost'], 'rows': [[20.0]]}})
         self.assertEqual((done['status'], done['version']), ('ok', 2))
         self.assertIn('14.8', done['show_first'])
         self.assertIn('20', done['show_first'])
         self.assertFalse((self.run.root / 'edit-pending.json').exists())
 
     def test_a_statement_that_fails_on_the_warehouse_puts_the_old_rule_back(self):
-        import edit_metric
+        from kit import metrics
         from project import ProjectError
-        edit_metric.edit_metric(self.run, self.change)
+        metrics.edit_metric(self.run, self.change)
         with self.assertRaisesRegex(ProjectError, 'old rule stays'):
-            edit_metric.edit_metric(self.run, {'name': 'cost', 'result': {'error': 'Object SITE.WORK does not exist.'}})
+            metrics.edit_metric(self.run, {'name': 'cost', 'result': {'error': 'Object SITE.WORK does not exist.'}})
         self.assertEqual(self.definition()['version'], 1)
         self.assertIn("kind = 'rework'", self.definition()['source']['sql'])
 
+    def test_the_same_change_again_is_no_change_and_no_new_version(self):
+        # Validation of PR 270 at 4abe142f (2026-12-04), steps 40-44: a fix applied twice made version 4 of a metric
+        # whose definition was version 3's, and its card said "Definition changed" again.
+        from kit import metrics
+        same = {'name': 'cost', 'changes': [
+            {'path': 'source.sql', 'value': "(SELECT cost FROM site.work WHERE kind = 'rework')"},
+            {'path': 'description', 'value': 'Recorded cost.'}]}
+        out = metrics.edit_metric(self.run, same)
+        self.assertEqual((out['status'], out['version']), ('no_change', 1))
+        self.assertNotIn('show_first', out, 'no card: nothing changed')
+        self.assertEqual(self.definition()['version'], 1)
+        self.assertFalse((self.run.root.parent / 'metric-versions').exists(), 'no version kept for no change')
+        printed = subprocess.run([sys.executable, str(SCRIPTS.parents[1] / 'analytics-toolkit' / 'scripts' / 'toolkit.py'),
+                                  'metrics', 'edit', '--run-dir', str(self.run.root), '--evals', str(self.run.root.parent / 'ev'),
+                                  '--misses', 'q1', str(self._request(same))], capture_output=True, text=True)
+        got = json.loads(printed.stdout)
+        self.assertEqual(got['status'], 'no_change')
+        self.assertIn('next picked fix', got['next']['say'])
+        self.assertIn('test the same questions again', got['next']['say'])
+
+    def _request(self, body):
+        path = Path(self.tmp.name) / 'request.json'
+        path.write_text(json.dumps(body))
+        return path
+
     def test_a_result_with_no_change_waiting_is_refused(self):
-        import edit_metric
+        from kit import metrics
         from project import ProjectError
         with self.assertRaisesRegex(ProjectError, 'No rule change is waiting'):
-            edit_metric.edit_metric(self.run, {'name': 'cost', 'result': {'rows': [[1]]}})
+            metrics.edit_metric(self.run, {'name': 'cost', 'result': {'rows': [[1]]}})
 
 
 if __name__ == '__main__':

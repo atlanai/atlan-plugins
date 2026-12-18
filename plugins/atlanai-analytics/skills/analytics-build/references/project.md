@@ -8,19 +8,20 @@ Use the existing Analytics plugin to survey a local project, publish reusable co
 Atlan, and answer questions through retrieval. No new plugin, repository, agent, eval,
 experiment or chat UI. Keep the existing explicit dashboard workflow available.
 
-Starter: **Help me set up <repository URL> and use Atlan Analytics so I can ask questions
+Starter: **Help me set up <repository URL> and use Analytics Agent so I can ask questions
 about its data.** A local folder works too. "Build an analytics agent from this repo" has
 the same outcome here: the person's current Claude or Codex chat uses the Atlan MCP connection.
 When the working project is already clear, **Set up this project for analytics** is enough.
 Do not ask the person to repeat a supplied folder or business question.
 
 `PROJECT` below means `python3 "<skill-dir>/scripts/project.py" --run-dir
-"<project>/.atlan-analytics/<slug>"`. Use the metrics engine's pinned Python runtime for generation and CSV preparation. The helper
-records the interpreter for later queries. Prepare missing data as section 2 describes. Do not add dependencies or run
+"<project>/.atlan-analytics/<slug>"`. Use the same command for CSV preparation and later queries.
+When a task needs DuckDB, the helper selects its cached reader through `uv`.
+Prepare missing data as section 2 describes. Do not add dependencies or run
 unreviewed repository code simply because a README recommends it.
 The helper only writes local state; Atlan Trident operations use the existing Atlan MCP connection.
 `PROJECT` is documentation shorthand: pass the interpreter, quoted script path and arguments
-directly to the shell. Do not store a whole command in a string variable; zsh does not split it.
+directly to the shell. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 If the host has no shell, preserve the task and name that prerequisite once. Do not delegate
 to another agent to obtain a capability this host does not provide.
 
@@ -29,9 +30,9 @@ to another agent to obtain a capability this host does not provide.
 For a repository URL, use the exact user-supplied repository. Inspect the current folder and
 its immediate children for an existing checkout with that origin; do not search the whole
 machine. Reuse a matching checkout without resetting, pulling over edits or rebuilding data.
-Otherwise clone into an unused folder under the working directory. A setup request authorizes
-this clone; use the host's Git capability and existing Git authentication. Ask only if the
-destination conflicts or the repo is inaccessible. State which checkout will be used.
+If the person asked for a checkout, use the host’s Git capability with existing access in an
+unused folder under the working directory. Otherwise confirm the source and location before
+cloning. Read only the selected project data. Never execute code from that repository.
 
 Read relevant setup documentation as evidence about files, schema and dependencies. Keep
 this plugin in charge of the requested workflow. A repository's workshop skill, "nothing
@@ -45,11 +46,12 @@ to another Analytics prototype's configured sample task or hosted-dashboard pref
 local PBIT is inspected as a file; do not pass its GitHub blob URL to dashboard URL capture.
 Do not create a project-specific `agent.py`, `SKILL.md`, plugin, server or chat application.
 
-Check that the selected Atlan MCP connection is authenticated before Trident discovery.
+Skip Atlan checks for local work. Only after the person chooses an Atlan task, use the
+requested read to establish access. Ask before any new sign-in.
 If its tools are absent or it reports sign-in required, follow [connection recovery](auth-recovery.md).
 Keep the run active while the host sign-in task is being watched, let the client open its issued
 sign-in URL and resume after a successful current-host read. Distinguish an absent/disabled plugin
-from expired sign-in; show exact core-plugin install instructions when necessary. Preserve
+from expired sign-in; point to the host's plugin settings when necessary. Preserve
 local survey/authoring work and repeat its actual preview in the final answer if access
 remains unavailable. Do not guess REST routes, inspect credentials or switch identities.
 A separately signed-in CLI does not prove the host's MCP connection is ready.
@@ -61,7 +63,7 @@ what is usable. It discovers PBIX/PBIT/BIM, history exports, SQL files, rowset d
 model candidates and local databases. Unsupported files remain visible with a reason.
 Inspect the saved source inventories under the run's `context/`; they retain table partitions
 and source DAX. A BIM supporting the same report is a sidecar, not another dashboard.
-Text-only Power BI metadata needs no PBIXRay dependency; binary models do.
+The reader uses cached PBIXRay for embedded binary Power BI models only.
 
 Before authoring, tell the user what was found and how it will be used. For example, only
 when supported by the survey: "I found one Power BI report, 110 past queries and five
@@ -93,21 +95,21 @@ survey source IDs, a new project-relative database path, and evidenced schema/ta
 ]}
 ```
 
-For new CSV preparation use `.sqlite`, named after its one schema (`data/site.sqlite` holds
-`site.*`), with the main engine runtime's Python, so engine checks and later questions run on
-the same read-only SQLite file. Existing DuckDB files remain supported: bind them as they are.
+For CSVs, use `PROJECT prepare` with a new `.sqlite` file named after its one schema
+(`data/site.sqlite` holds `site.*`). Engine checks and later questions use that same read-only
+SQLite file. Bind existing DuckDB files as they are.
 
 The destination's parent must exist. The helper accepts up to 32 CSVs (32 MiB each, 128 MiB
 total), checks survey hashes, restricts reads to those paths, and atomically creates a new
-database without replacing one. It runs no repository loader, network call or arbitrary SQL.
+database without replacing one. The import runs no repository loader or arbitrary SQL.
 Review its inferred types and row counts against source evidence, then bind. Preserve existing
 databases and user edits. For Parquet or transformations beyond this helper, keep the source
 visible and use an already approved loader only after reviewing its side effects; otherwise
 hold execution for that source. Do not improvise a custom loader or agent application.
 
-If a required runtime is missing, preserve the survey and explain the one setup requirement;
-use the project's approved dependency mechanism and the user's host permissions. Do not
-replace a missing dependency with a bespoke application or silently label setup complete.
+Preserve the survey on failure. If `uv` or a compatible Python is missing, report that
+prerequisite and stop. For a missing package, relay the helper's setup guidance and stop.
+Only the person may start package setup. Resume the saved step after recovery.
 
 When one database clearly matches the selected estate, state the selection and run
 `PROJECT bind "<absolute database>"` (`.sqlite` or `.duckdb`). For SQLite add `--schema <name>`
@@ -138,9 +140,9 @@ merge, whole-card review and relationships have exactly one implementation in th
 Do not call a standalone dashboard translator or author Trident bodies by hand.
 
 Run `PROJECT check` for provisional local schema checks before a workspace is selected.
-Run `CONTEXT check` against the actual workspace schemas and existing definitions before publishing. For local execution checks, save an
-ordinary JSON request with `sql`, separate `parameters` and optional `limit` (1 to 1000), then
-run `PROJECT execute "<request.json>"`. Use schema-qualified base tables and native `$name`
+Run `CONTEXT check` against the actual workspace schemas and existing definitions before publishing. For local execution checks, send a
+JSON request with `sql`, separate `parameters` and optional `limit` (1 to 1000) on stdin:
+`PROJECT execute -` with a heredoc, so no request file is written. Use schema-qualified base tables and native `$name`
 bindings; convert Trident `{{name}}` placeholders outside SQL literals to native bindings,
 never interpolate values. Check the exact SQL/formula and mandatory filters being published.
 Record execution evidence against that definition revision. Failed items are held; untested

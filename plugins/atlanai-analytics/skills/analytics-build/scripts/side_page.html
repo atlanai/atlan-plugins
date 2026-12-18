@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Your agent · Atlan Analytics</title>
+<title>Your agent · Analytics Agent</title>
 <style>
 /* Design tokens from atlanai/design-system cba0d58 packages/tokens/generated/tokens.json (kit/tokens.css), only those this page uses. */
 :root { --bg-ai-subtle: #f6f5fe; --bg-brand-fill: #0968f6; --bg-brand-fill-hover: #0049b8; --bg-brand-hover: rgb(9 104 246 / 0.08); --bg-brand-muted: #d4e5fe; --bg-brand-subtle: #f5f9ff; --bg-canvas: #f7f7f7; --bg-muted: rgb(0 0 0 / 0.08); --bg-neutral-subtle: rgb(0 0 0 / 0.06); --bg-subtle: rgb(0 0 0 / 0.02); --bg-success-fill: #288034; --bg-success-muted: #e0fae0; --bg-success-subtle: #f6fef6; --bg-surface: #ffffff; --bg-surface-hover: rgb(0 0 0 / 0.06); --bg-surface-selected: rgb(0 0 0 / 0.08); --bg-warning-fill: #ffbd14; --bg-warning-subtle: #fffff5; --border-ai: #ad9efa; --border-card: rgb(0 0 0 / 0.09); --border-control: #e5e5e5; --border-default: #e5e5e5; --border-focus: #0968f6; --border-hover: #cccccc; --border-strong: #8f8f8f; --border-subtle: rgb(0 0 0 / 0.06); --border-warning: #ffe58a; --chart-muted: #adadad; --elevation-1: 0px 1px 2px 0px rgb(0 0 0 / 0.05), inset 0px -1px 0px 0px rgb(0 0 0 / 0.1); --icon-brand: #0968f6; --icon-default: #707070; --icon-disabled: #adadad; --icon-placeholder: #cccccc; --icon-success: #288034; --icon-warning: #855f00; --motion-ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1); --motion-ease-move: cubic-bezier(0.4, 0, 0.2, 1); --ring-brand: rgb(9 104 246 / 0.3); --text-ai: #3b1fc6; --text-brand: #0049b8; --text-brand-hover: #002a69; --text-default: #191919; --text-on-fill: #ffffff; --text-placeholder: #8f8f8f; --text-subtle: #636363; --text-success: #1f6c2a; --text-warning: #855f00; color-scheme: light; }
@@ -392,7 +392,7 @@ function offNote(S) {
   return `<div class="card empty">${ic('alert', 's')}<span><b>This page has stopped updating.</b> It shows the last update${t ? ', from ' + esc(t) : ''}, and refreshes on its own when it reconnects.</span></div>`;
 }
 function topBlock(S) {
-  const eb = 'Atlan Analytics · ' + (S.flow === 'demo' ? 'demo on made-up data' : 'your data') + (txt(S.firm) ? ' · ' + txt(S.firm) : '');
+  const eb = 'Analytics Agent · ' + (S.flow === 'demo' ? 'demo on made-up data' : 'your data') + (txt(S.firm) ? ' · ' + txt(S.firm) : '');
   // A demo names its agent ("Your job profit agent"); own data names its use case. With nothing to say under it, the
   // line says what the page holds.
   const head = txt(S.agent) ? 'Your ' + txt(S.agent) : txt(S.title) || 'Your agent';

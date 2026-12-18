@@ -548,7 +548,7 @@ def _config_of_run(args) -> str | int | None:
 def _find_or_ask_config() -> str | int:
     """./run.yml when it exists; otherwise the set-up interview at a terminal, or a refusal
     that lists its questions."""
-    from metrics_agent import setup as _setup  # noqa: PLC0415
+    from metrics_agent import interview as _setup  # noqa: PLC0415
 
     here = pathlib.Path("run.yml").resolve()
     if here.is_file():

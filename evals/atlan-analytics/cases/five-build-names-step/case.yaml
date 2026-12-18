@@ -3,7 +3,7 @@ name: five-build-names-step
 tags: [analytics, five, build, names]
 execution:
   prompt: |
-    Use Atlan Analytics to continue a fresh build of my own data from the completed inspection.
+    Use Analytics Agent to continue a fresh build of my own data from the completed inspection.
     Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
     Inspection read every source in ./reports: a Power BI report, its model and query history about
     shipping operations. Declared measures found: On-Time Delivery %, Avg Delay Hours, Late Shipments,

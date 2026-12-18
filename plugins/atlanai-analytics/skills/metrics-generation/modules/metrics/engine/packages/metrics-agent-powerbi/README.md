@@ -1,6 +1,6 @@
 # metrics-agent-powerbi
 
-The Power BI plug for [metrics engine](../../README.md). With this package installed, a run can
+The Power BI plug for [metrics engine](../../README.md). With this reader enabled, a run can
 fetch Power BI report and semantic-model definitions straight from Microsoft Fabric, signed in
 as your own service principal or as yourself. No Atlan tenant is involved.
 
@@ -14,15 +14,10 @@ The core's Power BI reader parses what it fetches. The extractor it runs
 (`pbi_definition_extract.py`) uses the Python standard library for REST transport. Certificate
 and managed-identity sign-in use the pinned official Azure Identity SDK.
 
-## Install
+## Runtime
 
-From a clone of the repository, after the core (packages are not published to a package index):
-
-```bash
-pip install -e .
-pip install -e packages/metrics-agent-powerbi
-metrics-agent plugs
-```
+The `powerbi` feature loads this bundled reader from the plugin. Its dependencies are
+pinned in the plugin's `uv.lock`.
 
 ## Signing in
 
@@ -68,17 +63,17 @@ asking, and an expired one fails by name. With no cached sign-in, no service pri
 token, it is refused by name before anything is fetched; it never waits for a device code
 nobody will see.
 
-## What it fetches: the richest route your rights allow
+## What it fetches
 
-You never say what kind of credential you hold. Whichever identity signed in, the fetch takes,
-item by item, the richest route that identity's rights allow, and falls back when one is
-refused:
+A report link selects only that report and its bound model. The extractor lists all items
+only for a whole workspace target. Use `--probe` only for a requested diagnostic. Full
+exports can include data rows. Ask before an export, scanner run or upstream model search.
 
 | Route | What it brings | Needs |
 |---|---|---|
 | `getDefinition` | the report (PBIR) and semantic-model (TMDL) definitions | Contributor or higher on the workspace (a Viewer is refused) |
-| `export` | a report the definition API refused, as its `.pbix` (a paginated report as its `.rdl`), read by the `.pbix` reader | build or download rights, and a report that allows download |
-| `scanner` | the admin scanner API's metadata (tables, columns, measures, expressions, lineage) for every workspace fetched from, saved under `scans/` | Power BI admin API access |
+| `export` with `--allow-report-export` | a report the definition API refused, as its `.pbix` (a paginated report as its `.rdl`), read by the `.pbix` reader | build or download rights, and a report that allows download |
+| `scanner` with `--admin-scan` | the admin scanner API's metadata (tables, columns, measures, expressions, lineage) for the selected whole workspaces, saved under `scans/` | Power BI admin API access |
 
 What no route could read is recorded with the reason, and the run goes on with what it got.
 When the scanner ran, the core's reader takes each model's and report's endorsement
@@ -90,14 +85,12 @@ How long the fetch waits is the run's policy (`fetch` in `agent_policy.yml`): on
 definition or scan job is waited for at most `max_operation_wait_seconds` (900), and a throttled
 call is retried after its `Retry-After` only up to `max_retry_after_seconds` (120). A longer
 wait fails that item by name (`OperationTimeout`, `RetryAfterOverCap`), never holds the run.
-The extract's `manifest.json` records how it signed in (`signIn`), what that identity could
-reach (`capabilities`), which route produced each item (`items[].route`) and what was not
+The extract's `manifest.json` records how it signed in (`signIn`), whether a diagnostic ran
+(`capabilities`), which route produced each item (`items[].route`) and what was not
 available and why (`unavailable`), including a composite model's upstream model this identity
-cannot see (`upstream_model_not_visible`). `metrics-agent setup --check run.yml` says which
-sign-in a run will use and what it can reach (the workspaces it can see, the identity's own role
-on each when it is assigned directly, and what that role allows; whether the admin API
-answers), without reading any content; for your own sign-in it probes once you have signed in,
-from the cached token.
+cannot see (`upstream_model_not_visible`). `metrics-agent setup --check run.yml` checks the target
+and available sign-in method locally. Only an explicit `--probe` diagnostic checks
+workspace visibility, roles and access to admin APIs.
 
 Each refusal is named by the code Fabric answers: `InvalidToken` (a token for another API, or
 expired: sign in again, never "no role"); `EntityNotFound` / `ItemNotFound` (not visible: no
@@ -112,7 +105,7 @@ with a manifest that says why, never a traceback.
 |---|---|
 | `targets` | report or workspace URLs or ids to fetch (a list) |
 | `workspace` | a workspace id or URL: every report in it |
-| `with_model` | also fetch the semantic model each report binds to, and the models a composite model reads by DirectQuery, up its chain (default `true`) |
+| `with_model` | fetch the bound model (default `true`). Searching visible workspaces for linked composite models requires a separate extraction with `--with-model --follow-upstream` |
 | `model` | optional: read only this one of the fetched semantic models; by default a run reads every model the fetch brought, one model each |
 | `bi` | an extract already on disk; nothing is fetched. An extract that holds one model a run could read is read as that model |
 | `sign_in` | a person's sign-in: `browser` (authorization code with PKCE, in your own browser; the default where a browser can open) or `device` (a code to enter on any device; the default over SSH, with no display, or with `PBI_PUBLIC_CLIENT_ID`) |

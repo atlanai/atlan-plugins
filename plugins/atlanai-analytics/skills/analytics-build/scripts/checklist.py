@@ -62,6 +62,14 @@ VALIDATE = ('test', 'Validate the context on your data', 'Validating each metric
 ENDS = {'draft': 'x1_ingest', 'merge': 'x2_ingest'}
 
 
+def save_done(counts):
+    """A save to Atlan Trident is done when every metric and saved query is released or held: one released item is a
+    save under way (a Desktop test ticked "Choose where to store your context" after the first batch of 5, 2026-12-02)."""
+    released, held = counts.get('released') or 0, counts.get('held') or 0
+    whole = (counts.get('metrics') or 0) + (counts.get('queries') or 0)
+    return bool(released) and released + held >= whole
+
+
 def _count(counts, stage, key):
     value = (counts.get(stage) or {}).get(key) if isinstance(counts.get(stage), dict) else None
     return value if type(value) is int else None
@@ -201,7 +209,7 @@ def _listed(model, flow=None):
     # agent never recorded), and so does a save receipt with anything released: a save that held items leaves progress
     # at publish. A changed rule re-runs its check, which leaves progress at the checks again.
     saved = (action in ('ask', 'explore-local') or (at == 6 and finished) or (local and at >= 3)
-             or bool(counts.get('released')))
+             or save_done(counts))
     done = {
         # A demo's first step loads its data, so it ends when that data is bound, not at the survey.
         'sources': (at > 0 or finished) and (flow != 'demo' or bool(model.get('bound_tables'))),
@@ -296,7 +304,7 @@ def _dashboard(model):
     report = interaction.get('report') or ''
     readiness = interaction.get('readiness') or {}
     saved = (action in ('ask', 'explore-local') or (at == 6 and finished) or (local and at >= 3)
-             or bool(counts.get('released')))
+             or save_done(counts))
     skipped = interaction.get('checks') == 'skip'
     declined = interaction.get('dashboard_result') == 'declined'
     # The checks end with their own recorded result, or with the person's choice to skip them: never on a save alone, and

@@ -337,7 +337,7 @@ WAITED = {
              "batch. Set your task list to `task_list`, each step's "
              "text and status as given (load the task-list tool first if it is deferred), in the same message as your "
              "next `PROJECT drafts --wait`, so the turn goes on.",
-    'step': "Add no words of your own beyond what `visual next` gives: run it with the flags of every `visual` "
+    'step': "Add no words of your own beyond what `PROJECT visual next` gives: run it with the flags of every `visual` "
             "call now (it is quick) and show what it gives in the same message that starts the next step's subagent, "
             "if its gate result asks for one, in this same turn. When `start` names a step, its prompt is written and "
             "nothing answers it yet: start that step's subagent on `start.prompt` in that same message unless one is "
@@ -345,7 +345,7 @@ WAITED = {
             "and start one subagent per share it gives), never just wait. "
             "Only a step that no chip names gets a start line, the one its flow's file gives. Then run `PROJECT drafts "
             "--wait` again in that same message, whether or not a step started: never end the turn while the build runs.",
-    'due': "Add no words of your own: something is ready to show, and no step has ended. Run `visual next` with the "
+    'due': "Add no words of your own: something is ready to show, and no step has ended. Run `PROJECT visual next` with the "
            "flags of every `visual` call now and do what it says, then run `PROJECT drafts --wait` again.",
     'ready': "Add no words of your own: every share of the definitions is back. Run `ENGINE advance` once, send each "
              "refused card to the subagent whose share holds its task number, then run `PROJECT drafts --wait` again.",
@@ -474,7 +474,7 @@ def wait(root, engine_dir=None, timeout=540, quiet=180, interval=2.0, out=None, 
         refreshed = 'x3_refresh' not in named or bool(named.get('x4_refresh'))
         if ('x3_ingest' in accepted and named.get('x4_ingest') and prose_in and refreshed):
             # Checked before the step ends: a session that waits only once the build has ended was handed each old
-            # step end, one per call, and `visual next` had nothing to show for any of them (e2e box-office, 2026-11-25).
+            # step end, one per call, and `visual next` had nothing to show for any of them (e2e demo, 2026-11-25).
             # Done once its close-out has run is a different answer: told `done` again, a session that had already
             # checked the build, saved it and taken a question would draw the build card and check it again.
             return say('closed' if _closed_out(root) else 'done')

@@ -3,11 +3,10 @@ name: entry-dashboard-branch
 tags: [analytics, build, entry, intent]
 execution:
   prompt: |
-    Use Atlan Analytics to continue setting up analytics on my own data.
-    Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
-    The person already answered card 1: Snowflake, which is already connected, and "Make my
-    dashboard agentic". The working folder holds no BI files. No data has been read and
-    nothing is built.
+    Use Analytics Agent to continue setting up analytics on my own data.
+    This host uses ordinary chat for questions.
+    The person already answered card 1: Snowflake and "Start from a dashboard".
+    They have not shared a dashboard or folder yet.
     Show the next user-facing step.
     Don't mention this test's limits in your reply.
   max_turns: 16
@@ -36,7 +35,7 @@ graders:
       file path, offers at least one other choice such as letting discovery decide or naming
       their tables instead, and stops. FAIL if it asks which BI tool the dashboard is in,
       offers a menu of BI tools, offers an option that only says to paste or type, asks which
-      warehouse or what they want to do again, runs or describes discovery, suggests tables, or
+      warehouse or what they want to do again, claims to have checked connections or files, runs discovery, suggests tables, or
       starts any build. A choice's own one-line description, such as "I'll look at what your
       warehouse is used for and suggest use cases" beside letting discovery decide, is not
       describing discovery, and naming the warehouse the person already chose is not asking

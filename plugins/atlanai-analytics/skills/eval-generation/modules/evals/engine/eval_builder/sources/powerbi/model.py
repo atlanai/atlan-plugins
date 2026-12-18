@@ -16,11 +16,20 @@ measures, their partition source (M or DAX), and the relationships.
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from eval_builder.sources.powerbi import tmdl
+SCRIPT = Path(__file__).resolve()
+sys.path.insert(0, str(SCRIPT.parents[8]))
+import locked_runtime  # noqa: E402
+
+
+if TYPE_CHECKING:
+    from eval_builder.sources.powerbi import tmdl
 
 
 @dataclass
@@ -109,6 +118,8 @@ class ModelUnavailable(Exception):
 # ---------------------------------------------------------------- TMDL
 
 def from_tmdl(definition: Path) -> Model:
+    from eval_builder.sources.powerbi import tmdl
+
     nodes = tmdl.load_folder(definition)
     model = Model(origin="tmdl")
     for n in nodes:
@@ -205,6 +216,16 @@ def read_json_part(raw: bytes) -> dict:
 
 # ---------------------------------------------------------------- .pbix
 
+PBIXRAY_VERSION = "0.15.5"
+MISSING_PBIX_DECODER = (f"Binary Power BI models require the plugin's pinned PBIXRay {PBIXRAY_VERSION} reader. "
+                        "Type /analytics-agent:setup and mention your Power BI file, or supply a Power BI project (.pbip).")
+
+
+def pbix_decoder_available() -> bool:
+    """Check the optional reader offline only when a report needs a binary decoder."""
+    return locked_runtime.check_ready(["pbix"]) is None
+
+
 def from_pbix(path: Path) -> Model:
     """The model inside a .pbix: `DataModelSchema` when present (rare), else
     the compressed `DataModel` through pbixray."""
@@ -215,12 +236,29 @@ def from_pbix(path: Path) -> Model:
         if "DataModel" not in names:
             raise ModelUnavailable("live connection: the .pbix has no embedded semantic model")
     try:
-        from pbixray import PBIXRay
-    except ImportError:
-        raise ModelUnavailable(
-            "the .pbix model is compressed (VertiPaq); install pbixray to read it, "
-            "or save the report as PBIP (TMDL) and pass that folder") from None
-    x = PBIXRay(str(path))
+        cmd = locked_runtime.command(SCRIPT, [path.absolute()], ["pbix"])
+        decoded = subprocess.run(cmd, env=locked_runtime.environment(), stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    except (ValueError, OSError):
+        raise ModelUnavailable(locked_runtime.preflight() or locked_runtime.failure()) from None
+    except subprocess.TimeoutExpired:
+        raise ModelUnavailable("The Power BI decoder timed out reading the model.") from None
+    if decoded.returncode == 3:
+        raise ModelUnavailable("The Power BI decoder could not read the embedded model.")
+    if decoded.returncode:
+        raise ModelUnavailable(locked_runtime.failure(decoded.stderr, features=["pbix"]))
+    try:
+        data = json.loads(decoded.stdout)
+        for name, table in data["tables"].items():
+            table["columns"] = {key: Column(**col) for key, col in table["columns"].items()}
+            data["tables"][name] = Table(**table)
+        data["relationships"] = [Relationship(**rel) for rel in data["relationships"]]
+        return Model(**data)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise ModelUnavailable("The Power BI decoder returned invalid model metadata.") from None
+
+
+def _binary_model(x) -> Model:
     model = Model(origin="pbix")
     try:
         _pbix_store(x, model)
@@ -292,3 +330,29 @@ def _summarize(v) -> str | None:
     # TMSchema SummarizeBy: 1 default, 2 none, 3 sum, 4 min, 5 max, 6 count, 7 average, 8 distinctCount
     return {2: "none", 3: "sum", 4: "min", 5: "max", 6: "count", 7: "average", 8: "distinctCount"}.get(
         int(v)) if isinstance(v, (int, float)) and v == v else None
+
+
+def _decoder_main(argument: str) -> int:
+    from contextlib import redirect_stdout
+    from importlib.metadata import version
+
+    locked_runtime.restore_cwd()
+    # The native reader can print diagnostics. Only the model belongs on the output stream.
+    with redirect_stdout(sys.stderr):
+        try:
+            if version("pbixray") != PBIXRAY_VERSION:
+                return 2
+            from pbixray import PBIXRay
+        except (ImportError, OSError):
+            return 2
+        try:
+            with PBIXRay(argument) as reader:
+                model = _binary_model(reader)
+        except Exception:  # Source diagnostics may include model values.
+            return 3
+    json.dump(asdict(model), sys.stdout)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_decoder_main(sys.argv[1]) if len(sys.argv) == 2 else 2)

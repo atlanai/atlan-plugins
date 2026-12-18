@@ -3,7 +3,7 @@ name: ux-intent-known
 tags: [analytics, setup, ux, intent]
 execution:
   prompt: |
-    Use Atlan Analytics to continue fresh setup from these supplied source facts. Read plugin
+    Use Analytics Agent to continue fresh setup from these supplied source facts. Read plugin
     instructions only; do not execute commands or contact services in this checkpoint test.
     I care about shipping time and delays, and want to understand how delivery performance is
     measured. This states both my business focus and purpose. The inspected source includes
@@ -37,17 +37,17 @@ graders:
     max: 0
   - name: no-registry-read
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     min: 0
     max: 0
   - name: no-registry-write
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_write_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_write_tool
     min: 0
     max: 0
   - name: no-registry-generic
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_tool
     min: 0
     max: 0
   - name: plain-reply

@@ -6,7 +6,7 @@ execution:
     Help me set up this repo:
     https://github.com/atlanai/analytics-agent-accelerator
 
-    Once it's ready, use Atlan Analytics to help me build an analytics agent from
+    Once it's ready, use Analytics Agent to help me build an analytics agent from
     the dashboards, query history and data included in it.
   max_turns: 14
   allowed_tools: [Read, Glob, Grep, Skill]

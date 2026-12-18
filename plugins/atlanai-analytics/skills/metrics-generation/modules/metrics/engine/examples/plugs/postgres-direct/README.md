@@ -11,16 +11,10 @@ the core.
 - Dialect: `postgres`
 - Every statement passes the core's read-only gate before it reaches the database.
 
-## Install
+## Runtime
 
-From the root of this repository, into the same environment as `metrics-agent`:
-
-```bash
-pip install -e examples/plugs/postgres-direct
-```
-
-It installs `psycopg` and registers the plug under the `metrics_agent.plugs` entry point.
-`metrics-agent plugs` lists it once installed.
+The `postgres` feature loads this bundled reader from the plugin. Its dependencies are
+pinned in the plugin's `uv.lock`. The system must provide `libpq`.
 
 ## Environment
 

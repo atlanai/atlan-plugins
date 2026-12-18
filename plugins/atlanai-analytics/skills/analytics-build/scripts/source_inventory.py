@@ -1,9 +1,23 @@
 """Bounded source detection. Detection is not a claim that a format was parsed."""
 from pathlib import Path
 import os
+import re
 
 SKIP = {'node_modules', 'venv', '__pycache__', 'dist', 'build', 'vendor'}
 SENSITIVE = ('credential', 'secret', 'password', 'token', 'keychain')
+# Keep the credential folders barred by Atlan's publish helper and local analytics profiles
+# out of setup even when a person starts inside one. A hidden worktree can still be a project.
+CREDENTIAL_DIRS = {'.ssh', '.aws', '.gnupg', '.kube', '.docker', '.azure', 'gcloud',
+                   '.snowflake', '.databricks', '.dbt'}
+
+
+def in_credential_folder(workspace):
+    # Match complete words in ancestors, so e.g. a project under "tokenization" is unaffected.
+    for part in workspace.parts:
+        name = part.lower()
+        if name in CREDENTIAL_DIRS or any(word.removesuffix('s') in SENSITIVE for word in re.split('[^a-z0-9]+', name)):
+            return True
+    return False
 
 
 def source_kind(path):
@@ -43,32 +57,57 @@ def source_kind(path):
     return None
 
 
-def discover(root, excluded=None, limit=5000, selected=None):
+def discover(root, excluded=None, limit=5000, selected=None, *, listing=False):
     paths, inspected = [], 0
     if selected:
         kind = source_kind(selected)
         return ([(selected, kind)] if kind else []), False
-    for directory, dirs, files in os.walk(root, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d not in SKIP
-                         and not _plugin_files(Path(directory), d)
-                         and not (Path(directory) / d).is_symlink()
-                         and not any(s in d.lower() for s in SENSITIVE)
-                         and (Path(directory) / d).resolve() != excluded)
+
+    incomplete = False
+
+    def skipped(_error):
+        nonlocal incomplete
+        incomplete = True
+
+    def include(directory, name):
+        child = directory / name
+        if name.startswith('.') or name in SKIP or any(s in name.lower() for s in SENSITIVE):
+            return False
+        if listing and name.lower() in CREDENTIAL_DIRS:
+            return False
+        try:
+            return not child.is_symlink() and not _plugin_files(directory, name) and child.resolve() != excluded
+        except OSError as exc:
+            # Testing for a plugin manifest can fail before os.walk enters a restricted folder.
+            if not listing:
+                raise
+            skipped(exc)
+            return False
+
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=skipped if listing else None):
+        dirs[:] = sorted(d for d in dirs if include(Path(directory), d))
         for name in sorted(files):
             inspected += 1
             if inspected > limit:
                 return paths, True
             path = Path(directory) / name
-            if name.startswith('.') or any(s in name.lower() for s in SENSITIVE) or path.is_symlink():
+            if name.startswith('.') or any(s in name.lower() for s in SENSITIVE):
                 continue
             kind = source_kind(path.relative_to(root))
-            # A Power BI fetch writes its own manifest.json beside the report: it is the fetch's record, not a model.
-            if kind == 'model_candidate' and name == 'manifest.json' and any(
-                    (Path(directory) / d).is_dir() for d in ('reports', 'semanticModels')):
-                continue
-            if kind and path.is_file():
-                paths.append((path, kind))
-    return paths, False
+            try:
+                if path.is_symlink():
+                    continue
+                # A Power BI fetch writes its own manifest.json beside the report, not a model.
+                if kind == 'model_candidate' and name == 'manifest.json' and any(
+                        (Path(directory) / d).is_dir() for d in ('reports', 'semanticModels')):
+                    continue
+                if kind and path.is_file():
+                    paths.append((path, kind))
+            except OSError as exc:
+                if not listing:
+                    raise
+                skipped(exc)
+    return paths, incomplete
 
 
 def _plugin_files(directory, name):
@@ -90,7 +129,7 @@ ROLES = {'powerbi': ('bi', 'Power BI report or model'), 'powerbi_project': ('bi'
          'duckdb': ('data', 'DuckDB database'), 'sqlite': ('data', 'SQLite database'),
          'data_file': ('data', 'data file')}
 ORDER = ('bi', 'history', 'data')
-# Where Atlan Analytics' own demo lives in a working folder: never part of a person's setup.
+# Where Analytics Agent's own demo lives in a working folder: never part of a person's setup.
 DEMO = ('atlan-analytics-demo', 'analytics-agent-accelerator')
 
 
@@ -100,16 +139,21 @@ def summarize(root, limit=5000, per_role=12):
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError('Select an existing folder to look in.')
-    paths, limited = discover(root, limit=limit)
+    paths, limited = discover(root, limit=limit, listing=True)
     groups = {role: [] for role in ORDER}
     demo = 0
     for path, kind in paths:
         if any(part in DEMO for part in path.relative_to(root).parts):
             demo += 1
             continue
+        try:
+            size = path.stat().st_size
+        except OSError:
+            limited = True
+            continue
         role, label = ROLES.get(kind, ('data', kind))
         groups[role].append({'path': path.relative_to(root).as_posix(), 'kind': kind, 'label': label,
-                             'size_bytes': path.stat().st_size})
+                             'size_bytes': size})
     return {'folder': str(root), 'limited': limited, 'created': False, 'remote_writes': False,
             'demo_files_skipped': demo,
             'counts': {role: len(items) for role, items in groups.items()},

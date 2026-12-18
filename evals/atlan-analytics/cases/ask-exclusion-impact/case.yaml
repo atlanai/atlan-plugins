@@ -3,7 +3,7 @@ name: ask-exclusion-impact
 tags: [analytics, reliability, ask]
 execution:
   prompt: |
-    Use Atlan Analytics Ask to finish this answer from the fresh read-only results already
+    Use Analytics Agent Ask to finish this answer from the fresh read-only results already
     obtained in this turn. This is an answer-writing checkpoint, not a request to rerun tools.
     The released Order Margin metric is revenue minus labour minus materials, excluding
     cancelled orders. Source receipt: metric_example, release_example, latest.

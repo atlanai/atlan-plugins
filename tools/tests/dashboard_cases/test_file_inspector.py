@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 spec=importlib.util.spec_from_file_location('file_inspector',Path(__file__).resolve().parents[3]/'plugins/atlanai-analytics/skills/analytics-build/scripts/dashboard_runtime/scripts/inspect_powerbi.py')
@@ -30,10 +31,93 @@ class FileInventory(unittest.TestCase):
             with zipfile.ZipFile(path,'w') as archive:
                 archive.writestr('DataModel',b'opaque')
                 archive.writestr('Report/Layout','{"sections":[]}')
-            result=module.inspect(path)
+            with mock.patch.object(module.locked_runtime.shutil, 'which', return_value=None), \
+                    mock.patch.object(module.subprocess, 'run', side_effect=AssertionError('unexpected decoder')):
+                result=module.inspect(path)
+            self.assertEqual(result['binary_status'], 'launcher_missing')
             self.assertFalse(result['model_metadata_available'])
             self.assertEqual(result['counts']['measures'],0)
-            self.assertIn('bulk',result['next_step'])
+            self.assertIsNone(result['decoder'])
+            self.assertIn('uv on PATH', result['next_step'])
+
+    def test_only_binary_input_uses_the_locked_reader(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'example report.pbix'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('DataModel', b'binary marker')
+            with mock.patch.object(module.locked_runtime.shutil, 'which', return_value='/usr/bin/uv'), \
+                    mock.patch.object(module.subprocess, 'run', return_value=module.subprocess.CompletedProcess(
+                        [], 2, stderr='private index error')) as run:
+                result = module.inspect(path)
+                command = run.call_args.args[0]
+                self.assertIn('--offline', command)
+                self.assertEqual(command[command.index('--extra') + 1], 'pbix')
+                self.assertIn(str(path.absolute()), command)
+                self.assertEqual(result['binary_status'], 'runtime_start_failed')
+                self.assertNotIn('private index', json.dumps(result))
+                self.assertIsNone(result['decoder'])
+                self.assertEqual(result['next_step'], module.locked_runtime.failure())
+                with zipfile.ZipFile(path, 'a') as archive:
+                    archive.writestr('DataModelSchema', json.dumps({'model': {'tables': []}}))
+                self.assertTrue(module.inspect(path)['model_metadata_available'])
+                run.assert_called_once()
+
+    def test_uncached_binary_reader_keeps_pages_and_points_to_setup_without_retry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'example report.pbix'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('DataModel', b'binary marker')
+                archive.writestr('Report/Layout', '{"sections":[{"name":"Overview"}]}')
+            failed = module.subprocess.CompletedProcess([], 1, stderr='Network connectivity is disabled: private index')
+            with mock.patch.object(module.locked_runtime.shutil, 'which', return_value='/usr/bin/uv'), \
+                    mock.patch.object(module.subprocess, 'run', return_value=failed) as run:
+                result = module.inspect(path)
+            run.assert_called_once()
+            self.assertIn('--offline', run.call_args.args[0])
+            self.assertEqual(result['binary_status'], 'runtime_network')
+            self.assertIn('Power BI files (.pbix). Type /analytics-agent:setup,', result['next_step'])
+            self.assertNotIn('private index', json.dumps(result))
+            self.assertEqual(result['pages'][0]['name'], 'Overview')
+            self.assertFalse(result['model_metadata_available'])
+
+    def test_incomplete_bundle_never_launches_a_decoder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'report.pbix'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('DataModel', b'binary marker')
+            with mock.patch.object(module.locked_runtime.shutil, 'which', return_value='/usr/bin/uv'), \
+                    mock.patch.object(module.locked_runtime, 'ROOT', Path(folder)), \
+                    mock.patch.object(module.subprocess, 'run', side_effect=AssertionError('unexpected process')):
+                result = module.inspect(path)
+            self.assertEqual(result['binary_status'], 'project_incomplete')
+            self.assertIsNone(result['decoder'])
+            self.assertIn('Refresh the plugin', result['next_step'])
+
+    def test_corrupt_embedded_and_absent_models_are_not_text_models(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'report.pbix'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('Report/Layout', '{"sections":[{"name":"Overview"}]}')
+            live = module.inspect(path)
+            self.assertIsNone(live['decoder'])
+            self.assertIsNone(live['binary_status'])
+            self.assertIn('linked semantic model', live['next_step'])
+            with zipfile.ZipFile(path, 'a') as archive:
+                archive.writestr('DataModel', b'corrupt')
+            with mock.patch.object(module, 'binary_metadata', return_value=(None, 'binary_decode_failed')):
+                corrupt = module.inspect(path, locked=True)
+            self.assertIsNone(corrupt['decoder'])
+            self.assertEqual(corrupt['binary_status'], 'binary_decode_failed')
+            self.assertIn('fresh Power BI export', corrupt['next_step'])
+            self.assertEqual(corrupt['pages'], live['pages'])
+
+    def test_decoder_timeout_is_distinct_from_missing_uv(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'report.pbix'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('DataModel', b'binary marker')
+            with mock.patch.object(module, 'locked_inventory', side_effect=module.subprocess.TimeoutExpired([], 110)):
+                self.assertEqual(module.inspect(path)['binary_status'], 'binary_decode_timeout')
 
     def test_pbir_pages_and_filters_are_read_without_external_resources(self):
         with tempfile.TemporaryDirectory() as folder:

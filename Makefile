@@ -23,11 +23,13 @@ lint:
 test:
 	$(PYTHON) -m unittest discover -s tools/tests -q
 
-# Explicit integration check: set up the isolated module once, then test without network.
-# The ordinary check target runs its source/projection tests without installing dependencies.
+# The optional integration target prepares the suite's wheels once, then runs offline.
+# Set UV_OFFLINE=1 to require a populated cache even during this test-only preparation.
 test-metrics-runtime:
 	test -n "$(METRICS_RUNTIME)"
-	ANALYTICS_METRICS_RUNTIME="$(METRICS_RUNTIME)" $(PYTHON) -m unittest tools.tests.test_metrics_module tools.tests.test_snowflake_history tools.tests.test_databricks_module tools.tests.test_connector_connectivity -q
+	$(PYTHON) tools/tests/analytics_runtime.py
+	UV_OFFLINE=1 $(PYTHON) plugins/atlanai-analytics/skills/metrics-generation/scripts/analytics_agent.py metrics --runtime "$(METRICS_RUNTIME)" setup
+	UV_OFFLINE=1 ANALYTICS_METRICS_RUNTIME="$(METRICS_RUNTIME)" $(PYTHON) -m unittest tools.tests.test_metrics_module tools.tests.test_snowflake_history tools.tests.test_databricks_module tools.tests.test_connector_connectivity -q
 
 # The skills as an Agent Skills discovery index, for a website to serve at /.well-known/agent-skills/.
 site:
@@ -62,6 +64,6 @@ EVAL_ARGS ?= --runs 2 -j 4
 eval:
 	$(PYTHON) evals/atlan/run.py -- $(EVAL_ARGS)
 
-# The same for the atlanai-analytics plugin: routing, isolation, publishing and propose behaviour.
+# The same for the analytics-agent plugin: routing, isolation, publishing and propose behaviour.
 eval-analytics:
 	$(PYTHON) evals/atlan-analytics/run.py -- $(EVAL_ARGS)

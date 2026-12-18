@@ -1,5 +1,5 @@
 """The gateway emulator's 2.21.0 surfaces (evals/atlan/emulator/atlan_emulator.py), driven in process:
-batch reads, direct `registry__` calls, the `gateway` block, disabled servers, the richer registry
+batch reads, direct `registry__` calls, the `gateway` block, disabled servers, the richer Atlan Trident
 reads, the publish version conflict and the absent `withdraw_release`. No subprocess, no network."""
 import importlib.util
 import json
@@ -29,6 +29,33 @@ def call(module, name: str, arguments: dict) -> tuple[dict, dict]:
         return reply["result"], json.loads(text)
     except json.JSONDecodeError:
         return reply["result"], text
+
+
+class WarehouseCheckTest(unittest.TestCase):
+    def test_only_opted_in_analytics_cases_see_the_single_statement_fixture(self) -> None:
+        name = "warehouse_east__query_sql"
+        args = {"name": name, "arguments": {"sql": "SELECT 1"}, "rationale": "I am checking Warehouse East."}
+        for settings in ({}, {"ATLAN_EMULATOR_ANALYTICS": "1"}, {"ATLAN_EMULATOR_WAREHOUSE_CHECK": "1"}):
+            with self.subTest(settings=settings):
+                em = load(**settings)
+                self.assertNotIn(name, [t["name"] for t in em.served_tools()])
+                _, body = call(em, "mcp__call_read_tool", args)
+                self.assertEqual(body["code"], "tool_unavailable")
+
+        em = load(ATLAN_EMULATOR_ANALYTICS="1", ATLAN_EMULATOR_WAREHOUSE_CHECK="1")
+        _, search = call(em, "mcp__search_tools", {"query": "read-only SQL query on Databricks",
+                                                    "objective": "Check Warehouse East."})
+        tool = search["tools"][0]
+        self.assertEqual((tool["name"], tool["run_with"]), (name, "mcp__call_read_tool"))
+        args["session_id"] = search["session_id"]
+        result, body = call(em, tool["run_with"], args)
+        self.assertFalse(result["isError"], body)
+        self.assertEqual(body["rows"], [[1]])
+        for other in ({}, {"sql": "SELECT 2"}, {"sql": "SELECT 1", "warehouse": "West"}, {"sql": "SELECT 1; SELECT 2"}):
+            with self.subTest(arguments=other):
+                result, body = call(em, tool["run_with"], args | {"arguments": other})
+                self.assertTrue(result["isError"], body)
+                self.assertEqual(body["code"], "invalid_arguments")
 
 
 class BatchReadsTest(unittest.TestCase):
@@ -255,7 +282,7 @@ class WithdrawReleaseTest(unittest.TestCase):
 
 
 class RegistryToolCoverageTest(unittest.TestCase):
-    """The registry tools the skills name beyond the first set: several files in one read, a bulk
+    """The Trident tools the skills name beyond the first set: several files in one read, a bulk
     create, an edge, a create with its edge, and a scan run again."""
 
     def setUp(self) -> None:
@@ -517,7 +544,7 @@ if __name__ == "__main__":
 
 
 class OwnerTransferTest(unittest.TestCase):
-    """`registry__list_users` and an owner-moving `registry__patch_artifact`, held to the registry's
+    """`registry__list_users` and an owner-moving `registry__patch_artifact`, held to Trident's
     rule: the current owner or a workspace admin may move it, an artifact with no owner takes one
     only from an admin, the new owner is a person in the directory, and `if_match` fences it."""
 

@@ -7,7 +7,7 @@ Use [the metrics engine](../metrics-engine.md) for every source. A declared mode
 measures and restrictions; history adds observed questions, dimensions and missing measures.
 The engine reconciles both through the same proposal, merge, card and relationship gates.
 
-- **Semantic and BI models:** discover installed readers and use their input contracts. Feed
+- **Semantic and BI models:** discover enabled readers and use their input contracts. Feed
   original Power BI PBIT/PBIX, BIM or PBIP/TMDL and Tableau files when supported. Preserve model,
   report filters, security, lineage and physical mappings. Detection is not parser support.
   An unsupported reader or formula is a named hold, never a switch to manual card generation.

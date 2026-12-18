@@ -1,0 +1,526 @@
+{
+ "columns": [
+  {
+   "schema": "tix",
+   "table": "artists",
+   "column": "artist_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "artists",
+   "column": "artist_name",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "artists",
+   "column": "genre",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "artists",
+   "column": "home_town",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "customer_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "full_name",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "email",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "phone",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "date_of_birth",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "home_city",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "signup_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "marketing_opt_in",
+   "type": "INTEGER"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "account_status",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "customers",
+   "column": "flagged_on",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "event_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "event_name",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "artist_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "venue_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "event_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "on_sale_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "capacity",
+   "type": "INTEGER"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "high_demand",
+   "type": "INTEGER"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "status",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "status_changed_on",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "original_event_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "events",
+   "column": "weather",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "fee_schedule",
+   "column": "fee_code",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "fee_schedule",
+   "column": "fee_name",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "fee_schedule",
+   "column": "applies_to",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "fee_schedule",
+   "column": "basis",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "fee_schedule",
+   "column": "rate",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "fee_schedule",
+   "column": "effective_from",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "fee_schedule",
+   "column": "effective_to",
+   "type": "INTEGER"
+  },
+  {
+   "schema": "tix",
+   "table": "fee_schedule",
+   "column": "paid_to",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "fee_schedule",
+   "column": "description",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "orders",
+   "column": "order_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "orders",
+   "column": "customer_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "orders",
+   "column": "event_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "orders",
+   "column": "order_ts",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "orders",
+   "column": "channel",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "orders",
+   "column": "delivery_method",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "orders",
+   "column": "order_processing_fee",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "orders",
+   "column": "delivery_fee",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "orders",
+   "column": "status",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "payments",
+   "column": "payment_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "payments",
+   "column": "order_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "payments",
+   "column": "paid_at",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "payments",
+   "column": "method",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "payments",
+   "column": "card_brand",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "payments",
+   "column": "card_last4",
+   "type": "INTEGER"
+  },
+  {
+   "schema": "tix",
+   "table": "payments",
+   "column": "card_fingerprint",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "payments",
+   "column": "device_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "payments",
+   "column": "amount",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "refunds",
+   "column": "refund_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "refunds",
+   "column": "order_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "refunds",
+   "column": "refund_ts",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "refunds",
+   "column": "reason",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "refunds",
+   "column": "face_refunded",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "refunds",
+   "column": "service_fee_refunded",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "refunds",
+   "column": "facility_fee_refunded",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "refunds",
+   "column": "demand_fee_refunded",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "refunds",
+   "column": "order_fees_refunded",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "scans",
+   "column": "scan_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "scans",
+   "column": "ticket_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "scans",
+   "column": "event_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "scans",
+   "column": "scanned_at",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "scans",
+   "column": "gate",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "scans",
+   "column": "result",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "ticket_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "order_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "event_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "ticket_type",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "resale_of_ticket_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "tier",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "is_comp",
+   "type": "INTEGER"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "face_value",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "resale_price",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "service_fee",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "facility_fee",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "demand_fee",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "tickets",
+   "column": "seller_fee",
+   "type": "REAL"
+  },
+  {
+   "schema": "tix",
+   "table": "venues",
+   "column": "venue_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "venues",
+   "column": "venue_name",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "venues",
+   "column": "city",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "venues",
+   "column": "venue_type",
+   "type": "TEXT"
+  },
+  {
+   "schema": "tix",
+   "table": "venues",
+   "column": "capacity",
+   "type": "INTEGER"
+  },
+  {
+   "schema": "tix",
+   "table": "venues",
+   "column": "opened_year",
+   "type": "INTEGER"
+  }
+ ]
+}

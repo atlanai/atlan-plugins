@@ -182,7 +182,7 @@ class SQLiteRunner:
         self._engine.connect()
 
     def _two_parts(self, sql: str) -> str:
-        """The engine names a table here DB.SCHEMA.TABLE, the file both (`tix.tix.events`, `qualify_table`), and cards
+        """The engine names a table here DB.SCHEMA.TABLE, the file both (`site.site.projects`, `qualify_table`), and cards
         are written from those names; SQLite reads two parts at most, so the doubled name is read as the table it names.
         Text inside quotes is left as it is."""
         s = re.escape(self.schema)
@@ -244,7 +244,7 @@ class LocalFiles:
         """`name` as DB.SCHEMA.TABLE in this plug's database. A SQLite file is attached under
         its name, so a table is named in two parts (`site.projects`) and the file is both its
         database and its schema (`site.site.projects`); a reader that also records the file
-        (`tix.sqlite.tix.events`) adds nothing a statement can name."""
+        (`site.sqlite.site.projects`) adds nothing a statement can name."""
         database = settings.get("database") or os.environ.get("METRICS_AGENT_WAREHOUSE_DSN") or ""
         parts = str(name).split(".")
         if pathlib.Path(str(database)).suffix.lower() in SQLITE_SUFFIXES and len(parts) >= 2:

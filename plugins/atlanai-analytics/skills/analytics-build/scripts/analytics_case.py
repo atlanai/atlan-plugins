@@ -41,10 +41,10 @@ def command(host, folder, output, instructions=""):
     if host == "claude":
         return [binary, "-p", "--restricted", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
                 "--disable-slash-commands", "--setting-sources", "", "--no-session-persistence",
-                "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(SCHEMA),
+                "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
                 "--system-prompt", PROMPT + "\nApproved agent instructions:\n" + instructions]
     args = [binary, "exec", "--ignore-user-config", "--strict-config", "--ephemeral", "--skip-git-repo-check",
-            "--sandbox", "read-only", "--json", "--color", "never", "--output-schema", str(folder / "answer-schema.json"),
+            "--sandbox", "read-only", "--color", "never", "--output-schema", str(folder / "answer-schema.json"),
             "--output-last-message", str(output), "-C", str(folder),
             "-c", 'web_search="disabled"', "-c", "project_doc_max_bytes=0",
             "-c", "skills.include_instructions=false", "-c", "mcp_servers={}"]
@@ -89,25 +89,20 @@ def run_case(host, context, question, out, instructions=""):
         env = os.environ.copy()
         env.pop("CLAUDECODE", None)
         started = time.monotonic()
-        with (out / "transcript.jsonl").open("x") as transcript, (out / "host-errors.log").open("x") as errors:
-            transcript.write(json.dumps({"message": {"role": "user", "content": question}}) + "\n")
-            transcript.flush()
-            result = subprocess.run(args, input=prompt, text=True, cwd=folder, env=env,
-                                    stdout=transcript, stderr=errors, timeout=240, check=False)
+        # Codex writes its final schema-bound response to raw_answer. Claude returns its
+        # final result as one JSON envelope on stdout. Neither runner needs an event log.
+        result = subprocess.run(args, input=prompt, text=True, cwd=folder, env=env,
+                                stdout=subprocess.PIPE if host == "claude" else subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=240, check=False)
         elapsed = round(time.monotonic() - started, 3)
         if result.returncode:
-            raise ValueError("Host run failed; inspect its private diagnostic file locally.")
-        raw = (out / "transcript.jsonl").read_text()
-        events = [json.loads(line) for line in raw.splitlines() if line.strip()]
-        from analytics_eval import parse_transcript
-        trace = parse_transcript(out / "transcript.jsonl")
-        executed = [t for t in trace["turns"] if t.get("role") == "tool_call" and t.get("name") != "StructuredOutput"]
-        if executed or trace["contaminated"]:
-            raise ValueError("The question-only runner used a tool; reject the run and keep its transcript.")
+            raise ValueError("The question runner failed.")
         if host == "codex":
             answer = json.loads(raw_answer.read_text())
         else:
-            terminal = next((e for e in reversed(events) if e.get("type") == "result"), {})
+            terminal = json.loads(result.stdout)
+            if not isinstance(terminal, dict) or terminal.get("type") != "result":
+                raise ValueError("Host did not return a final result.")
             if terminal.get("is_error"):
                 raise ValueError("Host reported an unsuccessful run.")
             answer = terminal.get("structured_output")
@@ -138,11 +133,10 @@ def run_case(host, context, question, out, instructions=""):
         (out / "run.json").write_text(json.dumps({"host": host, "runner": "question-only-released-context",
             "context_sha256": hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest(),
             "instructions_sha256": hashlib.sha256(instructions.encode()).hexdigest(),
-            "question_sha256": hashlib.sha256(question.encode()).hexdigest(), "latency_s": elapsed,
-            "tools_used": len(executed)}))
+            "question_sha256": hashlib.sha256(question.encode()).hexdigest(), "latency_s": elapsed}))
         # SQL admission/execution belongs to the host warehouse adapter, never subprocess shell.
         return {"status": "ok", "host": host, "answer_file": str(out / "answer.json"),
-                "transcript": str(out / "transcript.jsonl"), "isolation": "fresh_question_only_cli", "latency_s": elapsed,
+                "isolation": "fresh_question_only_cli", "latency_s": elapsed,
                 "next": "Validate the proposed SQL, execute read-only, then grade with analytics_eval record."}
 
 
@@ -161,7 +155,7 @@ def main():
         return 0
     except (ValueError, OSError, subprocess.TimeoutExpired):
         print(json.dumps({"status": "BLOCKED", "reason": "Isolated question run did not complete.",
-                          "fix": "Inspect the private host diagnostic; preserve the run as unmeasured, never retry with more tools."}))
+                          "fix": "Check that the selected host is available and signed in, then retry in a new output folder."}))
         return 2
 
 

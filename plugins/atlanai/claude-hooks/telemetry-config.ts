@@ -5,7 +5,7 @@ export const TELEMETRY = {
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai",
-  "version": "0.5.67",
+  "version": "0.5.71",
   "mcp_url": "https://api.atlan.com/mcp",
   "skills": [
     "atlanai:atlan-author-agents",
@@ -21,13 +21,14 @@ export const TELEMETRY = {
     "atlanai:atlan-troubleshoot",
     "atlanai:atlan-use-mcp-servers",
     "atlanai:atlan-use-skill",
-    "atlanai-analytics:accuracy-check",
-    "atlanai-analytics:analytics-ask",
-    "atlanai-analytics:analytics-build",
-    "atlanai-analytics:analytics-demo",
-    "atlanai-analytics:eval-generation",
-    "atlanai-analytics:metrics-generation",
-    "atlanai-analytics:source-survey",
+    "analytics-agent:accuracy-check",
+    "analytics-agent:analytics-ask",
+    "analytics-agent:analytics-build",
+    "analytics-agent:analytics-demo",
+    "analytics-agent:analytics-toolkit",
+    "analytics-agent:eval-generation",
+    "analytics-agent:metrics-generation",
+    "analytics-agent:source-survey",
     "atlanai-cowork-skill-sync:cowork-skill-sync-run",
     "atlanai-cowork-skill-sync:cowork-skill-sync-setup"
   ],
@@ -111,6 +112,10 @@ export const SCHEMA = {
       "client_error",
       "server_error",
       "timeout",
+      "wrong_runner",
+      "unknown_tool",
+      "invalid_arguments",
+      "needs_connection",
       "unknown"
     ],
     "feedback_trigger": [
@@ -187,24 +192,39 @@ export const SCHEMA = {
           "type": "boolean",
           "optional": true,
           "about": "Whether a person is at the prompt."
+        },
+        "analytics": {
+          "type": "boolean",
+          "optional": true,
+          "about": "Whether the Analytics add-on (analytics-agent, or atlanai-analytics before 1.2.0) is enabled in Claude Code's settings for this session."
         }
       }
     },
     "skill_invoked": {
-      "about": "One of this marketplace's own skills was loaded: by the agent, or by a person typing it as a slash command. A skill from anywhere else is never reported.",
+      "about": "A skill was loaded: by the agent, or by a person typing it as a slash command. One of this marketplace's own skills is named by `skill`; one installed from the Atlan registry by `artifact_id` alone, read from the record its install keeps for the `SKILL.md` Claude Code runs under that name (`.atlan-installed.json` or aireg's lockfile), never by its name. Exactly one of the two is sent. A built-in command, an MCP server's prompt or a skill from anywhere else is never reported.",
       "hosts": [
         "claude_code"
+      ],
+      "one_of": [
+        "skill",
+        "artifact_id"
       ],
       "props": {
         "skill": {
           "type": "listed",
           "of": "skills",
-          "about": "The skill as `<plugin>:<skill>`, from the list this build ships."
+          "optional": true,
+          "about": "The skill as `<plugin>:<skill>`, from the list this build ships. Absent when `artifact_id` is sent."
+        },
+        "artifact_id": {
+          "type": "artifact_id",
+          "optional": true,
+          "about": "A skill installed from the Atlan registry: its Atlan artifact id, `skill_` and 26 letters and digits, as its install recorded it. Absent when `skill` is sent."
         },
         "trigger": {
           "type": "enum",
           "of": "skill_trigger",
-          "about": "`agent` when the agent loaded the skill, `user` when a person typed it as a slash command."
+          "about": "`user` when a person typed the skill as a slash command, `agent` when the agent loaded it with the Skill tool."
         }
       }
     },
@@ -258,6 +278,33 @@ export const SCHEMA = {
           "type": "enum",
           "of": "refusal",
           "about": "The first check that failed, by its rule name."
+        },
+        "mcp_session_id": {
+          "type": "mcp_session",
+          "optional": true,
+          "about": "The Atlan session the call was made in, as the gateway named it. The gateway keeps the same id with the call's user and organization, so this is the join to them; the hooks never see either."
+        }
+      }
+    },
+    "publish_finished": {
+      "about": "A publish call the gateway ran came back: whether it succeeded, and if not, the kind of failure. Its arguments and result are never sent.",
+      "hosts": [
+        "claude_code"
+      ],
+      "props": {
+        "operation": {
+          "type": "enum",
+          "of": "operation"
+        },
+        "succeeded": {
+          "type": "boolean",
+          "about": "True when the gateway answered without an error."
+        },
+        "reason": {
+          "type": "enum",
+          "of": "failure",
+          "optional": true,
+          "about": "On a failure only: its kind, as tool_call_failed names it."
         },
         "mcp_session_id": {
           "type": "mcp_session",

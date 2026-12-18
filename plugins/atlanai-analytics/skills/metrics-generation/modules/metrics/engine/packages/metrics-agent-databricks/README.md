@@ -4,8 +4,8 @@ The maintained `databricks-direct` plug reads native query history and Unity Cat
 metadata and verifies SQL through the existing read-only socket. Custody is `customer`.
 The package also registers the `databricks-metric-view` BI reader: see
 [Metric views](#metric-views).
-The optional `databricks` runtime feature installs this package. The older SQL-only example
-remains separate; do not install both distributions into the same runtime.
+The `databricks` feature loads this bundled connector. Its dependencies are pinned in the
+plugin's `uv.lock`.
 
 ## Connection and sign-in
 

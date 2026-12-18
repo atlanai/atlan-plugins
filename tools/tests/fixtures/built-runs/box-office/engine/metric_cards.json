@@ -1,0 +1,47 @@
+{
+ "metrics": [
+  {
+   "metric_ref": "net-fee-revenue",
+   "display_name": "Net Fee Revenue",
+   "description": ""
+  },
+  {
+   "metric_ref": "gross-sales",
+   "display_name": "Gross Sales",
+   "description": ""
+  },
+  {
+   "metric_ref": "sell-through",
+   "display_name": "Sell-Through",
+   "description": ""
+  },
+  {
+   "metric_ref": "fee-take-rate",
+   "display_name": "Fee Take Rate",
+   "description": ""
+  }
+ ],
+ "metric_refs_by_vq": {
+  "bi-tableau-fee-income-by-type": [
+   "net-fee-revenue"
+  ],
+  "bi-tableau-net-fee-revenue": [
+   "net-fee-revenue"
+  ],
+  "bi-tableau-gross-sales": [
+   "gross-sales"
+  ],
+  "bi-tableau-gross-sales-by-month": [
+   "gross-sales"
+  ],
+  "bi-tableau-sell-through": [
+   "sell-through"
+  ],
+  "bi-tableau-sell-through-by-event": [
+   "sell-through"
+  ],
+  "bi-tableau-fee-take-rate": [
+   "fee-take-rate"
+  ]
+ }
+}

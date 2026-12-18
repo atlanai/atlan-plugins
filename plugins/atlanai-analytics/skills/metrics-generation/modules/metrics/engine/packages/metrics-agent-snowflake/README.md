@@ -1,6 +1,6 @@
 # metrics-agent-snowflake
 
-The Snowflake plug for [metrics engine](../../README.md). With this package installed, a run can
+The Snowflake plug for [metrics engine](../../README.md). With this reader enabled, a run can
 check its SQL on your own read-only Snowflake role, read column metadata and query history from
 your account, and read Snowflake semantic views as its BI model.
 
@@ -37,15 +37,10 @@ An existing `shape_table` preserves the prior route: one row per distinct statem
 `sql`, `exec`, `users` and optionally `query_id`. Its supplied counts and time coverage are
 used as-is; the native window and overflow checks do not apply to a prepared shape table.
 
-## Install
+## Runtime
 
-From a clone of the repository, after the core (packages are not published to a package index):
-
-```bash
-pip install -e .
-pip install -e packages/metrics-agent-snowflake
-metrics-agent plugs
-```
+The `snowflake` feature loads this bundled reader from the plugin. Its dependencies are
+pinned in the plugin's `uv.lock`.
 
 ## Environment variables
 

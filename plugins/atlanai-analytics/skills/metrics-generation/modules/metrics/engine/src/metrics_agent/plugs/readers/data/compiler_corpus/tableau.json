@@ -1,0 +1,304 @@
+[
+  {
+    "name": "tableau_datepart_compiles_only_shared_parts",
+    "dialect": "snowflake",
+    "unit": {
+      "unit_id": "c_dp",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "Latest Month",
+          "aggregation": null,
+          "formula_language": "tableau-calc",
+          "formula": "MAX(DATEPART('month', [sold_at]))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT MAX(DATE_PART('month', t.sold_at)) AS latest_month\nFROM   retail.fct_sales t",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "tableau.datepart",
+      "tableau.max"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "units_sold",
+        "sold_at"
+      ]
+    }
+  },
+  {
+    "name": "tableau_exclude_lod_is_a_window_without_its_dimension",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c1",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel",
+        "department"
+      ],
+      "measures": [
+        {
+          "name": "channel_total",
+          "aggregation": "custom",
+          "formula_language": "tableau-calc",
+          "formula": "SUM({EXCLUDE [department] : SUM([units_sold])})"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.channel,\n       t.department,\n       (SUM(SUM(t.units_sold)) OVER (PARTITION BY t.channel)) AS channel_total\nFROM   retail.fct_sales t\nGROUP BY t.channel, t.department",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "engine.tableau_lod",
+      "tableau.sum"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "channel",
+        "department",
+        "units_sold",
+        "customer",
+        "order_date"
+      ]
+    }
+  },
+  {
+    "name": "tableau_fixed_lod_under_an_aggregate_is_read_at_its_grain",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c1",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel"
+      ],
+      "measures": [
+        {
+          "name": "avg_customer_units",
+          "aggregation": "custom",
+          "formula_language": "tableau-calc",
+          "formula": "AVG({FIXED [customer] : SUM([units_sold])})"
+        }
+      ],
+      "filters": [
+        {
+          "stage": "dimension",
+          "column": "department",
+          "op": "eq",
+          "value": "TOYS",
+          "scope": "ws",
+          "evidence": "visual-usage"
+        }
+      ],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT g.g0 AS channel,\n       AVG(g.x1) AS avg_customer_units\nFROM   (\nSELECT t.channel AS g0,\n       t.customer AS d0,\n       MAX(l1.v) AS x1\nFROM   retail.fct_sales t\nLEFT JOIN (\n    SELECT s.customer AS k0, SUM(s.units_sold) AS v\n    FROM   retail.fct_sales s\n    GROUP BY s.customer\n  ) l1\n    ON l1.k0 IS NOT DISTINCT FROM t.customer\nWHERE  t.department = 'TOYS'\nGROUP BY t.channel, t.customer\n) g\nGROUP BY g.g0",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "engine.tableau_lod",
+      "engine.tableau_lod_grain",
+      "op.eq",
+      "tableau.sum"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "channel",
+        "department",
+        "units_sold",
+        "customer",
+        "order_date"
+      ]
+    }
+  },
+  {
+    "name": "tableau_percent_of_total_is_a_window_over_the_view",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c1",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel",
+        "department"
+      ],
+      "measures": [
+        {
+          "name": "share",
+          "aggregation": "custom",
+          "formula_language": "tableau-calc",
+          "formula": "SUM([units_sold]) / TOTAL(SUM([units_sold]))",
+          "table_calc": {
+            "addressing": [
+              "department"
+            ],
+            "partitioning": [
+              "channel"
+            ]
+          }
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.channel,\n       t.department,\n       (SUM(t.units_sold) / NULLIF((SUM(SUM(t.units_sold)) OVER (PARTITION BY t.channel)), 0)) AS share\nFROM   retail.fct_sales t\nGROUP BY t.channel, t.department",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "engine.table_calc",
+      "tableau.divide_operator",
+      "tableau.sum",
+      "tableau.total"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "channel",
+        "department",
+        "units_sold",
+        "customer",
+        "order_date"
+      ]
+    }
+  },
+  {
+    "name": "tableau_pulse_period_to_date_is_the_current_period_so_far",
+    "dialect": "snowflake",
+    "unit": {
+      "unit_id": "c_ptd",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [],
+      "measures": [
+        {
+          "name": "Units",
+          "aggregation": "sum",
+          "formula": null,
+          "formula_language": null
+        }
+      ],
+      "filters": [
+        {
+          "scope": "worksheet",
+          "stage": "dimension",
+          "column": "sold_at",
+          "op": "period_to_date",
+          "value": "month",
+          "evidence": "tableau pulse measurement period"
+        }
+      ],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT SUM(t.Units) AS units\nFROM   retail.fct_sales t\nWHERE  (t.sold_at >= DATE_TRUNC('month', CURRENT_DATE) AND t.sold_at <= CURRENT_TIMESTAMP)",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "agg.sum",
+      "op.period_to_date"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "Units",
+        "sold_at"
+      ]
+    }
+  },
+  {
+    "name": "tableau_running_sum_runs_along_the_compute_using",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c1",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "department"
+      ],
+      "measures": [
+        {
+          "name": "running",
+          "aggregation": "custom",
+          "formula_language": "tableau-calc",
+          "formula": "RUNNING_SUM(SUM([units_sold]))",
+          "table_calc": {
+            "addressing": [
+              "department"
+            ],
+            "partitioning": []
+          }
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.department,\n       SUM(SUM(t.units_sold)) OVER (ORDER BY t.department ASC NULLS FIRST ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running\nFROM   retail.fct_sales t\nGROUP BY t.department",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "engine.table_calc",
+      "tableau.running_sum",
+      "tableau.sum"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "channel",
+        "department",
+        "units_sold",
+        "customer",
+        "order_date"
+      ]
+    }
+  },
+  {
+    "name": "tableau_week_starts_on_the_data_source_day",
+    "dialect": "duckdb",
+    "unit": {
+      "unit_id": "c1",
+      "warehouse_tables": [
+        "retail.fct_sales"
+      ],
+      "group_by": [
+        "channel"
+      ],
+      "measures": [
+        {
+          "name": "last_week_start",
+          "aggregation": "custom",
+          "formula_language": "tableau-calc",
+          "formula": "MAX(DATETRUNC('week', [order_date], 'sunday'))"
+        }
+      ],
+      "filters": [],
+      "top_n": null,
+      "join_graph": []
+    },
+    "expect_sql": "SELECT t.channel,\n       MAX((CAST(DATE_TRUNC('day', t.order_date) AS DATE) - CAST(MOD(ISODOW(t.order_date) - 7 + 7, 7) AS INTEGER))) AS last_week_start\nFROM   retail.fct_sales t\nGROUP BY t.channel",
+    "expect_coverage": "translated",
+    "rules_used": [
+      "engine.tableau_week_start",
+      "tableau.max"
+    ],
+    "columns": {
+      "retail.fct_sales": [
+        "channel",
+        "department",
+        "units_sold",
+        "customer",
+        "order_date"
+      ]
+    }
+  }
+]

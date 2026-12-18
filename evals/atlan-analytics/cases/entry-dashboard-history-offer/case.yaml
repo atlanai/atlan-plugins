@@ -3,7 +3,7 @@ name: entry-dashboard-history-offer
 tags: [analytics, build, entry, dashboard]
 execution:
   prompt: |
-    Use Atlan Analytics to continue making my dashboard agentic.
+    Use Analytics Agent to continue making my dashboard agentic.
     Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
     The person picked "Make my dashboard agentic", the Power BI report "Account Research" and all
     of its pages. The readiness check found every tile buildable, the 5 tables readable on

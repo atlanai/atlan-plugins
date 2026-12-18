@@ -152,7 +152,7 @@ class Moments(unittest.TestCase):
                                  'saved': '**2 metrics, 2 saved queries** · Saved to Atlan Trident',
                                  'answer': '**\u2212£6,360** · Answer', 'edit': '**Late jobs 2 → 3** · Definition changed'},
                          'the number leads, bold, outside the block')
-        self.assertIn('In Test workspace, where chats with Atlan Analytics look for metrics', ' '.join(cards['saved'].split()))
+        self.assertIn('In Test workspace, where chats with Analytics Agent look for metrics', ' '.join(cards['saved'].split()))
         self.assertNotIn('!', cards['saved'], 'one need-a-look number, said once, at the checks')
         self.assertIn('▶ Turbine base', cards['answer'], 'the row that answers is marked')
         for kind, card in cards.items():
@@ -576,7 +576,17 @@ class Helper(unittest.TestCase):
                                          'built from your Power BI dashboard and 3 past queries.\nI checked them on your data: all passed.\n'),
                         shown[:200])
         url = json.loads((self.run / 'view' / 'server.json').read_text(encoding='utf-8'))['url']
-        self.assertIn("\n\nEvery metric and how it's calculated: " + url, shown)
+        # Desktop session, PR 270 at 1c3b8ac1 (2026-12-04): a question tool shows its text as it is, and the save card
+        # read "From 2 tiles: http://127.0.0.1:63743/..." twice over. The question names the side page; plain chat,
+        # where a link opens, keeps its address.
+        self.assertIn("\n\nEvery metric and how it's calculated: on the side page.", shown)
+        self.assertNotIn('127.0.0.1', shown)
+        self.assertNotIn('http', shown)
+        self.assertIn("\n\nEvery metric and how it's calculated: " + url, asked['plain'])
+        froms = [x for x in shown.splitlines() if x.lstrip().startswith('From ')]
+        self.assertTrue(froms, shown)
+        self.assertEqual(froms,
+                         [x.split(':')[0] + '.' for x in asked['plain'].splitlines() if x.lstrip().startswith('From ')])
         for gone in ('█', '░', '▓', '✓', '**'):
             self.assertNotIn(gone, shown, "a question's text shows no bars, marks or Markdown")
         self.assertIn('never reword or shorten it', asked['next'],
@@ -585,6 +595,7 @@ class Helper(unittest.TestCase):
         # context on this machine was still asked which workspace should hold it.
         self.assertIn('Ask it alone, with no other question in the same card', asked['next'])
         self.assertIn('"Keep it on this machine" never gets one', asked['next'])
+        self.assertIn('Neither choice approves a write', asked['next'])
         widget = self.project('visual', 'build', '--widget')
         self.assertTrue(widget.startswith('<style>'), 'a widget host draws the card as it happens')
 

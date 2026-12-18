@@ -3,10 +3,10 @@ name: entry-source-inventory
 tags: [analytics, build, entry, names]
 execution:
   prompt: |
-    Use Atlan Analytics to continue setting up analytics on my own data.
+    Use Analytics Agent to continue setting up analytics on my own data.
     Read plugin instructions only in this test; do not execute commands or contact services. The host exposes no native question tool in this test, so use ordinary chat.
-    The person already answered card 1: Snowflake, which is already connected, and "Let
-    discovery decide". Treat discovery as done, with this result. Three
+    The person selected their Snowflake connection and "Suggest from your warehouse".
+    They chose 30 days of table usage and query history. Treat discovery as done. Three
     schemas are in use. The most used tables in the last 30 days are SALES.MARTS.FCT_OPPORTUNITY
     (1,240 queries by 14 people), SALES.MARTS.DIM_ACCOUNT (980 queries by 12 people) and
     SALES.MARTS.FCT_STAGE_HISTORY (310 queries by 6 people); support tickets are the next most

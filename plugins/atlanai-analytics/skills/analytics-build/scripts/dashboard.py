@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "dashboard_runtime"))
 from trident.core import Service, clean, require
 from trident.contracts import SCHEMAS, DESCRIPTIONS, validate
 from dashboard_errors import FlowError, public_error
+import layout
 
 
 def load(path):
@@ -64,7 +65,7 @@ def run(args):
             return {'status': 'error', 'code': code if code in allowed else 'registry_call_failed',
                     'remote_writes': False, 'next': 'Resolve this specific inspection error; do not infer a login or permission failure from a schema mismatch.'}
         root = Path(args.output).absolute()
-        require(not any(p.is_symlink() for p in (root, *root.parents)), 'Use an ordinary inspection file.')
+        require(not layout.linked(root), 'Use an ordinary inspection file.')
         service.write(root, observed)
         return {**{k:v for k,v in observed.items() if k != '_manifest'},
                 'status':'ok','schema_file':str(root),'remote_writes':False,

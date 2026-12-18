@@ -16,6 +16,11 @@ import sys
 import time
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+import layout
+import locked_runtime
+
 
 class DataError(ValueError):
     pass
@@ -28,7 +33,7 @@ class ParameterError(DataError):
 # Project paths, here so project and local_prepare share them without importing each other.
 def safe_path(path, root=None):
     p = Path(path).expanduser().absolute()
-    if any(x.is_symlink() for x in (p, *p.parents)):
+    if layout.linked(p):
         raise DataError('Use an ordinary local path without symlinks.')
     if root and not p.resolve().is_relative_to(Path(root).resolve()):
         raise DataError('The selected file is outside this project.')
@@ -83,7 +88,7 @@ KINDS = {'.duckdb': 'duckdb', '.sqlite': 'sqlite', '.sqlite3': 'sqlite', '.db': 
 
 def regular_file(path):
     p = Path(path).expanduser().absolute()
-    if any(x.is_symlink() for x in (p, *p.parents)) or not p.is_file():
+    if layout.linked(p) or not p.is_file():
         raise DataError('Select an existing regular database file; no database was created.')
     if p.suffix.lower() not in KINDS:
         raise DataError('Select a .duckdb or .sqlite database file.')
@@ -132,15 +137,36 @@ def _batch_queries(queries):
             raise DataError('Use named parameter bindings for each query check.')
 
 
-def _call_worker(binding, request, timeout):
+def worker_command(script, database):
+    """SQLite needs only Python. Use a matching local DuckDB if present or start the locked worker."""
+    local = [sys.executable, '-I', '-B', str(script), '--worker']
+    if Path(database).suffix.lower() != '.duckdb':
+        return local, None
+    from importlib import metadata
+    import sysconfig
+
+    # -I excludes user site packages and the caller's PYTHONPATH.
+    paths = {sysconfig.get_path(key) for key in ('purelib', 'platlib')}
+    if any(dist.version == '1.5.6' for dist in metadata.distributions(name='duckdb', path=list(paths))):
+        return local, None
     try:
-        proc = subprocess.run([binding.get('python') or sys.executable, '-B', __file__, '--worker'],
+        return locked_runtime.command(Path(script), ['--worker'], ['duckdb']), locked_runtime.environment()
+    except ValueError as exc:
+        raise DataError(str(exc)) from None
+
+
+def _call_worker(binding, request, timeout):
+    command, env = worker_command(__file__, binding['path'])
+    try:
+        proc = subprocess.run(command, env=env,
                               input=json.dumps(request), text=True, capture_output=True,
                               timeout=timeout)
     except subprocess.TimeoutExpired:
         raise DataError('Query timed out. Narrow the query or its data scope.') from None
     except OSError:
-        raise DataError('The selected Python runtime is unavailable. Rebind an approved runtime.') from None
+        raise DataError(locked_runtime.failure()) from None
+    if proc.returncode and env is not None:
+        raise DataError(locked_runtime.failure(proc.stderr, features=["duckdb"]))
     if proc.returncode or len(proc.stdout) > 4_000_000:
         raise DataError('Local execution failed or exceeded the result limit. Narrow the query.')
     try:
@@ -273,7 +299,7 @@ def worker(request):
     try:
         import duckdb
     except ImportError:
-        raise DataError('DuckDB is unavailable in this Python runtime. Select an existing approved DuckDB runtime.') from None
+        raise DataError(locked_runtime.failure()) from None
     binding = request['binding']
     path = regular_file(binding['path'])
     config = {'enable_external_access': 'false', 'autoload_known_extensions': 'false',

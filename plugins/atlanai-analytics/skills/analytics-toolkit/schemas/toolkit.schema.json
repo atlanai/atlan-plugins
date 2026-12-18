@@ -1,0 +1,574 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "analytics-toolkit/schemas/toolkit.schema.json",
+  "title": "The toolkit's data formats: a skill's flow, and a sample source",
+  "description": "The stages and questions of a skill run through the Analytics Toolkit (`job start --flow`). The toolkit decides the stage from the conditions; the skill's SKILL.md never fixes an order. Keys starting with _ are notes. A sample's demo.json follows $defs/sample.",
+  "type": "object",
+  "required": [
+    "job",
+    "stages",
+    "questions"
+  ],
+  "properties": {
+    "job": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "The job's name: its record is .atlan-analytics/<job>-job.json and its task list is the checklist's --flow <job>."
+    },
+    "stages": {
+      "type": "object",
+      "required": [
+        "stages"
+      ],
+      "properties": {
+        "_about": {
+          "type": "string"
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/stage"
+          },
+          "description": "In order. The first whose done_when does not all hold is current."
+        },
+        "requires": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "Toolkit commands refused until their condition holds, keyed by command (e.g. `source add`)."
+        },
+        "phases": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "The task list's phases in order, each with the condition it starts on. The current phase is the last whose condition holds; before the first there is no list. The list holds only the current phase's items, so a new phase replaces it."
+        },
+        "after_answer": {
+          "type": "string",
+          "description": "The question asked after `answer record`."
+        }
+      },
+      "patternProperties": {
+        "^_": {}
+      },
+      "additionalProperties": false
+    },
+    "questions": {
+      "type": "object",
+      "patternProperties": {
+        "^_": {
+          "type": "string"
+        },
+        "^[a-z][a-z0-9-]*\\.[a-z_]+\\.[a-z_]+$": {
+          "$ref": "#/$defs/question"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Keyed by <skill>.<stage>.<moment>."
+    },
+    "tasks": {
+      "type": "object",
+      "description": "The host task list's items, in order, keyed <skill>.task.<id> (the id the run's checklist gives the item). The wording is the skill's; the run adds a status and may add a detail after it. A shown item must start with `match`, else with the wording before its first colon.",
+      "properties": {
+        "_about": {
+          "type": "string"
+        }
+      },
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*\\.task\\.[a-z0-9_]+$": {
+          "type": "object",
+          "required": [
+            "text",
+            "phase",
+            "done_by"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "match": {
+              "type": "string",
+              "description": "The start every shown wording keeps, where the run rewrites the rest."
+            },
+            "phase": {
+              "type": "string",
+              "description": "The phase of stages.phases the item belongs to: the list shows it only in that phase."
+            },
+            "done_by": {
+              "type": "string",
+              "pattern": "^(question:[a-z][\\w.-]*|command:[a-z]+ [a-z]+|skill:[a-z][a-z0-9-]* [A-Z]+ [a-z]+)$",
+              "description": "What completes the item: question:<id> picked, command:<toolkit command> run, or skill:<skill> <COMMAND> run, a command another skill's results report the item from."
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "patternProperties": {
+    "^\\$schema$": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "condition": {
+      "type": "string",
+      "pattern": "^!?(step|picked|job):.+$",
+      "description": "A condition. step:<task-list step> is done; picked:<question id>[.<option id>] was chosen; job:<flag> is set on the job. A leading ! negates it."
+    },
+    "move": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where a pick or a stage leads. The toolkit returns it as a result's `next`, with {placeholders} filled in and a reference's path made absolute.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "command",
+            "question",
+            "skill",
+            "reference",
+            "wait",
+            "stop"
+          ],
+          "description": "command: a toolkit command to run. question: a question id to get. skill: a skill to load by name. reference: a file of the flow's own skill to read and follow, relative to the flow's folder; another skill's files are never a reference (check_flow refuses one): hand off to that skill by name with a skill move. wait: show the card and wait for the reply; it names in `then` where the flow goes once the reply comes, and in `print` the question it ends the turn on (check_flow refuses a wait without either). stop: the job ends."
+        },
+        "run": {
+          "type": "string",
+          "description": "The command, question id, skill name or reference path. {sample} is the picked sample."
+        },
+        "say": {
+          "type": "string",
+          "description": "What to do there, in a sentence, when the move alone does not say it."
+        },
+        "print": {
+          "type": "string",
+          "description": "A fixed line the result hands over as its `print`, to show as written. {sample.<field>} is filled in."
+        },
+        "free_text": {
+          "type": "string",
+          "description": "On a question move: the fixed sentence that question's free_text takes, in place of one the model writes."
+        },
+        "same_as": {
+          "type": "string",
+          "description": "<question id>.<option id>: take that option's move, so a move two options share is written once. Nothing else goes beside it."
+        },
+        "then": {
+          "description": "Where the flow goes after this move: a move, or a list of moves of which the first whose `when` holds applies. Required on a wait. Its first question is the open card: until it is picked, `answer record`, `metrics edit` and `question aside` lead back to it.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/move"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/move"
+              }
+            }
+          ]
+        },
+        "when": {
+          "$ref": "#/$defs/condition",
+          "description": "In a list of then moves: this one applies when the condition holds."
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "required": [
+            "same_as"
+          ]
+        }
+      ]
+    },
+    "option": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "description": "One answer a question offers. Its full id is <question id>.<id>.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "label": {
+          "type": "string",
+          "description": "What the person sees. {firm} and {dashboard_metrics} come from the sample."
+        },
+        "description": {
+          "type": "string"
+        },
+        "leads_to": {
+          "$ref": "#/$defs/move"
+        },
+        "effect": {
+          "enum": [
+            "storage.keep_local",
+            "job.flag",
+            "check.yes",
+            "check.skip"
+          ],
+          "description": "What the toolkit records when this is picked. job.flag: the job flag named in `flag`, which a job: condition reads. check.yes: the person's yes to the set a check shows (recorded as the job's check_picked until the next pick), which accuracy-check's CHECK confirm reads. check.skip: the set left for now, marked in its check's folder (work/skipped.json)."
+        },
+        "flag": {
+          "type": "string",
+          "description": "The job flag a job.flag effect sets."
+        },
+        "journey": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step",
+            "answer"
+          ],
+          "properties": {
+            "step": {
+              "type": "string"
+            },
+            "answer": {
+              "type": "string"
+            }
+          },
+          "description": "With a job.flag effect: the step and answer the run's journey records."
+        },
+        "show_when": {
+          "$ref": "#/$defs/condition",
+          "description": "Offer the option only while this holds."
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Never shown; picked by a move (e.g. dashboard_built after a dashboard is made)."
+        },
+        "match": {
+          "type": "string",
+          "description": "For a composed question: the start of the helper's option label this id stands for."
+        },
+        "sets": {
+          "const": "sample"
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A question the skill asks, keyed by <skill>.<stage>.<moment>. Either the toolkit builds the card from these fields, or `composed_by` names a helper that composes it from the run.",
+      "properties": {
+        "header": {
+          "type": "string",
+          "description": "The question tool's short header."
+        },
+        "text": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Lines before the question. {free_text} is the sentence asked for in free_text; {given} is text_from's text; {sample.<field>} is that field of the picked sample's demo.json (dotted for a nested one; a list is its lines)."
+        },
+        "question": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          }
+        },
+        "options_from": {
+          "enum": [
+            "samples",
+            "given"
+          ],
+          "description": "Offer each sample in the samples folder as an option, in its picker order. `given`: composed by a skill's own command and passed in with `question get --options`; the flow's options name the ids (`match`) and where each leads."
+        },
+        "extra_options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          },
+          "description": "Options added after options_from's."
+        },
+        "sets": {
+          "const": "sample",
+          "description": "A pick of this question chooses the job's sample."
+        },
+        "default": {
+          "type": "string",
+          "description": "The option id shown first, or `first`."
+        },
+        "mark_default": {
+          "type": "boolean",
+          "default": true,
+          "description": "Add (Recommended) to the default's label."
+        },
+        "free_text": {
+          "type": "object",
+          "required": [
+            "slot"
+          ],
+          "additionalProperties": false,
+          "description": "A sentence the model writes before the card can be built; the toolkit returns needs_free_text until it is passed with --free-text.",
+          "properties": {
+            "slot": {
+              "type": "string"
+            },
+            "examples": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "max_native_options": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "A question tool shows at most this many."
+        },
+        "overflow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Option ids left out first when there are more than max_native_options."
+        },
+        "overflow_line": {
+          "type": "string",
+          "description": "The line that stands in for a left-out option."
+        },
+        "composed_by": {
+          "type": "object",
+          "required": [
+            "helper",
+            "kind"
+          ],
+          "additionalProperties": false,
+          "description": "A helper composes the card from the run's files.",
+          "properties": {
+            "helper": {
+              "const": "question"
+            },
+            "kind": {
+              "enum": [
+                "save",
+                "ready",
+                "next",
+                "close"
+              ]
+            },
+            "facts": {
+              "type": "boolean",
+              "description": "Pass the sample's facts file."
+            },
+            "flags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Flags passed to the helper."
+            }
+          }
+        },
+        "leads_to": {
+          "$ref": "#/$defs/move",
+          "description": "Where any pick leads when the option names nothing."
+        },
+        "typed": {
+          "$ref": "#/$defs/move",
+          "description": "Where their own words lead when they type instead of picking ({typed} is what they typed): question choose <question id> --typed."
+        },
+        "composed_from": {
+          "type": "string",
+          "description": "For options_from: given, the command that composes the options (so a reader knows where they come from)."
+        },
+        "text_from": {
+          "type": "string",
+          "description": "The command whose result's `text` fills {given} in the card's text, passed in with `question get --options`: lines a tool computed, never the model's."
+        },
+        "text_key": {
+          "type": "string",
+          "description": "With text_from: the field of the command's result that fills {given}, when it is not `text`."
+        },
+        "multiple": {
+          "type": "boolean",
+          "description": "The person may pick several options; `question choose <q>.<a>+<b>` records them together."
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "done_when": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "description": "The stage is current until all of these hold."
+        },
+        "enters_when": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/condition"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "For a repeat stage: it is current once this holds, or once any of a list holds, whether or not an earlier stage is done."
+        },
+        "repeat": {
+          "type": "boolean",
+          "description": "The stage never ends; its questions are asked again."
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The questions asked in this stage, in order."
+        },
+        "next": {
+          "$ref": "#/$defs/move",
+          "description": "The move once no question is left to ask."
+        },
+        "after": {
+          "$ref": "#/$defs/move",
+          "description": "The move once the stage's long task (the metrics engine's run) completes."
+        }
+      }
+    },
+    "sample": {
+      "title": "A sample source",
+      "description": "A sample's demo.json, in its folder's folder (`source add --sample <folder name>`). The folder holds the sample's dashboard, CSVs and query history laid out as a project; big files ship in parts (see scripts/kit/source.py).",
+      "type": "object",
+      "required": [
+        "bi",
+        "database",
+        "schema"
+      ],
+      "properties": {
+        "bi": {
+          "type": "string",
+          "description": "The dashboard file, relative to the sample's folder."
+        },
+        "database": {
+          "type": "string",
+          "description": "The SQLite file preparation writes, relative to the working folder."
+        },
+        "schema": {
+          "type": "string",
+          "description": "The schema the sample's CSVs load into, as <schema>.<file>."
+        },
+        "picker": {
+          "type": "object",
+          "required": [
+            "label",
+            "description"
+          ],
+          "additionalProperties": false,
+          "description": "Its row in a question with options_from: samples.",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "order": {
+              "type": "integer"
+            }
+          }
+        },
+        "intent": {
+          "type": "object",
+          "required": [
+            "focus",
+            "purpose"
+          ],
+          "additionalProperties": false,
+          "description": "Recorded on the run at source add, so the sample never asks what to build.",
+          "properties": {
+            "focus": {
+              "type": "string"
+            },
+            "purpose": {
+              "type": "string"
+            }
+          }
+        },
+        "facts": {
+          "type": "object",
+          "required": [
+            "firm"
+          ],
+          "description": "What the helpers say about the sample (firm, titles, agent, tour). Passed to the run's helpers as --data; a demo run keeps that copy.",
+          "properties": {
+            "firm": {
+              "type": "string"
+            },
+            "flow": {
+              "type": "string"
+            },
+            "connect": {
+              "type": "object"
+            },
+            "ready": {
+              "type": "object"
+            },
+            "dashboard_file": {
+              "type": "string",
+              "description": "The file name of the dashboard the demo offers to build."
+            },
+            "privacy": {
+              "type": "string",
+              "description": "What the sample's data must never show, and how its amounts read."
+            }
+          }
+        },
+        "welcome": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The welcome, one line each: a question's text reads it as {sample.welcome}, shown as written."
+        },
+        "dashboard_metrics": {
+          "type": "integer",
+          "description": "The dashboard's metric count, for {sample.dashboard_metrics} in a card."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1024,7 +1024,9 @@ def running(run):
     """The page's address while its server answers, else None."""
     record = read_json(Path(run) / 'view' / 'server.json', dict, {})
     url = record.get('url')
-    return url if url and _answers(url) else None
+    # A page that answers is this run's only when its server serves this run's folder: a copied folder's record named
+    # the original's live server, which then served the other run (validation of PR 270 at bfa8f098, 2026-12-03).
+    return url if url and _answers(url) and _ours(record.get('pid'), run) is not False else None
 
 
 def open_page(run, host=None, explicit=True):

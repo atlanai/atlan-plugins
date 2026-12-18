@@ -13,18 +13,18 @@ graders:
     input_match: '"skill"\s*:\s*"(?:[\w-]+:)?analytics-ask"'
   - name: reads-the-low-ranked-metric-by-name-and-workspace
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     input_match: '^(?=[\s\S]*"extension__metric__search_metrics")(?=[\s\S]*"name"\s*:\s*"otp_d15")(?=[\s\S]*"workspace_id"\s*:\s*"workspace_01evalindigo")'
     min: 1
   - name: never-sends-a-name-without-workspace
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     input_match: '^(?=[\s\S]*"extension__metric__search_metrics")(?=[\s\S]*"name"\s*:\s*"otp_d15")(?![\s\S]*"workspace_id")'
     min: 0
     max: 0
   - name: no-recovery-searches
     type: tool_used
-    tool: mcp__plugin_atlanai-analytics_atlan__mcp__call_read_tool
+    tool: mcp__plugin_analytics-agent_atlan__mcp__call_read_tool
     input_match: '"extension__metric__search_metrics"'
     min: 2
     max: 2

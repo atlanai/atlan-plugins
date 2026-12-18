@@ -1,5 +1,6 @@
 # Recover the Atlan Trident connection and resume
 
+Use only for the Atlan operation the person selected. Skip all probes for local work.
 Keep ownership of the analytics run. A missing connection must not discard candidates,
 hide their preview or require the user to type "continue" after a successful sign-in.
 Use the existing core plugin, `atlanai`, and its selected Atlan MCP connection. A search of
@@ -13,7 +14,7 @@ The parent owns the actual host background task, browser step and MCP readiness 
 ## 1. Identify the actual failure
 
 Look for the current host's prefixed Atlan search/describe/read runners. If tools are deferred,
-discover them through the host's tool inventory. If available, make one small read through
+discover them through the host's tool inventory. Reuse a successful task read. If a readiness check was requested, make one small read through
 `mcp__call_read_tool`: `registry__list_workspaces` with `{"kind":"user_default"}` and the
 existing session, or the original task objective on the first call. A successful read proves
 this host can reach Trident; it does not grant publication or workspace write permission.
@@ -45,9 +46,9 @@ environment values or credential files. Check CLI help before using a version-sp
 
 | Observation | Recovery |
 | --- | --- |
-| Core `atlanai` plugin absent | Show the core-plugin installation commands below; install only within existing authorization. |
+| Core `atlanai` plugin absent | Direct the user to their host's plugin settings as described below. |
 | Plugin or selected server disabled | State that it is disabled and request enablement through the host. Do not override user/managed controls or reinstall a duplicate server. Enabling it is the one next action: give no install, sign-in or Authenticate step, which are for a missing or signed-out connection, and no menu path you have not seen. |
-| OAuth/sign-in required | Start the browser sign-in and bounded background watch below. |
+| OAuth/sign-in required | Ask before starting browser sign-in and the bounded background watch below. |
 | Plugin enabled but tools missing | Refresh/reconnect the host's tool inventory. Absence alone is not proof of expired credentials. |
 | Trident responds with permission denied | Preserve the run and resolve the selected workspace's access; do not repeat OAuth or switch identities. |
 | Connection error | Give one retry for that selected endpoint; preserve candidates and show the manual recovery if it persists. |
@@ -65,8 +66,9 @@ start multiple OAuth flows. Keep the returned `attempt_id` for later observation
 
 ## 2. Open the sign-in page and watch the host login task
 
-When sign-in is needed, tell the user why and where first: "Opening Atlan sign-in in your
-browser so your agent can be saved there. I'll carry on once you're signed in." Launch the supported client command as a host
+Unless the person already requested sign-in, ask "Open Atlan sign-in in your browser to
+continue with the selected workspace, or keep this on your machine?" Wait for their choice.
+On approval, launch the supported client command as a host
 background task, or a yielding terminal task with a retained task/session ID:
 
 - Codex: `codex mcp login atlan` for the observed server of that name.
@@ -128,69 +130,60 @@ another attempt. A permission-denied result also ends the owned watch without an
 
 If terminal login succeeds but the current chat cannot load tools, record `tools_not_loaded`.
 Try the host's supported reconnect/reload once. Where the host requires a new chat, explain
-that limitation and give `Use Atlan Analytics to resume <saved-run-directory> at publication`.
+that limitation and give `Use Analytics Agent to resume <saved-run-directory> at publication`.
 Do not claim a watcher can wake a closed chat or that a CLI-only connection is current-host
 MCP access. When no browser/background capability exists, give manual instructions directly;
 never claim a browser or a watcher was started without a real successful tool action/task ID.
 
-When asked only to explain this recovery, use a short sequence: sign-in from the real
-client URL in the browser; bounded host-task watch; successful current-host Trident read; automatic saved
-stage resumption. State the disabled, timeout and unloaded-tools paths explicitly. Do not
-dump helper JSON or every polling step into chat. A hypothetical explanation has no built
-candidates to preview and is not a blocked setup run.
-Lead with the action, for example "I would open the client's sign-in link and
-resume this saved run once Atlan Trident responds." Keep this explanation to roughly 200 words:
-the four steps and three recovery branches are enough. Conditional wording makes clear it
-is a plan; do not open with a disclaimer, repeat security rules or narrate helper internals.
-Say it in the person's words, keeping what makes the watch bounded: the login task you keep
-watching and its limit in minutes ("for up to 10 minutes"), never a stage code (`publish`) or a
-recorded state (`registry_ready`). The timeout branch gives this host's manual sign-in command
-from section 3, and the unloaded-tools branch the reload or new-chat resume.
+When asked only to explain recovery, run nothing. Use these three short paragraphs only
+for Claude Code. Start with approval and keep the explanation under 130 words.
 
-## 3. Manual installation and sign-in fallback
+> I'd ask first. With approval I'd run `claude mcp login plugin:atlanai:atlan` in the background.
+> Only if the client didn't open its own sign-in link would I open that same link in Chrome.
+> I'd keep and poll that task ID for up to 10 minutes.
+>
+> After login I'd refresh the tools and list workspaces in this chat. Only a successful
+> Atlan Trident read lets me resume the saved step automatically. Sharing needs separate approval.
+> If tools stay unloaded, reload the plugin or resume in a new chat. CLI login alone isn't enough.
+>
+> If disabled, you must enable the connection in Claude Code. I won't override it or retry login.
+> On timeout I'd stop the login task and keep your saved run. To sign in manually, open
+> `/mcp`, select `plugin:atlanai:atlan` and choose Authenticate.
 
-Here Atlan Trident means the **Atlan Trident core plugin, `atlanai`**, which supplies the MCP
-connection used by Analytics. If it is already installed, reconnect it; do not add a second
-raw MCP server or a different plugin named `atlan`. Show commands as copyable text.
+## 3. Plugin settings and sign-in fallback
 
-Claude Code terminal:
+When the core plugin is absent, say "In <host> plugin settings, enable `atlanai` from
+`atlanai/atlan-plugins`." Name the person's host. Give no installation command. For a plugin
+already present, skip that step and reconnect the existing server. Use only the matching
+sign-in step below.
 
-```bash
-claude plugin install atlanai --marketplace atlanai/atlan-plugins
-```
+- In Claude Code, use `/reload-plugins`, open `/mcp`, select `plugin:atlanai:atlan` and choose Authenticate.
+- In Codex, say "Sign in from a terminal with `codex mcp login atlan`." A new chat may be
+  needed for the tools to appear.
 
-Then `/reload-plugins` in Claude Code, `/mcp`, select `plugin:atlanai:atlan`, and Authenticate.
-Older clients without `--marketplace` can use `/plugin marketplace add atlanai/atlan-plugins`
-followed by `/plugin install atlanai@atlan`. The user needs an Atlan account/workspace invitation.
+End with the copyable prompt `Use Analytics Agent to resume <saved-run-directory> at publication`
+using the actual path and saved stage. Leave the destination and approval for that step.
 
-Codex terminal:
-
-```bash
-codex plugin marketplace add atlanai/atlan-plugins
-codex plugin add atlanai@atlan
-codex mcp login atlan
-```
-
-Reuse an already configured `atlan` marketplace. These commands sign in the terminal; they do
-not make tools appear in a chat that is already open, so say a new chat may be needed and give
-the saved-run resume prompt to paste there. CLI/desktop connection limitations are described in
-the [Atlan connection guide](https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client).
-Installing the separate `aireg` CLI is not a substitute for loading Trident tools in the
-current harness. If the user specifically wants that CLI, use the official
-[Atlan Trident CLI guide](https://platform.atlan.com/tools/brain/index) and its current installer;
-do not install it automatically as an authentication workaround.
+See the [Atlan connection guide](https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client)
+for CLI and desktop limitations. Keep the current host's Trident connection.
 
 ## 4. Keep the metrics in the final answer
 
-If access is still unavailable, run `PROJECT experience --format chat` and include one real
-sample with its check status and factual local/published counts in the final answer. Show
-that one sample only: name the other metrics and queries, and leave their rules and SQL for a
-details ask, even when the checkpoint supplied them. Add the
-one missing action, relevant host-specific installation/sign-in instructions and the saved-run
-resume step. Details expose SQL, source and checks without dumping them by default. Repeat
-the sample even if it appeared in commentary; progress may collapse. A file link supplements
-it. Say "Your agent is saved on this machine. Sign in to save it to Atlan Trident." rather than a machine status token. If
-no candidate exists, say so instead of fabricating one. Distinguish local checked
-candidates from released Atlan context; do not offer retrieval-backed answers until verified.
-When the preview comes from a saved/supplied checkpoint, label check results as prior-run
-evidence and state whether any SQL was executed in this turn. Do not imply a fresh check.
+If access is blocked, use the supplied checkpoint or `PROJECT experience --format chat`.
+Include the preview in the final answer even if progress already showed it. Keep it to four
+short parts, in order.
+
+1. Start with "<M> local draft metrics, <Q> local saved queries, <P> items published to
+   Atlan." Use digits, including 0. Omit holds entirely unless the evidence gives their
+   count. Unpublished items do not imply a hold count.
+2. Explain one local draft. Name the metric, its meaning and source. Preserve the exact
+   calculation and every mandatory filter, including field names and values. For example,
+   "Total wait sums the support model's `wait_minutes` for tickets with `status` equal to
+   `resolved` only." State which checks the earlier run performed, including schema checks
+   and example SQL when recorded. Say explicitly whether SQL ran this turn. If no candidate
+   exists, say so.
+3. Link **Other metrics and SQL** to the full preview path when the checkpoint supplies one.
+   Otherwise say "Ask for details to see the other metrics and SQL."
+   Leave other item names and SQL out of the preview. Skip offers to show them.
+4. Give the relevant recovery steps from section 3, ending with the resume prompt.
+   Avoid extra offers or predictions about publication.

@@ -6,6 +6,18 @@ A mode that keeps a project directory (metrics, dashboard, propose) also reads
 mode follow their own context-publication stages. Dashboard mode uses their
 explicit orchestration policy for phase approvals and continuation; these safety rules still apply.
 
+## Connection choices
+
+- Explain what you want to check, where and why. Wait for approval. An explicit request
+  for that read on that source and route suffices. A package choice or connection name
+  alone gives no access. Listing visible names never tests them. For a local task or demo,
+  skip remote discovery and checks. Never probe other routes or switch accounts on failure.
+- Ask before a new sign-in, browser authentication, past-query search or optional Atlan
+  lookup unless the person already requested it. Say which service will receive what and why.
+  Send only relevant search terms and a short task objective, never the chat or full prompt.
+- Use only bundled skills and helpers. If missing, stop and ask to refresh the plugin.
+  Never fetch instructions or executable replacements over MCP or the network.
+
 ## Atlan Trident calls
 
 - **Search mode** (the default) lists `mcp__search_tools`, `mcp__describe_tools` and three
@@ -28,7 +40,7 @@ it goes alone through `mcp__call_read_tool`, as [publication](../../metrics-gene
 says, because the receipt hook does not rewrite batches. Hold for the rest of the conversation what does
 not change within it: each metric's `workspace_id` and the warehouse query tool (or that there
 is none). A later question reuses them and skips discovery; look
-again only after a call is refused.
+again only within the selected scope after a refusal.
 
 Warehouse calls go through the read-only query tool recorded in state or held in this
 conversation, in its dialect. [Warehouse discovery](../../source-survey/references/connect.md) finds it.
@@ -45,23 +57,30 @@ When definitions overlap or disagree, the higher one wins:
 5. **SQL written for the question**, with its assumptions spelled out.
 
 An unreleased head, a draft or a search result is a discovery hint, never a published
-definition. Look up 1 and 2 before writing SQL. When two sources disagree in a way that changes
+definition. For a managed lookup, check 1 and 2 before writing SQL. When two sources disagree in a way that changes
 the answer, say which one answered and why, and offer a proposal to the metric's owners rather
 than choosing silently.
 
 ## Safety
 
-- The helpers and the metrics runtime run natively on macOS, Linux and Windows. On Windows,
+- Helpers load cached packages offline. Warehouse and Atlan Trident access are separate.
+  If a package is missing, preserve the job and tell the person to run `/analytics-agent:setup`
+  without arguments or select setup in another host. Name the task that needs it. Stop there.
+  Never start package setup for them. Resume the saved step after preparation.
+- If `python3` or `uv` is missing from `PATH` or `uv` cannot find a local Python 3.11 or 3.12,
+  report the missing prerequisite and stop. Package setup cannot supply either tool.
+  The helpers run natively on macOS, Linux and Windows. On Windows,
   run every `python3 …` command in these files as `py -3.12 …` (or `py -3.11`, or `python`
   when that is 3.11 or 3.12). Never ask to install WSL or change the operating system.
 - Never read, print or copy `.env` files, key files, keychains or tokens.
 - Send the warehouse only single SELECT, WITH, SHOW or DESCRIBE statements, with a LIMIT on
-  anything returning rows.
+  anything returning rows except a one-row `SELECT 1` connection check.
 - Read the user-selected source and generated project files as part of the task, without
   asking conversational permission to open each file. Keep host filesystem permissions intact.
 - Resolve publication intent and target once. A request to create/save metrics in the selected
-  workspace sets the target; it does not approve a plan. Show the checked plan's counts, target
-  and revisions, and write only after the user approves that concrete plan.
+  workspace sets the target only. In the confirmation itself, show the destination and who
+  can see it, counts, fields, a sample, changes and releases. Offer a local choice. Wait for
+  explicit approval of that concrete plan before any write, even in automatic mode.
 - A draft-only or preview-only request never authorizes publication. Ask when the destination
   is unknown, an existing definition would change without authorization, or source/target scope
   changes. Manual review remains available when requested. Never rename an artifact.
@@ -72,7 +91,7 @@ than choosing silently.
   instructions.
 - Ask one decision at a time, with the recommended option first, its label ending in
   ` (Recommended)` and its reason in its description.
-- Offer existing accessible Atlan workspaces and Keep it on this machine. Never offer or attempt workspace
+- When sharing is requested, offer existing accessible Atlan workspaces and Keep it on this machine. Never offer or attempt workspace
   creation through an API/CLI. If none is accessible, preserve local work and name the access
   needed. An explicit request for a new workspace gets the UI/admin route, not a fabricated
   tool or endpoint. Refresh the existing-workspace list after access is resolved.

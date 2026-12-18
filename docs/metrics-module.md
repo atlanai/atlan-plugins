@@ -11,12 +11,12 @@ plugins/atlanai-analytics/skills/metrics-generation/
     workflow.py
     metrics/
       module.json
+      bundled_engine.py
       driver.py
       worker.py
       export.py
       validation.py
       engine/
-        pyproject.toml
         src/metrics_agent/
         packages/
         examples/plugs/postgres-direct/
@@ -33,19 +33,25 @@ Claude plugin directory holds a plugin of more than 512 files for review (`make 
 Edit the engine, readers, input plugs, gate instructions, schemas, policy and regression corpus
 in this tree. All source and test changes are reviewed and released with Analytics.
 
-The core consumes common formats. Python entry-point groups remain the extension boundary
-for inputs, BI readers, output plugs and observers. A new source is a plug, not a core special
-case. Other Analytics agents get separate modules and share task-scope workflow decisions.
+Register each connector, BI reader and artifact in `engine/src/metrics_agent/_bundled.py`.
+Only the source folders selected for this run are added to the worker's import path.
+The worker and its child stages use the same isolated Python interpreter.
 
-Runtime setup installs a private, constrained environment from the current module source. Its
-content digest includes code, schemas, rules and gate instructions. The installed core and
-materialized gate instructions are verified against that source before execution. Runtime
-identity changes when maintained source changes; completed runs keep their matching version
-until explicitly migrated. Dependencies stay pinned by constraints.txt.
+The plugin root contains `pyproject.toml` and `uv.lock`. Setup records the selected features
+and hashes the project files, code, schemas, rules and gate instructions. Each invocation
+checks the receipt and uses local Python 3.11 or 3.12 with `uv`. The first invocation may
+download locked wheels. The cache survives invocations, while the interpreter path does not.
+An existing run with a different digest requires migration. A new demo can use a separate
+folder and leaves the existing run intact.
+
+After reviewing a dependency change, update the plugin manifest and the CI pins in
+`engine/constraints.txt`. Run `python3 tools/lock_metrics_runtime.py --exclude-newer YYYY-MM-DD`
+using a cutoff at least seven days old. Verify the resulting lock with
+`uv lock --check --offline --no-config --no-python-downloads --directory plugins/atlanai-analytics`.
 
 ## Customer flow
 
-The plugin owns the interview, customer progress and selected Registry workspace. It reuses
+The plugin owns the interview, customer progress and selected Atlan Trident workspace. It reuses
 known source, dialect and connection information. Read the selected asset and generated files
 as task steps, without asking conversational permission for each read. Stage a browser
 download once into the project's source folder; use that copy for inventory and processing.
@@ -58,7 +64,7 @@ Resolve the destination once. A request to save metrics in a chosen Atlan worksp
 in-scope creates and their source links. Show the checked plan as progress and continue, rather
 than asking for another publish confirmation. Explicit draft/preview requests defer writes.
 Manual review, unknown targets, changed source scope and unauthorized revisions remain decision
-points. The shared authorization helper evaluates this scope and makes no Registry calls.
+points. The shared authorization helper evaluates this scope and makes no Trident calls.
 
 ## Execution and publication
 
@@ -73,16 +79,16 @@ and all later gates remain mandatory; customer choices do not interrupt generati
 cards. Review the completed collection before destination and publication decisions.
 
 The retired shape miner, manual candidate/card-review pipeline and standalone dashboard
-SQL/card generator have been removed. `context_contracts.py` retains shared Registry
+SQL/card generator have been removed. `context_contracts.py` retains shared Trident
 contracts, privacy, history intake and reconciliation only. Source inventory and legacy
 readback remain available; generating a revision requires a main-engine run.
 
 Engine runs use publish: [files] and no observers. Export checks completion hashes and the
 output privacy boundary, preserves the metric execution fields, and projects metrics.json,
 queries.json and links.json. Actual producer attribution is recorded during generation and
-carried into Registry provenance. Failed independent parity holds affected metrics and links.
+carried into Trident provenance. Failed independent parity holds affected metrics and links.
 
-The existing Registry publisher owns create/revise/reuse, ETags, idempotency, batching and
+The existing Trident publisher owns create/revise/reuse, ETags, idempotency, batching and
 release readbacks. Its transport is unchanged. A task-scoped authorization record avoids
 duplicate conversational prompts without granting host permissions or overriding release policy.
 
@@ -91,9 +97,11 @@ duplicate conversational prompts without granting host permissions or overriding
 Run make check and make validate at the repository root. The standard suite covers source
 identity, workflow authorization, projection fidelity and variant packaging. Runtime acceptance
 adds synthetic source staging, every authored gate, resume, producer provenance, publication
-planning and independent parity. It makes no model or Registry calls.
+planning and independent parity. It makes no model or Trident calls.
 
-Use a private module runtime for runtime acceptance:
+Choose a fresh private directory for runtime acceptance. The target records its own runtime.
+Only the two connector conformance tests need the extra packages in
+`tools/tests/analytics-conformance.txt`. They stay outside the plugin.
 
 ```sh
 make test-metrics-runtime METRICS_RUNTIME=/absolute/private/runtime
@@ -122,7 +130,7 @@ from the publishable files. Independent parity failures continue to create holds
 
 CONTEXT check, task authorization and the resumable publisher enforce the same manifest. A held
 item or link reintroduced after export is refused. The publisher checks again before returning
-a call, and a changed manifest invalidates the reviewed plan. Registry transport is unchanged.
+a call, and a changed manifest invalidates the reviewed plan. Trident transport is unchanged.
 
 Repair rejected SQL through the engine's gates, advance and export into a fresh context. Never
 remove a hold by changing descriptions, editing the manifest or deleting evidence. A completed
@@ -152,7 +160,7 @@ by stripping browser suffixes. Report titles remain display context, not identit
 Format 2 publication manifests record eligibility check versions. All publication entry points
 refuse older or incomplete check sets even when their manifest digest is internally consistent.
 Rerun with the current plugin/runtime from the selected source, preserving the user's answers.
-The source-stage contracts and Registry transport remain unchanged.
+The source-stage contracts and Trident transport remain unchanged.
 
 X3 rejects nested aggregates in one query scope, aggregate/window expressions in row filters
 and windows inside aggregates. Separate subqueries and valid grouped window calculations are
@@ -186,4 +194,4 @@ browser OAuth, environment tokens, legacy connection DSNs, native workspace-scop
 Unity Catalog column metadata and read-only SQL verification. No new third-party dependency
 is added: the existing constrained SQL connector is reused. The SQL-only example remains
 separate for compatibility. History masking, missing namespace context and overflow block
-explicitly; no historical catalog/schema is guessed. Existing Registry publication is unchanged.
+explicitly; no historical catalog/schema is guessed. Existing Trident publication is unchanged.

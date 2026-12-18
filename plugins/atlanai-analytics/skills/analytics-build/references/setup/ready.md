@@ -21,10 +21,9 @@ On own data, [check accuracy](accuracy.md) says whether this question offers the
 check, and adds its result to the ready block once it has run.
 
 Run `PROJECT question ready`, adding `--data` with the demo's facts file for a demo
-([Fixit](../../../analytics-demo/references/yard.json),
-[Ticketfuddle](../../../analytics-demo/references/box-office.json)), and nothing for own data.
-On own data, add `--accuracy` when [check accuracy](accuracy.md) says the check is available; on a
-demo, add it until the check has run, so the demo's ready question offers it too.
+(the `facts` path in the toolkit's `job state`), and nothing for own data.
+On own data, add `--accuracy` when [check accuracy](accuracy.md) says the check is available. A
+demo's ready question offers its suggested questions only: the check comes after the first answer.
 Add `--recap` on a resumed run, where the save question was not asked in this chat: only then
 does the text say again what was built.
 With `show_widget`, add `--widget` here. After a save to Atlan Trident, the saved card came with
@@ -86,6 +85,9 @@ on your own data. Treat the person's reply as the matching option. Ask the nativ
 and then with no answer text in that turn. The same rule ends the turn after the edit-metric
 block; a built dashboard ends as [the dashboard](../../../analytics-ask/references/dashboard.md) says.
 
+This table is own-data setup's. The demo asks its own "What would you like to do next?" through the
+Analytics Toolkit, whose card carries its options.
+
 | Option | Description |
 | --- | --- |
 | Ask more questions | Type another question, or pick one your agent answers. |
@@ -107,9 +109,8 @@ numbers. Every answer has three parts, in this order:
    plain lines with no code fence around them.
 2. **Based on**: one line per metric and saved query the answer used, each a link
    to its page, as [definition links](../../../analytics-ask/references/definition-links.md) says. Read that file before
-   the first answer. Never print metric or release ids, and never ask for an Atlan address
-   before answering: discover the active organization through the authenticated
-   self-profile endpoint, as the definition-links reference describes.
+   the first answer. Never print metric or release ids. Use confirmed links already
+   available for the selected workspace. Never make a profile call just to add links.
    With the context only on this machine, the list names each one without a link and ends:
    "Nothing to open yet. After a save to Atlan Trident, each metric named here has a page to open."
 3. After the first answer, record `PROJECT journey asked`. Finish all questions in the
@@ -122,8 +123,7 @@ numbers. Every answer has three parts, in this order:
 
 With the first answer on own data, say once per conversation: "This answer came from the metrics
 and saved queries built from your dashboard and past queries. Each one it used is named below."
-Name only the sources the run used. A demo leaves this line out: its answer card's sources say it
-([the tour](../../../analytics-demo/references/tour.md)). When the tests were skipped, add: "They aren't tested yet, so check this number
+Name only the sources the run used. A demo leaves this line out: its answer card's sources say it. When the tests were skipped, add: "They aren't tested yet, so check this number
 before you rely on it." Names in the data, such as a crew member, appear only when the
 question asks who. Never answer a question the person has not asked.
 
@@ -133,15 +133,14 @@ Otherwise ask once for a dashboard link, local folder or BI export and wait for 
 inspection. Do not search for a source in unrelated folders or start another demo.
 
 Create a separate run for that source and preserve the demo's context and dashboard.
-Reuse the existing authenticated connection when available. Establish the real source's
+Do not reuse a connection without a new selection. Establish the real source's
 scope, business focus and purpose through that skill; the demo's preset intent, source
 selection, data binding, metrics and publication approval do not carry over. Selection of
 this option authorizes setup, not publication. Use the normal destination and concrete-plan
 authorization steps if the person later chooses to save the new context.
 
 **Change a rule and see what happens.** After a demo dashboard is built, this option takes
-the dashboard's place in the `Next:` line. Follow the demo's
-[edit a metric](../../../analytics-demo/references/edit-metric.md).
+the dashboard's place in the `Next:` line. Change it with `metrics-generation`'s `edit`.
 
 **On "I'm done"**, record `PROJECT journey dashboard --answer declined` if no dashboard was
 built, then end with the closing message above (`PROJECT question close`), and nothing else.

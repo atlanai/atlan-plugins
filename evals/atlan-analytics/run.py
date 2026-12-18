@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the `atlanai-analytics` plugin's evals against the gateway emulator.
+"""Run the `analytics-agent` plugin's evals against the gateway emulator.
 
     python3 evals/atlan-analytics/run.py [--plugin plugins/atlanai-analytics] [-- <claude plugin eval options>]
 
@@ -14,7 +14,8 @@ says. The cases that list Bash in `allowed_tools` run as their own group with Ba
 can run the skills' own helper scripts on the project their scaffold left (fixtures/); the rest run
 without a shell, because a grant reaches every case of a run. A case tagged `no-registry` (the
 Atlan connection is missing, disabled or signed out) runs in a copy with no `atlan` server, so the
-model sees no Atlan tools, as the person would. Each group's results land in its folder.
+model sees no Atlan tools, as the person would. A `warehouse-check` case runs without a shell
+and gets the emulator's synthetic Databricks connection. Each group's results land in its folder.
 """
 
 from __future__ import annotations
@@ -35,9 +36,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 EMULATOR = ROOT / "evals" / "atlan" / "emulator" / "atlan_emulator.py"
-PLUGIN = "atlanai-analytics"
+PLUGIN = "analytics-agent"  # the plugin name: its tools are mcp__plugin_<name>_<server>__*
+FOLDER = "atlanai-analytics"  # its folder under plugins/
 SERVER = "atlan"
 TOOLS = f"mcp__plugin_{PLUGIN}_{SERVER}__*"
+
+sys.path.insert(0, str(HERE))
+from proposal_checks import check_results  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "evals" / "atlan"))
 from run import case_filters, judge, scaffold, summarize, without_case_filters  # noqa: E402
@@ -50,16 +55,21 @@ def lists_bash(case: Path) -> bool:
     return bool(found) and "Bash" in {t.strip() for t in found.group(1).split(",")}
 
 
-def no_registry(case: Path) -> bool:
-    """Whether the case is tagged `no-registry`: it runs without the emulator's `atlan` server."""
+def case_group(case: Path) -> str:
+    """Separate incompatible tool grants and emulator fixtures."""
     yaml = case / "case.yaml"
     found = yaml.is_file() and re.search(r"(?m)^tags:\s*\[([^\]]*)\]", yaml.read_text(encoding="utf-8"))
-    return bool(found) and "no-registry" in {t.strip() for t in found.group(1).split(",")}
+    tags = {t.strip() for t in found.group(1).split(",")} if found else set()
+    if "no-registry" in tags:
+        return "no-registry"
+    if "warehouse-check" in tags:
+        return "warehouse-check"
+    return "shell" if lists_bash(case) else "no-shell"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--plugin", default=str(ROOT / "plugins" / PLUGIN), help="the plugin folder to evaluate")
+    parser.add_argument("--plugin", default=str(ROOT / "plugins" / FOLDER), help="the plugin folder to evaluate")
     parser.add_argument("--label", default="", help="a name for this run's results folder")
     parser.add_argument("extra", nargs="*", help="options passed to `claude plugin eval`, after --")
     args = parser.parse_args()
@@ -68,7 +78,7 @@ def main() -> int:
     out = HERE / "results" / (f"{stamp}-{args.label}" if args.label else stamp)
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix="atlan-analytics-eval-") as tmp:
-        def staged(folder: Path, connected: bool) -> Path:
+        def staged(folder: Path, connected: bool, warehouse_check: bool) -> Path:
             plugin = folder / PLUGIN
             shutil.copytree(args.plugin, plugin, ignore=shutil.ignore_patterns("evals"))
             manifest = plugin / ".claude-plugin" / "plugin.json"
@@ -78,6 +88,7 @@ def main() -> int:
             if connected:
                 server = {"type": "stdio", "command": sys.executable, "args": [str(EMULATOR)],
                           "env": {"ATLAN_EMULATOR_LOG": str(out / "emulator.jsonl"), "ATLAN_EMULATOR_ANALYTICS": "1"}}
+                server["env"]["ATLAN_EMULATOR_WAREHOUSE_CHECK"] = "1" if warehouse_check else "0"
                 (plugin / ".mcp.json").write_text(json.dumps({"mcpServers": {SERVER: server}}, indent=2) + "\n",
                                                   encoding="utf-8")
             return plugin
@@ -90,17 +101,18 @@ def main() -> int:
             return 2
         # `--allow-tools Bash` reaches every case in a run, whatever its `allowed_tools` say, so the cases that
         # list Bash run on their own and the rest never get a shell.
-        groups = {"shell": [c for c in cases if lists_bash(c) and not no_registry(c)],
-                  "no-shell": [c for c in cases if not lists_bash(c) and not no_registry(c)],
-                  "no-registry": [c for c in cases if no_registry(c)]}
+        groups = {name: [] for name in ("shell", "no-shell", "no-registry", "warehouse-check")}
+        for case in cases:
+            groups[case_group(case)].append(case)
         results, code, plugins = {}, 0, {}
         for name, group in groups.items():
             if not group:
                 continue
             connected = name != "no-registry"
-            if connected not in plugins:
-                plugins[connected] = staged(Path(tmp) / ("connected" if connected else "offline"), connected)
-            plugin = plugins[connected]
+            profile = "connected" if name in ("shell", "no-shell") else name
+            if profile not in plugins:
+                plugins[profile] = staged(Path(tmp) / profile, connected, name == "warehouse-check")
+            plugin = plugins[profile]
             suite, folder = plugin / f"evals-{name}", out / name
             folder.mkdir()
             for case in group:
@@ -118,7 +130,8 @@ def main() -> int:
             print("+", " ".join(command), flush=True)
             code = subprocess.run(command, check=False).returncode or code
             results[folder / "result.json"] = [case.name for case in group]
-    return summarize(results) or code
+    failures = check_results(results)
+    return summarize(results) or code or int(bool(failures))
 
 
 if __name__ == "__main__":

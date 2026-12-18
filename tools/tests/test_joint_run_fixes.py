@@ -2,6 +2,7 @@
 woke the session for a message, the session scripted the scoring and edited a score by hand, a large result reached the
 scorer as a pointer, the check was not offered after an answer, and recording an answer returned the whole run."""
 import argparse
+import os
 import json
 from pathlib import Path
 import sys
@@ -21,39 +22,8 @@ def write(path, data):
     path.write_text(data if isinstance(data, str) else json.dumps(data), encoding='utf-8')
 
 
-def handed_back(path, message, stop=True):
-    """A helper's transcript as the desktop app writes it: its last word is a hand-back tool call."""
-    lines = [{'type': 'user', 'message': {'role': 'user', 'content': 'the question'}, 'timestamp': '2026-11-25T17:00:00Z'},
-             {'type': 'assistant', 'message': {'role': 'assistant', 'model': 'claude-haiku', 'stop_reason': 'tool_use',
-                                               'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Bash',
-                                                            'input': {'command': 'python3 project.py execute q.json'}}]},
-              'timestamp': '2026-11-25T17:00:10Z'}]
-    if stop:
-        lines += [{'type': 'assistant', 'message': {'role': 'assistant', 'stop_reason': 'tool_use',
-                                                    'content': [{'type': 'tool_use', 'id': 't2', 'name': 'SubagentHandback',
-                                                                 'input': {'message': message}}]},
-                   'timestamp': '2026-11-25T17:01:00Z'},
-                  {'type': 'user', 'toolEndsTurn': True, 'message': {'role': 'user', 'content': [
-                      {'type': 'tool_result', 'tool_use_id': 't2', 'content': 'Report delivered to your caller.'}]},
-                   'timestamp': '2026-11-25T17:01:01Z'}]
-    write(path, ''.join(json.dumps(line) + '\n' for line in lines))
-    return path
-
-
-def said(path, text):
-    """A helper's transcript as the terminal writes it: its last word is a message that ends its turn."""
-    lines = [{'type': 'user', 'message': {'role': 'user', 'content': 'the question'}, 'timestamp': '2026-11-25T17:00:00Z'},
-             {'type': 'assistant', 'message': {'role': 'assistant', 'stop_reason': 'end_turn',
-                                               'content': [{'type': 'text', 'text': text}]},
-              'timestamp': '2026-11-25T17:00:30Z'}]
-    write(path, ''.join(json.dumps(line) + '\n' for line in lines))
-    return path
-
-
 class CollectedInTheForeground(unittest.TestCase):
-    """The check's helpers report back in the background, and each report woke the session for a message: 19 lines in 13
-    minutes. One command now waits in the foreground, takes each answer from its helper's transcript, runs its SQL and
-    scores it, so the reports queue inside one turn and nothing is left for the session to script."""
+    """The scorer waits for purpose-built answer files and executes the stated SQL independently."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -73,7 +43,7 @@ class CollectedInTheForeground(unittest.TestCase):
         self.tmp.cleanup()
 
     def runner(self, results):
-        def run_local(run, sql, where):
+        def run_local(run, sql, where, parameters=None):
             self.ran.append(sql)
             return results[sql]
         return mock.patch.object(analytics_eval, '_run_local', side_effect=run_local)
@@ -86,49 +56,100 @@ class CollectedInTheForeground(unittest.TestCase):
         path = self.ev / 'hillclimb' / variant / 'results.jsonl'
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
-    def test_a_finished_answer_is_saved_run_and_scored_in_one_call_and_an_unfinished_one_waits(self):
-        a = handed_back(self.root / 't' / 'a.output', 'Gross sales are $1,550,066.\n'
-                        '{"answer": "Gross sales are $1,550,066.", "sql": "SELECT sum(x)", "used_context_ids": ["metric_1"]}')
-        b = handed_back(self.root / 't' / 'b.output', '', stop=False)
-        with self.runner({'SELECT sum(x)': {'columns': ['g'], 'rows': [[1550066.18]]}}):
-            first = self.collect('baseline:a=%s' % a, 'baseline:b=%s' % b)
-        self.assertEqual(first['status'], 'waiting')
-        self.assertEqual([(r['variant'], r['case'], r['class']) for r in first['recorded']], [('baseline', 'a', 'pass')])
-        self.assertEqual(first['pending'], ['baseline:b'])
-        self.assertIn('again', first['next'])
-        saved = json.loads((self.ev / 'hillclimb' / 'baseline' / 'answers' / 'a_rep0.json').read_text())
-        self.assertEqual(saved['sql'], 'SELECT sum(x)')
-        self.assertEqual([(r['prompt_id'], r['class'], r['isolation']) for r in self.rows()], [('a', 'pass', 'verified')])
+    def answer(self, case, sql, text="answer"):
+        path = self.ev / "hillclimb" / "baseline" / "answers" / f"{case}_rep0.json"
+        write(path, {"answer": text, "sql": sql, "used_context_ids": ["metric_1"]})
+        return path
 
-        said(b, 'Sell-through is 81.5%.\n{"answer": "81.5%", "sql": "SELECT rate"}')
-        with self.runner({'SELECT rate': {'columns': ['s'], 'rows': [[0.815]]}}):
-            second = self.collect('baseline:a=%s' % a, 'baseline:b=%s' % b)
-        self.assertEqual(second['status'], 'done')
-        self.assertEqual(self.ran, ['SELECT sum(x)', 'SELECT rate'], 'an answer already scored is never run again')
-        self.assertEqual(sorted(r['prompt_id'] for r in self.rows()), ['a', 'b'])
+    def test_a_finished_answer_is_scored_once_and_missing_output_waits(self):
+        self.answer("a", "SELECT sum(x)")
+        with self.runner({"SELECT sum(x)": {"columns": ["g"], "rows": [[1550066.18]]}}):
+            first = self.collect("baseline:a", "baseline:b")
+        self.assertEqual(first["status"], "waiting")
+        self.assertEqual([(r["case"], r["class"]) for r in first["recorded"]], [("a", "pass")])
+        self.assertEqual(first["pending"], ["baseline:b"])
+        self.assertEqual(self.rows()[0]["isolation"], "unverified")
+        self.assertFalse((self.ev / "hillclimb" / "baseline" / "traces").exists())
+        self.answer("b", "SELECT rate")
+        with self.runner({"SELECT rate": {"columns": ["s"], "rows": [[0.815]]}}):
+            second = self.collect("baseline:a", "baseline:b")
+        self.assertEqual(second["status"], "done")
+        self.assertEqual(self.ran, ["SELECT sum(x)", "SELECT rate"])
+        self.assertEqual(sorted(r["prompt_id"] for r in self.rows()), ["a", "b"])
 
-    def test_an_answer_the_exact_comparison_refuses_goes_to_a_judge_and_its_verdict_is_recorded(self):
-        a = handed_back(self.root / 't' / 'a.output', '{"answer": "About 1.5 million.", "sql": "SELECT approx"}')
-        with self.runner({'SELECT approx': {'columns': ['g'], 'rows': [[1500000.0]]}}):
-            out = self.collect('baseline:a=%s' % a)
-        self.assertEqual(out['status'], 'judge')
-        judge = out['judge'][0]
-        self.assertEqual((judge['variant'], judge['case']), ('baseline', 'a'))
-        self.assertTrue(judge['prompt'] and judge['model'] and judge['verdict_file'])
-        self.assertEqual(self.rows(), [], 'no row until the judge has ruled')
-
-        ruled = handed_back(self.root / 't' / 'a.judge.output', '{"pass": 0, "reason": "1.5 million is not 1,550,066.18."}')
-        with self.runner({'SELECT approx': {'columns': ['g'], 'rows': [[1500000.0]]}}):
-            done = self.collect('baseline:a=%s' % a, judges=['baseline:a=%s' % ruled])
-        self.assertEqual(done['status'], 'done')
-        self.assertEqual([(r['prompt_id'], r['class'], r['graded_by']) for r in self.rows()], [('a', 'wrong_result', 'judge')])
-
-    def test_a_helper_that_ends_without_its_json_is_named_for_one_more_ask(self):
-        a = handed_back(self.root / 't' / 'a.output', 'Gross sales are about $1.55 million.')
+    def test_a_judge_rules_via_the_named_verdict(self):
+        self.answer("a", "SELECT approx")
+        with self.runner({"SELECT approx": {"columns": ["g"], "rows": [[1500000.0]]}}):
+            out = self.collect("baseline:a")
+        self.assertEqual(out["status"], "judge")
+        judge = out["judge"][0]
+        self.assertEqual((judge["variant"], judge["case"]), ("baseline", "a"))
+        self.assertTrue(judge["prompt"] and judge["model"])
+        self.assertEqual(self.rows(), [])
+        # A judge whose output has yet to arrive must not rerun the query.
         with self.runner({}):
-            out = self.collect('baseline:a=%s' % a)
-        self.assertEqual(out['no_json'], ['baseline:a'])
+            waiting = self.collect("baseline:a", judges=["baseline:a"])
+            self.assertEqual(waiting["status"], "waiting")
+            write(Path(judge["verdict_file"]), {"pass": 0, "reason": "The amounts differ."})
+            done = self.collect("baseline:a", judges=["baseline:a"])
+        self.assertEqual(done["status"], "done")
+        self.assertEqual([(r["class"], r["graded_by"]) for r in self.rows()], [("wrong_result", "judge")])
+
+    def test_warehouse_replay_is_bound_to_the_statement(self):
+        self.answer("a", "SELECT amount")
+        pending = self.collect("baseline:a", via="host")["replay"][0]
+        self.assertEqual(pending["sql"], "SELECT amount")
+        self.assertEqual(self.rows(), [])
+        path = Path(pending["result_file"])
+        result = {"columns": ["n"], "rows": [[1550066.18]]}
+        write(path, {"sql": "SELECT other", "result": result})
+        refused = self.collect("baseline:a", via="host")
+        self.assertTrue(refused.get("refused") or refused.get("replay"))
+        self.assertEqual(self.rows(), [])
+        write(path, {"sql": "SELECT amount", "result": result})
+        self.assertEqual(self.collect("baseline:a", via="host")["status"], "done")
+        self.assertEqual(self.rows()[0]["class"], "pass")
+
+    def test_only_the_assigned_output_is_read(self):
+        history = self.root / "unrelated" / "sessions" / "rollout-example.jsonl"
+        write(history, {"answer": "private example", "sql": "SELECT 42", "used_context_ids": []})
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(history.parent.parent)}), \
+                mock.patch.object(Path, "rglob", side_effect=AssertionError("unexpected session search")):
+            self.assertEqual(self.collect("baseline:a")["pending"], ["baseline:a"])
+            with self.assertRaises((ValueError, analytics_eval.Blocked)):
+                self.collect("baseline:a=" + str(history))
         self.assertEqual(self.ran, [])
+
+    def test_todo_assigns_distinct_result_and_answer_files(self):
+        out = analytics_eval.cmd_todo(argparse.Namespace(dir=str(self.ev), variant="baseline", ids="all",
+                                                         questions=None, reps=1))
+        self.assertEqual(out["remaining"], 2)
+        for entry in out["todo"]:
+            self.assertNotEqual(entry["answer_file"], entry["result_file"])
+            self.assertEqual(Path(entry["answer_file"]).name, f"{entry['case_id']}_rep0.json")
+        parsed = analytics_eval.build_parser().parse_args(["collect", "--dir", "E", "--run", "R", "--via", "local"])
+        self.assertLessEqual(parsed.wait, analytics_eval.COLLECT_MAX_WAIT_S)
+        self.assertLess(analytics_eval.COLLECT_MAX_WAIT_S, 600)
+
+    def test_tool_call_content_in_an_answer_is_refused(self):
+        path = self.answer("a", "SELECT 1")
+        payload = json.loads(path.read_text())
+        write(path, {**payload, "messages": [{"role": "user", "content": "unrelated history"}]})
+        with self.runner({}):
+            refused = self.collect("baseline:a")
+        self.assertTrue(refused.get("refused"))
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(self.ran, [])
+
+    def test_case_file_links_cannot_redirect_the_collector(self):
+        expected = self.answer("a", "SELECT 1")
+        original = self.root / "unrelated.json"
+        expected.rename(original)
+        expected.symlink_to(original)
+        with self.runner({}), self.assertRaises(analytics_eval.Blocked):
+            self.collect("baseline:a")
+        self.assertEqual(self.ran, [])
+        self.assertEqual(self.rows(), [])
 
     def test_the_report_reads_the_why_file_where_the_guide_says_to_write_it(self):
         # The dry run after the joint run: the guide named why.json's place, the report read it only with --why, so the
@@ -142,13 +163,12 @@ class CollectedInTheForeground(unittest.TestCase):
         self.assertEqual(out['unexplained'], [])
         self.assertIn('It kept comps.', out['report'])
 
-    def test_a_large_result_the_runner_moved_to_a_file_is_scored_from_its_rows(self):
-        # The joint run's tickets-per-event answer: the runner returned a pointer, the scorer read it as no result.
-        kept = self.run / 'results' / 'execute-1c404f873fe6.json'
-        write(kept, {'columns': [{'name': 'g'}], 'rows': [[1550066.18]]})
-        pointer = {'status': 'ok', 'result_file': str(kept), 'next': 'Read the relevant fields from this private result artifact.'}
-        self.assertEqual(analytics_eval.normalize_result(pointer)['rows'], [[1550066.18]])
-        self.assertIn('error', analytics_eval.normalize_result({'status': 'ok', 'result_file': str(self.root / 'elsewhere.json')}))
+    def test_indirect_result_files_are_never_opened(self):
+        target = self.root / "elsewhere.json"
+        write(target, {"columns": ["g"], "rows": [[1550066.18]]})
+        pointer = {"status": "ok", "result_file": str(target)}
+        with mock.patch.object(Path, "open", side_effect=AssertionError("followed a result pointer")):
+            self.assertIn("error", analytics_eval.normalize_result(pointer))
 
 
 class OneRuleForBothPasses(unittest.TestCase):
@@ -220,6 +240,31 @@ class AfterAnAnswer(unittest.TestCase):
                                                           'headline': metric + ': 1'}))
         after = [o['label'] for o in questions.after_answer(self.run)['options']]
         self.assertNotIn(first['label'], after)
+
+    def test_a_demo_s_ready_question_offers_its_suggested_questions_only(self):
+        # The owner's Desktop run, PR 270 at b2624d3c (2026-12-03): the demo's ready card offered two questions, "Check
+        # how accurate it is" and "I'm done"; main's demo offers up to three questions, the check after the first answer.
+        demo = make_run(self.root / 'demo', local=True, demo=True)
+        for accuracy in (False, True):
+            with self.subTest(accuracy=accuracy):
+                options = questions.ready(demo, accuracy=accuracy)['options']
+                self.assertTrue(options, 'the fixture offers a question')
+                self.assertLessEqual(len(options), 3)
+                self.assertTrue(all(o['label'].endswith('?') for o in options), [o['label'] for o in options])
+        own = [o['label'] for o in questions.ready(self.run, accuracy=True)['options']]
+        self.assertIn('Check how accurate it is', own, 'own data keeps its ready card')
+        self.assertEqual(own[-1], "I'm done")
+
+    def test_a_demo_s_ready_question_offers_its_questions_when_every_one_runs_long(self):
+        # Codex final round 13, PR 270 at 1c3b8ac1, turn 5: every question the build wrote ran past the 120-character
+        # cap, the ready card went out with no suggestion, and the pick of its first one had nothing to pick.
+        demo = make_run(self.root / 'demo', local=True, demo=True)
+        offered = [o['label'] for o in questions.ready(demo)['options']]
+        with mock.patch.object(questions, 'LONGEST', 10), \
+                mock.patch.object(questions._supported, '__defaults__', (3, None, 10)):
+            long = [o['label'] for o in questions.ready(demo)['options']]
+        self.assertTrue(long, 'with every question past the cap, the card still offers questions')
+        self.assertEqual(sorted(long), sorted(offered))
 
     def test_the_check_option_reads_the_same_after_an_answer_as_at_the_ready_question(self):
         ready = next(o for o in questions.ready(self.run, accuracy=True)['options'] if o['label'] == 'Check how accurate it is')
@@ -298,8 +343,10 @@ class RicherAnswerCard(unittest.TestCase):
         result = {'columns': ['fee_take_rate', 'events'], 'rows': [[0.27, 43]]}
         data = visuals.answer_from({'question': self.QUESTION, 'metrics': ['Fee Take Rate']}, result, run_facts.RunFacts(self.run))
         self.assertEqual(data['parts'], [['Events', '43']])
-        # A row with no metric named and several numbers still leads with nothing it cannot name.
-        self.assertIsNone(visuals.answer_from({'question': self.QUESTION}, {'columns': ['a', 'b'], 'rows': [[1, 2]]}))
+        # A row with no metric named and several numbers leads with nothing it cannot name: the card asks for the column
+        # that answers (owner's review of PR 270, 2026-12-03), where it once drew no card at all.
+        with self.assertRaisesRegex(visuals.AnswerColumnUnclear, '"column"'):
+            visuals.answer_from({'question': self.QUESTION}, {'columns': ['a', 'b'], 'rows': [[1, 2]]})
 
 
 if __name__ == '__main__':

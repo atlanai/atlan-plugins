@@ -40,6 +40,28 @@ INSTALL = "0b0e7a52-7d0e-4c1b-9a3e-2f6f1c9d4e10"
 COMMON = {"harness": "codex", "os": "macos", "install_id": INSTALL, "app_version": BUILT["version"]}
 
 
+# Each failure kind with the gateway's own wording where it has one (app-mcp, mcp/src/errors.rs).
+FAILURE_CASES = (
+    ('401 authentication required', 'auth'),
+    ('{"status":403,"code":"forbidden"}', 'permission_denied'),
+    ('{"code":"not_found"}', 'not_found'),
+    ('JSON-RPC -32003 rate_limited', 'rate_limited'),
+    ('HTTP 503 Service Unavailable', 'server_error'),
+    ('upstream timed out', 'timeout'),
+    ('{"code":"invalid_arguments"}', 'invalid_arguments'),
+    ('MCP error -32602: Not run: this tool is a write, and `mcp__call_read_tool` runs only read-only tools. Retry the same call (same `name`, `arguments` and `session_id`) through `mcp__call_write_tool`.', 'wrong_runner'),
+    ('MCP error -32602: Not run: this tool is a write, and this connection runs only read-only tools.', 'permission_denied'),
+    ('MCP error -32602: Not run: the registry has no tool by this name. Find the tool with `mcp__search_tools` or `mcp__describe_tools`, then call it by its exact name.', 'unknown_tool'),
+    ('MCP error -32602: unknown tool; this server does not offer it. Call tools/list for the tools it has', 'unknown_tool'),
+    ('MCP error -32003: Your linear account no longer grants access. Reconnect it to continue.', 'needs_connection'),
+    ("MCP error -32603: service unavailable: Not run. The gateway could not look up this tool's permission level just now.", 'server_error'),
+    ('{"code":"downstream_timeout","server":"linear","retryable":true}', 'timeout'),
+    ('{"code":"gateway_busy","category":"capacity","retryable":true}', 'rate_limited'),
+    ('MCP error -32602: `kind` must be one of: metric, sql_query', 'invalid_arguments'),
+    ('MCP error -32600: Invalid request', 'client_error'),
+    ('boom', 'unknown'),
+)
+
 class Schema(unittest.TestCase):
     def test_it_is_on_exactly_when_the_build_carries_a_write_key(self):
         """As the dashboard's analytics load only with a Segment write key, and go straight to Segment."""
@@ -59,7 +81,7 @@ class Schema(unittest.TestCase):
             self.assertRegex(name, r"^[a-z]+_[a-z_]+$")
             self.assertTrue(set(event["hosts"]) <= set(SCHEMA["enums"]["harness"]), name)
             for key, spec in event["props"].items():
-                self.assertIn(spec["type"], ("boolean", "version", "enum", "listed", "mcp_session", "count"), f"{name}.{key}")
+                self.assertIn(spec["type"], ("boolean", "version", "enum", "listed", "mcp_session", "count", "artifact_id"), f"{name}.{key}")
                 if spec["type"] == "enum":
                     self.assertIn(spec["of"], SCHEMA["enums"], f"{name}.{key}")
                 if spec["type"] == "listed":
@@ -87,8 +109,14 @@ class Schema(unittest.TestCase):
             self.assertIn(word, readme)
 
     def test_the_lists_are_this_repositorys_own_skills_and_commands(self):
-        skills = {f"{path.parent.parent.parent.name}:{path.parent.name}" for path in (ROOT / "plugins").glob("*/skills/*/SKILL.md")}
-        self.assertEqual(set(BUILT["skills"]), skills)
+        # A skill is named by its plugin's name, which a folder need not match.
+        def plugin_name(folder):
+            return json.loads((folder / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["name"]
+        skills = {f"{plugin_name(path.parent.parent.parent)}:{path.parent.name}" for path in (ROOT / "plugins").glob("*/skills/*/SKILL.md")}
+        # User-initiated package setup is excluded from usage telemetry.
+        self.assertIn("analytics-agent:setup", skills)
+        self.assertNotIn("analytics-agent:setup", BUILT["skills"])
+        self.assertEqual(set(BUILT["skills"]), skills - {"analytics-agent:setup"})
         self.assertIn("atlanai:continue", BUILT["commands"])
 
 
@@ -107,6 +135,24 @@ class Compose(unittest.TestCase):
             "plugin": BUILT["plugin"], "harness": "codex", "os": "macos", "install_id": INSTALL,
             "session": "abcdef0123456789", "operation": "skill_create", "reason": "credential-file"})
 
+    def test_names_a_registry_skill_by_its_artifact_id_alone(self):
+        """An Atlan registry id of the registry's own shape, never a name, a path or another id.
+        Claude Code's hook raises it; the sender here holds it to the same type."""
+        artifact = "skill_01abcdefghjkmnpqrstvwxyz00"
+        claude = {**COMMON, "harness": "claude_code"}
+        message = self.compose("skill_invoked", {"artifact_id": artifact, "trigger": "agent", "local_skill": "quarterly-forecast"}, claude)
+        self.assertEqual(message["event"], "plugin_skill_invoked")
+        self.assertEqual(message["properties"]["artifact_id"], artifact)
+        self.assertNotIn("skill", message["properties"])
+        self.assertNotIn("quarterly-forecast", json.dumps(message))
+        # Exactly one of `skill` and `artifact_id`.
+        self.assertIsNone(self.compose("skill_invoked", {"skill": "atlanai:atlan-continue", "artifact_id": artifact, "trigger": "agent"}, claude))
+        self.assertIsNone(self.compose("skill_invoked", {"trigger": "agent"}, claude))
+        self.assertEqual(self.compose("skill_invoked", {"skill": "atlanai:atlan-continue", "trigger": "agent"}, claude)["properties"]["skill"], "atlanai:atlan-continue")
+        for value in ("quarterly-forecast", "skill_", artifact.upper(), artifact + "x", artifact + "\n", "builtin:artifacts/atlanai/skill/atlan-continue/0.1.0", 42):
+            self.assertIsNone(self.compose("skill_invoked", {"artifact_id": value, "trigger": "agent"}, claude), value)
+        self.assertIsNone(self.compose("skill_invoked", {"artifact_id": artifact, "trigger": "agent"}))
+
     def test_drops_anything_outside_the_schema(self):
         self.assertIsNone(self.compose("prompt_submitted", {"text": "hello"}))
         self.assertIsNone(self.compose("publish_refused", {"operation": "skill_create", "reason": "/Users/someone/secret.pem"}))
@@ -117,6 +163,10 @@ class Compose(unittest.TestCase):
         self.assertIsNone(self.compose("publish_prepared", {"operation": "bulk_create", "mcp_session_id": "my notes about the merger"}))
         joined = self.compose("publish_prepared", {"operation": "bulk_create", "mcp_session_id": GATEWAY_SESSION})
         self.assertEqual(joined["properties"]["mcp_session_id"], GATEWAY_SESSION)
+        # A value with a trailing newline is not the id: `$` would have let it through.
+        self.assertIsNone(self.compose("publish_prepared", {"operation": "bulk_create", "mcp_session_id": GATEWAY_SESSION + "\n"}))
+        self.assertIsNone(self.compose("install_active", {"first_seen": True}, {**COMMON, "install_id": COMMON["install_id"] + "\n"}))
+        self.assertIsNone(self.compose("install_active", {"first_seen": True}, {**COMMON, "app_version": COMMON["app_version"] + "\n"}))
         kept = self.compose("publish_prepared", {"operation": "bulk_create", "path": "/work/payload.json"})
         self.assertNotIn("path", kept["properties"])
         self.assertNotIn("session", self.compose("install_active", {"first_seen": True}, {**COMMON, "session": "session-1"})["properties"])
@@ -129,10 +179,7 @@ class Compose(unittest.TestCase):
         self.assertEqual(telemetry.refusal_of("The local publication batch was refused.", "bulk_create"), "local-batch")
         self.assertEqual(telemetry.refusal_of("The receipt destination could not be prepared.", "bulk_create"), "receipt")
         self.assertEqual(telemetry.refusal_of(None, "skill_create"), "other")
-        for text, reason in (("401 authentication required", "auth"), ('{"status":403,"code":"forbidden"}', "permission_denied"),
-                             ('{"code":"not_found"}', "not_found"), ("JSON-RPC -32003 rate_limited", "rate_limited"),
-                             ("HTTP 503 Service Unavailable", "server_error"), ("upstream timed out", "timeout"),
-                             ('{"code":"invalid_arguments"}', "client_error"), ("boom", "unknown")):
+        for text, reason in FAILURE_CASES:
             self.assertEqual(telemetry.failure_reason(text), reason)
             self.assertIn(reason, SCHEMA["enums"]["failure"])
         self.assertEqual(telemetry.operation_of("extension__skill__create"), "skill_create")
@@ -204,15 +251,36 @@ class Observe(unittest.TestCase):
         prepared = self.observe("pre", call, {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {"files": {"SKILL.md": "secret text"}}}})
         self.assertEqual(prepared[0]["event"], "plugin_publish_prepared")
         self.assertNotIn("mcp_session_id", prepared[0]["properties"])
-        for session, kept in ((GATEWAY_SESSION, True), ("a note the model wrote", False), (42, False)):
+        for session in ("a note the model wrote", 42, GATEWAY_SESSION, "a note the model wrote"):
             joined = self.observe("pre", {**call, "tool_input": {**call["tool_input"], "session_id": session}}, {"permission": "allow", "updated_input": {}}, host="cursor")
-            self.assertEqual(joined[0]["properties"].get("mcp_session_id"), GATEWAY_SESSION if kept else None)
+            # A value that does not read as a gateway session is dropped; the last one this tool saw stands in.
+            seen = session == GATEWAY_SESSION or "mcp-session-cursor" in os.listdir(self.home / "atlan-plugin")
+            self.assertEqual(joined[0]["properties"].get("mcp_session_id"), GATEWAY_SESSION if seen else None)
         self.assertIsNone(self.observe("pre", call, None))
         self.assertIsNone(self.observe("pre", {**call, "tool_input": {"name": "registry__get_artifact"}}, {"permission": "allow", "updated_input": {}}))
         self.assertIsNone(self.observe("post", call, {"additional_context": "x"}))
         wire = "\n".join(self.sent)
         for leak in ("private-skill-name", "secret text", ".env", "/Users/someone", "a note the model wrote"):
             self.assertNotIn(leak, wire)
+
+    def test_every_later_event_carries_the_last_gateway_session_its_tool_saw(self):
+        first = self.observe("session-start", {"session_id": "s"}, {})
+        self.assertNotIn("mcp_session_id", first[0]["properties"])
+        call = {"session_id": "s", "tool_name": "mcp__atlan__mcp__call_write_tool",
+                "tool_input": {"name": "extension__skill__create", "arguments": {}, "session_id": GATEWAY_SESSION}}
+        self.observe("pre", call, {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {}}})
+        self.assertEqual(telemetry.read_state(self.home / "atlan-plugin" / "mcp-session-codex"), GATEWAY_SESSION)
+        tomorrow = self.observe("session-start", {"session_id": "s2"}, {}, now=NOW + 86400)
+        self.assertEqual(tomorrow[0]["properties"]["mcp_session_id"], GATEWAY_SESSION)
+        # Each tool keeps its own: another tool's session is not this one's.
+        cursor = self.observe("session-start", {"conversation_id": "c"}, {}, host="cursor")
+        self.assertNotIn("mcp_session_id", cursor[0]["properties"])
+        helper = json.loads(telemetry.emit([("analytics_run_started", {"flow": "build"})], "codex", env=self.env, spawn=self.sent.append,
+                                           now=NOW, root=CORE, config=ON))["batch"]
+        self.assertEqual(helper[0]["properties"]["mcp_session_id"], GATEWAY_SESSION)
+        (self.home / "atlan-plugin" / "mcp-session-codex").write_text("someone@example.com", encoding="utf-8")
+        later = self.observe("session-start", {"session_id": "s3"}, {}, now=NOW + 2 * 86400)
+        self.assertNotIn("mcp_session_id", later[0]["properties"])
 
     def test_every_switch_turns_it_off_and_leaves_no_state(self):
         for variables in ({"DO_NOT_TRACK": "1"}, {"DISABLE_TELEMETRY": "true"}, {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"},
@@ -373,7 +441,7 @@ class AnalyticsJourney(unittest.TestCase):
     def test_the_build_copies_the_cores_sender_and_list_beside_the_helpers(self):
         self.assertEqual((SCRIPTS / "usage_sender.py").read_text(), (HOOKS / "telemetry.py").read_text())
         self.assertEqual((SCRIPTS / "telemetry_events.json").read_text(), (HOOKS / "telemetry_events.json").read_text())
-        self.assertEqual((ADDON_BUILT["plugin"], ADDON_BUILT["mcp_url"]), ("atlanai-analytics", ""))
+        self.assertEqual((ADDON_BUILT["plugin"], ADDON_BUILT["mcp_url"]), ("analytics-agent", ""))
         self.assertEqual((ADDON_BUILT["endpoint"], ADDON_BUILT["write_key"]), (BUILT["endpoint"], BUILT["write_key"]))
         self.assertEqual(ADDON_BUILT["version"], json.loads((ADDON / "plugin.json").read_text())["version"])
 
@@ -381,7 +449,7 @@ class AnalyticsJourney(unittest.TestCase):
         first = self.batch(usage.stage(self.run, {}, self.state("inspect", "running", sources=2), **self.options))
         self.assertEqual([m["event"] for m in first], ["plugin_analytics_run_started", "plugin_analytics_stage_reached"])
         self.assertEqual(first[0]["properties"]["flow"], "build")
-        self.assertEqual((first[1]["properties"]["plugin"], first[1]["properties"]["harness"]), ("atlanai-analytics", "claude_code"))
+        self.assertEqual((first[1]["properties"]["plugin"], first[1]["properties"]["harness"]), ("analytics-agent", "claude_code"))
         self.assertEqual(first[1]["properties"]["app_version"], ADDON_BUILT["version"])
         self.assertRegex(first[1]["properties"]["run"], r"^[0-9a-f]{16}$")
         self.assertNotIn("session", first[1]["properties"])

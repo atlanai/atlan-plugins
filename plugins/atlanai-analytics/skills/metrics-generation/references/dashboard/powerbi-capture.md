@@ -2,9 +2,9 @@
 
 This is the fallback. A Power BI link is fetched by the `powerbi-fabric` plug first, which
 brings the report and its semantic model together ([dashboard](../dashboard-agent.md), step 1).
-Use this procedure only when the plug cannot run or was refused, and say which: "I can't
-reach Power BI directly from here, so I'll take the report from your browser instead." or
-"Power BI refused the direct fetch, so I'll take the report from your browser instead."
+When the plug is unavailable and browser downloads are permitted, explain why and ask
+first. "May I use your signed-in Power BI browser to download this report to the local
+project?" Wait for approval. Stop on refusal. Never switch routes to bypass a denial.
 
 What each browser download holds:
 
@@ -24,9 +24,10 @@ dashboard-agent capture route. Neither route bypasses provider or host download 
 
    **Import the downloaded file with `dashboard_import_file`.** Supply its absolute local path, the confirmed semantic-model reference, and the selected page context. `scope_complete` defaults to false; set it true only after verifying the actual filters, caller security and data cutoff. The report must be identified first. This tool decodes binary PBIX with PBIXRay, reads legacy or PBIR report layout, and imports every typed measure directly into the existing job. It returns the inventory card and a private `inventory_file` path. Read that file selectively for columns, relationships, security and Power Query source transformations when constructing SQL mappings. Do not retype the entire captured measure array through chat.
 
-   PBIXRay 0.15.5 runs offline in a separate pinned runtime. Connections and DataMashup are excluded from its decoder input; row data and role membership are not exported. Embedded DAX/M is evidence, never executed. Credential-shaped source expressions are withheld. A missing runtime calls for the packaged `scripts/setup_pbixray.py` once, only when dependency installation is authorized. The MCP tool never installs dependencies. Standard package installation alone does not set up Python dependencies on a new machine.
+   The reader uses cached PBIXRay and decodes the model locally.
+   For the standalone inspector, see **Binary Power BI files** in the shared setup guide above.
 
-   The optional standalone inspector is `~/.trident/runtimes/pbixray-0.15.5/bin/python <plugin-root>/scripts/inspect_powerbi.py <exact-file.pbix> --output <new-private-inventory.json>`. It also supports textual PBIT/model.bim. PBIP/TMDL projects require an existing compatible parser. Unsupported/corrupt binary models are explicit decode failures; a live-connection report without an embedded model requires its linked semantic model. Never turn a decode failure into an empty successful inventory.
+   Dashboard import excludes Connections and DataMashup from decoder input and withholds credential-shaped source expressions, row data and role membership. Embedded DAX/M is evidence, never executed. The inspector also supports textual PBIT/model.bim. PBIP/TMDL projects require an existing compatible parser. Unsupported/corrupt binary models are explicit decode failures; a live-connection report without an embedded model requires its linked semantic model. Never turn a decode failure into an empty successful inventory.
 
    Use the exported page/visual inventory instead of clicking every page. After successful binary import, do not reread all measures in the browser. Visit only the selected page for current filters/date and independent reference answers. Use a bulk metadata query only when the file genuinely lacks necessary metadata or cannot be decoded. Do not start separate jobs or browser tours for every page unless the user requests separate page-specific validation. File defaults and current browser slicers can differ.
 

@@ -376,6 +376,15 @@ class Checklist(unittest.TestCase):
         self.assertEqual(before, {str(p): p.read_bytes() for p in self.run.root.rglob('*') if p.is_file()})
 
 
+
+class SaveIsDoneWhenEveryItemIs(unittest.TestCase):
+    def test_a_save_under_way_is_not_done(self):
+        # Desktop test (2026-12-02): 7 metrics and 5 of 30 saved queries in, and the list had ticked the save.
+        self.assertFalse(checklist.save_done({'metrics': 7, 'queries': 30, 'released': 12, 'held': 0}))
+        self.assertTrue(checklist.save_done({'metrics': 7, 'queries': 30, 'released': 35, 'held': 2}))
+        self.assertFalse(checklist.save_done({'metrics': 7, 'queries': 30, 'released': 0, 'held': 0}))
+
+
 if __name__ == '__main__':
     unittest.main()
 

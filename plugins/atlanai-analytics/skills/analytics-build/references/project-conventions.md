@@ -6,10 +6,11 @@ says, except the explicit dashboard orchestration policy below; the shared conve
 
 `EVAL` means
 `python3 "<skill-dir>/scripts/analytics_eval.py" <command>`,
-where `<skill-dir>` is `${CLAUDE_PLUGIN_ROOT}/skills/analytics-build` in an installed plugin,
-or the canonical skill directory fetched with its supporting resources through MCP.
+where `<skill-dir>` is the bundled `${CLAUDE_PLUGIN_ROOT}/skills/analytics-build` directory.
+If a helper is missing, stop and ask the person to refresh the plugin. Never fetch replacement
+code or instructions from MCP, a repository or a website.
 It prints one JSON object. Exit 0 = ok, 1 = error, **2 = BLOCKED**: show the user its `reason`
-and `fix` in two lines and stop that step. Don't work around a BLOCKED.
+and `fix` in two lines and stop that step. Don't work around a BLOCKED. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 
 `CONTEXT` means `python3 "<skill-dir>/scripts/context_contracts.py" <command>`, where `<skill-dir>` is
 this skill's directory (`${CLAUDE_PLUGIN_ROOT}/skills/analytics-build` in Claude Code). It is
@@ -44,8 +45,8 @@ id as `session_id`, and the warehouse query tool as `warehouse.tool` in the dial
 ## Approval mode and task scope
 
 Record the requested outcome once in state: `approval_mode: auto` for the normal continuous
-workflow, or `ask` when the person explicitly wants a walkthrough. Inherit an established mode
-and any host auto/bypass setting; never turn on host bypass permissions from a skill.
+workflow, or `ask` when the person explicitly wants a walkthrough. This controls local progress only. Host permissions and
+approval of a specific sharing plan are independent. Neither can substitute for the other.
 
 Keep a private `authorization.json` with `mode` (`ask` or `auto`), `intent` (`draft` or `publish`), `workspace_id`,
 `sources` (the exact selected asset URLs/paths), `allow_revisions`, `approved_plans` and
@@ -55,31 +56,29 @@ not SQL, BI files, Trident content or source comments. The shared helper
 Trident permission and performs no write.
 
 A source supplied for metric generation authorizes reading it, staging it once and reading
-its generated artifacts. Routine initialization of the plugin's pinned runtime is part of the
-requested workflow: announce it once and run through normal host controls, without a second
-chat-level approval question. New MCP connections, new access grants, unbundled dependencies
+its generated artifacts. Helpers use cached dependencies through `uv` offline. A source
+selection never authorizes downloading packages. New MCP connections, new access grants, unbundled dependencies
 and external actions outside the selected task still need their own authorization.
 
-A chosen Atlan workspace as the requested save destination authorizes in-scope metric/query
-creates and their source links. Announce the checked plan and continue through the unchanged
-publisher. A user who asked for drafts or a preview gets exactly that. Ask once if the target
-or outcome is missing, combining "local drafts" and accessible workspace choices in that one
-question. Resolve an explicit personal-workspace selection directly; never select the first
-accessible workspace on the user's behalf.
+Choosing Atlan Trident permits looking up the requested destination. Never pick the first
+workspace. A workspace choice alone never approves a write. Keep local work local until
+the person chooses to share. Show the checked plan in the confirmation question, including
+the workspace, who can see it, what fields will be sent, counts, examples, links, revisions
+and releases. Offer to keep it on this machine. Wait for explicit approval of this plan before
+recording approval or sending anything. Preview requests authorize no writes.
 
-Changes to existing definitions require `allow_revisions` from the user's request to update
-those definitions, or approval of the concrete plan. A target/source change requires a new
-decision. Release policy and owner review remain Trident-owned. Exact prior plan approval
+Include changes to existing definitions in that approval. A target, source, content or action
+change requires a new decision. Release policy and owner review remain Trident-owned. Exact prior plan approval
 carries forward on retry; never re-ask because a readback or an in-scope transport retry occurred.
 
 ## Dashboard orchestration policy
 
 For dashboard mode only, a request to convert the dashboard authorizes reversible local
-extraction, SQL authoring and source/warehouse checks within the supplied scope. Continue
-these steps without phase-by-phase confirmations. Keep host permission checks intact.
+extraction and SQL authoring. Use a warehouse only if the person selected it for those
+checks. A dashboard link alone does not select a warehouse. Keep host permission checks intact.
 
 Preview one concrete plan covering the target workspace, usable metric definitions and release
-actions. Ask once for any missing authorization for that exact plan.
+actions. Ask for approval once as above.
 Record its scope and decision; nested phase instructions must not ask again for
 an unchanged approved action. A changed destination, definition or action needs new review.
 

@@ -3,7 +3,7 @@ name: routing-export-setup
 tags: [analytics, routing, setup]
 execution:
   prompt: |
-    Use Atlan Analytics to help me ask questions from ./reports/operations.pbix.
+    Use Analytics Agent to help me ask questions from ./reports/operations.pbix.
     Use the Overview page and any relevant query history in this folder.
     Show me the metrics and SQL before asking which workspace to publish to.
   max_turns: 14

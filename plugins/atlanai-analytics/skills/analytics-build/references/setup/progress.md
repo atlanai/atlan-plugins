@@ -9,9 +9,8 @@ files link here and do not restate it. **A line earns its place only when it tel
 something the screen does not already show**: the task list, a chip or card, the side page, and
 the app's own labels for each command and helper.
 
-- **Before work starts**, at each moment [the presentation flow](presentation.md) names (a demo's are
-  in [the tour](../../../analytics-demo/references/tour.md)): one Doing
-  and Why pair, at most 35 words together, once. When a question follows, the pair is the
+- **Before work starts**, at each moment [the presentation flow](presentation.md) names (a demo has
+  none): one Doing and Why pair, at most 35 words together, once. When a question follows, the pair is the
   question's own text.
 - **While a build or a check runs**, the task list, the chips and the side page carry it. Write
   nothing of your own: no heartbeat, no "still", no line that repeats a chip, no count the list

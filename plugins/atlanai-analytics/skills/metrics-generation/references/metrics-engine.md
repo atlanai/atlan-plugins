@@ -4,16 +4,14 @@ Use this procedure for metrics-only work, guided setup on own data, and new Powe
 or Tableau dashboard projects, including demos and local-only repository/folder setup. The plugin drives the conversation and Atlan Trident publication.
 The owned metrics-agent module drives source processing, compilation, verification and metric gates.
 
-`ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics --runtime <runtime>`.
+`ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics --runtime <runtime>`. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 On Windows, start it with `py -3.12` (or `py -3.11`) instead of `python3`. The runtime runs
 natively there; never ask to install WSL.
-Keep the runtime outside the installed plugin and any generated agent package. For local
-setup, use durable `.atlan-analytics/runtime/` inside the authorized project, or an already
-permitted cache. Never choose an OS/session scratch directory: the saved executor must remain
-usable after this chat ends. Reuse a compatible pinned runtime rather than reinstalling it.
-A runtime built by another plugin version, or with other features, is refused, and the refusal's
-`fix` names the folder to set up instead (`runtime-<commit>` beside it). Use that folder and
-leave the old one for the projects built with it.
+Use `.atlan-analytics/runtime/` inside the authorized project or another permitted durable
+folder outside the plugin and any generated agent package. The folder stores a setup record
+for this plugin version and its selected features, plus a copy of the engine source. Keep it for later runs. Always invoke
+`ENGINE` with the normal Python command above. No interpreter is stored in the folder.
+Setup can add features to an existing record. If its version is incompatible, follow the refusal's `fix` and leave the old record intact.
 The module source lives under `modules/metrics/engine/`. This plugin owns its source changes and tests. Runtime identity hashes the current source.
 
 This procedure requires the complete Analytics plugin, including its `modules/` folder. A
@@ -32,34 +30,35 @@ plugin package when the dispatcher reports missing module files.
 
 Read the existing metrics workflow's section 0 for a metrics-only workspace and scope, or use
 the guided flow's existing workspace, intent and table scope. Do not run a second interview.
-Existing artifacts are still read before authoring to avoid duplicate work.
+Read existing Atlan artifacts only for an explicit save to the selected workspace.
+Before a connector can probe, launch sign-in or open a browser, tell the person which
+service, what it will read and why. Get approval for that route first, including before
+`ENGINE prepare` or `ENGINE powerbi-report` when they can connect. Reuse an explicit choice
+covering the same access. A declined sign-in stops that route. Never switch routes without
+asking or use an alternative to bypass a refusal.
 
 Use the conversation and project state to fill known settings. Discover missing requirements
 from `ENGINE discover`: the maintained plugs declare capabilities, custody, credential routes
 and setup questions. It reports variable names, never credential values.
 
-The core runtime supports query-history files, column-schema files, SQLite and DuckDB verification and
-the installed Power BI/Tableau readers. Add only needed features: `snowflake`, `powerbi`,
-`tableau`, `databricks`, `postgres`, or `pbix`. These install the maintained plug packages or
-optional binary reader. A new source is a registered plug/reader, never a core edit.
-A source the person named needs its feature: for a Power BI link that is `powerbi`, set up as
-part of this procedure rather than skipped in favour of a browser capture.
+Use `ENGINE setup` through the host's normal permission controls when the setup record is
+missing or a new feature is needed. For the bundled samples, use `ENGINE setup --demo` to run on built-in SQLite.
+Normal setup includes DuckDB support. Both routes support query-history and column-schema files.
+For a direct source, add one `--feature <name>` per required reader, choosing from `snowflake`,
+`powerbi`, `tableau`, `databricks`, `postgres` and `pbix`. Use `powerbi` for a Power BI link
+and `pbix` for embedded binary models. The `postgres` reader also needs system `libpq`.
 
-If the runtime is absent, announce its isolated, constrained initialization ("First I'll set
-up the tools that build metrics. They stay on this machine and are reused next time.") and run
-`ENGINE setup` as part of the requested workflow through the host permission controls, with one
-`--feature <name>` per required feature. It installs no Trident writer, glossary writer,
-observer or model SDK. Do not install everything to answer a local-file request.
-What it installs, for a person or a policy that asks before any install: a private Python
-environment in the runtime folder, holding the build tools and their dependencies, every
-version pinned by the plugin's constraints file, binary wheels only, from this machine's own
-package index; nothing outside that folder changes. Say that; never read the plugin's own files
-to find it out.
+`ENGINE setup` records the project's features locally. It cannot prepare missing packages.
+The engine uses cached dependencies offline. It can still reach the selected data sources.
+If `uv` or compatible Python is missing, name the prerequisite and stop. If packages are
+missing, ask the person to type `/analytics-agent:setup` without arguments or select setup
+in their host. Describe the task and source in plain words. Keep engine flags internal.
+Never run package setup for the person. Resume the saved step after preparation.
 
 An MCP tool visible in chat is not an installed input plug. Capture evidence through that
 authorized tool into the core's common file formats and use `local-files`, preserving custody
-sidecars. For BI, use the pinned capture instructions under the runtime's `source/skills/`
-when available, or deliver original definition files. Do not invent metadata from screenshots.
+sidecars. For BI, follow the [bundled capture instructions](dashboard-agent.md)
+or deliver original definition files. Do not invent metadata from screenshots.
 Live SQL verification requires a plug's actual SqlRunner. With only a chat SQL tool, verify
 separately and report it separately; never claim the engine executed those checks.
 
@@ -102,6 +101,18 @@ service principal already in the environment is used without either. A device co
 thing the person needs while it runs: `wait-task` returns it as `sign_in`; give them the
 address and the code once, then wait again.
 
+The report command reads definitions for the selected report and its bound model. If
+more is needed, explain the exact extra access, ask for approval and wait. Use
+`ENGINE powerbi-extract "<link>" --out "<new-private-folder>"` with only the approved
+option below. Use the resulting files as the build input. A refusal leaves that input out.
+
+| Extra access the person selected | Extraction option |
+| --- | --- |
+| Download the selected report if its definition is unavailable. A full file can contain data rows. | `--allow-report-export` on the report link |
+| Locate linked models of a composite model by searching visible workspaces and reading upstream model definitions | `--with-model --follow-upstream` |
+| Include admin scanner metadata for the entire named workspace | `--admin-scan` on the workspace link |
+| Check workspace visibility, group membership, roles and admin API access without fetching definitions | `--probe` alone |
+
 **The pages the person picked** reach the build with `ENGINE pages --run <run-dir>/engine
 --page "<page>" [--page ...] --model <model-id>`, or `--all`. Before the report is read it only
 saves the pick; after, a changed pick advances once (seconds) so the first step covers only
@@ -118,10 +129,8 @@ happens, from `wait-task`'s `signed_in` result; when the command exits, say in o
 any other call that the report is read ("Your report is read."). Running the same command again resumes
 the same build; other settings for the same run are refused.
 
-Fall back to [browser capture](dashboard/powerbi-capture.md) only when the plug cannot run
-or is refused, and say which: "I can't reach Power BI directly from here, so I'll take the
-report from your browser instead." or "Power BI refused the direct fetch, so I'll take the
-report from your browser instead."
+When direct capture is unavailable, explain why and offer
+[browser capture](dashboard/powerbi-capture.md) only if permitted. Ask before using it.
 
 ### Direct Snowflake query history
 
@@ -144,11 +153,11 @@ when no direct connector is configured.
 
 ### Direct Databricks history and verification
 
-The `databricks` feature installs the maintained `databricks-direct` package for native
+The `databricks` feature selects the bundled `databricks-direct` connector for native
 history, column metadata and read-only SQL checks. Reuse the selected workspace URL to derive
 its numeric `workspace_id`; retain the warehouse host and HTTP path as non-secret connection
-metadata. Discover and reuse an accessible SQL warehouse before asking the customer for those
-facts. Missing creation rights do not prove missing data access. Creating compute or changing
+metadata. Discover a warehouse only in the approved workspace and for the selected task.
+Missing creation rights do not prove missing data access. Creating compute or changing
 permissions follows the host's authorization rules and is not part of credential discovery.
 
 Browser OAuth uses `sign_in: browser` and the same real-TTY procedure below. Token-based runs
@@ -227,8 +236,7 @@ names; set `bi` to one `.pbip`.
 
 Run `ENGINE prepare --run <engine-dir> --config <private-config> --approval-mode auto`.
 It runs the maintained configuration and plug checks, without the terminal interview.
-Resolve only returned missing requirements. A `.pbix` that needs an add-on needs the `pbix`
-feature. Save `module: metrics`, runtime path, run path
+Resolve only returned missing requirements. Use the `pbix` feature for an embedded binary model. Save `module: metrics`, runtime path, run path
 and source revision in project state. The engine manifest owns stage progress; do not mirror it.
 For a setup project, record its within-run engine directory with `PROJECT use-engine <dir>`.
 The native journey then retains the provisional sample on resume without another path prompt.
@@ -260,7 +268,7 @@ remain available for unattended execution. Power BI refuses a person's sign-in w
 terminal nor its one command is running it. Do not fabricate a terminal, or run that command, in an unattended job to bypass that check.
 
 Power BI also supports explicit certificate and managed-identity routes and renews acquired
-tokens during a fetch. See the installed plug README for the required environment variables.
+tokens during a fetch. See the bundled plug README for the required environment variables.
 Supplied access tokens must be replaced externally when they expire.
 
 Tableau's native routes (personal access token, connected-app JWT, supplied JWT/UAT and username/password) read
@@ -283,9 +291,9 @@ manual walkthrough uses `ask`; an established mode carries through resume. Both 
 quality gates active. Authored answers are work for this assistant, not customer approvals.
 
 Follow the shared project authorization record for publication. Read-selected-file access,
-packaged runtime initialization and generated-file reads are ordinary task steps. A selected
-Atlan destination authorizes in-scope creates; an explicit draft-only request defers writes.
-Ask only for missing facts, a changed target/source scope or unauthorized definition revisions.
+local engine configuration and generated-file reads are ordinary task steps. A selected
+Atlan destination allows reconciliation. Only approval of the exact checked plan allows writes.
+Draft-only requests stay local. Reconfirm changes to the source, target, contents or actions.
 The host's auto/bypass settings remain host-owned. No engine flag grants filesystem access,
 authorizes an unrelated write, changes Trident release policy or skips a validator.
 
@@ -373,8 +381,8 @@ has unbound C4 evidence, advance it before re-exporting. If no usable items rema
 the structured hold reasons instead of asking to bypass them.
 
 
-Continue at metrics workflow section 4: read live scoped inventory, run `CONTEXT check`, preview,
-and use the existing publication procedure. Generation never uses a legacy Trident-payload importer.
+Continue at metrics workflow section 4. Keep local previews local. Only an explicit Atlan save
+uses live inventory and the publication procedure. Generation never uses a legacy Trident-payload importer.
 
 When asked only for the next step, answer in one short paragraph. Name the action, what
 blocks it and the existing authorization; expand the full procedure only when requested.

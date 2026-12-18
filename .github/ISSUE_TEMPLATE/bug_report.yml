@@ -13,7 +13,7 @@ body:
       label: Plugin
       options:
         - atlanai
-        - atlanai-analytics
+        - analytics-agent
         - Not sure
     validations:
       required: true

@@ -1,0 +1,232 @@
+{
+ "columns": [
+  {
+   "schema": "site",
+   "table": "crew",
+   "column": "crew_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "crew",
+   "column": "crew_name",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "crew",
+   "column": "crew_type",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "crew",
+   "column": "role",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "crew",
+   "column": "hourly_rate_gbp",
+   "type": "REAL"
+  },
+  {
+   "schema": "site",
+   "table": "crew",
+   "column": "catchphrase",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "order_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "project_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "material",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "unit",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "quantity",
+   "type": "REAL"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "unit_cost_gbp",
+   "type": "REAL"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "supplier",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "order_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "order_status",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "material_orders",
+   "column": "wasted_quantity",
+   "type": "REAL"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "project_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "project_name",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "client_name",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "site_town",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "project_type",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "contract_value_gbp",
+   "type": "REAL"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "start_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "planned_end_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "actual_end_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "projects",
+   "column": "status",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "site_snags",
+   "column": "snag_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "site_snags",
+   "column": "project_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "site_snags",
+   "column": "reported_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "site_snags",
+   "column": "caused_by",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "site_snags",
+   "column": "description",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "site_snags",
+   "column": "severity",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "work_logs",
+   "column": "log_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "work_logs",
+   "column": "crew_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "work_logs",
+   "column": "project_id",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "work_logs",
+   "column": "work_date",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "work_logs",
+   "column": "task_type",
+   "type": "TEXT"
+  },
+  {
+   "schema": "site",
+   "table": "work_logs",
+   "column": "hours",
+   "type": "REAL"
+  }
+ ]
+}

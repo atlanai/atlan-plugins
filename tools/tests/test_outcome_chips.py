@@ -55,7 +55,7 @@ class Chips(unittest.TestCase):
         # A person asked what "28 drafts became 10 metrics" or "+29 more in plain words" meant to them: each chip says what
         # the step produced in their terms, and its tail says why that matters.
         first = lambda kind: self.show(kind).split('\n')[0]  # a metric step's second line places it in the three steps
-        self.assertEqual(first('group'), '» **2 questions your team asks** · found in 2 of your 3 past queries')
+        self.assertEqual(first('group'), '» **2 things your team asks about** · found in 2 of your 3 past queries')
         self.assertEqual(first('tiles'), '▦ **2 tiles read** · each written as a question with SQL')
         # Each count says where it came from, so 110, 95, 24, 30, 25 and 8 read as one story.
         self.assertEqual(first('described'), '❝ **4 saved queries written** · from your 2 past queries and 2 dashboard tiles')
@@ -186,7 +186,7 @@ class Chips(unittest.TestCase):
 
     def test_a_warehouse_build_says_the_same_and_opens_the_same(self):
         warehouse = make_run(self.root / 'w', warehouse='snowflake', chosen={'bi': False, 'history': True})
-        self.assertEqual(self.show('group', warehouse), '» **2 questions your team asks** · found in 2 of your 3 past queries')
+        self.assertEqual(self.show('group', warehouse), '» **2 things your team asks about** · found in 2 of your 3 past queries')
         self.assertEqual(self.show('tiles', warehouse), '', 'the dashboard was not chosen')
         for kind in ('group', 'described', 'metrics', 'links'):
             self.assertIn('<details', self.show(kind, warehouse, widget=True), kind)
@@ -467,8 +467,8 @@ class Due(unittest.TestCase):
         for kind in ('connect', 'found', 'sources'):
             side_view.note(self.run, kind)
         first = self.project('visual', 'next')
-        self.assertTrue(first.startswith('» **2 questions your team asks**'), first)
-        self.assertIn('`visual next` again', first, 'more is due')
+        self.assertTrue(first.startswith('» **2 things your team asks about**'), first)
+        self.assertIn('`PROJECT visual next` again', first, 'more is due')
         second = self.project('visual', 'next')
         self.assertTrue(second.startswith('▦ **2 tiles read**'), second)
         for _ in range(5):  # described, drafted, metrics, rules, links
@@ -485,11 +485,11 @@ class Due(unittest.TestCase):
         due = side_view.due(self.run)
         self.assertNotIn('described', due)
         self.assertNotIn('links', due)
-        self.assertTrue(self.project('visual', 'next').startswith('» **2 questions your team asks**'))
+        self.assertTrue(self.project('visual', 'next').startswith('» **2 things your team asks about**'))
 
     def test_opening_the_page_first_still_says_more_is_due(self):
         out = self.project('visual', 'next')
-        self.assertIn('`visual next` again', out, 'the build chips are due too')
+        self.assertIn('`PROJECT visual next` again', out, 'the build chips are due too')
 
     def test_a_chip_in_a_terminal_opens_the_next_message(self):
         # A live terminal run printed each build chip, then wrote its own words instead: a command's output is folded

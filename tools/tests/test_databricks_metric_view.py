@@ -11,6 +11,7 @@ import tempfile
 import textwrap
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
@@ -1301,9 +1302,19 @@ class MetricViewInputTest(unittest.TestCase):
             self.plug().bi_definitions(['demo.sales.orders_metrics'], self.root)
 
     def test_the_reader_is_registered_under_its_name(self):
-        text = (ENGINE / 'packages/metrics-agent-databricks/pyproject.toml').read_text()
-        self.assertIn('[project.entry-points."metrics_agent.readers"]\n'
-                      'databricks-metric-view = "metrics_agent_databricks.metric_view:MetricViewReader"', text)
+        # The connectors run from source, so the engine's bundled registry names the reader,
+        # and only once the Databricks connector's source is on the path.
+        from metrics_agent import _bundled
+        feature, value = _bundled._ENTRIES['metrics_agent.readers']['databricks-metric-view']
+        self.assertEqual((feature, value),
+                         ('databricks', 'metrics_agent_databricks.metric_view:MetricViewReader'))
+        source = str(_bundled._ENGINE / _bundled.SOURCES['databricks'])
+        with patch.object(sys, 'path', [item for item in sys.path if item != source]):
+            self.assertNotIn('databricks-metric-view',
+                             [ep.name for ep in _bundled.entry_points(group='metrics_agent.readers')])
+        with patch.object(sys, 'path', [source, *sys.path]):
+            found = {ep.name: ep for ep in _bundled.entry_points(group='metrics_agent.readers')}
+        self.assertIs(found['databricks-metric-view'].load(), MV.MetricViewReader)
         self.assertEqual(MV.MetricViewReader.name, 'databricks-metric-view')
 
 

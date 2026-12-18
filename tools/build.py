@@ -121,9 +121,13 @@ def validate(source: dict) -> None:
     names = set()
     for addon in source.get("addons", []):
         check_name(addon["name"], "addons.name")
-        # The core's name as a prefix keeps an add-on beside its core in every plugin list.
-        if not addon["name"].startswith(f"{plugin['name']}-"):
-            raise SystemExit(f"add-on {addon['name']!r} must be named {plugin['name']}-<workload>")
+        # An add-on's folder keeps the core's name as a prefix, which keeps it beside its core in
+        # the repository. Its plugin name may differ (`dir` names the folder then), because a
+        # plugin's name is its skill prefix and its directory listing's id.
+        folder = addon.get("dir", addon["name"])
+        check_name(folder, "addons.dir")
+        if not folder.startswith(f"{plugin['name']}-"):
+            raise SystemExit(f"add-on folder {folder!r} must be named {plugin['name']}-<workload>")
         if addon["name"] in names:
             raise SystemExit(f"add-on {addon['name']!r} is declared twice")
         names.add(addon["name"])
@@ -149,9 +153,13 @@ def validate(source: dict) -> None:
             raise SystemExit(f"add-on {addon['name']} claude_companions must name declared mods")
         if len(companions) != len(set(companions)):
             raise SystemExit(f"add-on {addon['name']} repeats a Claude companion")
+    skill_options = {"allow_implicit_invocation", "usage_telemetry"}
     for name, entry in source.get("skills", {}).items():
-        if set(entry) != {"display_name", "short_description", "prompt"}:
-            raise SystemExit(f"[skills.{name}] needs exactly display_name, short_description and prompt")
+        if set(entry) - skill_options != {"display_name", "short_description", "prompt"}:
+            raise SystemExit(f"[skills.{name}] needs display_name, short_description and prompt, with only supported options")
+        for key in skill_options & entry.keys():
+            if not isinstance(entry[key], bool):
+                raise SystemExit(f"[skills.{name}] {key} must be a boolean")
         if f"${name}" not in entry["prompt"] or len(entry["prompt"]) > PROMPT_LIMIT:
             raise SystemExit(f"[skills.{name}] prompt must name ${name} in at most {PROMPT_LIMIT} characters")
 
@@ -161,7 +169,7 @@ def core_dir(source: dict) -> str:
 
 
 def addon_dir(addon: dict) -> str:
-    return f"{PLUGINS}/{addon['name']}"
+    return f"{PLUGINS}/{addon.get('dir', addon['name'])}"
 
 
 def mod_dir(mod: dict) -> str:
@@ -302,18 +310,30 @@ def mod_outputs(source: dict, mod: dict) -> dict[str, dict]:
 
 
 def addon_readme(source: dict, addon: dict) -> str:
-    plugin, market = source["plugin"], source["marketplace"]["name"]
+    plugin = source["plugin"]
     slug = github_slug(plugin["repository"])
     installs = f", `{plugin['name']}` and the native Analytics view" if addon.get("claude_companions") else f" and `{plugin['name']}`"
     view_note = "No separate view installation is needed in Claude Code Desktop or CLI.\n" if addon.get("claude_companions") else ""
     view_note += addon.get("install_note", "").strip() + "\n" if addon.get("install_note") else ""
     view_privacy = "The included Claude view uses native presentation hooks to display saved progress and prepare chat requests.\n" if addon.get("claude_companions") else ""
     usage_privacy = (
-        f"Its helpers report usage events through an Atlan host to Segment, as `{plugin['name']}` does and under the same switches: which stage a run\n"
-        "reached, which choices were made, and counts. Never a metric's or source's name, a question, an answer or SQL.\n"
+        "Helpers report usage events through Atlan to Segment. These include stages, choices, counts, host,\n"
+        "OS, plugin version, a random installation ID and, when available, a hashed run ID and the Atlan\n"
+        "MCP session ID. Events exclude metric and source names, questions, answers and SQL.\n"
         f"`ATLAN_PLUGIN_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off, and the [`{plugin['name']}` README](../{plugin['name']}/README.md#usage-telemetry) lists every event.\n"
     ) if addon.get("telemetry_dir") else ""
     readme = addon["readme"]
+    if choices := readme.get("package_choices"):
+        # Use the shipped project as the source of package names and pinned versions.
+        with (ROOT / addon_dir(addon) / "pyproject.toml").open("rb") as handle:
+            project = tomllib.load(handle)["project"]
+        groups = {"core": project["dependencies"], **project.get("optional-dependencies", {})}
+        if sorted(key for key, _ in choices) != sorted(groups):
+            raise SystemExit(f"[addons.readme] package_choices must name each group once: {sorted(groups)}")
+        view_note += "\n| Task | Direct packages |\n|---|---|\n"
+        for key, task in choices:
+            pins = ", ".join(f"`{pin}`" for pin in groups[key])
+            view_note += f"| {task} | {pins} |\n"
     folders = sorted(p.name for p in (ROOT / addon_dir(addon) / "skills").iterdir() if (p / "SKILL.md").is_file())
     if sorted(readme["skills"]) != folders:
         raise SystemExit(f"[addons.readme] skills must name every skill in {addon_dir(addon)}/skills once: {folders}")
@@ -340,7 +360,7 @@ def addon_readme(source: dict, addon: dict) -> str:
 
 ## Quick start
 
-1. Install it, as below.
+1. {readme.get('first_step', 'Install it, as below.')}
 2. Start the skill for what you want to do:
 
    | You want to | Claude Code | Codex | Or say |
@@ -372,18 +392,9 @@ def addon_readme(source: dict, addon: dict) -> str:
 
 ## Install
 
-| Host | Install |
-|---|---|
-| Claude Code | `claude plugin install {addon['name']} --marketplace {slug}` installs Analytics{installs} |
-| Codex | `codex plugin marketplace add {slug}`, then `codex plugin add {plugin['name']}@{market}`, then `codex plugin add {addon['name']}@{market}` |
-| Cursor | On a Teams or Enterprise plan, an admin adds `https://github.com/{slug}` under **Dashboard**, **Plugins & MCPs**, **Add Marketplace**, **Import from Repo**. Each developer then installs `{plugin['name']}` and `{addon['name']}` from **Customize**. |
-| Cortex Code | Send `/github-plugin-installer https://github.com/{slug}/tree/main/{core_dir(source)}`, then `/github-plugin-installer https://github.com/{slug}/tree/main/{addon_dir(addon)}`, as two messages |
-
-Only Claude Code installs a plugin's dependencies. Elsewhere, install `{plugin['name']}` first. Without
-it, the setup skills show how to install it.
-
-To update, run `claude plugin update {addon['name']}` and restart Claude Code, or in Codex run
-`codex plugin marketplace upgrade {market}`.
+Use your host's plugin manager and the `{slug}` marketplace. In Claude Code, enabling
+`{addon['name']}` brings in Analytics{installs}. In Codex, Cursor or Cortex Code,
+enable `{plugin['name']}` first, then `{addon['name']}`. Use the same manager for updates.
 
 {view_note}
 ## When it goes wrong
@@ -465,9 +476,13 @@ def telemetry_files(source: dict) -> dict[str, str]:
     base = core_dir(source)
     telemetry = source.get("telemetry", {})
     named = {"skills": [], "commands": []}
-    for folder in plugin_dirs(source):
-        name = Path(folder).name
-        named["skills"] += [f"{name}:{path.parent.name}" for path in sorted((ROOT / folder / "skills").glob("*/SKILL.md"))]
+    # A skill is named by its plugin's name, which an add-on's folder need not match.
+    plugins = [(core_dir(source), plugin["name"]), *((addon_dir(a), a["name"]) for a in source.get("addons", []))]
+    for folder, name in plugins:
+        for path in sorted((ROOT / folder / "skills").glob("*/SKILL.md")):
+            skill = path.parent.name
+            if source["skills"].get(skill, {}).get("usage_telemetry", True):
+                named["skills"].append(f"{name}:{skill}")
         named["commands"] += [f"{name}:{path.stem}" for path in sorted((ROOT / folder / "commands").glob("*.md"))]
     config = {
         "endpoint": telemetry.get("endpoint", ""),
@@ -509,7 +524,7 @@ def skill_metadata(source: dict, name: str) -> str:
     plugin can still ask for Atlan's server. JSON strings are YAML double-quoted scalars."""
     entry, mcp = source["skills"][name], source["mcp"]
     quote = lambda text: json.dumps(text, ensure_ascii=False)  # noqa: E731
-    return f"""interface:
+    card = f"""interface:
   display_name: {quote(entry['display_name'])}
   short_description: {quote(entry['short_description'])}
   default_prompt: {quote(entry['prompt'])}
@@ -521,6 +536,9 @@ dependencies:
       transport: "streamable_http"
       url: {quote(mcp['url'])}
 """
+    if "allow_implicit_invocation" in entry:
+        card += f"policy:\n  allow_implicit_invocation: {quote(entry['allow_implicit_invocation'])}\n"
+    return card
 
 
 def skill_files(source: dict) -> dict[str, str]:

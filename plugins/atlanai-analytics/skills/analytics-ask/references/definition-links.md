@@ -1,7 +1,7 @@
 # Name the definitions behind an answer, as links
 
 Read before every answer: it sets the answer's layout and how it cites each metric or saved
-query. Render each name as a clickable Markdown link, never a bare artifact id or URL.
+query. Link names when the selected read supplied a verified URL. Otherwise cite names alone.
 
 ## Lay out the answer
 
@@ -25,6 +25,7 @@ Next: <one next step>
 **Based on** has one line per metric and saved query used. Leave out the version when the read
 returned none. Use the artifact's name as the link label. With no metric, it holds one line:
 "My own SQL. No metric in Atlan Trident covers <measure>. I assumed <formula and filters>."
+When past queries set the rules, [past queries first](past-queries.md) words that line.
 Keep artifact, workspace and release ids inside URLs only; do not repeat them in prose,
 code spans or caveats. A **Based on** line needs only the linked name and released version.
 Show a workspace's display name only when it helps, never its handle. Do not append
@@ -50,9 +51,14 @@ a correction), else "Next: ask a follow-up, or ask to see the SQL."
   - a reading of the question you chose: "I read this as <reading>. Tell me if you meant
     something else."
 - Once per conversation, after the first answer and before **Next**: "You can also ask in
-  other chats, with Atlan Analytics and your warehouse connected."
+  other chats, with Analytics Agent and your warehouse connected."
 
-## Discover the organization automatically
+## Optional lookup for requested links
+
+Skip all additional lookups for an ordinary answer. Only if the person wants missing links,
+explain that Atlan will receive a profile lookup and the artifact identifiers for verification.
+Confirm the transport (host or Atlan CLI) unless already chosen for that purpose. Wait for
+approval. Never switch routes or start a login on failure.
 
 Never ask the person for an organization slug or an Atlan URL, and never make either a
 prerequisite. The authenticated self-profile provides the slug:

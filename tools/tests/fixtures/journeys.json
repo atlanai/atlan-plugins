@@ -177,7 +177,7 @@
    "id": "registry-use-skill",
    "plugin": "atlanai",
    "skill": "atlan-use-skill",
-   "title": "Use a registry skill now, found by description",
+   "title": "Use an Atlan Trident skill now, found by description",
    "route": "Search, then the release's manifest and pinned SKILL.md in one read",
    "calls": {
     "cold": [
@@ -834,8 +834,8 @@
    "id": "analytics-ask-ungoverned",
    "plugin": "atlanai-analytics",
    "skill": "analytics-ask",
-   "title": "Answer with no published definition",
-   "route": "Semantic metric search across workspaces finds nothing; then, together, the same search with semantic false and saved queries without SQL; then ad hoc SQL labelled not governed",
+   "title": "Answer with no published definition, from past queries",
+   "route": "Semantic metric search across workspaces finds nothing; then, together, the same search with semantic false and saved queries without SQL; then one search of past queries, most run first, before any data query; SQL that follows what recurs; the closest past query as a witness; the answer labelled not managed",
    "calls": {
     "cold": [
      {
@@ -883,7 +883,21 @@
       "tool": "warehouse.query",
       "runner": "warehouse",
       "args": {
+       "sql": "<past queries matching the business words, grouped, ORDER BY runs DESC LIMIT 20>"
+      }
+     },
+     {
+      "tool": "warehouse.query",
+      "runner": "warehouse",
+      "args": {
        "sql": "<SELECT ... LIMIT>"
+      }
+     },
+     {
+      "tool": "warehouse.query",
+      "runner": "warehouse",
+      "args": {
+       "sql": "<the closest past query, on the question's window>"
       }
      }
     ],
@@ -924,17 +938,32 @@
       "tool": "warehouse.query",
       "runner": "warehouse",
       "args": {
+       "sql": "<past queries matching the business words, grouped, ORDER BY runs DESC LIMIT 20>"
+      }
+     },
+     {
+      "tool": "warehouse.query",
+      "runner": "warehouse",
+      "args": {
        "sql": "<SELECT ... LIMIT>"
+      }
+     },
+     {
+      "tool": "warehouse.query",
+      "runner": "warehouse",
+      "args": {
+       "sql": "<the closest past query, on the question's window>"
       }
      }
     ]
    },
    "budget": {
-    "cold": 5,
-    "warm": 4
+    "cold": 7,
+    "warm": 6
    },
    "targets": null,
-   "measured": null
+   "measured": null,
+   "warm_note": "Past queries are searched again for each new measure: a follow-up on the same measure reuses the rules already read and skips the search and the witness."
   },
   {
    "id": "analytics-ask-low-rank",
@@ -1317,6 +1346,63 @@
    ]
   },
   {
+   "id": "analytics-package-setup",
+   "plugin": "atlanai-analytics",
+   "skill": "setup",
+   "title": "Approve the source survey, then prepare missing dependencies",
+   "route": "Show the plan and wait. On approval, list supported files through source-survey, look for warehouse connectors through Atlan, then check local tools offline. Ask again before downloading. A repeat run uses the cache.",
+   "calls": {
+    "cold": [
+     {
+      "tool": "scripts/project.py",
+      "runner": "local",
+      "args": ["discover", "--workspace", "\".\""],
+      "via": "source-survey"
+     },
+     {
+      "tool": "mcp__search_tools",
+      "runner": "direct",
+      "args": {"query": "Find warehouse connectors that support read-only SQL queries", "detail": "summary", "limit": 20}
+     },
+     {
+      "tool": "scripts/prepare.py",
+      "runner": "local",
+      "args": ["--check", "duckdb"]
+     },
+     {
+      "tool": "scripts/prepare.py",
+      "runner": "local",
+      "args": ["--apply", "duckdb"]
+     }
+    ],
+    "warm": [
+     {
+      "tool": "scripts/project.py",
+      "runner": "local",
+      "args": ["discover", "--workspace", "\".\""],
+      "via": "source-survey"
+     },
+     {
+      "tool": "mcp__search_tools",
+      "runner": "direct",
+      "args": {"query": "Find warehouse connectors that support read-only SQL queries", "detail": "summary", "limit": 20}
+     },
+     {
+      "tool": "scripts/prepare.py",
+      "runner": "local",
+      "args": ["--check", "duckdb"]
+     }
+    ]
+   },
+   "budget": {
+    "cold": 4,
+    "warm": 3
+   },
+   "budget_note": "Default setup with Atlan available. One generic connector lookup. No warehouse queries or file content reads.",
+   "targets": null,
+   "measured": null
+  },
+  {
    "id": "analytics-demo-save",
    "plugin": "atlanai-analytics",
    "skill": "analytics-demo",
@@ -1364,9 +1450,26 @@
     "warm": 1
    },
    "mode": "demo",
-   "budget_note": "Download, data load, generation and checks run locally and are not counted.",
+   "budget_note": "Data load, generation and checks run locally and are not counted.",
    "targets": null,
    "measured": null
+  },
+  {
+   "id": "analytics-toolkit-demo",
+   "plugin": "atlanai-analytics",
+   "skill": "analytics-toolkit",
+   "title": "Run the demo's state, questions, sources and chips through the toolkit",
+   "route": "The demo loads the toolkit once and runs its commands; Atlan is reached only when the person saves there",
+   "calls": null,
+   "budget": {
+    "cold": null,
+    "warm": null
+   },
+   "targets": null,
+   "measured": null,
+   "includes": [
+    "analytics-demo-save"
+   ]
   },
   {
    "id": "analytics-build-own-data",

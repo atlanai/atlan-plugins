@@ -14,8 +14,7 @@ Run `PROJECT visual <kind>`, or `PROJECT visual next` for the next moment the ru
 but not shown. Any other `PROJECT` result with a `visual` field names such a moment: run it
 before going on. While the engine builds, its result after each gate says so too: run
 `PROJECT visual next`, and again while it says more is due. A demo adds `--data` with its facts file,
-[Fixit](../../../analytics-demo/references/yard.json) or
-[Ticketfuddle](../../../analytics-demo/references/box-office.json), on every call. It prints:
+the `facts` path in the toolkit's `job state`, on every call. It prints:
 
 1. **What the chat shows**: a chip, one line such as `◆ **9 metrics** · Rework cost, Gross
    margin, Material waste +6`, or at the four big moments a mini card: a bold headline over a few

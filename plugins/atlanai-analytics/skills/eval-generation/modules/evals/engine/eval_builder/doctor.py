@@ -73,7 +73,7 @@ def check_harness() -> Result:
         return Result(
             "harness", Status.FAIL,
             "no local coding agent on PATH",
-            "install Claude Code (`npm i -g @anthropic-ai/claude-code`) or Codex",
+            "install Claude Code or Codex, as its own documentation says",
             gates=["build", "run"],
         )
     return Result("harness", Status.OK, f"found {', '.join(found)}")
@@ -258,7 +258,7 @@ def check_warehouse_connect() -> Result:
         conn = _sf_connect()
     except ImportError as e:
         return Result("warehouse.connect", Status.FAIL, f"driver missing: {e}",
-                      "uv add snowflake-connector-python", gates=["warehouse"])
+                      SET_UP_EVAL_TOOLS, gates=["warehouse"])
     except Exception as e:  # noqa: BLE001 - surface the driver's own message
         return Result("warehouse.connect", Status.FAIL, str(e).splitlines()[0][:160],
                       "check account/user/credential", gates=["warehouse"])
@@ -656,19 +656,21 @@ def check_sqlglot() -> Result:
         import sqlglot
     except ImportError:
         return Result("sqlglot.version", Status.FAIL, "sqlglot not installed",
-                      "run `uv sync` in the skill directory", gates=["build"])
+                      SET_UP_EVAL_TOOLS, gates=["build"])
     version = getattr(sqlglot, "__version__", "")
     m = re.match(r"\d+", version)
     if not m or int(m.group()) < 30:
         return Result("sqlglot.version", Status.FAIL, f"{version or 'unknown'} — 30 or newer required",
-                      "upgrade it; pyproject.toml pins sqlglot>=30.20,<30.21", gates=["build"])
+                      SET_UP_EVAL_TOOLS, gates=["build"])
     parts = tuple(int(x) for x in re.findall(r"\d+", version)[:2])
     if parts != SQLGLOT_TESTED:
         return Result("sqlglot.version", Status.WARN,
                       f"{version} — tile SQL is tested on {SQLGLOT_TESTED[0]}.{SQLGLOT_TESTED[1]}.x",
-                      "run with the skill's pinned environment (`uvx --from <skill>`), or "
-                      "install sqlglot>=30.20,<30.21")
+                      SET_UP_EVAL_TOOLS)
     return Result("sqlglot.version", Status.OK, version)
+
+
+SET_UP_EVAL_TOOLS = "Run eval generation with the plugin's evalgen.py wrapper and its locked dependencies."
 
 
 ALL_CHECKS.append(check_atlan_credentials)
@@ -696,7 +698,7 @@ def check_tableau_inputs(root: Path) -> Result:
 def check_powerbi_inputs(root: Path) -> Result:
     """What a `build --from-powerbi` path holds, and whether each report's
     semantic model can be read. Run for `doctor --from-powerbi`, not by default."""
-    from eval_builder.sources.powerbi import discover
+    from eval_builder.sources.powerbi import discover, model
 
     try:
         projects, skipped = discover(root)
@@ -710,13 +712,9 @@ def check_powerbi_inputs(root: Path) -> Result:
     for p in projects:
         kinds[p.path.suffix.lower() or "folder"] = kinds.get(p.path.suffix.lower() or "folder", 0) + 1
     detail = ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())) + f" in {root}"
-    if any(p.path.suffix.lower() == ".pbix" for p in projects):
-        try:
-            import pbixray  # noqa: F401
-        except ImportError:
-            return Result("powerbi.inputs", Status.WARN, detail + "; .pbix models need pbixray",
-                          "run with `uvx --with pbixray --from <skill> eval-builder …`, or save "
-                          "the report as .pbip, whose TMDL model needs nothing extra")
+    if any(p.needs_pbix_decoder for p in projects) and not model.pbix_decoder_available():
+        return Result("powerbi.inputs", Status.WARN, detail + "; binary model decoder unavailable",
+                      model.MISSING_PBIX_DECODER)
     if skipped:
         detail += f"; skipped {len(skipped)}: {skipped[0]}"
     return Result("powerbi.inputs", Status.OK, detail)

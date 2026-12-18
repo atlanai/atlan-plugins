@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect an explicitly supplied Power BI export locally; no network or archive extraction.
+"""Inspect a supplied Power BI export locally. Binary models may require fetching locked wheels.
 
 Read report layout and model metadata, decoding binary models with PBIXRay.
 Connections and DataMashup are excluded from the decoder input. No model code runs.
@@ -13,6 +13,12 @@ import json
 import os
 from pathlib import Path
 import zipfile
+import subprocess
+import sys
+
+SCRIPT = Path(__file__).resolve()
+sys.path.insert(0, str(SCRIPT.parents[5]))
+import locked_runtime  # noqa: E402
 
 LIMIT = 32 * 1024 * 1024
 
@@ -42,8 +48,8 @@ def binary_metadata(path):
         from pbixray import PBIXRay
         from importlib.metadata import version
         if version('pbixray') != '0.15.5': return None,'runtime_version_mismatch'
-    except ImportError:
-        return None,'runtime_not_installed'
+    except (ImportError, OSError):
+        return None,'runtime_start_failed'
     # A private model-only copy prevents automatic loading of Connections/DataMashup.
     # Only an archive member stream is copied: never extract arbitrary paths.
     try:
@@ -106,12 +112,28 @@ def pbir_layout(archive):
         result['sections'].append(page)
     return result
 
-def inspect(path):
+def locked_inventory(path):
+    """Reopen a validated binary report with the optional reader, keeping metadata private."""
+    with tempfile.TemporaryDirectory(prefix='trident-model-') as folder:
+        target = Path(folder) / 'inventory.json'
+        try:
+            cmd = locked_runtime.command(SCRIPT, [path.absolute(), '--output', target, '--locked'], ['pbix'])
+            result = subprocess.run(cmd, env=locked_runtime.environment(), stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=110)
+            if not result.returncode:
+                return json.loads(target.read_text(encoding='utf-8')), None
+            return None, locked_runtime.failure_code(result.stderr)
+        except (ValueError, OSError):
+            return None, 'runtime_start_failed'
+
+
+def inspect(path, *, locked=False):
     path = Path(path).expanduser()
     if path.is_symlink() or not path.is_file() or path.suffix.lower() not in ('.pbix','.pbit','.bim'):
         raise ValueError('Supply an explicit regular .pbix, .pbit or model .bim file.')
     model = layout = None
     binary_status = None
+    setup_problem = None
     binary_model = False
     members = []
     if path.suffix.lower() == '.bim':
@@ -135,7 +157,21 @@ def inspect(path):
                 else: layout = data
             if layout is None: layout = pbir_layout(archive)
         if model is None and binary_model:
-            model,binary_status = binary_metadata(path)
+            if locked:
+                model,binary_status = binary_metadata(path)
+            else:
+                try:
+                    inventory, failure_code = locked_inventory(path)
+                except subprocess.TimeoutExpired:
+                    binary_status = 'binary_decode_timeout'
+                else:
+                    if inventory is not None:
+                        return inventory
+                    setup_problem = locked_runtime.preflight()
+                    if setup_problem:
+                        binary_status = 'project_incomplete' if shutil.which('uv') else 'launcher_missing'
+                    else:
+                        binary_status = failure_code or 'runtime_start_failed'
     out = {'format':'trident-powerbi-file-inventory/1','file':str(path.resolve()),'members_read':members,
            'pages':[], 'tables':[], 'measures':[], 'relationships':[],
            'scope_complete':False,'reference_values_included':False,
@@ -190,14 +226,25 @@ def inspect(path):
         out['security_roles_present'] = bool(model.get('roles') or out['security'].get('roles'))
     out['model_metadata_available'] = model is not None
     out['binary_status'] = binary_status
-    out['decoder'] = 'pbixray/0.15.5' if binary_status == 'decoded' else 'text_metadata'
+    out['decoder'] = 'text_metadata' if model is not None else None
+    if binary_status == 'decoded':
+        out['decoder'] = 'pbixray/0.15.5'
     with path.open('rb') as stream:
         sha=hashlib.sha256()
         for block in iter(lambda:stream.read(1024*1024),b''): sha.update(block)
     out['file_sha256']=sha.hexdigest()
-    if model is None:
-        out['next_step'] = ('Binary decode is unavailable; check binary_status and the installed PBIXRay runtime. Use a sanctioned export or one bulk metadata query only if decoding cannot be completed.' if binary_model else 'Report-only export: retrieve the linked semantic model metadata once through an authorized connector or model query.')
-    else: out['next_step'] = 'Use the extracted model and page inventory; verify only the selected active context and independent reference answers.'
+    if model is not None:
+        out['next_step'] = 'Use the extracted model and page inventory; verify only the selected active context and independent reference answers.'
+    elif setup_problem:
+        out['next_step'] = setup_problem
+    elif binary_status in locked_runtime.FAILURES or binary_status == 'runtime_version_mismatch':
+        out['next_step'] = locked_runtime.message(binary_status, features=['pbix'])
+    elif binary_status == 'binary_decode_timeout':
+        out['next_step'] = 'The binary reader timed out. Retry with a smaller Power BI export.'
+    elif binary_model:
+        out['next_step'] = 'The embedded model could not be decoded. Supply a fresh Power BI export or its model.bim.'
+    else:
+        out['next_step'] = 'Report-only export: retrieve the linked semantic model metadata once through an authorized connector or model query.'
     out['counts'] = {key:len(out[key]) for key in ('pages','tables','measures','relationships')}
     return sanitize(out)
 
@@ -205,13 +252,17 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('file',type=Path)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--locked', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
-        result = inspect(args.file)
+        if args.locked:
+            locked_runtime.restore_cwd()
+        result = inspect(args.file, locked=args.locked)
         # Do not overwrite any existing file or follow an output symlink.
         fd = os.open(args.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-        with os.fdopen(fd,'w') as target: json.dump(result,target,ensure_ascii=False,indent=2)
+        with os.fdopen(fd,'w',encoding='utf-8') as target: json.dump(result,target,ensure_ascii=False,indent=2)
         print(json.dumps({'inventory_file':str(args.output.resolve()),'counts':result['counts'],
+                          'binary_status':result['binary_status'],'decoder':result['decoder'],
                           'model_metadata_available':result['model_metadata_available'],'next_step':result['next_step']}))
     except (ValueError,OSError,zipfile.BadZipFile,KeyError,TypeError,AttributeError):
         parser.exit(1,'Could not inspect the export. Use a valid supported file and a new output path; nothing was executed or uploaded.\n')
