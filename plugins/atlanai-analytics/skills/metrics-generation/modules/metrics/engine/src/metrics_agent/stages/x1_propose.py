@@ -166,7 +166,8 @@ def _emit(ctx: stage.Ctx) -> None:
                        "not an answer: some are labels or test scaffolding, and a statement "
                        "may hold a metric none of them names. Each of "
                        "`mandatory_source_filters` defines the rows of the table the statement "
-                       "reads: put it in `mandatory_filters` of every metric over it.",
+                       "reads: put it in `mandatory_filters` of every metric over it, except a "
+                       "date window, which goes in `optional_filters`.",
         "fields": {"required": list(REQUIRED),
                    "per_metric_required": list(PROPOSAL_REQUIRED),
                    "per_metric_optional": list(PROPOSAL_OPTIONAL)},
@@ -321,11 +322,23 @@ def _ingest(ctx: stage.Ctx) -> None:
                 # table the statement reads from defines that table; a metric without it
                 # describes rows the statement never reads. Each such filter's column must be
                 # named in `mandatory_filters`.
+                # A source filter that is a DATE WINDOW is the one exception: a date literal is
+                # never mandatory (the rule below, and the card's), so it is carried in
+                # `optional_filters` instead. Demanding it in both places refused every answer.
                 held = " ".join(str(x) for x in (m.get("mandatory_filters") or [])).lower()
+                offered = " ".join(str(x) for x in (m.get("optional_filters") or [])).lower()
                 for f in (known[vq].get("filters") or []):
                     col = str(f.get("column") or "")
-                    if f.get("in_source") and col and not re.search(
-                            rf"(?<![\w]){re.escape(col.lower())}(?![\w])", held):
+                    if not (f.get("in_source") and col):
+                        continue
+                    named = rf"(?<![\w]){re.escape(col.lower())}(?![\w])"
+                    if _card_sql.DATE_LITERAL.search(str(f.get("value") or "")):
+                        if not re.search(named, held) and not re.search(named, offered):
+                            problems.append(
+                                f"{path.name}: {vq} metric {i} leaves out the source date window "
+                                f"{col} {f.get('op')} {f.get('value')}: it limits the rows the "
+                                f"statement reads. Put it in `optional_filters`.")
+                    elif not re.search(named, held):
                         problems.append(
                             f"{path.name}: {vq} metric {i} leaves out the source filter "
                             f"{col} {f.get('op')} {f.get('value')}: it defines the rows of the "
