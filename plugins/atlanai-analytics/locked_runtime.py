@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
 FEATURES = {
@@ -26,7 +27,9 @@ EXTRAS = frozenset(FEATURES)
 _CWD = "ATLAN_ANALYTICS_CWD"
 _UV_HELP = "Analytics Agent needs uv on PATH. See https://docs.astral.sh/uv/getting-started/installation/ and retry."
 _PROJECT_HELP = "The Analytics Agent package is incomplete. Refresh the plugin before retrying."
-PYTHON_HELP = "Make Python 3.11 or 3.12 available to uv, then retry."
+PYTHON_HELP = ("Make Python 3.11 or 3.12 available to uv. See https://docs.astral.sh/uv/guides/install-python/ "
+               "and retry.")
+LIBPQ_HELP = "PostgreSQL needs the system libpq library. Make it available and retry setup."
 
 
 def preflight() -> str | None:
@@ -38,6 +41,46 @@ def preflight() -> str | None:
         if not path.is_file() or path.is_symlink():
             return _PROJECT_HELP
     return None
+
+
+def libpq_available() -> bool:
+    """Look for libpq the way psycopg does, so PostgreSQL can be refused before anything downloads."""
+    import ctypes.util
+    if sys.platform == "win32":
+        return ctypes.util.find_library("libpq.dll") is not None
+    if sys.platform != "darwin":
+        return ctypes.util.find_library("pq") is not None
+    if ctypes.util.find_library("libpq.dylib"):
+        return True
+    # Homebrew keeps libpq outside the standard places; psycopg then asks pg_config.
+    try:
+        result = subprocess.run(["pg_config", "--libdir"], stdin=subprocess.DEVNULL, capture_output=True,
+                                text=True, errors="replace", timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    libdir = result.stdout.strip()
+    return not result.returncode and bool(libdir) and (Path(libdir) / "libpq.dylib").is_file()
+
+
+def package_sources() -> str:
+    """Name the package indexes uv.lock downloads from, without any credentials in their URLs."""
+    import tomllib
+    try:
+        lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+        urls = {package["source"]["registry"] for package in lock.get("package", [])
+                if "registry" in package.get("source", {})}
+        names = set()
+        for url in urls:
+            parts = urlsplit(url)
+            host = parts.hostname or ""
+            names.add("PyPI" if host in ("pypi.org", "files.pythonhosted.org")
+                      else f"{host}:{parts.port}" if parts.port else host)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        names = set()
+    names.discard("")
+    if not names:
+        return "the package index in uv.lock"
+    return " and ".join(sorted(names, key=lambda name: (name != "PyPI", name)))
 
 
 def installed_python() -> str:
@@ -164,14 +207,15 @@ def _probe(argv, features, *, verify=False) -> dict[str, str]:
     if result.returncode:
         group = (result.stdout or "").strip()
         if group == "libpq":
-            raise ValueError("PostgreSQL needs the system libpq library. Make it available and retry setup.")
+            raise ValueError(LIBPQ_HELP)
         if group in EXTRAS | {"core"}:
             task = FEATURES.get(group, "demos and local evaluations")
             raise ValueError(f"The tools for {task} could not load. Check system requirements and retry setup.")
         code = failure_code(result.stderr)
         if code == "runtime_network":
             if online:
-                raise ValueError("Setup could not fetch a package from PyPI. Check network access and retry setup.")
+                raise ValueError(f"Setup could not fetch a package from {package_sources()}. "
+                                 "Check network access and retry setup.")
             raise CacheMiss(message(code, features=features))
         raise ValueError(message(code))
     if online:

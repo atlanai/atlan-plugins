@@ -22,6 +22,7 @@ with mock.patch.object(sys, "path", sys.path.copy()):
     import runtime_check
 
 runtime = setup.locked_runtime
+FIND_PYTHON = runtime.installed_python
 INFO = {"python": "3.12.1", "platform": "linux", "machine": "x86_64"}
 OK = subprocess.CompletedProcess([], 0, json.dumps(INFO), "")
 MISS = subprocess.CompletedProcess([], 1, "", "Network connectivity is disabled: private detail")
@@ -33,6 +34,7 @@ class Setup(unittest.TestCase):
         self.enterContext(mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(folder)}))
         self.enterContext(mock.patch.object(runtime.shutil, "which", return_value="/existing/uv"))
         self.enterContext(mock.patch.object(runtime, "installed_python", return_value=sys.executable))
+        self.libpq = self.enterContext(mock.patch.object(runtime, "libpq_available", return_value=True))
         self.run_uv = self.enterContext(mock.patch.object(subprocess, "run", return_value=OK))
         self.path = setup.summary_path()
 
@@ -114,7 +116,8 @@ class Setup(unittest.TestCase):
 
     def test_preview_names_direct_pins_and_never_launches_a_project(self):
         result = self.cli("--plan", "databricks", "powerbi")
-        self.assertEqual(result["source"], "PyPI")
+        self.assertEqual(result["source"], runtime.package_sources())
+        self.assertTrue(result["source"].startswith("PyPI"))
         self.assertEqual(result["tools_for"], ["demos and local evaluations", "direct Databricks access",
                                                "building metrics on your data", "Power BI files (.pbix)",
                                                "Power BI workspaces"])
@@ -210,6 +213,56 @@ class Setup(unittest.TestCase):
             self.assertEqual(self.cli("--apply", "core", code=2)["reason"], runtime.PYTHON_HELP)
         self.assertFalse(self.path.exists())
         self.run_uv.assert_not_called()
+
+    def test_missing_python_points_to_how_to_install_it(self):
+        self.run_uv.return_value = subprocess.CompletedProcess([], 2, "", "error: No interpreter found")
+        with mock.patch.object(runtime, "installed_python", FIND_PYTHON):
+            reason = self.cli("--check", "demo", code=2)["reason"]
+        self.assertIn("https://docs.astral.sh/uv/guides/install-python/", reason)
+        self.assertEqual(len(self.commands()), 1)
+
+    def test_postgres_without_libpq_is_refused_before_any_download(self):
+        self.libpq.return_value = False
+        for action in ("--plan", "--check", "--apply"):
+            with self.subTest(action=action):
+                self.assertIn("libpq", self.cli(action, "postgres", code=2)["reason"])
+        self.run_uv.assert_not_called()
+        self.assertFalse(self.path.exists())
+
+    def test_all_without_libpq_sets_up_every_other_connector_and_says_why_postgres_was_skipped(self):
+        self.libpq.return_value = False
+        skipped = [{"tools_for": "direct PostgreSQL access", "reason": runtime.LIBPQ_HELP}]
+        plan = self.cli("--plan", "all")
+        self.assertEqual(plan["skipped"], skipped)
+        self.assertNotIn("direct PostgreSQL access", plan["tools_for"])
+        self.assertFalse(any(name.startswith("psycopg") for name in plan["direct_packages"]))
+        self.assertEqual(plan["system_requirements"], [])
+        result = self.cli("--apply", "all")
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(result["skipped"], skipped)
+        self.assertIn("direct Snowflake access", result["tools_for"])
+        self.assertNotIn("postgres", " ".join(arg for cmd in self.commands() for arg in cmd))
+        self.assertNotIn("postgres", json.loads(self.path.read_text())["features"])
+        self.libpq.return_value = True
+        self.assertNotIn("skipped", self.cli("--plan", "all"))
+
+    def test_package_sources_are_named_from_the_lock_without_credentials(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "uv.lock").write_text(
+            '[[package]]\nname = "a"\nsource = { registry = "https://pypi.org/simple" }\n'
+            '[[package]]\nname = "b"\nsource = { registry = "https://user:secret@mirror.example:8443/simple/" }\n'
+            '[[package]]\nname = "plugin"\nsource = { virtual = "." }\n')
+        with mock.patch.object(runtime, "ROOT", folder):
+            self.assertEqual(runtime.package_sources(), "PyPI and mirror.example:8443")
+        (folder / "uv.lock").write_text(
+            '[[package]]\nname = "b"\nsource = { registry = "https://mirror.example/simple/" }\n')
+        for name in ("pyproject.toml", "runtime_check.py"):
+            (folder / name).write_bytes((PLUGIN / name).read_bytes())
+        self.run_uv.return_value = MISS
+        with mock.patch.object(runtime, "ROOT", folder):
+            reason = self.cli("--apply", "core", code=2)["reason"]
+        self.assertIn("mirror.example", reason)
+        self.assertNotIn("PyPI", reason)
 
 
 class SetupBoundary(unittest.TestCase):

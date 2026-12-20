@@ -94,8 +94,9 @@ A successful local check remembers which tools worked. It does not verify source
 - **Ready** means the local imports work. Skip downloads.
 - **Plan** from the check means some packages are missing. Explain what the tools enable
   and any listed system requirements (PostgreSQL needs libpq). Ask "May I use uv to
-  download the missing packages from PyPI, verify their pinned versions and hashes,
-  and cache them on this computer?" Offer **Prepare now** or **Skip for now**.
+  download the missing packages from <the plan's source>, verify their pinned versions
+  and hashes, and cache them on this computer?" Offer **Prepare now** or **Skip for now**.
+- **Skipped** lists tools left out of `all` and why. Name each with its reason.
   Wait for an explicit reply to this plan. The initial yes never approves a download.
 - On decline or cancellation, stop. If the selection changes, recheck it and get fresh
   approval. Only after approval run `python3 "<skill-dir>/scripts/prepare.py" --apply duckdb`

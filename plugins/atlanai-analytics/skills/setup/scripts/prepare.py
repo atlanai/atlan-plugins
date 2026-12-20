@@ -29,21 +29,33 @@ def features(names):
     return locked_runtime.metrics_features(selected) if selected else []
 
 
+def usable(names, groups):
+    """PostgreSQL is the one connector with a system library. Check it before anything downloads:
+    leave it out of "all" with its reason, and refuse it when it was asked for by name."""
+    if "postgres" not in groups or locked_runtime.libpq_available():
+        return groups, []
+    if "all" not in names:
+        raise ValueError(locked_runtime.LIBPQ_HELP)
+    skipped = [{"tools_for": locked_runtime.FEATURES["postgres"], "reason": locked_runtime.LIBPQ_HELP}]
+    return [name for name in groups if name != "postgres"], skipped
+
+
 def capabilities(groups):
     # The summary describes locally available tools. It says nothing about account access.
     return ["demos and local evaluations", *(locked_runtime.FEATURES[name] for name in groups)]
 
 
-def plan(groups):
+def plan(groups, skipped=()):
     import tomllib
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     packages = project["dependencies"].copy()
     for name in groups:
         packages.extend(project["optional-dependencies"][name])
-    return {"status": "plan", "tools_for": capabilities(groups), "source": "PyPI",
-            "direct_packages": packages, "lock": "uv.lock", "wheels_only": True,
-            "system_requirements": ["libpq"] if "postgres" in groups else []}
+    result = {"status": "plan", "tools_for": capabilities(groups), "source": locked_runtime.package_sources(),
+              "direct_packages": packages, "lock": "uv.lock", "wheels_only": True,
+              "system_requirements": ["libpq"] if "postgres" in groups else []}
+    return {**result, "skipped": list(skipped)} if skipped else result
 
 
 def summary_path():
@@ -85,7 +97,7 @@ def run(args):
         raise ValueError(problem)
     locked_runtime.installed_python()
     if args.plan:
-        return plan(features(args.plan))
+        return plan(*usable(args.plan, features(args.plan)))
 
     path = summary_path()
     previous = read_summary(path)
@@ -99,12 +111,13 @@ def run(args):
 
     # Verify just this task. An old selection could omit this connector, or include
     # an unrelated connector with a missing system library.
-    groups = features(args.check or args.apply)
+    names = args.check or args.apply
+    groups, skipped = usable(names, features(names))
     if args.check:
         try:
             info = locked_runtime.inspect_cache(groups)
         except locked_runtime.CacheMiss:
-            return plan(groups)
+            return plan(groups, skipped)
     else:
         info = locked_runtime.prepare(groups)
 
@@ -117,7 +130,8 @@ def run(args):
     summary = {**identity, "features": sorted(known)}
     if summary != previous:
         save_summary(path, summary)
-    return {"status": "ready", "tools_for": capabilities(groups), **info}
+    result = {"status": "ready", "tools_for": capabilities(groups), **info}
+    return {**result, "skipped": skipped} if skipped else result
 
 
 def main(argv=None):

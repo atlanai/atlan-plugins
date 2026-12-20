@@ -73,6 +73,10 @@ class WheelTests(unittest.TestCase):
                 built = subprocess.run(
                     ['uv', 'build', '--no-config', '--python', '3.12', '--no-python-downloads', '--out-dir', tmp],
                     cwd=PACKAGE, env=dict(os.environ, UV_OFFLINE='1'), capture_output=True, text=True)
+                # Offline, uv resolves the build backend from its cache alone, so a missing or stale
+                # cache entry fails here before the engine is built.
+                if built.returncode and 'Failed to resolve requirements from `build-system.requires`' in built.stderr:
+                    self.skipTest('the build backend is not in the uv cache; build once online or set ANALYTICS_ENGINE_WHEEL')
                 self.assertEqual(built.returncode, 0, built.stderr)
                 paths = list(Path(tmp).glob('*.whl'))
                 self.assertEqual(len(paths), 1)
@@ -98,6 +102,17 @@ class WheelTests(unittest.TestCase):
                 result = WheelTests('test_wheel_files_match_tracked_source').run()
                 self.assertEqual(len(result.failures), 1, result.skipped)
                 self.assertIn(stderr.rstrip(), result.failures[0][1])
+
+    def test_wheel_build_skips_when_the_build_backend_is_not_cached_offline(self):
+        stderr = ('Failed to resolve requirements from `build-system.requires`\n'
+                  'hint: Packages were unavailable because the network was disabled.\n')
+        with (mock.patch.dict(os.environ, {}, clear=True),
+              mock.patch.object(shutil, 'which', return_value='/tools/uv'),
+              mock.patch.object(subprocess, 'check_output', return_value=''),
+              mock.patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 2, stderr=stderr))):
+            result = WheelTests('test_wheel_files_match_tracked_source').run()
+        self.assertEqual(result.failures, [])
+        self.assertEqual(len(result.skipped), 1)
 
 
 class LaunchTests(unittest.TestCase):
