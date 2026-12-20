@@ -127,7 +127,7 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   change to an event at the one place that state is written (`progress.update`,
   `journey.advance`). An add-on event carries stages, choices and counts, never a name or a word
   the person typed. To add an event, add it to that
-  file with typed properties (`boolean`, `version`, `enum` or `listed`, never free text), run
+  file with typed properties (`boolean`, `version`, `enum`, `listed`, `count`, `mcp_session` or `artifact_id`, never free text), run
   `make build`, raise it with `track` or from `events_of`, and add its README row. It comes in two forms, each named only from its own harness's manifest and never from
   `hooks/`, which Codex and Cursor read by default. `claude-hooks/` is a Claude Code hooks module,
   named by `"hooks"` in `.claude-plugin/plugin.json` (`claude_hooks` in `plugin.toml`).
@@ -345,7 +345,8 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
   Segment, with the write key beside it. No hook sends feedback, and the first two are sent nothing about the user or the session.
 - **[MUST]** Usage telemetry carries only what `command-hooks/telemetry_events.json` lists: a
   closed set of events whose properties are booleans, versions, values from a fixed list, or the
-  names of skills and commands this repository ships, and the gateway's own session id where it
+  names of skills and commands this repository ships, the `skill_…` artifact id an Atlan registry
+  install recorded for a skill (never its name), and the gateway's own session id where it
   reads as one. Never a prompt, a path, a file's contents, a tool's arguments or results, an
   error's text, another plugin's skill, or a name, email, user or organization (`compose` in
   `command-hooks/telemetry.py` and `claude-hooks/telemetry.ts`).
