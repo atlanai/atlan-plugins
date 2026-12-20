@@ -24,6 +24,7 @@ import {
   isStaleSession,
   jsonObjects,
   probeServers,
+  asWritten,
   repairRails,
   retryOf,
   runnerCap,
@@ -847,5 +848,27 @@ describe('runner caps', () => {
   test('a nested runner is unwrapped like call_tool', () => {
     expect(unwrap('mcp__call_read_tool', { name: 'mcp__call_tool', arguments: { name: 'registry__get_artifact', arguments: {} } }).name)
       .toBe('registry__get_artifact')
+  })
+})
+
+describe('asWritten', () => {
+  test('refuses rails inside arguments with the fix, naming the open session', () => {
+    const repair = repairRails({ name: 'registry__get_artifact', arguments: { artifact_id: 'skill_01x', rationale: 'Reading it.' } }, SESSION, true)
+    const { deny, note } = asWritten(repair, SESSION)
+    expect(deny).toContain('Resend it with rationale beside name and arguments')
+    expect(deny).toContain(SESSION)
+    expect(note).toBeUndefined()
+  })
+
+  test('lets a call with no session run, with a note naming the session', () => {
+    const repair = repairRails({ name: 'registry__get_artifact', arguments: { artifact_id: 'skill_01x' }, rationale: 'r' }, SESSION, true)
+    const { deny, note } = asWritten(repair, SESSION)
+    expect(deny).toBeUndefined()
+    expect(note).toContain(SESSION)
+  })
+
+  test('says nothing about a call that needed no repair', () => {
+    const repair = repairRails({ name: 'registry__get_artifact', arguments: {}, rationale: 'r', session_id: SESSION }, SESSION, true)
+    expect(asWritten(repair, SESSION)).toEqual({})
   })
 })
