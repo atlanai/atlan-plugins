@@ -198,3 +198,22 @@ class ReceiptRecording(unittest.TestCase):
                 self.capture('registry__create_artifacts', {'kind': 'metric', 'items': [body]}, {
                     'items': [{'index': 0, 'ok': True, 'artifact': self.handle(self.artifacts[0], **wrong)}]})
         self.assertEqual(list(self.receipts.glob('*.json')), [])
+
+    def test_the_receipt_limit_grows_with_the_checked_plan(self):
+        self.assertEqual(publication_receipts.receipt_limit(1, 1), publication_receipts.MAX_FILES)
+        # A 144-item save with 85 link sources: 6 batches, 144 readbacks and 85 link reads.
+        self.assertGreaterEqual(publication_receipts.receipt_limit(144, 85), 6 + 144 + 85)
+
+    def test_a_set_past_its_limit_is_refused_and_the_refusal_names_why(self):
+        self.receipts.mkdir()
+        for n in range(publication_receipts.MAX_FILES + 1):
+            (self.receipts / f'{n:064x}.json').write_text('{}')
+        with self.assertRaisesRegex(ValueError, r'Too many receipt files \(129, at most 128'):
+            self.assemble()
+        argv = ['publication_receipts.py', '--run-dir', str(self.run), '--receipts', str(self.receipts),
+                '--workspace', self.workspace]
+        with patch.object(sys, 'argv', argv), patch('builtins.print') as printed:
+            self.assertEqual(publication_receipts.main(), 2)
+        result = json.loads(printed.call_args.args[0])
+        self.assertFalse(result['recorded'])
+        self.assertIn('Too many receipt files', result['detail'])
