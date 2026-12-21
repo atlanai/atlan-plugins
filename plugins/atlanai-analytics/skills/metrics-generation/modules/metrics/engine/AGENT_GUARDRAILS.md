@@ -135,7 +135,7 @@ destination or a field.
     resolved is **admitted in place** as `unknown`; it is never a reason to omit the
     dimension. Atlan Trident permits this: its metric kind does not require
     `dimensions[].datatype`, and it checks the datatype vocabulary on `output.datatype` only
-    (Trident's specification: https://github.com/atlanai/ai-registry). Roles ride in `extensions` : `Dimension` is `deny_unknown_fields`.
+    (Trident's specification: https://github.com/atlan-oss/ai-registry). Roles ride in `extensions` : `Dimension` is `deny_unknown_fields`.
 
 14. **Column metadata is optional, always.** The schema plugs (`inputs.schema`) close the ONE
     dimension field SQL cannot answer (`datatype`) and bring the column `description`; Atlan's metadata

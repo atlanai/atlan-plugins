@@ -1,7 +1,7 @@
 # Atlan Trident's metric contract
 
 The rules Atlan Trident applies to a `metric`, for spec version `1.0-draft.4`. Trident's
-specification is public: https://github.com/atlanai/ai-registry. An earlier spec is
+specification is public: https://github.com/atlan-oss/ai-registry. An earlier spec is
 refused; a metric stored under one upgrades by an append that raises `definition.version`.
 
 **Unknown keys are refused everywhere.** One unexpected key anywhere fails validation before

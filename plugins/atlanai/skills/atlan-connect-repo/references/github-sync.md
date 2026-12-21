@@ -11,7 +11,7 @@ repository
 └── default branch → publish job   → aireg publish → Atlan workspace
 ```
 
-The workflow runs `atlanai/ai-registry-action@v1`, which runs `aireg` with the
+The workflow runs `atlan-oss/ai-registry-action@v1`, which runs `aireg` with the
 Atlan adapter. `aireg` records the repository and each folder with every version
 it publishes, so CI needs no separate repository registration step. Linking a repository by
 hand, before CI or without it, is [registering](register.md).
@@ -48,7 +48,9 @@ Inspect the selected Git checkout, or the current one if none was named:
   and every other key, which you must preserve;
 - the older setup, if any: `.atlan/package.json`, and the earlier Atlan
   Trident workflows, `atlan-preflight.yml` and `atlan-publish.yml`;
-- workflows that already use `atlanai/ai-registry-action`;
+- workflows that already use `atlan-oss/ai-registry-action`, or its former
+  name `atlanai/ai-registry-action`, which GitHub no longer resolves: change
+  the owner and keep the ref;
 - **skills:** directories with a case-sensitive `SKILL.md` at their root, in
   `skills/`, `.claude/skills/`, `.agents/skills/`, `.codex/skills/`, and
   elsewhere;

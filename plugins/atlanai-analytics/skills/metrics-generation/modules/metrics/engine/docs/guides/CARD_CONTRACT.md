@@ -4,9 +4,9 @@ A metric card says what a number *is*, in fields a consumer can build SQL from. 
 each field holds what it holds, and what the agent refuses.
 
 The authority is Atlan Trident's definition of the metric kind. Trident follows the
-open [ai-registry specification](https://github.com/atlanai/ai-registry): each artifact's `spec`
+open [ai-registry specification](https://github.com/atlan-oss/ai-registry): each artifact's `spec`
 belongs to its kind and is checked against that kind's definition when it is published
-([`spec/file-spec.md`, section 3.4](https://github.com/atlanai/ai-registry/blob/main/spec/file-spec.md#34-versionartifactjson)).
+([`spec/file-spec.md`, section 3.4](https://github.com/atlan-oss/ai-registry/blob/main/spec/file-spec.md#34-versionartifactjson)).
 The metric kind declares a fixed set of 24 fields and rejects any field it does not declare.
 **The card uses those fields and invents nothing.** A fact that needs a 25th field is a fact
 this estate does not publish.
