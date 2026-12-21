@@ -30,6 +30,7 @@ This file is the command line only: each noun's commands live in kit/<noun>.py (
 """
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -159,6 +160,8 @@ def main(argv=None):
     # A Windows console or pipe writes its code page, which cannot hold the chips' marks or many names.
     if (sys.stdout.encoding or '').lower().replace('-', '') != 'utf8' and hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
+    # The helpers it runs inherit this environment, so they write UTF-8 as well.
+    os.environ['PYTHONIOENCODING'] = 'utf-8'
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser().parse_args(argv)
     f = args.folder

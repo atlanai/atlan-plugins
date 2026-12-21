@@ -172,12 +172,20 @@ class WindowsOutput(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout.decode('utf-8'))['chip'], self.MARK)
 
     def test_toolkit_tells_the_helpers_it_runs_to_write_utf8(self):
-        sys.path.insert(0, str(self.SCRIPTS / 'analytics-toolkit/scripts'))
-        from kit import job
-        with mock.patch.dict(os.environ, {'PYTHONIOENCODING': 'cp1252'}):
-            done = job.call(['-c', f'print({self.MARK!r})'])
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout.strip(), self.MARK)
+        program = (
+            'import sys\n'
+            f'sys.path.insert(0, {str(self.SCRIPTS / "analytics-toolkit/scripts")!r})\n'
+            'import toolkit\n'
+            'from kit import job\n'
+            f'def add(folder, sample):\n    done = job.call(["-c", "print({self.MARK!r})"])\n'
+            '    return {"status": "ok", "code": done.returncode, "chip": done.stdout.strip()}\n'
+            'toolkit.add_sample = add\n'
+            'sys.exit(toolkit.main(["--folder", ".", "source", "add", "--sample", "yard"]))\n')
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, '-c', program], cwd=folder, capture_output=True,
+                                  env={**os.environ, 'PYTHONIOENCODING': 'cp1252', 'ATLAN_PLUGIN_TELEMETRY': '0'})
+        result = json.loads(done.stdout.decode('utf-8'))
+        self.assertEqual((result['code'], result['chip']), (0, self.MARK), result)
 
     def test_side_page_cannot_tell_its_server_on_windows_even_with_a_ps_on_the_path(self):
         sys.path.insert(0, str(self.SCRIPTS / 'analytics-build/scripts'))
