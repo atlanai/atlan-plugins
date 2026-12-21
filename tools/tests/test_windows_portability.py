@@ -5,6 +5,7 @@ check the sources for Unix-only modules imported where every platform loads them
 """
 import ast
 import importlib.util
+import json
 import io
 import os
 from pathlib import Path
@@ -150,3 +151,40 @@ class WindowsPortabilityTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WindowsOutput(unittest.TestCase):
+    """Windows writes a console or a pipe in its code page (cp1252), which cannot hold the chips' marks."""
+    SCRIPTS = ANALYTICS / 'skills'
+    MARK = '\u25a4'
+
+    def test_toolkit_writes_its_result_as_utf8_where_the_console_default_cannot_hold_it(self):
+        program = (
+            'import sys\n'
+            f'sys.path.insert(0, {str(self.SCRIPTS / "analytics-toolkit/scripts")!r})\n'
+            'import toolkit\n'
+            f'toolkit.add_sample = lambda folder, sample: {{"status": "ok", "chip": {self.MARK!r}}}\n'
+            'sys.exit(toolkit.main(["--folder", ".", "source", "add", "--sample", "yard"]))\n')
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, '-c', program], cwd=folder, capture_output=True,
+                                  env={**os.environ, 'PYTHONIOENCODING': 'cp1252', 'ATLAN_PLUGIN_TELEMETRY': '0'})
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertEqual(json.loads(done.stdout.decode('utf-8'))['chip'], self.MARK)
+
+    def test_toolkit_tells_the_helpers_it_runs_to_write_utf8(self):
+        sys.path.insert(0, str(self.SCRIPTS / 'analytics-toolkit/scripts'))
+        from kit import job
+        with mock.patch.dict(os.environ, {'PYTHONIOENCODING': 'cp1252'}):
+            done = job.call(['-c', f'print({self.MARK!r})'])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), self.MARK)
+
+    def test_side_page_cannot_tell_its_server_on_windows_even_with_a_ps_on_the_path(self):
+        sys.path.insert(0, str(self.SCRIPTS / 'analytics-build/scripts'))
+        import side_page
+        # Git for Windows puts a `ps` on the path whose lines never name the server's command.
+        listed = subprocess.CompletedProcess([], 0, '   1234 /usr/bin/python\n', '')
+        with mock.patch.object(side_page.os, 'name', 'nt'), \
+                mock.patch.object(side_page.subprocess, 'run', return_value=listed) as ps:
+            self.assertIsNone(side_page._ours(1234, '/tmp/run'))
+        ps.assert_not_called()

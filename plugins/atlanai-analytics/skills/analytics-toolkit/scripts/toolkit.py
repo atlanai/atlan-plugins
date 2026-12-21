@@ -156,6 +156,9 @@ TOOLKIT = f'python3 "{Path(__file__).resolve()}"'
 
 
 def main(argv=None):
+    # A Windows console or pipe writes its code page, which cannot hold the chips' marks or many names.
+    if (sys.stdout.encoding or '').lower().replace('-', '') != 'utf8' and hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser().parse_args(argv)
     f = args.folder

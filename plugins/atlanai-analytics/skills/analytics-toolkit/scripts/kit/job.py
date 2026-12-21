@@ -25,7 +25,8 @@ MANIFEST = 'demo.json'
 def call(cmd):
     """Run a helper script, writing no bytecode: its finished process."""
     # ATLAN_ANALYTICS_DRIVER: the engine's steps hand their chips over through `metrics step`, never `visual next`.
-    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'ATLAN_ANALYTICS_DRIVER': 'toolkit'}
+    # PYTHONIOENCODING: a helper writes UTF-8 even where the console's code page cannot hold its marks (Windows).
+    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'ATLAN_ANALYTICS_DRIVER': 'toolkit', 'PYTHONIOENCODING': 'utf-8'}
     return subprocess.run([sys.executable] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
 
 

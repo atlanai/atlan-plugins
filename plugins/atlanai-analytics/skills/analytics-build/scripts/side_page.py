@@ -979,6 +979,9 @@ def _ours(pid, run):
     machine has no process list to tell (Windows)."""
     if not isinstance(pid, int) or pid <= 0:
         return False
+    if os.name == 'nt':
+        # Git for Windows puts a `ps` on the path whose lines never name the server, so it cannot tell.
+        return None
     try:
         line = subprocess.run(['ps', '-p', str(pid), '-o', 'command='], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
