@@ -105,7 +105,7 @@ def main(argv=None) -> int:
             history.append({"round": rnd, "outcome": "not_repairable"})
             break
 
-        repair = json.loads(repair_path.read_text())
+        repair = json.loads(repair_path.read_text(encoding="utf-8"))
         key = _fault_key(repair)
         n = len(repair.get("tasks", []))
         history.append({"round": rnd, "outcome": "refused", "n_cards": n,
@@ -142,7 +142,7 @@ def main(argv=None) -> int:
         # AN ANSWER THAT CANNOT BE READ IS AN AUTHOR THAT FAILED, not a crash of the loop. A
         # traceback here would end the run with no report (rule 4: no silent give-up).
         try:
-            doc = json.loads(fixed.read_text())
+            doc = json.loads(fixed.read_text(encoding="utf-8"))
             metrics = [m for m in (doc.get("metrics") or []) if isinstance(m, dict)]
         except (ValueError, AttributeError, TypeError) as exc:
             stop = "author_failed"
@@ -161,7 +161,7 @@ def main(argv=None) -> int:
             print(f"x3-loop: round {rnd} — the author returned nothing for "
                   f"{', '.join(missing)}.", file=sys.stderr)
             break
-        fixed.write_text(json.dumps({"metrics": kept}, indent=1, ensure_ascii=False) + "\n")
+        fixed.write_text(json.dumps({"metrics": kept}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
         # The repair file is appended, and x3_emit refuses a card authored twice — so the
         # originals it replaces have to go. Rewriting the author's own file would destroy
@@ -175,7 +175,7 @@ def main(argv=None) -> int:
     report = {"contract_version": "1.0", "stop": stop, "rounds": len(history),
               "history": history}
     artifacts.validate(report, "x3_loop.schema.json", what="x3_loop.json")
-    (run_dir / "x3_loop.json").write_text(json.dumps(report, indent=1) + "\n")
+    (run_dir / "x3_loop.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     ok = stop == "accepted"
     print(f"x3-loop: {stop} after {len(history)} round(s) -> {run_dir / 'x3_loop.json'}")
     return 0 if ok else 1
@@ -189,12 +189,12 @@ def _supersede(run_dir: pathlib.Path, answers: list[str], refused: set, rnd: int
     """
     out = []
     for i, src in enumerate(answers):
-        doc = json.loads(pathlib.Path(src).read_text())
+        doc = json.loads(pathlib.Path(src).read_text(encoding="utf-8"))
         keep = [m for m in (doc.get("metrics") or []) if m.get("name") not in refused]
         if not keep:
             continue
         p = run_dir / f"x3_answers_r{rnd}_{i}.json"
-        p.write_text(json.dumps({"metrics": keep}, indent=1, ensure_ascii=False) + "\n")
+        p.write_text(json.dumps({"metrics": keep}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         out.append(str(p))
     return out
 

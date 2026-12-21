@@ -54,6 +54,73 @@ class FakeMsvcrt:
 
 
 class WindowsPortabilityTests(unittest.TestCase):
+    def test_tracked_text_io_names_its_encoding(self):
+        plugin = 'plugins/atlanai-analytics'
+        scripts = f'{plugin}/skills/analytics-build/scripts'
+        engine = 'python/analytics-engine/src'
+        allowed = {
+            (f'{scripts}/context_state.py', 'self.write_text'): 'ContextState encodes UTF-8 before a binary write',
+            (f'{scripts}/progress.py', 'run.write_text'): 'The run uses ContextState.write_text',
+            (f'{scripts}/project.py', 'self.write_text'): 'Project inherits ContextState.write_text',
+            (f'{scripts}/dashboard_runtime/scripts/inspect_powerbi.py',
+             "source.open('DataModel')"): 'ZipFile reads a binary member',
+            (f'{scripts}/dashboard_runtime/scripts/inspect_powerbi.py',
+             "target.open('DataModel', 'w', force_zip64=True)"): 'ZipFile writes a binary member',
+            (f'{engine}/metrics_agent/plugs/readers/pbit.py',
+             'archive.open(info)'): 'ZipFile reads a binary member',
+            (f'{engine}/metrics_agent/plugs/readers/pbix.py',
+             'z.open(info)'): 'ZipFile reads a binary member',
+            (f'{engine}/metrics_agent/plugs/readers/tableau.py',
+             'z.open(info)'): 'ZipFile reads a binary member',
+            (f'{engine}/metrics_agent_tableau/fetch.py',
+             'z.open(info)'): 'ZipFile reads a binary member',
+            (f'{engine}/metrics_agent_tableau/rest.py',
+             '_OPENER.open(request, timeout=timeout)'): 'urllib opens an HTTP response',
+            (f'{engine}/metrics_agent_powerbi/pbi_definition_extract.py',
+             '_OPENER.open(request, timeout=timeout)'): 'urllib opens an HTTP response',
+            (f'{engine}/metrics_agent/plugs/readers/mquery_steps.py',
+             'self.open'): '_Writer opens a SQL query layer',
+        }
+        tracked = subprocess.check_output(
+            ['git', 'ls-files', '-z', '--', f'{plugin}/*.py', f'{engine}/*.py'],
+            cwd=ROOT, encoding='utf-8').split('\0')
+        problems = []
+        for path in filter(None, tracked):
+            tree = ast.parse((ROOT / path).read_text(encoding='utf-8'), filename=path)
+            for call in ast.walk(tree):
+                if not isinstance(call, ast.Call):
+                    continue
+                func = call.func
+                if isinstance(func, ast.Attribute):
+                    method = func.attr
+                elif isinstance(func, ast.Name) and func.id == 'open':
+                    method = func.id
+                else:
+                    continue
+                if method not in {'read_text', 'write_text', 'open'}:
+                    continue
+                location = f'{path}:{call.lineno}:{call.col_offset + 1}'
+                keywords = {kw.arg: kw.value for kw in call.keywords}
+                name = ast.unparse(func)
+                if (path, name) in allowed or (path, ast.unparse(call)) in allowed:
+                    continue
+                if method == 'open':
+                    if name in {'os.open', 'webbrowser.open', 'tarfile.open'}:
+                        continue
+                    path_first = {'open', 'builtins.open', 'io.open', 'Path.open', 'pathlib.Path.open'}
+                    index = 1 if name in path_first else 0
+                    positional = call.args[index] if len(call.args) > index else ast.Constant('r')
+                    mode = keywords.get('mode', positional)
+                    if not isinstance(mode, ast.Constant) or not isinstance(mode.value, str):
+                        problems.append(f'{location} {name} needs an allow-list reason for its nonliteral mode')
+                        continue
+                    if 'b' in mode.value:
+                        continue
+                if 'encoding' not in keywords:
+                    problems.append(f'{location} {method} needs an encoding keyword')
+        if problems:
+            self.fail('\n' + '\n'.join(sorted(problems)))
+
     def test_no_unix_only_module_loads_on_every_platform(self):
         problems = []
         for path in sorted(ANALYTICS.rglob('*.py')):

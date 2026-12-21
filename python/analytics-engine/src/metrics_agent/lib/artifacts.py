@@ -163,7 +163,7 @@ def schema(name: str) -> dict[str, Any]:
         if not found:
             raise ArtifactError(f"no schema {name} at {path} or in any installed package")
         path = found[0]
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     _fill_vocabularies(doc)
     return doc
 
@@ -222,7 +222,7 @@ def dump(path: pathlib.Path, data: Any, schema_name: str, *, indent: int = 2,
     caller still decides what the manifest records; the contract is not optional."""
     validate(data, schema_name, what=path.name)
     path.write_text(json.dumps(data, indent=indent, ensure_ascii=ensure_ascii)
-                    + ("\n" if newline else ""))
+                    + ("\n" if newline else ""), encoding="utf-8")
     return path
 
 
@@ -242,7 +242,7 @@ def write(run: pathlib.Path, name: str, data: Any, schema_name: str) -> pathlib.
     validate(data, schema_name, what=name)
     ensure_run(run)
     path = run / name
-    path.write_text(json.dumps(data, indent=2, sort_keys=False) + "\n")
+    path.write_text(json.dumps(data, indent=2, sort_keys=False) + "\n", encoding="utf-8")
     return path
 
 
@@ -253,7 +253,7 @@ def read(run: pathlib.Path, name: str, schema_name: str | None = None) -> Any:
             f"missing artifact {name} in {run} — run the stage that produces it. "
             f"Missing artifacts raise; there is no silent fallback."
         )
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if schema_name:
         validate(data, schema_name, what=name)
     return data

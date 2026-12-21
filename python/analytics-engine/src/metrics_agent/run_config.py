@@ -55,7 +55,7 @@ def load(path: str | pathlib.Path) -> dict[str, Any]:
     if not path.is_file():
         raise ConfigError(f"no run configuration at {path}")
     try:
-        doc = _plain(yaml.safe_load(path.read_text()))
+        doc = _plain(yaml.safe_load(path.read_text(encoding="utf-8")))
     except yaml.YAMLError as exc:
         raise ConfigError(f"{path} is not valid YAML: {exc}") from None
     try:
@@ -160,7 +160,7 @@ def _fetch_record(run: str | pathlib.Path | None) -> dict:
     try:
         import json  # noqa: PLC0415
 
-        doc = json.loads((pathlib.Path(run) / FETCH_RECORD).read_text())
+        doc = json.loads((pathlib.Path(run) / FETCH_RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return doc if isinstance(doc, dict) else {}

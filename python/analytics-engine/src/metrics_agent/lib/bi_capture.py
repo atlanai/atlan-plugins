@@ -86,7 +86,7 @@ def _read_manifest(folder: pathlib.Path) -> dict[str, Any]:
     from metrics_agent.lib import artifacts  # noqa: PLC0415 - jsonschema only when used
 
     try:
-        doc = json.loads((folder / MANIFEST).read_text())
+        doc = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise CaptureError(f"{folder / MANIFEST} is not readable JSON "
                            f"({type(exc).__name__}).") from None
@@ -355,7 +355,7 @@ def read_mcp_raw(raw: pathlib.Path | str) -> tuple[dict[str, Any], list[McpCall]
     when the folder is not one."""
     raw = pathlib.Path(raw).expanduser().resolve()
     try:
-        server = json.loads((raw / MCP_SERVER).read_text())
+        server = json.loads((raw / MCP_SERVER).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise CaptureError(f"{raw} holds no readable {MCP_SERVER} (the MCP server's name and "
                            "version from its initialize answer, and the transport).") from None
@@ -367,7 +367,7 @@ def read_mcp_raw(raw: pathlib.Path | str) -> tuple[dict[str, Any], list[McpCall]
     calls = []
     for p in sorted((raw / MCP_CALLS).glob("*.json")):
         try:
-            doc = json.loads(p.read_text())
+            doc = json.loads(p.read_text(encoding="utf-8"))
         except ValueError:
             raise CaptureError(f"{p.name} is not readable JSON.") from None
         result = doc.get("result")
@@ -426,7 +426,7 @@ def write_capture(dest: pathlib.Path | str, manifest: dict[str, Any],
                 shutil.copyfile(data, target)
         else:
             target.write_bytes(data)
-    (dest / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
+    (dest / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return seal(dest)
 
 def seal(path: pathlib.Path | str) -> dict[str, Any]:
@@ -436,7 +436,7 @@ def seal(path: pathlib.Path | str) -> dict[str, Any]:
     if folder is None:
         raise CaptureError(f"{path} is not a capture folder (no {MANIFEST}).")
     try:
-        doc = json.loads((folder / MANIFEST).read_text())
+        doc = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise CaptureError(f"{folder / MANIFEST} is not readable JSON "
                            f"({type(exc).__name__}).") from None
@@ -445,7 +445,7 @@ def seal(path: pathlib.Path | str) -> dict[str, Any]:
             p = _inside(folder, f["path"], "file")
             if p.is_file():
                 f["sha256"] = sha256_file(p)
-    (folder / MANIFEST).write_text(json.dumps(doc, indent=2) + "\n")
+    (folder / MANIFEST).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     return load(folder)
 
 

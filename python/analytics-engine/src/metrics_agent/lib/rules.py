@@ -169,7 +169,7 @@ def load(path: str | pathlib.Path) -> Rules:
     p = pathlib.Path(path).expanduser()
     if not p.is_file():
         raise RuleError(f"compiler rule table not found: {p}")
-    return Rules(yaml.safe_load(p.read_text()) or {}, p)
+    return Rules(yaml.safe_load(p.read_text(encoding="utf-8")) or {}, p)
 
 
 def load_many(paths: list[pathlib.Path]) -> Rules:
@@ -302,7 +302,7 @@ def load_corpus(directory: str | pathlib.Path) -> list[dict]:
         return []
     cases = []
     for f in sorted(d.glob("*.json")):
-        doc = json.loads(f.read_text())
+        doc = json.loads(f.read_text(encoding="utf-8"))
         for case in (doc if isinstance(doc, list) else [doc]):
             case["_file"] = f.name if not isinstance(doc, list) else f"{f.name}#{case.get('name')}"
             cases.append(case)

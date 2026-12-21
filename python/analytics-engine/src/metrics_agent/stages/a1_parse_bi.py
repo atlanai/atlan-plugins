@@ -233,7 +233,7 @@ def body(ctx: stage.Ctx) -> None:
                "resolved_published_datasources": resolved_pub,
                "unresolved_published_datasources": unresolved}
     artifacts.validate(sidecar, "a1_sidecar.schema.json", what="a1_sidecar.json")
-    (ctx.run / "a1_sidecar.json").write_text(json.dumps(sidecar, indent=2) + "\n")
+    (ctx.run / "a1_sidecar.json").write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
     ctx.entry.outputs.append(str(ctx.run / "a1_sidecar.json"))
     ctx.count(vendor=bi["vendor"], reader=form,
               tables=len(facts["tables"]),

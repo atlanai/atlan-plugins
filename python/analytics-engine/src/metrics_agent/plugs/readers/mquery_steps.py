@@ -614,7 +614,7 @@ _DIALECTS_FILE = pathlib.Path(__file__).parent / "data" / "reader_dialects.yml"
 
 @functools.lru_cache(maxsize=1)
 def _dialects() -> dict[str, Any]:
-    doc = yaml.safe_load(_DIALECTS_FILE.read_text()) or {}
+    doc = yaml.safe_load(_DIALECTS_FILE.read_text(encoding="utf-8")) or {}
     if not all(isinstance(doc.get(k), t) for k, t in
                (("connectors", dict), ("round_half_even", dict), ("no_boolean", list),
                 ("no_nulls_last", list))):

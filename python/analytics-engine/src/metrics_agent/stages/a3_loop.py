@@ -53,12 +53,12 @@ def _run(script: str, run_dir: str, *args: str) -> subprocess.CompletedProcess:
 
 
 def _snapshot(run_dir: pathlib.Path) -> dict[str, str]:
-    doc = json.loads((run_dir / "bi_candidates.json").read_text())
+    doc = json.loads((run_dir / "bi_candidates.json").read_text(encoding="utf-8"))
     return {c["candidate_id"]: c["sql"] for c in doc["candidates"]}
 
 
 def _report(run_dir: pathlib.Path) -> dict:
-    return json.loads((run_dir / "a3_compile_report.json").read_text())
+    return json.loads((run_dir / "a3_compile_report.json").read_text(encoding="utf-8"))
 
 
 def main() -> int:
@@ -147,7 +147,7 @@ def main() -> int:
         if proc.returncode != 0:
             print(proc.stderr[-2000:], file=sys.stderr)
             return proc.returncode
-        review = json.loads((run_dir / "a3b_review.json").read_text())
+        review = json.loads((run_dir / "a3b_review.json").read_text(encoding="utf-8"))
 
         # -- 1. termination ---------------------------------------------------------------
         # A re-proposed rule is refused at A3b as already existing, so a round that learns
@@ -162,7 +162,7 @@ def main() -> int:
     out = {"contract_version": "1.0", "stop_reason": stop, "rounds": history,
            "final_coverage_pct": history[-1]["coverage_pct"] if history else 0}
     artifacts.validate(out, "a3_loop.schema.json", what="a3_loop.json")
-    (run_dir / "a3_loop.json").write_text(json.dumps(out, indent=2) + "\n")
+    (run_dir / "a3_loop.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     first = history[0]["coverage_pct"] if history else 0
     last = out["final_coverage_pct"]
     print(f"a3-loop: {len(history)} round(s), stop={stop}, coverage {first}% -> {last}%.")

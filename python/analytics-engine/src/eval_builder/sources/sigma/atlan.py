@@ -169,12 +169,12 @@ def save(data: dict, folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     for name in FILES:
         if name in data:
-            (folder / f"{name}.json").write_text(json.dumps(data[name], indent=1, ensure_ascii=False))
+            (folder / f"{name}.json").write_text(json.dumps(data[name], indent=1, ensure_ascii=False), encoding="utf-8")
 
 
 def load(folder: Path) -> dict:
     """A saved export; columns.json is optional (a run before the column fetch)."""
-    data = {name: json.loads((folder / f"{name}.json").read_text())
+    data = {name: json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
             for name in FILES if (folder / f"{name}.json").exists()}
     missing = [n for n in FILES[:5] if n not in data]
     if missing:

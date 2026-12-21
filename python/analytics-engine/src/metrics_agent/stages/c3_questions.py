@@ -236,7 +236,7 @@ def body(ctx: stage.Ctx) -> None:
         if not path.is_file():
             raise SystemExit(f"--from file not found: {path}")
         ctx.note_input_path(path)
-        rows = json.loads(path.read_text())
+        rows = json.loads(path.read_text(encoding="utf-8"))
         rows = rows.get("items", rows) if isinstance(rows, dict) else rows
         authored = _validate_model_output(rows, cands,
                                           allow_partial=ctx.args.allow_structural_fallback)

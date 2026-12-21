@@ -102,7 +102,7 @@ def _split_statements(text: str) -> list[str]:
 
 def _from_json(path: Path) -> list[tuple[str, str, dict]]:
     """(id, sql, extras) from a JSON or JSONL file of records."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     if path.suffix == ".jsonl":
         rows = [json.loads(l) for l in text.splitlines() if l.strip()]
     else:
@@ -148,7 +148,7 @@ def read_queries(root: Path) -> list[tuple[str, str, str, dict]]:
                 for rid, sql, extras in _from_json(p):
                     found.append((rid, sql, p.name, extras))
             elif suffix in SQL_SUFFIXES:
-                statements = _split_statements(p.read_text())
+                statements = _split_statements(p.read_text(encoding="utf-8"))
                 for n, sql in enumerate(statements, 1):
                     rid = p.stem if len(statements) == 1 else f"{p.stem}-{n:02d}"
                     found.append((rid, sql, p.name, {}))
@@ -218,7 +218,7 @@ def read_schema(root: Path) -> dict[str, list[dict]]:
             continue
         if p.name == "database-schema.json":
             try:
-                loaded = json.loads(p.read_text())
+                loaded = json.loads(p.read_text(encoding="utf-8"))
             except Exception:  # noqa: BLE001
                 continue
             for c in (loaded.get("columns") or []) if isinstance(loaded, dict) else []:
@@ -228,14 +228,14 @@ def read_schema(root: Path) -> dict[str, list[dict]]:
                         {"column": c["column"], "type": c.get("type"), "comment": None})
         elif p.name == "schema.json":
             try:
-                loaded = json.loads(p.read_text())
+                loaded = json.loads(p.read_text(encoding="utf-8"))
                 if isinstance(loaded, dict):
                     schema.update(loaded)
             except Exception:  # noqa: BLE001
                 pass
         elif p.suffix.lower() == ".sql":
             try:
-                text = p.read_text()
+                text = p.read_text(encoding="utf-8")
             except Exception:  # noqa: BLE001
                 continue
             for table, body in _DDL_TABLE.findall(text):

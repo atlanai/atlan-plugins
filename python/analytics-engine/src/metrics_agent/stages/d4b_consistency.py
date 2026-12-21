@@ -53,7 +53,7 @@ def _tables(sql: str, dialect: str) -> set[str] | None:
 
 def _prior_report(ctx: stage.Ctx) -> dict:
     try:
-        prior = json.loads((ctx.run / OUT).read_text())
+        prior = json.loads((ctx.run / OUT).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return prior if isinstance(prior, dict) else {}

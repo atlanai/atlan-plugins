@@ -48,7 +48,7 @@ class ContextState:
         path = ordinary(path)
         if not path.is_file() or path.stat().st_size > 4_000_000:
             raise ValueError('Select a bounded JSON artifact.')
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding='utf-8'))
 
     def write(self, path, value):
         self.write_text(path, json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False))

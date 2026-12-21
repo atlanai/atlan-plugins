@@ -45,9 +45,9 @@ def predicted(run: pathlib.Path) -> dict[str, dict]:
     cpath = run / "bi_candidates.json"
     if not cpath.is_file():
         return out
-    cands = json.loads(cpath.read_text()).get("candidates") or []
+    cands = json.loads(cpath.read_text(encoding="utf-8")).get("candidates") or []
     upath = run / "question_units.json"
-    units = ({u["unit_id"]: u for u in json.loads(upath.read_text()).get("units") or []}
+    units = ({u["unit_id"]: u for u in json.loads(upath.read_text(encoding="utf-8")).get("units") or []}
              if upath.is_file() else {})
     for c in cands:
         unit = units.get(((c.get("provenance") or {}).get("bi") or {}).get("unit_id") or "")
@@ -60,7 +60,7 @@ def predicted(run: pathlib.Path) -> dict[str, dict]:
     rpath = run / "a3b_review.json"
     if rpath.is_file():
         sql = {c["candidate_id"]: c.get("sql") or "" for c in cands}
-        for f in json.loads(rpath.read_text()).get("findings") or []:
+        for f in json.loads(rpath.read_text(encoding="utf-8")).get("findings") or []:
             cid = f.get("candidate_id")
             if (f.get("severity") == "wrong" and cid in sql
                     and f.get("sql_sha") == statement_sha(sql[cid])):

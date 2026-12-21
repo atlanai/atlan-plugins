@@ -239,7 +239,7 @@ def _sf_connect():
 
         pem = os.environ.get("SNOWFLAKE_PRIVATE_KEY")
         if not pem and os.environ.get("SNOWFLAKE_PRIVATE_KEY_PATH"):
-            pem = open(os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"]).read()
+            pem = open(os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"], encoding="utf-8").read()
         pw = os.environ.get("SNOWFLAKE_PRIVATE_KEY_PASSPHRASE")
         key = serialization.load_pem_private_key(
             pem.encode(), password=pw.encode() if pw else None
@@ -397,7 +397,7 @@ def _mcp_servers_from_config(path: str) -> list[tuple[str, bool]]:
     import json as _json
 
     try:
-        raw = _json.loads(Path(path).expanduser().read_text())
+        raw = _json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001 - an unreadable config is a WARN, not a crash
         return []
     servers = raw.get("mcpServers") or raw.get("mcp_servers") or {}

@@ -40,7 +40,7 @@ def _inventory_mismatch(context, workspace):
     connections in one host can reach different organizations, each with its own personal
     workspace; an inventory read through one says nothing about a workspace written through the
     other. Every live row, and the optional `inventory.json` record, must name the target."""
-    rows = json.loads((context / 'existing.json').read_text()) if (context / 'existing.json').exists() else []
+    rows = json.loads((context / 'existing.json').read_text(encoding='utf-8')) if (context / 'existing.json').exists() else []
     other = sorted({r.get('workspace_id') for r in rows if isinstance(r, dict)
                     and r.get('workspace_id') and r.get('workspace_id') != workspace})
     if other:
@@ -48,7 +48,7 @@ def _inventory_mismatch(context, workspace):
                 'Read the target workspace through the connection that will write, then check again.')
     record = context / 'inventory.json'
     if record.exists():
-        seen = json.loads(record.read_text()).get('workspace_id')
+        seen = json.loads(record.read_text(encoding='utf-8')).get('workspace_id')
         if seen and seen != workspace:
             return ('The inventory record names workspace ' + str(seen) + ', not the target. '
                     'Read the target workspace through the connection that will write, then check again.')
@@ -63,8 +63,8 @@ def main():
     parser.add_argument('--source', action='append', required=True)
     args = parser.parse_args()
     try:
-        policy = Authorization.from_record(json.loads(args.authorization.read_text()))
-        documents = {name: json.loads((args.context / (name + '.json')).read_text())
+        policy = Authorization.from_record(json.loads(args.authorization.read_text(encoding='utf-8')))
+        documents = {name: json.loads((args.context / (name + '.json')).read_text(encoding='utf-8'))
                      for name in ('plan', 'metrics', 'queries', 'links')}
         holds = enforce_context(args.context, documents['metrics'], documents['queries'], documents['links'])
         if holds is not None:

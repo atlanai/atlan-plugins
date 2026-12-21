@@ -202,7 +202,7 @@ def _save_record(engine, record):
         if 'steps' in whole or 'told' in whole or 'answered' in whole:
             whole = {'engine': whole}
         whole[engine.dir.name] = record
-        path.write_text(json.dumps(whole))
+        path.write_text(json.dumps(whole), encoding='utf-8')
         path.chmod(0o600)
     except OSError:
         pass  # without the record the next wait repeats an event; it never skips one
@@ -404,7 +404,7 @@ def _closed_out(root):
     """Whether the build's close-out has run: `PROJECT check` has passed it on to the check stage or beyond."""
     import progress
     try:
-        state = json.loads((Path(root) / 'progress.json').read_text())
+        state = json.loads((Path(root) / 'progress.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return False
     stage = state.get('stage') if isinstance(state, dict) else None

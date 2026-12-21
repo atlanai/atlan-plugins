@@ -38,19 +38,19 @@ def read_jsonl(path) -> list:
     p = pathlib.Path(path)
     if not p.exists():
         return []
-    return [json.loads(ln) for ln in p.read_text().splitlines() if ln.strip()]
+    return [json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
 
 def load_json(path, default=None):
     p = pathlib.Path(path) if path else None
-    return json.loads(p.read_text()) if p and p.exists() else default
+    return json.loads(p.read_text(encoding="utf-8")) if p and p.exists() else default
 
 
 def dump_json(path, obj) -> None:
     p = pathlib.Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(p.suffix + ".tmp")
-    tmp.write_text(json.dumps(obj, indent=1, default=str))
+    tmp.write_text(json.dumps(obj, indent=1, default=str), encoding="utf-8")
     tmp.replace(p)
 
 
@@ -138,7 +138,7 @@ def cmd_querylog(a) -> dict:
     # readable, and the coverage file says how much of the history it left out.
     limit_chars = int(getattr(a, "max_statement_chars", 0) or 0)
     cov_path = dst.with_name(dst.name + ".coverage.json")
-    coverage = (json.loads(cov_path.read_text()) if a.append and cov_path.exists() else
+    coverage = (json.loads(cov_path.read_text(encoding="utf-8")) if a.append and cov_path.exists() else
                 {"max_statement_chars": limit_chars, "over_size_statements": 0,
                  "over_size_runs": 0})
     over_size: set = set()
@@ -172,7 +172,7 @@ def cmd_querylog(a) -> dict:
                 g["users"] = max(g["users"], len(g["seen"]))
     ranked = sorted(groups.items(), key=lambda kv: -kv[1]["exec"])[: a.limit]
     dst.parent.mkdir(parents=True, exist_ok=True)
-    with dst.open("w") as f:
+    with dst.open("w", encoding="utf-8") as f:
         for sql, g in ranked:
             f.write(json.dumps({"sql": sql, "exec": g["exec"], "users": g["users"]}) + "\n")
     left_out = getattr(a, "left_out_at_source", None)
@@ -182,7 +182,7 @@ def cmd_querylog(a) -> dict:
         coverage["over_size_statements"] += int(left_out[0])
         coverage["over_size_runs"] += int(left_out[1])
     coverage["max_statement_chars"] = limit_chars or coverage.get("max_statement_chars")
-    cov_path.write_text(json.dumps(coverage, indent=1))
+    cov_path.write_text(json.dumps(coverage, indent=1), encoding="utf-8")
     return {"status": "ok", "rows_read": read, "skipped": skipped, "statements": len(ranked),
             "dropped_over_limit": max(0, len(groups) - len(ranked)),
             "over_size": {k: coverage[k] for k in ("over_size_statements", "over_size_runs")},
@@ -1287,15 +1287,15 @@ def selftest() -> dict:
     with tempfile.TemporaryDirectory() as d:
         t = pathlib.Path(d)
         (t / "tool.json").write_text(json.dumps({"isError": False, "content": [{"type": "text", "text": json.dumps(
-            {"columns": ["SQL", "EXEC", "USERS"], "rows": [["select 1 from t", 3, 2], ["select 2 from t", 1, 1]]})}]}))
+            {"columns": ["SQL", "EXEC", "USERS"], "rows": [["select 1 from t", 3, 2], ["select 2 from t", 1, 1]]})}]}), encoding="utf-8")
         (t / "dbx.json").write_text(json.dumps({"manifest": {"schema": {"columns": [{"name": "sql"}, {"name": "exec"},
-                                     {"name": "users"}]}}, "result": {"data_array": [["select 1 from t", "2", "1"]]}}))
+                                     {"name": "users"}]}}, "result": {"data_array": [["select 1 from t", "2", "1"]]}}), encoding="utf-8")
         (t / "api.json").write_text(json.dumps([
             {"query_text": "select 3 from t", "user_name": "ann@example.com", "status": "FINISHED", "statement_type": "SELECT"},
             {"query_text": "select 3 from t", "user_name": "bob@example.com", "status": "FINISHED", "statement_type": "SELECT"},
             {"query_text": "delete from t", "user_name": "eve", "status": "FINISHED", "statement_type": "DELETE"},
-            {"query_text": "select 4 from t", "user_name": "eve", "status": "FAILED", "statement_type": "SELECT"}]))
-        (t / "export.csv").write_text("QUERY_TEXT,COUNT,USERS\nselect 5 from t,7,3\n")
+            {"query_text": "select 4 from t", "user_name": "eve", "status": "FAILED", "statement_type": "SELECT"}]), encoding="utf-8")
+        (t / "export.csv").write_text("QUERY_TEXT,COUNT,USERS\nselect 5 from t,7,3\n", encoding="utf-8")
         out = t / "querylog.jsonl"
         res = cmd_querylog(argparse.Namespace(src=[str(t / n) for n in ("tool.json", "dbx.json", "api.json")],
                                               dst=str(out), append=False, limit=5000))
@@ -1303,17 +1303,17 @@ def selftest() -> dict:
         ok("querylog reads a saved tool result, a Databricks statement and the history API", res["statements"] == 3
            and log["select 1 from t"]["exec"] == 5 and log["select 3 from t"] == {"sql": "select 3 from t", "exec": 2, "users": 2})
         ok("querylog keeps only successful SELECTs", res["skipped"] == 2 and "delete from t" not in log)
-        ok("querylog never writes a user name", "example.com" not in out.read_text() and "eve" not in out.read_text())
+        ok("querylog never writes a user name", "example.com" not in out.read_text(encoding="utf-8") and "eve" not in out.read_text(encoding="utf-8"))
         (t / "snow.json").write_text(json.dumps([{"type": "text", "text": json.dumps({"query_id": "q", "result_set": {
             "data": [["select 9 from t", "4", "2"]],
-            "resultSetMetaData": {"rowType": [{"name": "SQL"}, {"name": "EXEC"}, {"name": "USERS"}]}}})}]))
+            "resultSetMetaData": {"rowType": [{"name": "SQL"}, {"name": "EXEC"}, {"name": "USERS"}]}}})}]), encoding="utf-8")
         snow = t / "snow.jsonl"
         cmd_querylog(argparse.Namespace(src=[str(t / "snow.json")], dst=str(snow), append=False, limit=5000))
         ok("querylog reads a Snowflake connector result saved by the host",
            read_jsonl(snow) == [{"sql": "select 9 from t", "exec": 4, "users": 2}])
         cmd_querylog(argparse.Namespace(src=[str(t / "export.csv")], dst=str(out), append=True, limit=5000))
         ok("querylog --append merges the next page", len(read_jsonl(out)) == 4 and read_jsonl(out)[0]["exec"] == 7)
-        (t / "err.json").write_text(json.dumps({"isError": True, "content": [{"type": "text", "text": "permission denied"}]}))
+        (t / "err.json").write_text(json.dumps({"isError": True, "content": [{"type": "text", "text": "permission denied"}]}), encoding="utf-8")
         try:
             cmd_querylog(argparse.Namespace(src=[str(t / "err.json")], dst=str(out), append=True, limit=5000))
             ok("an error result is refused, not read as an empty log", False)

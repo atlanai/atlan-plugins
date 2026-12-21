@@ -74,12 +74,12 @@ class Blocked(Exception):
 
 
 def load(path: pathlib.Path, default=None):
-    return json.loads(path.read_text()) if path.is_file() else default
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else default
 
 
 def dump(path: pathlib.Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=1))
+    path.write_text(json.dumps(obj, indent=1), encoding="utf-8")
 
 
 def cmd_fixes(a) -> dict:
@@ -89,7 +89,7 @@ def cmd_fixes(a) -> dict:
     fixes = load(pathlib.Path(a.file))
     if not isinstance(fixes, list) or not fixes:
         raise Blocked("Give the fixes as a JSON list, the recommended one first.")
-    cases = {json.loads(l)["case_id"] for l in (ev / "eval" / "cases.jsonl").read_text().splitlines() if l.strip()} \
+    cases = {json.loads(l)["case_id"] for l in (ev / "eval" / "cases.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()} \
         if (ev / "eval" / "cases.jsonl").exists() else set()
     for n, f in enumerate(fixes, 1):
         kind = f.setdefault("kind", "metric")
@@ -132,7 +132,7 @@ def cmd_fixes(a) -> dict:
     if (ev / "fixes.json").exists() and load(ev / "fixes.json", []) != fixes:
         # Each round's fixes, kept: a new miss is compared with what earlier fixes already changed. The same fixes
         # written again (a resumed session) are no new round (audit #14, 2026-12-03).
-        with (ev / "fixes-history.jsonl").open("a") as fh:
+        with (ev / "fixes-history.jsonl").open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"fixes": load(ev / "fixes.json", [])}) + "\n")
     dump(ev / "fixes.json", fixes)
     first = fixes[0]

@@ -194,7 +194,7 @@ def _emit(ctx: stage.Ctx) -> None:
     # The BI units the statements were compiled from: a unit over a native query hands the
     # card its FROM clause ready-made (`derived_source`).
     qu = ctx.run / "question_units.json"
-    units = ({u["unit_id"]: u for u in json.loads(qu.read_text()).get("units") or []}
+    units = ({u["unit_id"]: u for u in json.loads(qu.read_text(encoding="utf-8")).get("units") or []}
              if qu.is_file() else {})
     want = (ctx.args.name or "").strip().lower()
     metrics = [m for m in merged["metrics"]
@@ -509,7 +509,7 @@ def _ingest(ctx: stage.Ctx) -> None:
     # are read from. Advisory: absent is empty.
     pp = ctx.run / IN_PROPOSALS
     expr_of = ({p["proposal_id"]: p.get("expression")
-                for p in json.loads(pp.read_text()).get("proposals") or []}
+                for p in json.loads(pp.read_text(encoding="utf-8")).get("proposals") or []}
                if pp.is_file() else {})
 
     paths: list[pathlib.Path] = []
@@ -534,7 +534,7 @@ def _ingest(ctx: stage.Ctx) -> None:
     for path in paths:
         ctx.authored(path, kind="authored_metric_cards")
         ctx.note_input_path(path)
-        payload = json.loads(path.read_text())
+        payload = json.loads(path.read_text(encoding="utf-8"))
         # ONE VOCABULARY. X1 and X2 name an aggregate by its function (`avg`, `median`); the
         # card contract names it `custom`, the formula carrying the function. The word the
         # earlier gates used is translated, never refused: nothing the card says is lost.
@@ -1309,7 +1309,7 @@ def _catalogue(ctx: stage.Ctx, stmts: dict):
     """
     ri = None
     if ctx.policy.get("catalogue.enabled"):
-        ri = json.loads((ctx.run / "run_inputs.json").read_text())
+        ri = json.loads((ctx.run / "run_inputs.json").read_text(encoding="utf-8"))
         ctx.entry.inputs.append(str(ctx.run / "run_inputs.json"))
     # SCOPED TO THE LAYER'S TABLES (and the run's bounded set): the lookup describes the
     # tables these statements read, not every column under the connection.
@@ -1330,7 +1330,7 @@ def _candidates_by_vq(ctx: stage.Ctx) -> dict:
     if not path.is_file():
         return {}
     out: dict = {}
-    for c in json.loads(path.read_text()).get("candidates") or []:
+    for c in json.loads(path.read_text(encoding="utf-8")).get("candidates") or []:
         out.setdefault(c.get("vq_id"), []).append(c)
     return out
 

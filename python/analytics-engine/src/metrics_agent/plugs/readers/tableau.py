@@ -958,7 +958,7 @@ def _initial_sql_effect(sql: str, dialect: str) -> str | None:
         return None
     import yaml  # noqa: PLC0415 - read only when a connection carries Initial SQL
 
-    known = ((yaml.safe_load(_DIALECT_DATA.read_text()) or {}).get("session_without_effect")
+    known = ((yaml.safe_load(_DIALECT_DATA.read_text(encoding="utf-8")) or {}).get("session_without_effect")
              or {}).get(str(dialect or "").lower())
     if not known:
         return f"no list of settings without effect for the {dialect or 'run'} dialect"

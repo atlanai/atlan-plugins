@@ -21,7 +21,7 @@ from terminal_io import Transcript, relaying, run as run_with_terminal
 
 
 def load(path):
-    return json.loads(ordinary(path).read_text())
+    return json.loads(ordinary(path).read_text(encoding='utf-8'))
 
 
 def digest(path):
@@ -370,7 +370,7 @@ def advance(run, runtime, model):
                               '--config', str(run / 'run.yml')], env=env)
     log = run / 'engine.log'
     ordinary(log)
-    with log.open('a') as handle:
+    with log.open('a', encoding='utf-8') as handle:
         os.chmod(log, 0o600)
         handle.write(proc.stdout + proc.stderr)
     receipt['status'] = 'complete' if proc.returncode == 0 else 'paused' if proc.returncode == 3 else 'blocked'

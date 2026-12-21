@@ -191,7 +191,7 @@ def body(ctx: stage.Ctx) -> None:
                  "accept that these units are not published as verified.",
          "quarantined": quarantined}
     artifacts.validate(q, "a4_quarantine.schema.json", what="a4_quarantine.json")
-    (ctx.run / "a4_quarantine.json").write_text(json.dumps(q, indent=2) + "\n")
+    (ctx.run / "a4_quarantine.json").write_text(json.dumps(q, indent=2) + "\n", encoding="utf-8")
     ctx.entry.outputs.append(str(ctx.run / "a4_quarantine.json"))
     tally = Counter(c["witness"]["result"] for c in doc["candidates"])
     grades = _quality.counts(c["quality"]["grade"] for c in doc["candidates"]

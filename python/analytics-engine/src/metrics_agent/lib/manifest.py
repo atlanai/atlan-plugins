@@ -26,7 +26,7 @@ def _now() -> str:
 def _load(run: pathlib.Path, run_id: str) -> dict[str, Any]:
     path = run / NAME
     if path.is_file():
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     return {"contract_version": "1.0", "run_id": run_id, "stages": []}
 
 
@@ -48,7 +48,7 @@ def entry_of(run: pathlib.Path, stage: str) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     try:
-        stages = json.loads(path.read_text()).get("stages") or []
+        stages = json.loads(path.read_text(encoding="utf-8")).get("stages") or []
     except ValueError:
         return None
     return next((s for s in stages if s.get("stage") == stage), None)
@@ -62,7 +62,7 @@ def record_decision(run: pathlib.Path, run_id: str, decision: dict[str, Any]) ->
     doc.setdefault("decisions", []).append({"at": _now(), **decision})
     artifacts.ensure_run(run)
     artifacts.validate(doc, "manifest.schema.json", what=NAME)
-    (run / NAME).write_text(json.dumps(doc, indent=2) + "\n")
+    (run / NAME).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
 
 
 @contextmanager
@@ -114,4 +114,4 @@ def record(
         )
         artifacts.ensure_run(run)
         artifacts.validate(doc, "manifest.schema.json", what=NAME)
-        (run / NAME).write_text(json.dumps(doc, indent=2) + "\n")
+        (run / NAME).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")

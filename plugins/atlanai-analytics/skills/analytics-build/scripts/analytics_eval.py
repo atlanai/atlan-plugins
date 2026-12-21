@@ -59,12 +59,12 @@ def read_jsonl(path) -> list:
     p = pathlib.Path(path)
     if not p.exists():
         return []
-    return [json.loads(ln) for ln in p.read_text().splitlines() if ln.strip()]
+    return [json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
 
 def load_json(path, default=None):
     p = pathlib.Path(path)
-    return json.loads(p.read_text()) if p.exists() else default
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
 
 
 def dump_json(path, obj) -> None:
@@ -96,7 +96,7 @@ def filter_querylog(src: str, dst: str) -> dict:
     """Copy JSONL rows whose SQL carries no identifying literal; counts by reason, never the literals."""
     kept = dropped = 0
     by: dict = {}
-    with open(src) as fin, open(dst, "w") as fout:
+    with open(src, encoding="utf-8") as fin, open(dst, "w", encoding="utf-8") as fout:
         for line in fin:
             if not line.strip():
                 continue
@@ -634,7 +634,7 @@ def cmd_import_spec(a) -> dict:
         raise Blocked("This set already has graded runs.", "Import the changed set into a new --dir.")
     pr.p("eval").mkdir(parents=True, exist_ok=True)
     for name, rows in (("cases.jsonl", cases), ("answers.jsonl", answers)):
-        pr.p("eval", name).write_text("".join(json.dumps(r) + "\n" for r in rows))
+        pr.p("eval", name).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     return {"status": "ok", "cases": len(cases), "skipped": len(spec["records"]) - len(keep),
             "source": spec.get("source_description") or spec.get("name")}
 
@@ -883,8 +883,8 @@ def cmd_todo(a) -> dict:
         # The pass names what it tests, so the side page keeps every other question's newest answer.
         covered = pr.vdir(a.variant) / "questions.json"
         covered.parent.mkdir(parents=True, exist_ok=True)
-        before = json.loads(covered.read_text()) if covered.is_file() else []
-        covered.write_text(json.dumps(sorted(set(before) | set(ids))))
+        before = json.loads(covered.read_text(encoding="utf-8")) if covered.is_file() else []
+        covered.write_text(json.dumps(sorted(set(before) | set(ids))), encoding="utf-8")
     res_path = pr.vdir(a.variant) / "results.jsonl"
     done = _done(res_path)
     latest = {(r["prompt_id"], int(r["rep"])): r for r in read_results(res_path)}
@@ -1090,7 +1090,7 @@ def cmd_record(a) -> dict:
         if all(row.get(k) == prior.get(k) for k in evidence_keys):
             return {"status": "ok", "exists": True, "retry": True, "case": a.case, "rep": a.rep,
                     "class": g["class"], "reason": g.get("reason")}
-    with res_path.open("a") as fh:
+    with res_path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(row, default=str) + "\n")
     return {"status": "ok", "case": a.case, "rep": a.rep, "class": g["class"], "pass": g["grade"]["pass"],
             "reason": g.get("reason"), **({"graded_by": g["graded_by"]} if g.get("graded_by") else {}), **({"attempt": attempt, "supersedes": prior.get("class")} if prior else {})}
@@ -1113,7 +1113,7 @@ def _provenance(a, gold_res, agent_res) -> dict:
 def cmd_grade(a) -> dict:
     gold = saved_query_result(result_json(a.gold))
     agent = saved_query_result(result_json(a.agent)) if a.agent else None
-    return {"status": "ok", **grade(gold, agent, pathlib.Path(a.gold_sql).read_text() if a.gold_sql and
+    return {"status": "ok", **grade(gold, agent, pathlib.Path(a.gold_sql).read_text(encoding="utf-8") if a.gold_sql and
                                     pathlib.Path(a.gold_sql).suffix == ".sql" and pathlib.Path(a.gold_sql).is_file()
                                     and not pathlib.Path(a.gold_sql).is_symlink() else (a.gold_sql or ""), "x",
                                     case_sig({"case_id": "--sig", "sig": a.sig}))}
@@ -2408,7 +2408,7 @@ def _selftest_no_agent(d: pathlib.Path) -> bool:
     c = {"ids": {"scorer_id": "scorer_t", "eval_dataset_id": "dataset_t"}, "ws": "workspace_t", "slug": "t",
          "rows": rows, "agent_id": None}
     dump_json(pr.p("eval", "records.json"), {"c1": "dataset_record_t"})
-    pr.p("eval", "cases.jsonl").write_text(json.dumps({"case_id": "c1", "question": "q1", "tags": []}) + "\n")
+    pr.p("eval", "cases.jsonl").write_text(json.dumps({"case_id": "c1", "question": "q1", "tags": []}) + "\n", encoding="utf-8")
     step, calls, _ = _next_step(pr, Publication(pr, "raw"), c, a)
     meta = calls[0]["arguments"]["metadata"] if calls else {}
     made = step == "experiment" and "subject_kind" not in meta and "subject_id" not in meta
@@ -2475,8 +2475,8 @@ def selftest() -> dict:
     with tempfile.TemporaryDirectory() as d:
         pr = pathlib.Path(d)
         (pr / "eval").mkdir()
-        (pr / "eval" / "cases.jsonl").write_text(json.dumps({"case_id": "c1", "question": "How many solved?", "tags": ["v"]}) + "\n")
-        (pr / "eval" / "answers.jsonl").write_text(json.dumps({"case_id": "c1", "gold_sql": "select count(*) from t"}) + "\n")
+        (pr / "eval" / "cases.jsonl").write_text(json.dumps({"case_id": "c1", "question": "How many solved?", "tags": ["v"]}) + "\n", encoding="utf-8")
+        (pr / "eval" / "answers.jsonl").write_text(json.dumps({"case_id": "c1", "gold_sql": "select count(*) from t"}) + "\n", encoding="utf-8")
         dump_json(pr / "gold.json", {"columns": ["n"], "rows": [[3]]})
         sql = "select count(*) n from t"
         dump_json(pr / "agent.json", {"sql": sql, "result": {"columns": ["n"], "rows": [[3]]}})
@@ -2499,7 +2499,7 @@ def selftest() -> dict:
         adopted = pathlib.Path(d) / "adopted"
         dump_json(adopted / "state.json", {"slug": "adopted", "agent_id": "agent_old", "workspace_id": "workspace_old"})
         (adopted / "hillclimb" / "v1").mkdir(parents=True)
-        (adopted / "hillclimb" / "v1" / "results.jsonl").write_text(json.dumps({"prompt_id": "c1", "rep": 0}) + "\n")
+        (adopted / "hillclimb" / "v1" / "results.jsonl").write_text(json.dumps({"prompt_id": "c1", "rep": 0}) + "\n", encoding="utf-8")
         ctx = _context(Proj(str(adopted)), argparse.Namespace(variant="v1"))
         ok("an agent adopted with top-level ids can publish", ctx["agent_id"] == "agent_old" and ctx["ws"] == "workspace_old")
         fresh = cmd_init(argparse.Namespace(dir=str(pathlib.Path(d) / "adopted2"), slug="",
@@ -2508,7 +2508,7 @@ def selftest() -> dict:
            and fresh["adopted"] is True)
         log = pr / "querylog.jsonl"
         log.write_text(json.dumps({"statement_text": "select * from t where email = 'ann@example.com'"}) + "\n"
-                       + json.dumps({"statement_text": "select region, count(*) from t group by 1"}) + "\n")
+                       + json.dumps({"statement_text": "select region, count(*) from t group by 1"}) + "\n", encoding="utf-8")
         kept = filter_querylog(str(log), str(pr / "querylog.kept.jsonl"))
         ok("the PII filter reads a Databricks statement_text log", kept["dropped"] == 1 and kept["kept"] == 1)
         row = read_jsonl(pr / "hillclimb" / "v1" / "results.jsonl")[0]
@@ -2605,16 +2605,16 @@ def _selftest_integrity(ok) -> None:
     with tempfile.TemporaryDirectory() as d:
         pr = pathlib.Path(d)
         (pr / "eval").mkdir()
-        (pr / "eval" / "cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cs))
+        (pr / "eval" / "cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cs), encoding="utf-8")
         (pr / "eval" / "answers.jsonl").write_text("".join(json.dumps({"case_id": c["case_id"], "gold_sql": "select 1"}) + "\n"
-                                                           for c in cs))
+                                                           for c in cs), encoding="utf-8")
         split = cmd_split(argparse.Namespace(dir=d, test_frac=0.5, seed=7, holdout_frac=0.2, redraw=False))
         ok("split writes a freeze", (pr / "eval" / "freeze.json").exists() and split["freeze"])
         todo = cmd_todo(argparse.Namespace(dir=d, variant="base", ids="all", reps=1))
         ok("todo all leaves the holdout out", not {t["case_id"] for t in todo["todo"]} & set(split["holdout_ids"]))
         dump_json(pr / "gold.json", {"columns": ["n"], "rows": [[1]]})
         dump_json(pr / "agent.json", {"sql": "select 1", "result": {"columns": ["n"], "rows": [[1]]}})
-        (pr / "ans.json").write_text(json.dumps({"answer": "1", "sql": "select 1", "used_context_ids": ["metric_x"]}))
+        (pr / "ans.json").write_text(json.dumps({"answer": "1", "sql": "select 1", "used_context_ids": ["metric_x"]}), encoding="utf-8")
         def rec(variant, case):
             return cmd_record(argparse.Namespace(dir=d, variant=variant, case=case, rep=0, answer_file=str(pr / "ans.json"),
                                                  gold_result=str(pr / "gold.json"), agent_result=str(pr / "agent.json"),
@@ -2643,7 +2643,7 @@ def _selftest_integrity(ok) -> None:
             ok("a redraw after scores is refused", False)
         except Blocked:
             ok("a redraw after scores is refused", True)
-        with (pr / "eval" / "answers.jsonl").open("a") as fh:
+        with (pr / "eval" / "answers.jsonl").open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"case_id": "c00", "gold_sql": "select 2"}) + "\n")
         try:
             rec("next", split["test_ids"][0])
@@ -2667,9 +2667,9 @@ def _selftest_inputs(ok) -> None:
         cs = [{"case_id": "c1", "question": "how many", "tags": ["a"]},
               {"case_id": "c2", "question": "explain the drop", "tags": ["fuzzy"]}]
         (pr / "eval").mkdir()
-        (pr / "eval" / "cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cs))
+        (pr / "eval" / "cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cs), encoding="utf-8")
         (pr / "eval" / "answers.jsonl").write_text("".join(json.dumps({"case_id": c["case_id"], "gold_sql": "select 1"})
-                                                           + "\n" for c in cs))
+                                                           + "\n" for c in cs), encoding="utf-8")
         dump_json(pr / "eval" / "split.json", {"train_ids": [], "test_ids": ["c1", "c2"], "seed": 1})
         write_freeze(Proj(d))
         dump_json(pr / "eval" / "gold" / "c1.json", {"columns": ["n"], "rows": [[3]]})
@@ -2719,9 +2719,9 @@ def _selftest_inputs(ok) -> None:
         pr = pathlib.Path(d)
         cs = [{"case_id": c, "question": f"what is {c}", "tags": ["a"]} for c in ("c1", "c2", "c3")]
         (pr / "eval").mkdir()
-        (pr / "eval" / "cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cs))
+        (pr / "eval" / "cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cs), encoding="utf-8")
         (pr / "eval" / "answers.jsonl").write_text("".join(json.dumps({"case_id": c["case_id"], "gold_sql": "select 1"})
-                                                           + "\n" for c in cs))
+                                                           + "\n" for c in cs), encoding="utf-8")
         for c in ("c1", "c2", "c3"):
             dump_json(pr / "eval" / "gold" / f"{c}.json", {"columns": ["share"], "rows": [[67.6]]})
         def put(variant, case, rows):
@@ -2843,8 +2843,8 @@ def _selftest_review_probes(ok) -> None:
     with tempfile.TemporaryDirectory() as d:
         pr = pathlib.Path(d)
         (pr / "eval").mkdir()
-        (pr / "eval" / "cases.jsonl").write_text(json.dumps({"case_id": "c1", "question": "how many", "tags": []}) + "\n")
-        (pr / "eval" / "answers.jsonl").write_text(json.dumps({"case_id": "c1", "gold_sql": "select 1"}) + "\n")
+        (pr / "eval" / "cases.jsonl").write_text(json.dumps({"case_id": "c1", "question": "how many", "tags": []}) + "\n", encoding="utf-8")
+        (pr / "eval" / "answers.jsonl").write_text(json.dumps({"case_id": "c1", "gold_sql": "select 1"}) + "\n", encoding="utf-8")
         dump_json(pr / "eval" / "split.json", {"train_ids": [], "test_ids": ["c1"], "seed": 1})
         write_freeze(Proj(d))
         dump_json(pr / "eval" / "gold" / "c1.json", rows)
@@ -2907,10 +2907,10 @@ def _selftest_measurement(ok) -> None:
         (pr / "eval").mkdir()
         (pr / "eval" / "cases.jsonl").write_text(
             json.dumps({"case_id": "c1", "question": "Revenue last quarter?", "tags": []}) + "\n"
-            + json.dumps({"case_id": "c2", "question": "Orders in March 2026?", "tags": []}) + "\n")
+            + json.dumps({"case_id": "c2", "question": "Orders in March 2026?", "tags": []}) + "\n", encoding="utf-8")
         (pr / "eval" / "answers.jsonl").write_text(
             json.dumps({"case_id": "c1", "gold_sql": "select sum(x) from t where d >= current_date - 90"}) + "\n"
-            + json.dumps({"case_id": "c2", "gold_sql": "select count(*) from o where d between '2026-03-01' and '2026-03-31'"}) + "\n")
+            + json.dumps({"case_id": "c2", "gold_sql": "select count(*) from o where d between '2026-03-01' and '2026-03-31'"}) + "\n", encoding="utf-8")
         dump_json(pr / "eval" / "split.json", {"train_ids": [], "test_ids": ["c1", "c2"], "seed": 1})
         frozen = write_freeze(Proj(d))
         ok("a freeze names gold that reads the clock and relative questions",

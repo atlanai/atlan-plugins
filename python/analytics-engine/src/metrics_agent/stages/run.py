@@ -305,7 +305,7 @@ def publish_steps(args) -> tuple[list, list, list]:
 def _manifest(run: pathlib.Path) -> dict:
     try:
         return {s["stage"]: s for s in
-                json.loads((run / "manifest.json").read_text()).get("stages") or []}
+                json.loads((run / "manifest.json").read_text(encoding="utf-8")).get("stages") or []}
     except Exception:
         return {}
 
@@ -325,7 +325,7 @@ def _answers_present(step: Step, args) -> bool:
 
 def _prompt_is_empty(prompt: pathlib.Path) -> bool:
     try:
-        tasks = json.loads(prompt.read_text()).get("tasks") or []
+        tasks = json.loads(prompt.read_text(encoding="utf-8")).get("tasks") or []
     except (OSError, ValueError, AttributeError):
         return False
     return not any(t.get("queries") or t.get("statements") for t in tasks if isinstance(t, dict))
@@ -513,7 +513,7 @@ def _damaged(args) -> str:
         return ""
     path = pathlib.Path(args.run) / "run_inputs.json"
     try:
-        ri = json.loads(path.read_text())
+        ri = json.loads(path.read_text(encoding="utf-8"))
     except OSError:
         return f"{path} is missing, though the manifest records S0 as done."
     except ValueError:
@@ -527,7 +527,7 @@ def _config_of_run(args) -> str | int | None:
     """The run.yml a started run was described by, so a resume reads the same file: its
     path, or a refusal when the file is gone or changed."""
     try:
-        recorded = json.loads((pathlib.Path(args.run) / "run_inputs.json").read_text()) \
+        recorded = json.loads((pathlib.Path(args.run) / "run_inputs.json").read_text(encoding="utf-8")) \
             .get("config")
     except (OSError, ValueError):
         return None
@@ -662,7 +662,7 @@ def main(argv: list | None = None) -> int:
                 _say("REFUSED — S0 did not accept these inputs (its reason is above)."
                      + _access_summary(run))
                 return REFUSED
-        ri = json.loads((run / "run_inputs.json").read_text())
+        ri = json.loads((run / "run_inputs.json").read_text(encoding="utf-8"))
         if ri.get("publish_target") != target:
             _say(f"REFUSED — this run directory was started publishing to "
                  f"{_pt.describe(ri.get('publish_target'))}; run.yml now says "
@@ -699,7 +699,7 @@ def _unchecked(run: pathlib.Path) -> str:
     """S0's warning when nothing in this run is compiled against a warehouse, as a line to
     end the run's summary with; empty when the run has a SQL check (or no S0 record)."""
     try:
-        warning = (json.loads((run / "run_inputs.json").read_text()).get("sql_check")
+        warning = (json.loads((run / "run_inputs.json").read_text(encoding="utf-8")).get("sql_check")
                    or {}).get("warning")
     except (OSError, ValueError):
         return ""
@@ -710,7 +710,7 @@ def _unchecked(run: pathlib.Path) -> str:
     if said.exists():
         return ""
     try:
-        said.write_text("1")
+        said.write_text("1", encoding="utf-8")
     except OSError:
         pass
     return f"\nrun: {warning}"
@@ -718,7 +718,7 @@ def _unchecked(run: pathlib.Path) -> str:
 
 def _started_target(run: pathlib.Path) -> str | None:
     try:
-        return json.loads((run / "run_inputs.json").read_text()).get("publish_target")
+        return json.loads((run / "run_inputs.json").read_text(encoding="utf-8")).get("publish_target")
     except (OSError, ValueError):
         return None
 

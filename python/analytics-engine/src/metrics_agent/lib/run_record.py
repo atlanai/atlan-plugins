@@ -53,7 +53,7 @@ def code_version() -> str:
 
 def _read_json(path: pathlib.Path) -> dict:
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return {}
 
@@ -86,7 +86,7 @@ def record_handoff(run_dir: pathlib.Path, kind: str, question: str, answer: Any,
            "answer_sha256": extra.get("answer_sha256"),
            "prompt_sha256": extra.get("prompt_sha256"), "model": extra.get("model")}
     try:
-        with (pathlib.Path(run_dir) / HANDOFFS).open("a") as fh:
+        with (pathlib.Path(run_dir) / HANDOFFS).open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, default=str) + "\n")
     except Exception:
         pass
@@ -96,7 +96,7 @@ def load_handoffs(run_dir: pathlib.Path) -> list:
     """Every handoff recorded so far. A line that does not read (a write cut short) costs
     that line, never the rest: one bad row used to drop every handoff of the run."""
     try:
-        lines = (pathlib.Path(run_dir) / HANDOFFS).read_text().splitlines()
+        lines = (pathlib.Path(run_dir) / HANDOFFS).read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
     out = []

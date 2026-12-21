@@ -53,7 +53,7 @@ from accuracy import CHECK_TASKS, with_tasks  # noqa: E402  (this skill's own ta
 
 def dump(path: pathlib.Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=1, default=str))
+    path.write_text(json.dumps(obj, indent=1, default=str), encoding="utf-8")
 
 
 def _values(node):
@@ -108,7 +108,7 @@ def _written(line: str) -> bool:
 def sets(project: pathlib.Path) -> list:
     found = []
     for f in sorted((layout.evals(project) / "sets").glob("*.jsonl")):
-        rows = [l for l in f.read_text().splitlines() if l.strip()]
+        rows = [l for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
         # eval-generation marks each question it wrote; a set the person brought carries no mark.
         written = bool(rows) and all(_written(l) for l in rows)
         found.append({"file": str(f), "name": f.stem, "questions": len(rows), "written": written})
@@ -243,7 +243,7 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
     out, failed = [], []
     for r in records:
         rq = req / f"{r['id']}.json"
-        rq.write_text(json.dumps({"sql": r["golden_sql"], "limit": 1000}))
+        rq.write_text(json.dumps({"sql": r["golden_sql"], "limit": 1000}), encoding="utf-8")
         proc = subprocess.run([sys.executable, str(RUNNER), "--run-dir", str(run), "--full", "execute", str(rq)],
                               capture_output=True, text=True, timeout=120)
         try:
@@ -310,7 +310,7 @@ def stage(ev: pathlib.Path, slug: str) -> None:
 def read_set(src: pathlib.Path) -> list:
     rows = []
     ids = set()
-    for n, line in enumerate(src.read_text().splitlines(), 1):
+    for n, line in enumerate(src.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
         try:
@@ -419,7 +419,7 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     # next native question's text", which a card composed by a tool cannot take (audit #2, 2026-12-03).
     lines = chip_lines(out.get("show_first"))
     if lines:
-        (ev / "work" / CHIP).write_text(lines)
+        (ev / "work" / CHIP).write_text(lines, encoding="utf-8")
         out.pop("show_first", None)
         out.pop("visual", None)
         # Its side view said to show `show_first`, which this result no longer has (walk at 75db274a, 2026-12-04).
@@ -535,7 +535,7 @@ def cmd_load(a) -> dict:
     for r in records:
         sql = ev / "eval" / "requests" / f"{r['id']}.sql"
         sql.parent.mkdir(parents=True, exist_ok=True)
-        sql.write_text(r["golden_sql"].strip() + "\n")
+        sql.write_text(r["golden_sql"].strip() + "\n", encoding="utf-8")
         pending.append({"id": r["id"], "sql_file": str(sql), "result_file": str(ev / "eval" / "gold-in" / f"{r['id']}.json")})
     return {"status": "pending_gold", "run": str(run), "evals": str(ev), "set": src.stem, "execution": how,
             "questions": len(records), "pending": pending,
@@ -583,7 +583,7 @@ def cmd_show(a) -> dict:
     out = {"status": "ok", "questions": asked["total"], "table": table(asked), "confirmed": confirmed(ev)}
     if out["confirmed"]:
         return {**out, "next": "The person said yes to these questions: run them."}
-    chip_text = (ev / "work" / CHIP).read_text() if (ev / "work" / CHIP).is_file() else ""
+    chip_text = (ev / "work" / CHIP).read_text(encoding="utf-8") if (ev / "work" / CHIP).is_file() else ""
     ask = run_ask(asked["total"], "\n\n".join(x for x in (chip_text.strip(), listed(asked)) if x))
     if scored_before(ev):
         # A second check of a set already scored: new questions are on offer beside it, before Skip (audit #10).
@@ -732,11 +732,11 @@ def cmd_edit(a) -> dict:
          (load(ev / "work" / "edited-by-person.json", []) or []) + [{"id": rec["id"], "from": before, "to": text}])
     set_file = ev.parent / "sets" / f"{spec.get('name')}.jsonl"
     if set_file.is_file():
-        rows = [json.loads(l) for l in set_file.read_text().splitlines() if l.strip()]
+        rows = [json.loads(l) for l in set_file.read_text(encoding="utf-8").splitlines() if l.strip()]
         for n, r in enumerate(rows, 1):
             if str(r.get("id") or f"q{n}") == rec["id"]:
                 r["question"] = text
-        set_file.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        set_file.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     stage(ev, re.sub(r"[^a-z0-9]+", "-", str(spec.get("name") or "eval-set").lower()).strip("-") or "eval-set")
     (ev / "work" / CONFIRMED).unlink(missing_ok=True)   # the yes was to the set as it stood: show it and ask again
     number = next(n for n, r in enumerate(records, 1) if r is rec)
@@ -816,7 +816,7 @@ def run_gaps(run: pathlib.Path) -> dict:
         inputs = yml.get("inputs") if isinstance(yml, dict) else None
     inputs = inputs if isinstance(inputs, dict) else {}
     log = run / "context" / "querylog.jsonl"
-    history_used = bool(inputs.get("history")) or (log.is_file() and any(l.strip() for l in log.read_text().splitlines()))
+    history_used = bool(inputs.get("history")) or (log.is_file() and any(l.strip() for l in log.read_text(encoding="utf-8").splitlines()))
     warehouse = ((load(run / "state.json", {}) or {}).get("warehouse") or {})
     kind = str(warehouse.get("kind") or "").lower() if isinstance(warehouse, dict) else ""
     readiness = inter.get("readiness") if isinstance(inter.get("readiness"), dict) else {}
@@ -885,7 +885,7 @@ def cmd_next(a) -> dict:
 def cmd_workspaces(a) -> dict:
     """One consent card for the whole check. Keep workspace IDs in option order, with no ID for the local choice."""
     try:
-        got = json.loads(sys.stdin.read() if a.source == "-" else pathlib.Path(a.source).read_text())
+        got = json.loads(sys.stdin.read() if a.source == "-" else pathlib.Path(a.source).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise Blocked(f"Pass the workspace list as the tool returned it, as JSON: {e}")
     items = got.get("items") if isinstance(got, dict) else got

@@ -298,7 +298,7 @@ def _ingest(ctx: stage.Ctx) -> None:
     problems: list[str] = []
     for p in paths:
         ctx.note_input_path(p)
-        payload = json.loads(pathlib.Path(p).read_text())
+        payload = json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
         items = payload.get("queries") if isinstance(payload, dict) else payload
         for d in (items or []):
             vq = d.get("vq_id")

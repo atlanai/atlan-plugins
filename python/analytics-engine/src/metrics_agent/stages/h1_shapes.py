@@ -137,7 +137,7 @@ def _stream(path: pathlib.Path):
     other fields are never read; holding them is how this stage would OOM a laptop."""
     keep = ("sql", "tables", "users", "exec", "feat", "n_tables_read", "query_ids",
             "n_query_ids", "query_ids_sha256", "first_seen", "last_seen", _pii.NAMES_KEY)
-    with path.open() as fh:
+    with path.open(encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
             if not line:
@@ -174,7 +174,7 @@ def body(ctx: stage.Ctx) -> None:
     scrubber = _pii.Scrubber(ctx.policy)
     sql_source = {}
     if ctx.args.sql_source:
-        raw = json.loads(pathlib.Path(ctx.args.sql_source).read_text())
+        raw = json.loads(pathlib.Path(ctx.args.sql_source).read_text(encoding="utf-8"))
         sql_source = {_normalised(scrubber.text(k)): scrubber.text(v)
                       for k, v in raw.items()}
         ctx.note_input_path(ctx.args.sql_source)

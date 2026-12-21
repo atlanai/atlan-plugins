@@ -107,7 +107,7 @@ def sqlite_worker(payload):
             if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*\.[A-Za-z_][A-Za-z_0-9]*', item['table']):
                 raise DataError('Use simple schema.table names from source evidence.')
             table = item['table'].split('.')[1]
-            with open(item['path'], newline='') as f:
+            with open(item['path'], newline='', encoding='utf-8') as f:
                 header, *rows = list(csv.reader(f))
             if any(not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9 ]*', h) for h in header) or any(len(r) != len(header) for r in rows):
                 raise DataError('CSV preparation failed. Use a header row of simple column names and equal-length rows.')

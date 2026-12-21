@@ -55,7 +55,7 @@ def _bound_models(root: pathlib.Path) -> set[str]:
     out: set[str] = set()
     for pbir in pathlib.Path(root).glob("reports/*/*/definition.pbir"):
         try:
-            blob = json.loads(pbir.read_text())
+            blob = json.loads(pbir.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         conn = (((blob.get("datasetReference") or {}).get("byConnection") or {})
@@ -141,7 +141,7 @@ def blockers(root: pathlib.Path) -> list[dict[str, Any]]:
     """Every limit the fetch under `root` met, from its manifest. [] with no manifest."""
     root = pathlib.Path(root)
     try:
-        manifest = json.loads((root / "manifest.json").read_text())
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     items = {str(i.get("itemId") or ""): i for i in manifest.get("items") or []

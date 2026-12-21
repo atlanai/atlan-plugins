@@ -322,8 +322,8 @@ def minimal_bundle(run_dir: pathlib.Path) -> S.Bundle:
     metrics = {"contract_version": "1.0", "spec_version": "1.0-draft.1", "metrics": []}
     _validate(queries, "verified_queries.schema.json", "the kit's minimal bundle")
     _validate(metrics, "metric_spec.schema.json", "the kit's minimal bundle")
-    (run_dir / "verified_queries.json").write_text(json.dumps(queries, indent=2))
-    (run_dir / "metric_cards.json").write_text(json.dumps(metrics, indent=2))
+    (run_dir / "verified_queries.json").write_text(json.dumps(queries, indent=2), encoding="utf-8")
+    (run_dir / "metric_cards.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     return S.Bundle(run_dir, run_dir / "verified_queries.json", run_dir / "metric_cards.json")
 
 
@@ -888,7 +888,7 @@ class ObserverConformance(_PlugConformance):
         policy = _policy.load(None)
         run = tmp_path / "run"
         run.mkdir()
-        (run / "conformance.json").write_text("{}")
+        (run / "conformance.json").write_text("{}", encoding="utf-8")
         with self._sandbox(tmp_path, {}, allowed=[run], guard=False) as seen:
             obs = self._make({})
             self._one_stage(obs, run, policy)

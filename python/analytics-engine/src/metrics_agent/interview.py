@@ -750,7 +750,7 @@ def validate(doc: dict) -> None:
     """Load the document exactly as a run will. Raises `run_config.ConfigError`."""
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "run.yml"
-        path.write_text(render(doc))
+        path.write_text(render(doc), encoding="utf-8")
         RC.validate(RC.load(path))
 
 
@@ -858,7 +858,7 @@ def interview(out_path: pathlib.Path, p: Prompter | None = None,
         # cursor is still on the prompt's line.
         p.say("\nStopped. Nothing written.")
         return 1
-    out_path.write_text(render(doc))
+    out_path.write_text(render(doc), encoding="utf-8")
     p.say(f"Wrote {out_path}. Run it with: metrics-agent run --run output/<name> "
           f"--config {out_path}")
     return 0

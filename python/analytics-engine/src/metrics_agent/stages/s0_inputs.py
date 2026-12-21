@@ -326,7 +326,7 @@ def _bi_tables(name: str, value: object) -> dict[str, str]:
     if isinstance(value, str):
         path = pathlib.Path(value).expanduser()
         try:
-            doc = json.loads(path.read_text())
+            doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             _refuse(f"settings.{name}.bi_tables: cannot read {path} as JSON ({exc})")
     if not isinstance(doc, dict) or not doc:

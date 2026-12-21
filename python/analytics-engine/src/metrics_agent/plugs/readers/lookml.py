@@ -105,7 +105,7 @@ def _load_dashboards(path: pathlib.Path) -> list[dict]:
     """
     import yaml  # noqa: PLC0415 — lazy, beside the lkml import
 
-    doc = yaml.safe_load(path.read_text(errors="ignore"))
+    doc = yaml.safe_load(path.read_text(errors="ignore", encoding="utf-8"))
     if isinstance(doc, dict):
         doc = [doc]
     return [d for d in (doc or []) if isinstance(d, dict)]
@@ -146,7 +146,7 @@ def parse(path: pathlib.Path, report_index: dict | None = None) -> dict[str, Any
             if _is_dashboard(f):
                 doc = {"dashboards": _load_dashboards(f)}
             else:
-                doc = lkml.load(f.read_text(errors="ignore")) or {}
+                doc = lkml.load(f.read_text(errors="ignore", encoding="utf-8")) or {}
         except Exception:                                        # noqa: BLE001
             # Named, not swallowed: a file that will not parse is reported by the caller
             # rather than silently reducing the model.

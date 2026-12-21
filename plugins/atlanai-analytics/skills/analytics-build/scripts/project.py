@@ -674,13 +674,13 @@ class Project(ContextState):
         given = Path(inputs[0]).with_name(Path(inputs[0]).name + '.coverage.json') if pulled else None
         if given and given.is_file():
             try:
-                before = json.loads(given.read_text())
+                before = json.loads(given.read_text(encoding='utf-8'))
                 mine_cov = Path(result['coverage'])
-                cov = json.loads(mine_cov.read_text())
+                cov = json.loads(mine_cov.read_text(encoding='utf-8'))
                 for k in ('over_size_statements', 'over_size_runs'):
                     cov[k] = int(cov.get(k) or 0) + int(before.get(k) or 0)
                 cov['max_statement_chars'] = cov.get('max_statement_chars') or before.get('max_statement_chars')
-                mine_cov.write_text(json.dumps(cov, indent=1))
+                mine_cov.write_text(json.dumps(cov, indent=1), encoding='utf-8')
                 result['over_size'] = {k: cov[k] for k in ('over_size_statements', 'over_size_runs')}
             except (OSError, ValueError, KeyError, TypeError):
                 pass

@@ -137,7 +137,7 @@ def body(ctx: stage.Ctx) -> None:
     vocab: set[str] = set()
     vpath = ctx.run / "literal_vocabulary.json"
     if vpath.is_file():
-        vocab = {str(v) for v in json.loads(vpath.read_text())["vocabulary"]}
+        vocab = {str(v) for v in json.loads(vpath.read_text(encoding="utf-8"))["vocabulary"]}
         ctx.entry.inputs.append(str(vpath))
 
     all_tables = {t for c in cands for t in c["tables"]}
@@ -147,7 +147,7 @@ def body(ctx: stage.Ctx) -> None:
     authored: dict[str, dict] = {}
     apath = ctx.run / "c3_authored.json"
     if apath.is_file():
-        authored = json.loads(apath.read_text())["authored"]
+        authored = json.loads(apath.read_text(encoding="utf-8"))["authored"]
         ctx.entry.inputs.append(str(apath))
 
     # A3b's `wrong` findings, and the BI statements as compiled now. WHY THIS GATE: a reviewer
@@ -159,13 +159,13 @@ def body(ctx: stage.Ctx) -> None:
     rpath = ctx.run / "a3b_review.json"
     if rpath.is_file():
         ctx.entry.inputs.append(str(rpath))
-        for f in json.loads(rpath.read_text()).get("findings") or []:
+        for f in json.loads(rpath.read_text(encoding="utf-8")).get("findings") or []:
             if f.get("severity") == "wrong" and f.get("candidate_id"):
                 review_wrong.setdefault(f["candidate_id"], []).append(f)
     bpath = ctx.run / "bi_candidates.json"
     if review_wrong and bpath.is_file():
         bi_sql = {b["candidate_id"]: b.get("sql") or ""
-                  for b in json.loads(bpath.read_text())["candidates"]}
+                  for b in json.loads(bpath.read_text(encoding="utf-8"))["candidates"]}
     stale_reviews = 0
 
     checks: list[dict] = []

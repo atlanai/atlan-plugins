@@ -1498,7 +1498,7 @@ def _relative_range(target: str, v: dict, rules, dialect: str | None, res: "Resu
 
 _AGG_SQL = re.compile(r"\b(SUM|COUNT|AVG|MIN|MAX|MEDIAN|STDDEV\w*|VAR\w*)\s*\(", re.I)
 _READER_DIALECTS = (yaml.safe_load((pathlib.Path(__file__).parent.parent / "data"
-                                     / "reader_dialects.yml").read_text()) or {})
+                                     / "reader_dialects.yml").read_text(encoding="utf-8")) or {})
 # Dialects with no `NULLS LAST` in an ORDER BY (`data/reader_dialects.yml`).
 _NO_NULLS_LAST = frozenset(_READER_DIALECTS.get("no_nulls_last") or ())
 # The remainder of a whole-number division, where a dialect does not spell it MOD(a, b).

@@ -82,7 +82,7 @@ def failed_blocker(f: dict[str, Any], caps: dict[str, Any]) -> dict[str, Any]:
 def blockers(root: pathlib.Path) -> list[dict[str, Any]]:
     """Every limit the fetch under `root` met, from its manifest. [] with no manifest."""
     try:
-        manifest = json.loads((pathlib.Path(root) / "manifest.json").read_text())
+        manifest = json.loads((pathlib.Path(root) / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     caps = manifest.get("capabilities") or {}

@@ -203,7 +203,7 @@ def _bind(findings: list[dict], cands: list[dict]) -> list[dict]:
 
 def body(ctx: stage.Ctx) -> None:
     doc = ctx.read(IN, "candidates.schema.json")
-    report = json.loads((ctx.run / "a3_compile_report.json").read_text())
+    report = json.loads((ctx.run / "a3_compile_report.json").read_text(encoding="utf-8"))
     ctx.entry.inputs.append(str(ctx.run / "a3_compile_report.json"))
     rules = _rule_table(ctx)
 
@@ -233,7 +233,7 @@ def body(ctx: stage.Ctx) -> None:
         if not path.is_file():
             raise SystemExit(f"--from file not found: {path}")
         ctx.note_input_path(path)
-        raw = json.loads(path.read_text())
+        raw = json.loads(path.read_text(encoding="utf-8"))
         # THE WHOLE ANSWER, NOT ONLY ITS FINDINGS. A `sql` key beside `findings`, or riding on
         # a rule row, is the reviewer writing SQL all the same — and a rule row is written into
         # the compiler's table, so a key smuggled there outlives this run.
@@ -351,7 +351,7 @@ def _write_rules(ctx: stage.Ctx, rules: _rules.Rules, accepted: list[dict]) -> N
     """
     out = ctx.run / "compiler_rules_learned.yml"
     merged = rules.with_rows(accepted)
-    out.write_text(merged.dump())
+    out.write_text(merged.dump(), encoding="utf-8")
     ctx.entry.outputs.append(str(out))
     ctx.say(f"a3b: {len(accepted)} rule(s) written to {out.name} (tier=provisional). "
             f"The run recompiles against it; the checked-in table is untouched until "

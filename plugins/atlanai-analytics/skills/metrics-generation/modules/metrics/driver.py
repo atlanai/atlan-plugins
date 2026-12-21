@@ -114,7 +114,7 @@ def operation_lock(root):
     root = ordinary(root)
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = ordinary(root / '.operation.lock')
-    with path.open('a') as handle:
+    with path.open('a', encoding='utf-8') as handle:
         os.chmod(path, 0o600)
         if not try_lock(handle):
             raise Busy('Another metrics build is using these tools. I\'ll carry on once it finishes.')
@@ -138,7 +138,7 @@ def snapshot():
     if not engine.get('version') or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
         raise ValueError('Metrics engine source is incomplete.')
     package = {'name': name, 'version': engine['version'], 'sha256': digest.removeprefix('sha256:')}
-    descriptor = json.loads(DESCRIPTOR.read_text())
+    descriptor = json.loads(DESCRIPTOR.read_text(encoding='utf-8'))
     files = {}
     for path in sorted(ENGINE.rglob('*')):
         if not path.is_file():
@@ -201,7 +201,7 @@ def runtime_features(root, commit):
     path = ordinary(root / 'runtime.json')
     if not path.is_file():
         raise NotSetUp(root)
-    receipt = json.loads(path.read_text())
+    receipt = json.loads(path.read_text(encoding='utf-8'))
     if (not isinstance(receipt, dict) or receipt.get('module') != 'metrics'
             or receipt.get('commit') != commit or receipt.get('source_sha256') != commit):
         raise RuntimeMismatch('This project was built with another version of the plugin.', root, commit)
@@ -340,7 +340,7 @@ def fetch_powerbi(root, run, link, dialect, model, features=(), approval_mode='a
     run = ordinary(run)
     config = ordinary(config) if config else ordinary(run.parent / 'private' / 'engine-config.json')
     doc = powerbi_config(target, dialect, sign_in)
-    if config.is_file() and json.loads(config.read_text()) != doc:
+    if config.is_file() and json.loads(config.read_text(encoding='utf-8')) != doc:
         raise ValueError('This build was started with other settings. Start a new build for this report.')
     ready = setup(root, sorted({'powerbi', *features}))
     if ready.get('status') != 'ready':
@@ -401,7 +401,7 @@ def record_pages(run, pages=None, every=False):
 def _a2_scope(run):
     """What the engine's A2 last ran with: (whether it ran, the digest of its pages)."""
     try:
-        stages = json.loads((run / 'manifest.json').read_text()).get('stages') or []
+        stages = json.loads((run / 'manifest.json').read_text(encoding='utf-8')).get('stages') or []
     except (OSError, ValueError):
         return False, None
     entry = next((s for s in reversed(stages) if s.get('stage') == 'a2_question_units'), None)
@@ -412,7 +412,7 @@ def _a2_scope(run):
 
 def _scope_summary(run):
     try:
-        doc = json.loads((run / 'question_units.json').read_text())
+        doc = json.loads((run / 'question_units.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
     scope = doc.get('page_scope')

@@ -160,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     record = {"contract_version": "1.0", "plug": first,
               "fetched_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
               **(fetched[first] if readable else {}), "fetched": fetched}
-    (run / _run_config.FETCH_RECORD).write_text(json.dumps(record, indent=2) + "\n")
+    (run / _run_config.FETCH_RECORD).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return 0
 
 

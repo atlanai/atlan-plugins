@@ -187,7 +187,7 @@ def body(ctx: stage.Ctx) -> None:
     # this stage undescribed, with a provisional name.
     clone_map = {}
     if ctx.args.clone_map:
-        clone_map = json.loads(pathlib.Path(ctx.args.clone_map).read_text())
+        clone_map = json.loads(pathlib.Path(ctx.args.clone_map).read_text(encoding="utf-8"))
         ctx.note_input_path(ctx.args.clone_map)
 
     cards = []

@@ -49,12 +49,12 @@ def _today() -> str:
 def _read_json(path: Path):
     if not path.exists():
         raise SystemExit(f"missing {path} — run the previous step first")
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _write_json(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=1))
+    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
 
 
 def _run_config(work: Path) -> dict:
@@ -65,7 +65,7 @@ def _run_config(work: Path) -> dict:
             "--workspace <name>` first. Binding late means nothing before the "
             "push can warn about a name collision or the wrong destination."
         )
-    return json.loads(p.read_text())
+    return json.loads(p.read_text(encoding="utf-8"))
 
 
 # --------------------------------------------------------------------------
@@ -195,7 +195,7 @@ def cmd_doctor(args) -> int:
     work = Path(args.work)
     p = work / "run.json"
     if p.exists():
-        cfg = json.loads(p.read_text())
+        cfg = json.loads(p.read_text(encoding="utf-8"))
         print(f"  bound to {cfg['workspace']}"
               f"{' · agent ' + cfg['agent'] if cfg.get('agent') else ''}\n")
 
@@ -487,7 +487,7 @@ def cmd_build(args) -> int:
         vpath = Path(args.from_files) / "vocabulary.json"
         if vpath.exists():
             try:
-                vocabulary = json.loads(vpath.read_text())
+                vocabulary = json.loads(vpath.read_text(encoding="utf-8"))
             except Exception as e:  # noqa: BLE001 - bad vocabulary is not fatal
                 print(f"  vocabulary.json unreadable, ignoring: {str(e)[:60]}")
 
@@ -574,7 +574,7 @@ def cmd_build(args) -> int:
             "dialect": _dialect_of(c),
             "element": c.element.to_dict() if c.element is not None else None,
         })
-        (prompts / f"{rid}.txt").write_text(build_prompt(c, schema, vocabulary))
+        (prompts / f"{rid}.txt").write_text(build_prompt(c, schema, vocabulary), encoding="utf-8")
         # Scaffolded so the shape is filled in rather than reconstructed.
         stub[rid] = {"question_natural": "", "question_spec": "",
                      "decisions": [], "as_of": None, "answerable": True}
@@ -918,10 +918,10 @@ def _assemble(work: Path, name: str, source: str) -> tuple[int, list[tuple[str, 
     sp = work / "spec.json"
     if sp.exists():
         prior = {r["id"]: r.get("review_status", "pending")
-                 for r in json.loads(sp.read_text()).get("records", [])}
+                 for r in json.loads(sp.read_text(encoding="utf-8")).get("records", [])}
     for r in spec.records:
         r.review_status = prior.get(r.id, "pending")
-    sp.write_text(spec.to_json())
+    sp.write_text(spec.to_json(), encoding="utf-8")
     return len(spec.records), dropped, undrafted
 
 
@@ -947,7 +947,7 @@ def cmd_review(args) -> int:
             print(f"    {len(undrafted)} not drafted yet: {', '.join(undrafted[:8])}")
             print("    (write them in work/answers.json, or leave them — they are"
                   " simply not part of the set)")
-        unverified = [r for r in EvalSpec.from_json((work / "spec.json").read_text()).records
+        unverified = [r for r in EvalSpec.from_json((work / "spec.json").read_text(encoding="utf-8")).records
                       if r.review_note.startswith("UNVERIFIED")]
         if unverified:
             print(f"\n  SQL not run yet for {len(unverified)} of {kept} questions.")
@@ -957,7 +957,7 @@ def cmd_review(args) -> int:
                 print(f"     {r.id}: {why[:90]}")
         print()
 
-    spec = EvalSpec.from_json((work / "spec.json").read_text())
+    spec = EvalSpec.from_json((work / "spec.json").read_text(encoding="utf-8"))
 
     if args.approve or args.reject:
         verdict = "approved" if args.approve else "rejected"
@@ -968,7 +968,7 @@ def cmd_review(args) -> int:
             if ids is None or r.id in ids:
                 r.review_status = verdict
                 n += 1
-        (work / "spec.json").write_text(spec.to_json())
+        (work / "spec.json").write_text(spec.to_json(), encoding="utf-8")
         print(f"  {verdict} {n} record(s)")
         remaining = sum(1 for r in spec.records if r.review_status == "pending")
         if remaining:
@@ -1025,7 +1025,7 @@ def cmd_push(args) -> int:
     if cfg.get("local"):
         raise SystemExit("this run was bound with `init --local`: its host publishes the set, "
                          "not `push`. In the Analytics plugin that is `analytics_eval.py publish`.")
-    spec = EvalSpec.from_json((work / "spec.json").read_text())
+    spec = EvalSpec.from_json((work / "spec.json").read_text(encoding="utf-8"))
 
     unreviewed = [r.id for r in spec.records if r.review_status != "approved"]
     if unreviewed and not args.force:
@@ -1156,7 +1156,7 @@ def _record_suite_run(args, cfg, spec, dataset_id: str) -> int:
 
     kept = Path(args.work) / "suite-run.json"
     if args.reuse_run and kept.exists():
-        outcomes = json.loads(kept.read_text())
+        outcomes = json.loads(kept.read_text(encoding="utf-8"))
         print(f"\n  reusing {len(outcomes)} outcome(s) from {kept} "
               "— no sessions run")
         return _catalog_run(args, cfg, dataset_id, outcomes)
@@ -1167,16 +1167,16 @@ def _record_suite_run(args, cfg, spec, dataset_id: str) -> int:
         [sys.executable, str(runner), "--suite", str(args.suite),
          "--json-out", str(out_path)],
         capture_output=True, text=True, timeout=3600)
-    if not out_path.exists() or not out_path.read_text().strip():
+    if not out_path.exists() or not out_path.read_text(encoding="utf-8").strip():
         print(f"  runner produced no outcomes: "
               f"{(proc.stderr or proc.stdout)[-300:]}")
         return 1
-    outcomes = json.loads(out_path.read_text())
+    outcomes = json.loads(out_path.read_text(encoding="utf-8"))
     out_path.unlink(missing_ok=True)
     # Kept before anything is sent. The first version of this went straight to
     # Trident, hit a 400, and threw away five headless sessions that had
     # already run.
-    kept.write_text(json.dumps(outcomes, indent=1))
+    kept.write_text(json.dumps(outcomes, indent=1), encoding="utf-8")
     print(f"  outcomes kept in {kept}")
     return _catalog_run(args, cfg, dataset_id, outcomes)
 
@@ -1388,7 +1388,7 @@ def cmd_grade(args) -> int:
     if not path.exists():
         raise SystemExit("no spec.json — run `review` first")
 
-    spec = EvalSpec.from_json(path.read_text())
+    spec = EvalSpec.from_json(path.read_text(encoding="utf-8"))
     grades = grade_all(spec.records)
     for g in sorted(grades, key=lambda g: g.score):
         print(g.render())
@@ -1402,7 +1402,7 @@ def cmd_grade(args) -> int:
     (work / "grades.json").write_text(json.dumps(
         {"summary": s, "grades": [vars(g) | {"score": g.score,
                                              "verdict": g.verdict} for g in grades]},
-        indent=2))
+        indent=2), encoding="utf-8")
     print(f"  written to {work / 'grades.json'}")
     return 0
 
@@ -1434,7 +1434,7 @@ def _review_next(work: Path, spec) -> int:
     if grades_file.exists():
         try:
             scores = {g["record_id"]: g for g in
-                      json.loads(grades_file.read_text()).get("grades", [])}
+                      json.loads(grades_file.read_text(encoding="utf-8")).get("grades", [])}
         except (json.JSONDecodeError, KeyError):
             scores = {}
 
@@ -1494,7 +1494,7 @@ def cmd_status(args) -> int:
     work = Path(args.work)
     p = work / "run.json"
     if p.exists():
-        cfg = json.loads(p.read_text())
+        cfg = json.loads(p.read_text(encoding="utf-8"))
         print(f"  bound to {cfg['workspace']}"
               f"{' · agent ' + cfg['agent'] if cfg.get('agent') else ''}")
     else:
@@ -1506,7 +1506,7 @@ def cmd_status(args) -> int:
         if not path.exists():
             print(f"  [ ] {step:<10} ({name} absent)")
             continue
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         items = data if isinstance(data, list) else data.get("records", data)
         if name == "answers.json":
             done = sum(1 for v in data.values()
@@ -1516,7 +1516,7 @@ def cmd_status(args) -> int:
             print(f"  [x] {step:<10} {len(items)} item(s)")
     sp = work / "spec.json"
     if sp.exists():
-        recs = json.loads(sp.read_text()).get("records", [])
+        recs = json.loads(sp.read_text(encoding="utf-8")).get("records", [])
         ok = sum(1 for r in recs if r.get("review_status") == "approved")
         print(f"  [{'x' if ok else ' '}] review     {ok}/{len(recs)} approved")
     return 0

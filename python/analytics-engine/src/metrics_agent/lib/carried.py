@@ -24,7 +24,7 @@ def apply(ctx, gate: str, key: str, pattern: str | None, layer_ids: set, objs: l
     carried, dropped = set(), 0
     for path in files:
         try:
-            doc = json.loads(path.read_text())
+            doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         rows = doc.get(key) if isinstance(doc, dict) else None
@@ -33,7 +33,7 @@ def apply(ctx, gate: str, key: str, pattern: str | None, layer_ids: set, objs: l
         keep = [r for r in rows if isinstance(r, dict) and r.get("vq_id") in layer_ids]
         dropped += len(rows) - len(keep)
         if len(keep) != len(rows):
-            path.write_text(json.dumps({**doc, key: keep}, indent=1))
+            path.write_text(json.dumps({**doc, key: keep}, indent=1), encoding="utf-8")
         carried |= {r["vq_id"] for r in keep}
     if not files:
         return objs

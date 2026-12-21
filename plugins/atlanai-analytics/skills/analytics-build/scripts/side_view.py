@@ -54,7 +54,7 @@ def _locked(run):
     """One update at a time per run, where the system offers a file lock."""
     lock = Path(run) / 'view' / '.lock'
     lock.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock, 'a') as handle:
+    with open(lock, 'a', encoding='utf-8') as handle:
         if fcntl:
             fcntl.flock(handle, fcntl.LOCK_EX)
         try:

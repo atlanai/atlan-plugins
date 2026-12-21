@@ -313,7 +313,7 @@ def body(ctx: stage.Ctx) -> None:
         # writes the run's learned table; until this pass the statements downstream were
         # still compiled without them.
         review_path = ctx.run / "a3b_review.json"
-        review = json.loads(review_path.read_text()) if review_path.is_file() else {}
+        review = json.loads(review_path.read_text(encoding="utf-8")) if review_path.is_file() else {}
         learned = ctx.run / "compiler_rules_learned.yml"
         if not (review.get("needs_recompile") and learned.is_file()):
             ctx.say("a3: the review accepted no rule; the compile stands as it is.")
@@ -682,7 +682,7 @@ def body(ctx: stage.Ctx) -> None:
         },
     }
     artifacts.validate(report, "a3_compile_report.schema.json", what="a3_compile_report.json")
-    (ctx.run / "a3_compile_report.json").write_text(json.dumps(report, indent=2) + "\n")
+    (ctx.run / "a3_compile_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     ctx.entry.outputs.append(str(ctx.run / "a3_compile_report.json"))
     ctx.count(units=len(units), candidates=len(cands), partial=n_partial,
               refused=len(refused), gaps=len(gaps), coverage_pct=coverage,

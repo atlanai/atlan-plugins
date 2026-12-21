@@ -25,7 +25,7 @@ def stamped_custody(stamp: pathlib.Path) -> str | None:
     FAIL-SAFE: any value that is not the customer's own is a third party's, so a stamp written
     by an older version, or by a plug that names its custodian, can never read as customer."""
     try:
-        doc = json.loads(stamp.read_text())
+        doc = json.loads(stamp.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     custody = doc.get("custody") if isinstance(doc, dict) else None
@@ -50,7 +50,7 @@ def _json_document_rows(path: pathlib.Path) -> list | None:
     """The rows of a `.json` file holding ONE document: a list of statements (plain SQL
     strings) or of row objects, or an object wrapping such a list. None when it is not one."""
     try:
-        doc = json.loads(path.read_text())
+        doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if isinstance(doc, dict):

@@ -56,7 +56,7 @@ class AccessError(ValueError):
 @functools.lru_cache(maxsize=1)
 def codes() -> dict[str, dict[str, str]]:
     """{code: {layer, scope, effect, who, did_instead}} from data/access_codes.yml."""
-    doc = yaml.safe_load(CODES.read_text()) or {}
+    doc = yaml.safe_load(CODES.read_text(encoding="utf-8")) or {}
     return {str(k): dict(v) for k, v in doc.items()}
 
 
@@ -104,7 +104,7 @@ def load(run: str | pathlib.Path) -> dict[str, Any]:
     """The run's access report, or an empty one."""
     path = pathlib.Path(run) / REPORT
     try:
-        doc = json.loads(path.read_text())
+        doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return empty()
     return doc if isinstance(doc, dict) and "blockers" in doc else empty()
@@ -269,7 +269,7 @@ class Meter:
 # ── what each blocker leaves unverified ─────────────────────────────────────────────────
 def _read(run: pathlib.Path, name: str) -> Any:
     try:
-        return json.loads((run / name).read_text())
+        return json.loads((run / name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 

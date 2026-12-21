@@ -281,7 +281,7 @@ def _parse_tmdl(files: list[pathlib.Path], params: dict[str, str] | None = None
     relationships: list[dict] = []
 
     for f in files:
-        lines = f.read_text(errors="ignore").splitlines()
+        lines = f.read_text(errors="ignore", encoding="utf-8").splitlines()
         cur_table: dict | None = None
         cur_col: dict | None = None
         cur_rel: dict | None = None
@@ -653,7 +653,7 @@ def perspectives(files: list[pathlib.Path]) -> dict[tuple[str, str], list[str]]:
     for f in files:
         name = table = None
         listed = False
-        for raw in f.read_text(errors="ignore").splitlines():
+        for raw in f.read_text(errors="ignore", encoding="utf-8").splitlines():
             pm = PERSPECTIVE.match(raw)
             if pm:
                 if table and not listed:
@@ -878,7 +878,7 @@ def shared_expressions(files: list[pathlib.Path]) -> dict[str, str]:
     for f in files:
         name: str | None = None
         body: list[str] = []
-        for raw in f.read_text(errors="ignore").splitlines() + [""]:
+        for raw in f.read_text(errors="ignore", encoding="utf-8").splitlines() + [""]:
             m = SHARED_EXPR.match(raw)
             top = raw.strip() and _indent_level(raw) == 0
             if name is not None and (m or top or (raw.strip() and _indent_level(raw) == 1)):
@@ -2207,7 +2207,7 @@ def _parse_pbir_report(rdir: pathlib.Path, tables: list[dict]) -> list[dict]:
     if rj.is_file():
         try:
             report_filters = _pbir_filters(
-                json.loads(rj.read_text(errors="ignore")) or {}, "report")
+                json.loads(rj.read_text(errors="ignore", encoding="utf-8")) or {}, "report")
         except (OSError, json.JSONDecodeError):
             report_filters = []
 
@@ -2215,7 +2215,7 @@ def _parse_pbir_report(rdir: pathlib.Path, tables: list[dict]) -> list[dict]:
     pages_json = pages_dir / "pages.json"
     if pages_json.is_file():
         try:
-            order = list((json.loads(pages_json.read_text(errors="ignore"))
+            order = list((json.loads(pages_json.read_text(errors="ignore", encoding="utf-8"))
                           or {}).get("pageOrder") or [])
         except (OSError, json.JSONDecodeError):
             order = []
@@ -2230,13 +2230,13 @@ def _parse_pbir_report(rdir: pathlib.Path, tables: list[dict]) -> list[dict]:
         pj = page_dir / "page.json"
         if pj.is_file():
             try:
-                meta = json.loads(pj.read_text(errors="ignore")) or {}
+                meta = json.loads(pj.read_text(errors="ignore", encoding="utf-8")) or {}
             except (OSError, json.JSONDecodeError):
                 meta = {}
         loaded: list[tuple[pathlib.Path, dict]] = []
         for vj in sorted((page_dir / "visuals").glob("*/visual.json")):
             try:
-                loaded.append((vj, json.loads(vj.read_text(errors="ignore")) or {}))
+                loaded.append((vj, json.loads(vj.read_text(errors="ignore", encoding="utf-8")) or {}))
             except (OSError, json.JSONDecodeError):
                 continue
         pages.append((page_dir, meta, loaded))
@@ -2567,7 +2567,7 @@ def _parse_legacy_report(root: pathlib.Path) -> list[dict]:
     usage: list[dict] = []
     for jf in sorted(root.rglob("*.json")):
         try:
-            doc = json.loads(jf.read_text(errors="ignore"))
+            doc = json.loads(jf.read_text(errors="ignore", encoding="utf-8"))
         except Exception:
             continue
         pages = doc.get("sections") or doc.get("pages")
@@ -2844,7 +2844,7 @@ def _parse_expressions(root: pathlib.Path) -> list[dict]:
     if not path.is_file():
         return []
     params: list[dict] = []
-    for line in path.read_text(errors="ignore").splitlines():
+    for line in path.read_text(errors="ignore", encoding="utf-8").splitlines():
         s = line.strip()
         if not s.startswith("expression ") or "=" not in s:
             continue
@@ -2870,7 +2870,7 @@ def _extension_measures(root: pathlib.Path) -> list[tuple[str, dict]]:
     found: list[tuple[str, dict]] = []
     for jf in sorted(root.rglob("reportExtensions.json")):
         try:
-            doc = json.loads(jf.read_text(errors="ignore")) or {}
+            doc = json.loads(jf.read_text(errors="ignore", encoding="utf-8")) or {}
         except (OSError, json.JSONDecodeError):
             continue
         for ent in doc.get("entities") or []:
@@ -2881,7 +2881,7 @@ def _extension_measures(root: pathlib.Path) -> list[tuple[str, dict]]:
         if jf.name == "reportExtensions.json":
             continue
         try:
-            doc = json.loads(jf.read_text(errors="ignore"))
+            doc = json.loads(jf.read_text(errors="ignore", encoding="utf-8"))
         except Exception:  # noqa: BLE001 - not a report layout
             continue
         if not isinstance(doc, dict) or not isinstance(doc.get("sections"), list):
@@ -2939,7 +2939,7 @@ def scan_endorsements(item_dir: pathlib.Path) -> dict[str, dict]:
             continue
         for sf in sorted(scans.glob("*.json")):
             try:
-                doc = json.loads(sf.read_text(errors="ignore")) or {}
+                doc = json.loads(sf.read_text(errors="ignore", encoding="utf-8")) or {}
             except (OSError, json.JSONDecodeError):
                 continue
             for ws in doc.get("workspaces") or []:

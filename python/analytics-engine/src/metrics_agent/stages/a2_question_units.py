@@ -426,7 +426,7 @@ def body(ctx: stage.Ctx) -> None:
                       "note": "Verbatim widget-level source. PROSE: it may ground a naming claim "
                               "at C3 and can never authorise a filter."}
             artifacts.validate(widget, "widget_fragment.schema.json", what=f"{FRAGDIR}/{wfrag.name}")
-            wfrag.write_text(json.dumps(widget, indent=2) + "\n")
+            wfrag.write_text(json.dumps(widget, indent=2) + "\n", encoding="utf-8")
             dfrag = fragdir / f"{_fragment_name(u['container'], frag_names)}.dashboard.json"
             # Written once per container per RUN: a file left by an earlier run is replaced, not
             # trusted.
@@ -445,7 +445,7 @@ def body(ctx: stage.Ctx) -> None:
                                 "text."}
                 artifacts.validate(dash, "dashboard_fragment.schema.json",
                                    what=f"{FRAGDIR}/{dfrag.name}")
-                dfrag.write_text(json.dumps(dash, indent=2) + "\n")
+                dfrag.write_text(json.dumps(dash, indent=2) + "\n", encoding="utf-8")
 
             # Resolve warehouse targets. The MEASURE columns decide the primary table: a unit
             # aggregating units_received belongs to the fact table, and picking alphabetically

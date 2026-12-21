@@ -121,7 +121,7 @@ class Service:
     def lock(self):
         path = self.root / '.lock'
         require(not path.is_symlink(), 'Invalid workspace lock.')
-        with open(path, 'a') as out:
+        with open(path, 'a', encoding='utf-8') as out:
             os.chmod(path, 0o600)
             _lock(out)
             try:

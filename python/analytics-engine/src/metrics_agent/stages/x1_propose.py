@@ -80,7 +80,7 @@ def _extra(p) -> None:
 
 def _emit(ctx: stage.Ctx) -> None:
     layer = ctx.read(IN_LAYER, "verified_queries.schema.json")
-    cands = json.loads((ctx.run / IN_CANDS).read_text())["candidates"]
+    cands = json.loads((ctx.run / IN_CANDS).read_text(encoding="utf-8"))["candidates"]
     ctx.note_input_path(ctx.run / IN_CANDS)
 
     by_vq: dict[str, list] = {}
@@ -192,7 +192,7 @@ def _ingest(ctx: stage.Ctx) -> None:
     # quoting from the text it came from. Quoting the evidence back must not be a refusal.
     offered: dict[str, set[str]] = {}
     try:
-        bundle = json.loads((ctx.run / PROMPT).read_text())
+        bundle = json.loads((ctx.run / PROMPT).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         bundle = {}
     for task in (bundle.get("tasks") or []):
@@ -224,7 +224,7 @@ def _ingest(ctx: stage.Ctx) -> None:
     for path in paths:
         ctx.authored(path, kind="authored_metric_proposals")
         ctx.note_input_path(path)
-        payload = json.loads(path.read_text())
+        payload = json.loads(path.read_text(encoding="utf-8"))
         rows = payload.get("statements") if isinstance(payload, dict) else payload
         for row in (rows or []):
             vq = row.get("vq_id")

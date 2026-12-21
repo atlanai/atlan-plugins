@@ -243,7 +243,7 @@ def load_env_file(path: Optional[str] = None) -> None:
     if not path:
         return
     try:
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             lines = handle.readlines()
     except OSError:
         return
@@ -284,7 +284,7 @@ def _cache_path(tenant: str, client_id: str, scope: str) -> str:
 
 def _read_cached_token(path: str) -> Optional[str]:
     try:
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             blob = json.load(handle)
     except (OSError, json.JSONDecodeError):
         return None
@@ -304,7 +304,7 @@ def open_private(path: str, mode: str = "w"):
         os.fchmod(fd, PRIVATE_FILE)
     else:
         os.chmod(path, PRIVATE_FILE)
-    return os.fdopen(fd, mode)
+    return os.fdopen(fd, mode, encoding=None if "b" in mode else "utf-8")
 
 
 def makedirs_private(path: str, root: str) -> None:
@@ -1055,7 +1055,7 @@ def write_envelope(item_dir: str, envelope: dict) -> List[str]:
     with open_private(path) as handle:
         json.dump(envelope, handle, indent=2)
     try:
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             saved = json.load(handle)
     except (OSError, json.JSONDecodeError) as exc:
         return [f"envelope.json unreadable after the save: {type(exc).__name__}"]
@@ -1246,7 +1246,7 @@ def resolve(client: FabricClient, targets: List[Target], verbose: bool) -> List[
 def model_for_report(item_dir: str) -> Optional[str]:
     """The semantic model a report binds to, from its definition.pbir."""
     try:
-        with open(os.path.join(item_dir, "definition.pbir")) as handle:
+        with open(os.path.join(item_dir, "definition.pbir"), encoding="utf-8") as handle:
             blob = json.load(handle)
     except (OSError, json.JSONDecodeError):
         return None
@@ -1279,7 +1279,7 @@ def upstream_refs(model_dir: str) -> List[Tuple[Optional[str], str]]:
             try:
                 if os.path.islink(path) or os.path.getsize(path) > MAX_DEFINITION_FILE_BYTES:
                     continue
-                with open(path, errors="ignore") as handle:
+                with open(path, errors="ignore", encoding="utf-8") as handle:
                     text = handle.read()
             except OSError:
                 continue
@@ -1729,7 +1729,7 @@ def main() -> int:
 
     raw_targets: List[str] = list(args.targets)
     if args.targets_file:
-        with open(args.targets_file) as handle:
+        with open(args.targets_file, encoding="utf-8") as handle:
             raw_targets += [
                 line.strip()
                 for line in handle

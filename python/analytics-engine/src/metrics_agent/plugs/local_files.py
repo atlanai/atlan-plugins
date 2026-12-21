@@ -308,7 +308,7 @@ class LocalFiles:
                                        f"({type(exc).__name__})")
         for p in _paths(settings.get("schema"))[:1]:
             try:
-                doc = json.loads(p.read_text())
+                doc = json.loads(p.read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
                 return fail("schema", f"schema: {p.name} is not JSON ({type(exc).__name__})")
             if not isinstance(doc, dict):

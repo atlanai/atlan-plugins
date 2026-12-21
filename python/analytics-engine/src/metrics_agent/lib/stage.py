@@ -115,7 +115,7 @@ class Ctx:
         p = pathlib.Path(path).expanduser()
         self.note_input_path(p)
         try:
-            data = json.loads(p.read_text()) if p.suffix == ".json" else p.read_text()
+            data = json.loads(p.read_text(encoding="utf-8")) if p.suffix == ".json" else p.read_text(encoding="utf-8")
         except Exception as exc:
             data = f"<unreadable: {type(exc).__name__}>"
         # WHO ANSWERED, WITH WHAT, TO WHICH QUESTION. The content alone cannot tie a card to

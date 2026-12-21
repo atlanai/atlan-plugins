@@ -896,7 +896,7 @@ def _one_at_a_time(run):
         finally:
             Path(str(lock) + '.held').unlink(missing_ok=True)
         return
-    with open(lock, 'a') as handle:
+    with open(lock, 'a', encoding='utf-8') as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         try:
             yield

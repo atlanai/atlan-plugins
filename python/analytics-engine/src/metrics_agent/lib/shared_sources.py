@@ -25,7 +25,7 @@ def native_bodies(run: pathlib.Path) -> list[str]:
     if not path.is_file():
         return []
     seen: dict[str, None] = {}
-    for u in json.loads(path.read_text()).get("units") or []:
+    for u in json.loads(path.read_text(encoding="utf-8")).get("units") or []:
         sql = str(((u.get("native_source") or {}).get("sql")) or "").strip().rstrip(";")
         if len(sql) >= MIN_CHARS:
             seen.setdefault(sql, None)
@@ -82,7 +82,7 @@ def rewrite(path: pathlib.Path, schema_name: str, run: pathlib.Path, **dump_kwar
     from metrics_agent.lib import artifacts  # noqa: PLC0415
 
     path = pathlib.Path(path)
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     out = factor(doc, run)
     if out is not doc:
         artifacts.dump(path, out, schema_name, **dump_kwargs)

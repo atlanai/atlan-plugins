@@ -211,7 +211,7 @@ def write_request(work: Path, refs: list[str]) -> Path:
         "shape": {"tables": {"SCHEMA.TABLE": [
             {"qualified_name": "default/snowflake/123/DB/SCHEMA/TABLE",
              "column_total": 2, "columns": [{"name": "COL_A"}, {"name": "COL_B"}]}]}},
-    }, indent=1))
+    }, indent=1), encoding="utf-8")
     return path
 
 
@@ -219,7 +219,7 @@ def load_file(path: Path) -> Catalog:
     """Read the agent's file. A copy whose columns fall short of its total was
     cut off by paging; it is kept but marked incomplete, so nothing is dropped
     on the strength of a column list that is known to be partial."""
-    raw = json.loads(path.read_text()).get("tables") or {}
+    raw = json.loads(path.read_text(encoding="utf-8")).get("tables") or {}
     catalog: Catalog = {}
     for ref, matches in raw.items():
         if matches is None:

@@ -79,7 +79,7 @@ def run_case(host, context, question, out, instructions=""):
     out.mkdir(parents=True, mode=0o700)
     with tempfile.TemporaryDirectory(prefix="atlan-question-") as temp:
         folder = Path(temp).resolve()
-        (folder / "answer-schema.json").write_text(json.dumps(SCHEMA))
+        (folder / "answer-schema.json").write_text(json.dumps(SCHEMA), encoding="utf-8")
         raw_answer = folder / "answer.json"
         args = command(host, folder, raw_answer, instructions)
         data = json.dumps({"released_context": context, "question": question}, ensure_ascii=False)
@@ -98,7 +98,7 @@ def run_case(host, context, question, out, instructions=""):
         if result.returncode:
             raise ValueError("The question runner failed.")
         if host == "codex":
-            answer = json.loads(raw_answer.read_text())
+            answer = json.loads(raw_answer.read_text(encoding="utf-8"))
         else:
             terminal = json.loads(result.stdout)
             if not isinstance(terminal, dict) or terminal.get("type") != "result":
@@ -129,11 +129,11 @@ def run_case(host, context, question, out, instructions=""):
         if not set(answer["used_context_ids"]) <= {a["id"] for a in context}:
             raise ValueError("Host cited context outside the supplied release snapshot.")
         answer["used_context_refs"] = released_references(answer, context)
-        (out / "answer.json").write_text(json.dumps(answer))
+        (out / "answer.json").write_text(json.dumps(answer), encoding="utf-8")
         (out / "run.json").write_text(json.dumps({"host": host, "runner": "question-only-released-context",
             "context_sha256": hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest(),
             "instructions_sha256": hashlib.sha256(instructions.encode()).hexdigest(),
-            "question_sha256": hashlib.sha256(question.encode()).hexdigest(), "latency_s": elapsed}))
+            "question_sha256": hashlib.sha256(question.encode()).hexdigest(), "latency_s": elapsed}), encoding="utf-8")
         # SQL admission/execution belongs to the host warehouse adapter, never subprocess shell.
         return {"status": "ok", "host": host, "answer_file": str(out / "answer.json"),
                 "isolation": "fresh_question_only_cli", "latency_s": elapsed,
@@ -149,8 +149,8 @@ def main():
     parser.add_argument("--instructions", type=Path, help="Approved registered agent instructions, without eval data")
     a = parser.parse_args()
     try:
-        result = run_case(a.host, json.loads(a.context.read_text()), a.question.read_text(), a.out,
-                          a.instructions.read_text() if a.instructions else "")
+        result = run_case(a.host, json.loads(a.context.read_text(encoding="utf-8")), a.question.read_text(encoding="utf-8"), a.out,
+                          a.instructions.read_text(encoding="utf-8") if a.instructions else "")
         print(json.dumps(result))
         return 0
     except (ValueError, OSError, subprocess.TimeoutExpired):

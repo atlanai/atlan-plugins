@@ -21,7 +21,7 @@ class Run:
     def read(self, path):
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 4_000_000:
             raise FlowError('local_io')
-        return clean(json.loads(path.read_text()))
+        return clean(json.loads(path.read_text(encoding='utf-8')))
 
     def manifest(self):
         return self.read(self.path)

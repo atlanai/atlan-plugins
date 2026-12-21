@@ -33,7 +33,7 @@ def inspect_file(path, allow_report_only=False):
             raise ValueError('Local PBIX extraction failed. Check the file and parser; existing job state is unchanged.')
         if target.stat().st_size>4_000_000:
             raise ValueError('Extracted metadata exceeds the local bundle limit; narrow the selected source.')
-        inventory=json.loads(target.read_text())
+        inventory=json.loads(target.read_text(encoding='utf-8'))
     if not inventory.get('model_metadata_available') and not allow_report_only:
         reason=inventory.get('binary_status')
         if reason == 'binary_decode_timeout':

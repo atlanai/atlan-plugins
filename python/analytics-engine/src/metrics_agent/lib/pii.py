@@ -130,12 +130,12 @@ def scan_text(text: str, patterns: list[re.Pattern[str]]) -> Counter:
 def _records(path: pathlib.Path) -> Iterable[Any]:
     try:
         if path.suffix == ".jsonl":
-            with path.open() as fh:
+            with path.open(encoding="utf-8") as fh:
                 for line in fh:
                     if line.strip():
                         yield json.loads(line)
         else:
-            yield json.loads(path.read_text())
+            yield json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
 
@@ -191,7 +191,7 @@ def outbound_paths(run_dir: pathlib.Path) -> list[pathlib.Path]:
     operator keeps in the directory (a raw log) is not an artifact and is not read."""
     root = pathlib.Path(run_dir)
     try:
-        stages = json.loads((root / "manifest.json").read_text()).get("stages") or []
+        stages = json.loads((root / "manifest.json").read_text(encoding="utf-8")).get("stages") or []
     except (OSError, ValueError):
         return sorted(p for p in root.glob("*.json") if p.name not in HISTORY_ARTIFACTS) \
             if root.is_dir() else []

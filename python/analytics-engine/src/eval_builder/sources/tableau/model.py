@@ -148,7 +148,7 @@ def manifest_names(root: Path) -> dict[str, str]:
     The XML carries only the content URL, which keeps the name a workbook was
     first published under; the manifest has the current one."""
     try:
-        data = json.loads((root / "manifest.json").read_text())
+        data = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     if not isinstance(data, dict):

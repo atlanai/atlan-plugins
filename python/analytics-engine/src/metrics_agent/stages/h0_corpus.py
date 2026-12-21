@@ -106,7 +106,7 @@ def body(ctx: stage.Ctx) -> None:
     scrubber = _pii.Scrubber(ctx.policy)
     exclude_norm, exclude_by_table = set(), collections.defaultdict(list)
     if ctx.args.exclude_sql:
-        payload = json.loads(pathlib.Path(ctx.args.exclude_sql).read_text())
+        payload = json.loads(pathlib.Path(ctx.args.exclude_sql).read_text(encoding="utf-8"))
         ctx.note_input_path(ctx.args.exclude_sql)
         for item in payload:
             sql = item if isinstance(item, str) else (item or {}).get("sql")
@@ -221,7 +221,7 @@ def body(ctx: stage.Ctx) -> None:
     dropped: collections.Counter = collections.Counter()
     out_path = ctx.run / OUT
     check = artifacts.line_checker("query_corpus.schema.json", what=OUT)
-    with out_path.open("w") as fh:
+    with out_path.open("w", encoding="utf-8") as fh:
         for rec in reader():
             sql, n_exec, n_users, sess_db, sess_schema, ids, plug, names = rec
             seen += 1

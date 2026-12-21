@@ -62,11 +62,11 @@ def body(ctx: stage.Ctx) -> None:
         if not (ctx.run / name).is_file():
             raise SystemExit(f"c5: {name} is missing from {ctx.run}. It is written by "
                              f"{producer}; run it (and the stages after it) before emitting.")
-    cands = json.loads((ctx.run / "c4_candidates.json").read_text())["candidates"]
+    cands = json.loads((ctx.run / "c4_candidates.json").read_text(encoding="utf-8"))["candidates"]
     ctx.entry.inputs.append(str(ctx.run / "c4_candidates.json"))
-    authored = json.loads((ctx.run / "c3_authored.json").read_text())["authored"]
+    authored = json.loads((ctx.run / "c3_authored.json").read_text(encoding="utf-8"))["authored"]
     ctx.entry.inputs.append(str(ctx.run / "c3_authored.json"))
-    _c4 = json.loads((ctx.run / "c4_flagged.json").read_text())
+    _c4 = json.loads((ctx.run / "c4_flagged.json").read_text(encoding="utf-8"))
     flagged = set(_c4["flagged"])
     # What C4 found out about the PROSE. It belongs on the object a reader sees, not only in
     # the verify report a reader does not.

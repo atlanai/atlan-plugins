@@ -11,7 +11,7 @@ FILES = {'metric': 'metric-definition.schema.json', 'sql_query': 'sql-query-defi
 
 @lru_cache(maxsize=2)
 def schema(kind):
-    return json.loads((CONTRACTS / FILES[kind]).read_text())
+    return json.loads((CONTRACTS / FILES[kind]).read_text(encoding='utf-8'))
 
 
 def _json_error(value):

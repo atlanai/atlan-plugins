@@ -147,7 +147,7 @@ name = "atlan-analytics-engine"
 version = "1.0.0"
 source = { registry = "http://127.0.0.1:8765/simple/" }
 wheels = [
-    { url = "http://127.0.0.1:8765/files/atlan_analytics_engine-1.0.0-py3-none-any.whl", hash = "sha256:4cc1f14dfbcc70c287eca5a2ebe567b13f08a590865e3dc346915226817a8907", size = 1419626, upload-time = "2026-12-21T10:55:41Z" },
+    { url = "http://127.0.0.1:8765/files/atlan_analytics_engine-1.0.0-py3-none-any.whl", hash = "sha256:afb256d9dd26876df498765c212508679998bec6d8f5a1b5732d86e154cac7a9", size = 1420491, upload-time = "2026-12-21T10:55:41Z" },
 ]
 
 [[package]]

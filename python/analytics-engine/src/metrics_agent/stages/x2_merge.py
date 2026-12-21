@@ -82,7 +82,7 @@ def _emit(ctx: stage.Ctx) -> None:
     aggs: dict[str, list] = {}
     mc = ctx.run / "metric_candidates.json"
     if mc.is_file():
-        for c in json.loads(mc.read_text()).get("candidates") or []:
+        for c in json.loads(mc.read_text(encoding="utf-8")).get("candidates") or []:
             aggs.setdefault(c.get("vq_id"), []).append(c)
 
     def _context(p: dict) -> dict:
@@ -323,7 +323,7 @@ def _ingest(ctx: stage.Ctx) -> None:
     for path in paths:
         ctx.authored(path, kind="authored_metric_merge")
         ctx.note_input_path(path)
-        payload = json.loads(path.read_text())
+        payload = json.loads(path.read_text(encoding="utf-8"))
         rows = payload.get("metrics") if isinstance(payload, dict) else payload
         for i, m in enumerate(rows or []):
             nm = str(m.get("name") or "").strip()

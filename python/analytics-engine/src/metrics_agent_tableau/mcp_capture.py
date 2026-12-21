@@ -270,7 +270,7 @@ def convert(raw: pathlib.Path | str, dest: pathlib.Path | str, *, role: str, cus
 def server_tools(raw: pathlib.Path) -> list[str] | None:
     """The tool names the server listed (`server.json` `tools`, from tools/list), or None."""
     try:
-        tools = json.loads((raw / BC.MCP_SERVER).read_text()).get("tools")
+        tools = json.loads((raw / BC.MCP_SERVER).read_text(encoding="utf-8")).get("tools")
     except (OSError, ValueError):
         return None
     return [str(t) for t in tools] if isinstance(tools, list) else None
@@ -281,7 +281,7 @@ def _extra(raw: pathlib.Path) -> list[dict[str, str]]:
     if not path.exists():
         return []
     try:
-        rows = json.loads(path.read_text())
+        rows = json.loads(path.read_text(encoding="utf-8"))
     except ValueError:
         raise ConvertError(f"{path} is not readable JSON.") from None
     out = []

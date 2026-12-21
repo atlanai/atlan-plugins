@@ -384,7 +384,7 @@ def _ingest(ctx: stage.Ctx) -> None:
     for path in paths:
         ctx.authored(path, kind="assessed_metric_relationships")
         ctx.note_input_path(path)
-        payload = json.loads(path.read_text())
+        payload = json.loads(path.read_text(encoding="utf-8"))
         try:
             artifacts.validate(payload, "metric_relationships.schema.json",
                                what=f"relationships in {path.name}")
@@ -527,7 +527,7 @@ def _write(ctx: stage.Ctx, doc: dict, cards: list[dict], edges: list[dict]) -> N
     # back — anything the card's author wrote stays. Without this, an edge removed from the
     # answer stayed on the card it was removed from.
     try:
-        prior = json.loads((ctx.run / OUT).read_text()).get("edges") or []
+        prior = json.loads((ctx.run / OUT).read_text(encoding="utf-8")).get("edges") or []
     except (OSError, ValueError):
         prior = []
     asserted: dict[str, set] = {}

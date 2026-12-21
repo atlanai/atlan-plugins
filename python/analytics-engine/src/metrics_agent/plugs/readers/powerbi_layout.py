@@ -167,7 +167,7 @@ def build_report_index(root: pathlib.Path) -> dict[str, list[pathlib.Path]]:
         try:
             if pbir.stat().st_size > MAX_METADATA_BYTES:
                 continue
-            txt = pbir.read_text(errors="ignore")
+            txt = pbir.read_text(errors="ignore", encoding="utf-8")
         except OSError:
             continue
         m = _SEMANTIC_MODEL_ID.search(txt)
@@ -194,7 +194,7 @@ def display_name(model_dir: pathlib.Path) -> str | None:
     try:
         if not plat.is_file() or plat.stat().st_size > MAX_METADATA_BYTES:
             return None
-        meta = (json.loads(plat.read_text(errors="ignore")) or {}).get("metadata") or {}
+        meta = (json.loads(plat.read_text(errors="ignore", encoding="utf-8")) or {}).get("metadata") or {}
     except (OSError, json.JSONDecodeError):
         return None
     name = meta.get("displayName")
@@ -243,7 +243,7 @@ def read_envelope(item_dir: pathlib.Path) -> dict | None:
         raise UnreadableEnvelope(
             f"{env} is {size} bytes, over the {MAX_METADATA_BYTES} cap for a part listing")
     try:
-        doc = json.loads(env.read_text(errors="ignore"))
+        doc = json.loads(env.read_text(errors="ignore", encoding="utf-8"))
     except (OSError, json.JSONDecodeError, RecursionError) as exc:
         raise UnreadableEnvelope(
             f"{env} is not readable JSON: {type(exc).__name__}") from None

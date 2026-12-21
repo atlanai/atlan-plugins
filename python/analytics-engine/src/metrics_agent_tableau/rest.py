@@ -114,7 +114,7 @@ class TableauError(RuntimeError):
 def _own_defaults() -> dict[str, Any]:
     import yaml  # noqa: PLC0415 - the core's own dependency
 
-    return (yaml.safe_load(POLICY_FILE.read_text()) or {}).get("tableau") or {}
+    return (yaml.safe_load(POLICY_FILE.read_text(encoding="utf-8")) or {}).get("tableau") or {}
 
 
 @functools.lru_cache(maxsize=8)
