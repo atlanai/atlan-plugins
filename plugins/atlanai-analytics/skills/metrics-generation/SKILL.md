@@ -1,6 +1,6 @@
 ---
 name: metrics-generation
-description: "Analytics Agent: build, test, change or save metrics and saved queries from dashboards, BI files, models or past queries (query history). Use when asked to refresh, fix, propose or publish a metric. Not for answering a data question (analytics-ask)."
+description: "Analytics Agent: build, test, change or save metrics and saved queries from dashboards, BI files, models or query history. Use when asked to refresh, fix, propose or publish a metric, or when an answer was wrong and should go to the metric's owners."
 ---
 
 # Generate, check, edit and save metrics
@@ -77,8 +77,9 @@ Otherwise pause before sending SQL and leave the change untested.
 | The definition is | Do |
 | --- | --- |
 | In this run, not yet published | Write `{"name", "changes": [{"path", "value"}], "before", "after"}` (each rule in plain words; a `path` is a field of the metric's or saved query's `definition` in the run's `context/metrics.json` or `context/queries.json`, such as `formula`, `source.sql`, `mandatory_filters` or a query's `sql`, or its `description`) to a file outside the run and run `EDIT <that file>`: it changes the definition, re-checks it and hands over the edit card in `show_first`, which says the change. On a warehouse it returns `run_on_warehouse` with `sql`: run that with the warehouse tool, then `EDIT` a file holding the metric's `name` and `result` (the rows, or `{"error": ...}`), and the card comes then. Without a card, return "Changed <metric>." then "Before: <old rule> · <test result>" and "After: <new rule> · <test result>" |
-| Published, and the person can edit its workspace | The same. If no destination was requested, ask "Review this change for sharing in Atlan Trident?" (Review changes, Keep it on this machine), including the edit card's lines in a terminal. For Atlan, follow `save` to confirm a revision of the same metric, never a new one |
-| Published, and the person cannot edit its workspace or asks to file it for the owners | Follow [`propose`](references/propose.md#1-choose-the-route) |
+| Published, and the person can edit its workspace and asks to file for the owners | [File a fix](references/propose.md#2-file-a-fix-to-a-published-metric) |
+| Published, and the person can edit its workspace | The same. If no destination was requested, ask "Review this change for sharing in Atlan Trident?" (Review changes, Keep it on this machine), including the edit card's lines in a terminal. For Atlan, follow `save` to confirm a revision of the same metric, never a new one. For an answer correction, use [the separate save and release approvals](references/propose.md#1-choose-the-route) |
+| Published, and the person cannot edit its workspace | Follow the [viewer handoff](references/propose.md#viewer-handoff) |
 
 Keep the metric's identity through an edit. If reconciliation changes a definition or a
 count, say which and show its check status again: "<workspace> already had <metric>, so I'm

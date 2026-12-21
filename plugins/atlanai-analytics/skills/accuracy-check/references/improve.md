@@ -63,8 +63,10 @@ For a published metric when signed in, use the workspace access established by
   Test the same questions again and ask nothing more until the score. Without a local definition,
   keep the draft in the check's fix record.
 - **Published metric in a workspace the person can edit, signed in:** offer to save the revision.
-  If they ask to file it for the owners, use the next route. For each affected metric, read its
-  head (`registry__get_artifact`, `properties: []`) for `etag` and `version_ordinal`.
+  If they ask to file it for the owners, use section 2 of `metrics-generation`'s `propose`
+  reference.
+  For each metric to be revised, read its head (`registry__get_artifact`, `properties: []`)
+  for `etag` and `version_ordinal`.
   `ACC version --evals <evals-run> --run <run> --metric <name> --head-version <version_ordinal>`
   gives the proposed version from the checked fix. Follow the publication preview and revision
   workflow in `metrics-generation`'s `save` for these revisions only. Show the workspace,
@@ -73,17 +75,16 @@ For a published metric when signed in, use the workspace access established by
   of this exact plan. After approval, call `registry__append_artifact_version` with the checked
   `metadata` (including `auto_release: false`) and the reviewed head's `etag` as `if_match`.
   Verify the saved version, apply the same change locally with `EDIT`, and test again in this
-  harness. On a workspace write refusal, stop the save and offer the agent's issue route below.
-- **Published metric in a workspace the person cannot edit, signed in:** use
-  `/analytics-agent:metrics-generation propose` to file each picked fix on the answering agent's
-  issue. Use this route too if the person asks to file the fix for the owners. Use the
-  registered agent's Atlan Trident session that read the metric. If the check ran only in this
-  harness, ask for a qualifying session as that workflow describes. Use the missed questions
-  from that session as evidence and draft the block changes against the current head. Link the
-  agent's issue if it already carries the same fix. Otherwise preview and file an issue-mode
-  metric fix through the proposal workflow. Give the issue link and point to its paired test
-  for a calculation change. The metric's owner can review the fix and test, then accept and
-  release the fix from the metric page. End this accuracy check at the handoff.
+  harness. On a workspace permission refusal, switch to the viewer route below.
+- **Published metric in a workspace the person cannot edit, signed in:** follow **Viewer
+  handoff** in `metrics-generation`'s `propose` reference. Explain that
+  they cannot file a fix in the workspace. If they have yet to give the correction there,
+  ask them to tell the agent in that same session what number was wrong and what it should be.
+  Atlan Trident picks up the correction from the session and raises it on the agent's issue
+  for the metric's owners. If the check ran only in this harness with no agent session, say the
+  owners need a correction in an agent session or a note they can review. Offer a short
+  hand-off note with the drafted change for the owner, named from `owner_id` when readable.
+  Use only reads, never send the note and end this accuracy check at the handoff.
 
 ## Test again
 

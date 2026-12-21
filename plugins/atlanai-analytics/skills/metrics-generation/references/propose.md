@@ -1,13 +1,22 @@
 # Propose a metric or correction for review
 
 `/analytics-agent:metrics-generation propose` keeps local corrections on this machine.
-For a published correction, it offers a direct edit to people who can edit the metric's
-workspace, or files on the answering agent's issue for the owners to review. It also drafts
-new metrics and direct workspace proposals for review in metrics.
+For a published correction, people who can edit the workspace can save a revision or ask to
+file a fix on the answering agent's issue. People who can only view the workspace can give the
+correction to the agent in their session. It also drafts new metrics and direct workspace
+proposals for review in metrics.
 
 The agent issue and workspace proposal routes need Atlan Trident access for
 duplicate checks and filing. Use the session and tool runners from the shared conventions.
 Only use a warehouse the person selected for testing.
+
+## Contents
+
+- Explaining a proposal
+- 1. Choose the route
+- 2. File a fix to a published metric
+- 3. Check and draft a workspace proposal
+- 4. Preview and file a workspace proposal
 
 ## Explaining a proposal
 
@@ -15,11 +24,13 @@ For questions about how proposals work, explain the relevant route and stop befo
 tools. Include the file details when asked what gets written.
 
 **Correction from an answer.** For a local metric I use the project's edit and check path.
-If you can edit the published metric's workspace, I offer to check the edit and preview a
-revision for your approval. If you cannot edit or ask to file for the owners, I verify the
-registered agent session that used the metric, read the current head and check for a matching
-proposal. I preview the changes and conversation evidence for testing. After approval, I file
-the fix on the agent's issue. Its owner can review it there or on the metric's page.
+If you can edit the published metric's workspace, I check the edit and preview an unreleased
+revision for your approval, then ask before releasing the saved version. If you can edit and
+ask to file for the owners, I verify the agent session and metric, check for a matching fix
+and preview the changes and evidence before asking to file on the agent's issue. If you can
+only view the workspace, I check the correction and help you tell the agent in your session
+what the number should be. Atlan Trident uses corrections in the session to raise them on the
+agent's issue for the owners.
 
 **New metric.** I check the workspace for a matching metric or proposal, including
 dismissed proposals. If either exists, I write nothing. I draft the full definition
@@ -36,12 +47,14 @@ as a `replace_field` change with its source, reason and checks. I omit `version`
 in the metric's workspace. Even with edit access, I never save the metric. Its owner
 applies the correction in metrics.
 
-For view-only access, add the filing limitation and who can file from section 4.
+For a workspace proposal with view-only access, explain the filing limitation from section 4.
 
 ## 1. Choose the route
 
 Identify the requested measure or correction and check whether the metric is published.
 Ask for any missing rule or target before drafting.
+For a signed-in correction to a published metric, use access already established for its
+workspace. If access is unclear, ask whether the person can edit it.
 
 - If the metric exists only in the local project or the person is signed out, keep the
   correction on this machine, including when they say "propose". Use the
@@ -51,15 +64,47 @@ Ask for any missing rule or target before drafting.
 - For a signed-in correction to a published metric, if the person can edit the metric's
   workspace, offer the [`edit`](../SKILL.md#edit-change-a-rule) and
   [`save`](../SKILL.md#save-this-machine-or-atlan) workflows to check and save a revision.
-  If they ask to file for the owners, follow the filing routes below. Use access already
-  established for this workspace or ask if they can edit it. If an approved revision is refused
-  for workspace write access, end the save and offer section 2.
-- If the person cannot edit the workspace or asks to file a correction from an answer or
-  accuracy check for the owners, follow section 2. That route needs the answering agent's session.
+  If they ask to file for the owners, follow section 2. For a direct revision from an answer
+  correction, say in the preview that saving will not release the revision. After approval,
+  [append the revision](metrics/publish.md#appending-a-revision) with `auto_release: false` in
+  `metadata`. Verify the saved version and check whether `latest` points to its `version_id`.
+  If it released on save, say "<metric> version <N> is already released in <workspace>."
+  If it is unreleased, ask "Release <metric> version <N> in <workspace>?" Offer **Release it**
+  and **Keep it unreleased**. Only a yes permits `registry__release_artifact` to `latest`
+  with the verified `version_id`.
+  If a save is refused for workspace permission, switch to the [viewer handoff](#viewer-handoff).
+- If the person cannot edit the workspace, use the [viewer handoff](#viewer-handoff),
+  including when they ask to file the correction for the owners.
 - For a missing measure or an explicit request for a direct workspace proposal, follow
   section 3. A workspace proposal cannot substitute for a fix from an answer.
 
+### Viewer handoff
+
+Use read-only tools. When a registered agent answered, read its session with
+`registry__get_artifact` for the agent ID, as in section 2 step 1. Ask for the session link
+if you need it. Read the metric's current head with `registry__get_artifact` (no release
+selector, `properties: ["definition"]`). Check the correction against the head and the
+[metrics engine](metrics-engine.md) evidence. Offer to test changed SQL if a read-only
+warehouse tool is available, and run it only on the connection the person confirms.
+
+Check the agent's open issues with `extension__eval__list_issues`, using the agent as
+`subject_id` and the metric's `workspace_id`. Look for the metric in `fix_target_id` or the
+issue name. Check plausible matches with `extension__eval__list_improvements` by `issue_id`
+and match the fix's `subject_id` to the metric. Link any open issue that already covers the
+correction.
+
+In one or two sentences, explain that they cannot file a fix in that workspace. If they have
+yet to give the correction there, ask them to tell the agent in that same session what number
+was wrong and what it should be. Atlan Trident uses the session as evidence to raise the
+correction on the agent's issue for the metric's owners. If they already gave it there,
+explain how Atlan Trident picks it up. Give no timing. If there is no registered agent session,
+explain that the owners need the correction in an agent session or a note they can review.
+Offer the drafted change as a short hand-off note the person can send to the metric's owner,
+named from `owner_id` when readable. Never send the note. Do not call any write tool.
+
 ## 2. File a fix to a published metric
+
+Use this route when the person can edit the workspace and asks to file for the owners.
 
 1. If the conversation ran without a registered agent, stop here. Say "A published metric's
    fix needs the agent that answered so it can be tested. Ask the agent to answer using
@@ -116,6 +161,7 @@ Ask for any missing rule or target before drafting.
    change, say "I filed the fix on the agent's issue for testing.
    The metric's owner can review it on the issue or the metric's page." A supplied expected
    value is a test case. For a wording-only change, report the owner review.
+   - `403 access_denied` for workspace permission: switch to the [viewer handoff](#viewer-handoff).
    - `refused`: explain the named field and rule in plain words. Revise that block and
      preview the correction again.
    - `409 stale_base`: read the current head, explain what changed and preview the revised

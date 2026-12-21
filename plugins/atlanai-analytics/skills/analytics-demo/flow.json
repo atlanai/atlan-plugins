@@ -521,7 +521,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "follow Apply the picked fixes. Test the same questions again after a local fix or an approved and verified revision in a workspace the person can edit. Follow Test again before any release. If they cannot edit the workspace or ask to file the fix for the owners, preview the agent issue, ask before filing and end the check at the handoff."
+      "say": "follow Apply the picked fixes. Test the same questions again after a local fix or an approved and verified revision in a workspace the person can edit. Follow Test again before any release. If they can edit the workspace and ask to file for the owners, preview the agent issue and ask before filing. If they cannot edit, use the viewer handoff. End the check at the handoff."
      }
     },
     {

@@ -61,16 +61,51 @@ class DirectProposalPrivacyTests(unittest.TestCase):
         self.assertIn('`edit`', local)
         self.assertNotIn('section 2', local)
 
-    def test_published_corrections_use_direct_save_for_editors_and_agent_issues_for_viewers(self):
+    def test_builders_can_file_published_corrections_for_owners(self):
         proposal = (PLUGIN / 'skills/metrics-generation/references/propose.md').read_text()
         routing = proposal.split('## 1. Choose the route', 1)[1].split('## 2.', 1)[0]
-        _, builder, consumer, *_ = routing.split('\n- ')[1:]
+        builder = routing.split('\n- ')[2]
         self.assertIn('published metric', builder)
         self.assertIn('can edit the metric', builder)
-        self.assertIn('../SKILL.md#save-this-machine-or-atlan', builder)
-        self.assertIn('cannot edit', consumer)
-        self.assertIn('section 2', consumer)
+        self.assertRegex(builder, r'(?s)ask to file for the owners, follow\s+section 2')
         self.assertIn('extension__eval__propose_metric_fix', proposal.split('## 2.', 1)[1].split('## 3.', 1)[0])
+
+    def test_builders_save_published_answer_corrections_before_asking_to_release(self):
+        proposal = (PLUGIN / 'skills/metrics-generation/references/propose.md').read_text()
+        routing = proposal.split('## 1. Choose the route', 1)[1].split('## 2.', 1)[0]
+        builder = ' '.join(routing.split('\n- ')[2].split())
+        self.assertIn('../SKILL.md#save-this-machine-or-atlan', builder)
+        self.assertIn('saving will not release', builder)
+        self.assertIn('`auto_release: false`', builder)
+        self.assertIn('Release <metric> version <N> in <workspace>?', builder)
+        self.assertIn('**Release it** and **Keep it unreleased**', builder)
+        self.assertRegex(builder, r'Only a yes permits `registry__release_artifact` .*verified `version_id`')
+
+    def test_viewers_take_published_answer_corrections_back_to_the_agent(self):
+        proposal = (PLUGIN / 'skills/metrics-generation/references/propose.md').read_text()
+        routing = proposal.split('## 1. Choose the route', 1)[1].split('## 2.', 1)[0]
+        choices, _, handoff = routing.partition('### Viewer handoff')
+        viewer = choices.split('\n- ')[3]
+        self.assertIn('cannot edit', viewer)
+        self.assertIn('#viewer-handoff', viewer)
+        self.assertNotIn('section 2', viewer)
+        handoff = ' '.join(handoff.split())
+        self.assertIn('tell the agent in that same session', handoff)
+        self.assertIn('hand-off note', handoff)
+        self.assertIn('`extension__eval__list_issues`', handoff)
+        self.assertIn('`owner_id`', handoff)
+        self.assertIn('Do not call any write tool', handoff)
+        self.assertNotIn('propose_metric_fix', handoff)
+
+    def test_accuracy_check_viewers_can_use_the_agent_session_or_a_note(self):
+        improve = (PLUGIN / 'skills/accuracy-check/references/improve.md').read_text()
+        viewer = improve.split('**Published metric in a workspace the person cannot edit, signed in:**', 1)[1]
+        viewer = ' '.join(viewer.split('## Test again', 1)[0].split())
+        self.assertIn("**Viewer handoff** in `metrics-generation`'s `propose` reference", viewer)
+        self.assertIn('tell the agent in that same session', viewer)
+        self.assertIn('hand-off note', viewer)
+        self.assertIn('only in this harness', viewer)
+        self.assertNotRegex(viewer, r'propose_metric_fix|preview and file|to file each')
 
     def test_no_helper_links_proposals_to_host_sessions(self):
         helper = PLUGIN / 'skills/analytics-build/scripts/analytics_eval.py'
