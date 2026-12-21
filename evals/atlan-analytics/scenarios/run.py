@@ -268,8 +268,8 @@ def codex_config(model: str, plugins: Path, project: Path) -> str:
     task-list check failed with nothing to grade (Codex final round, PR 270 at 1d64d777, 2026-12-03)."""
     return (f'model = "{model}"\nmodel_reasoning_effort = "medium"\n'
             f'[tools.update_plan]\nenabled = true\n'
-            f'[marketplaces.under-test]\nsource_type = "local"\nsource = "{plugins.parent}"\n'
-            f'[projects."{project}"]\ntrust_level = "trusted"\n')
+            f'[marketplaces.under-test]\nsource_type = "local"\nsource = {json.dumps(str(plugins.parent))}\n'
+            f'[projects.{json.dumps(str(project))}]\ntrust_level = "trusted"\n')
 
 
 def codex_home(out: Path, plugins: Path, model: str) -> dict:

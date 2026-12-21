@@ -65,7 +65,7 @@ def case_ids(r) -> set:
     folder = r.path / 'project' / '.atlan-analytics' / 'evals'
     ids = set()
     for f in list(folder.glob('sets/*.jsonl')) + list(folder.glob('*/eval/cases.jsonl')) if folder.is_dir() else []:
-        for line in f.read_text().splitlines():
+        for line in f.read_text(encoding='utf-8').splitlines():
             try:
                 row = json.loads(line)
             except ValueError:

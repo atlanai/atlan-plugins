@@ -81,12 +81,12 @@ def sources(r):
     for run in run_folders(r.path):
         engine = run / 'engine'
         try:
-            said = json.loads((engine / 'sql_descriptions.json').read_text()).get('descriptions') or {}
+            said = json.loads((engine / 'sql_descriptions.json').read_text(encoding='utf-8')).get('descriptions') or {}
         except (OSError, ValueError):
             said = {}
         for name in ('verified_queries.bi.json', 'verified_queries.history.json', 'verified_queries.json'):
             try:
-                objects = json.loads((engine / name).read_text()).get('objects') or []
+                objects = json.loads((engine / name).read_text(encoding='utf-8')).get('objects') or []
             except (OSError, ValueError):
                 continue
             for o in objects:
@@ -261,7 +261,7 @@ def described(r):
     out = set()
     for run in run_folders(r.path):
         try:
-            found = json.loads((run / 'context' / 'metrics.json').read_text())
+            found = json.loads((run / 'context' / 'metrics.json').read_text(encoding='utf-8'))
         except (OSError, ValueError):
             continue
         for m in found if isinstance(found, list) else (found or {}).get('metrics') or []:
