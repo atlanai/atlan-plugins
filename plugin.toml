@@ -13,7 +13,7 @@
 # serves the same `atlan` server, so installing both collapses to one server instead of two.
 name = "atlanai"
 display_name = "Atlan Trident"
-# Bump on every release: Claude Code holds users on the version they installed.
+# The release workflow sets this version after merge. Claude Code holds users on the version they installed.
 version = "0.5.71"
 description = "Your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key."
 short_description = "Skills, agents and tools"
@@ -106,7 +106,7 @@ default_prompts = [
 # Add-ons: a workload built on Atlan Trident, as its own plugin under plugins/<name>/ in this
 # marketplace. It depends on this plugin and declares no MCP server, so it reaches Atlan through
 # this plugin's connection. Its skills, commands and agents are written in its folder; the app
-# behind the workload pins this repository. Bump an add-on's version on every release of it.
+# behind the workload pins this repository. The release workflow sets each add-on's version.
 [[addons]]
 name = "analytics-agent"
 # The folder keeps its first name, so the directory submission for plugins/atlanai-analytics continues.
@@ -183,9 +183,8 @@ changed.
 
 - **Readable source.** The full, unminified source is in this repository at
   [`python/analytics-engine/`](https://github.com/atlanai/atlan-plugins/tree/main/python/analytics-engine),
-  tagged `analytics-engine-v<version>` for each release. The wheel and sdist on PyPI are built
-  from that tag by GitHub Actions with trusted publishing and build attestations; no person
-  uploads them.
+  tagged `analytics-engine-v<version>` for each release. GitHub Actions builds the wheel and sdist from reviewed
+  source and publishes them to PyPI with trusted publishing and build attestations.
 - **Pinned.** `pyproject.toml` pins the exact version and `uv.lock` pins its hash, which `uv`
   checks when setup downloads the package. The plugin then runs it from `uv`'s cache with the
   lock frozen, offline and with source builds turned off. Before each metrics step, the worker
@@ -311,7 +310,7 @@ claude_only = true
 # as its own plugin under plugins/<name>/. Only Claude Code loads a hooks module, so a mod is listed
 # in the Claude marketplace alone and needs no Codex or Cursor manifest. It depends on the core and
 # declares no MCP server. Its hooks module, tests and README are written in its folder; the build
-# writes its manifest from here. Bump a mod's version on every release of it. A mod keeps its
+# writes its manifest from here. The release workflow sets the version. A mod keeps its
 # session state in its hooks module: `$.state` needs a `types` contract in plugin.json, which the
 # desktop app does not read (tools/lint.py refuses it).
 [[mods]]

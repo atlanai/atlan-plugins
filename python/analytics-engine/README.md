@@ -15,8 +15,8 @@ compiler's rule tables and regression corpus.
 
 ## Releases
 
-Each release is built from the tag `analytics-engine-v<version>` in this repository by GitHub
-Actions, with trusted publishing and build attestations. A version is never re-uploaded: a fix is
-a new version, and the plugin moves its pin and lock to it.
+After CI passes on main, GitHub Actions builds the engine and publishes the same distributions to
+TestPyPI and PyPI with trusted publishing and build attestations. The release workflow checks the
+plugin's lock against the built wheel and tags the signed release commit `analytics-engine-v<version>`.
 
 Licensed under [Apache-2.0](LICENSE).

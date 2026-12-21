@@ -310,18 +310,46 @@ so it installs beside production's. So:
 
 ## Releasing
 
-1. Bump `[plugin] version` in `plugin.toml` (SemVer; Claude Code keeps users on the version they
-   installed until it changes) and run `make build`. An add-on has its own `version` under
-   `[[addons]]`, and a mod under `[[mods]]`; bump it when its content or manifest changes.
-2. Say what changes for users in the pull request's description; there is no changelog file.
-3. Merge to `main`. The `Release tags` workflow tags each released plugin
-   `<name>--v<version>` (`atlanai--v0.3.0`, `analytics-agent--v1.2.0`) from its
-   `.claude-plugin/plugin.json`, so a dependency with a version range resolves in Claude Code.
-   gateway's `release sync` workflow opens the pull request that moves its vendored
-   copy of `atlanai` within the hour.
-   The repository is its own marketplace for every tool, so users get the new version on their
-   tool's next marketplace refresh. Directory listings (Claude, Codex, Cursor)
-   are pinned to a commit and move only when the listing is updated.
+After a push to `main` passes CI, the release workflow compares each plugin and the analytics
+engine with its latest tag. It releases a component's current version the first time. After
+that, a change gets a patch. For a minor release, add the label `release: minor` to the pull
+request before merge. For a major release, edit the component's version to the next major
+in a reviewed pull request. Run `make build` for a plugin major. Say what changes for users
+in the pull request's description. CI lists what merging the pull request releases in the
+summary of its `check` job.
+
+### Choosing patch, minor or major
+
+| Level | When | What to do | Examples |
+|---|---|---|---|
+| Patch | Anything else a user can get: a fix, wording, a prompt or skill text change, an internal refactor, a dependency pin | Nothing. Every merged change that touches a plugin or the engine gets one. | A clearer setup message; a fixed metric query; a skill description that routes better |
+| Minor | Something new a user can notice and use, while everything that worked keeps working | Add the label `release: minor` before merge. A label added after merge does not count. | A new skill or command; a new connector; a new setup option; a new engine function the plugin starts using |
+| Major | A change that breaks what an existing user or caller relies on | Edit the version to the next major (`1.4.2` to `2.0.0`) in the pull request, run `make build`, and say what breaks in the description. CI refuses any other hand-edited version. | A skill, command or plugin removed or renamed; a project that needs setup run again; a host or Python version dropped; an engine function the released plugin calls removed or changed |
+
+A change to tests, evals, tools, docs or CI alone touches no plugin and releases nothing. When
+a pull request is between two levels, take the lower one: a minor can follow, a wrongly
+claimed major cannot be taken back. A label applies to every plugin the pull request touches;
+split the pull request if only one of them should get the minor.
+
+The same workflow builds the engine once and publishes it to TestPyPI and PyPI after each
+environment's reviewers approve. It skips versions already uploaded to either index, updates
+the Analytics Agent's pin and lock, and checks the wheel hash. If the engine changes on main
+after publication, the run stops before committing. The next release picks a free version.
+For other intervening changes, the workflow plans again before retrying its signed commit.
+An engine change that arrives during a plugin-only release goes through the next run's build.
+
+The release App commits versions and generated manifests to `main`. The workflow tags that
+commit `<name>--v<version>` for each released plugin, so a dependency with a version range
+resolves in Claude Code, and `analytics-engine-v<version>` for an engine release. The gateway's
+`release sync` workflow opens the pull request that moves its vendored copy of `atlanai` within
+the hour. Marketplace installs get the release at their next refresh. Directory listings
+(Claude, Codex, Cursor) move when their pinned commit is updated.
+
+An organization admin installs a GitHub App on this repository with contents write as its only
+write permission. Set the repository variable `RELEASE_APP_ID` and secret
+`RELEASE_APP_PRIVATE_KEY`. Give only that App bypass on the `main protection` ruleset.
+Configure reviewers for `testpypi-release` and `pypi-release`. On each index, configure the
+trusted publisher for this repository, `release.yml` and the corresponding environment.
 
 Before a release that changes install or sign-in, install from a clean profile in each tool
 and run the first prompt in the README.

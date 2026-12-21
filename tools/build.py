@@ -437,9 +437,7 @@ def plugin_assets(source: dict) -> dict[str, str]:
 
 
 def latest_manifest_url(source: dict) -> str:
-    """The core's Agent Plugins manifest on the repository's main branch: merging to main is the
-    release (AGENTS.md, Releasing), so its `version` is the latest released one. The hooks read it
-    to say when an install is behind."""
+    """The hooks read the core's manifest on main, where the release workflow writes its version."""
     repository = source["plugin"]["repository"].rstrip("/")
     prefix = "https://github.com/"
     if not repository.startswith(prefix):

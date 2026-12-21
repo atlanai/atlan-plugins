@@ -61,10 +61,16 @@ class AnalyticsLock(unittest.TestCase):
             name = package['name']
             self.assertNotIn(name, {'pip', 'setuptools', 'hatchling', 'wheel'})
             self.assertIn((name, package['version']), constraints)
-            self.assertEqual(package['source'], {'registry': 'https://pypi.org/simple'})
+            pending = name == 'atlan-analytics-engine' and not subprocess.check_output(
+                ['git', 'tag', '-l', 'analytics-engine-v' + package['version']], cwd=PLUGIN, text=True).strip()
+            if not pending:
+                self.assertEqual(package['source'], {'registry': 'https://pypi.org/simple'})
             self.assertTrue(package['wheels'], name)
             for item in package['wheels']:
-                self.assertRegex(item['url'], r'^https://files\.pythonhosted\.org/packages/.*\.whl$')
+                if pending:
+                    self.assertTrue(item['url'].endswith('.whl'), name)
+                else:
+                    self.assertRegex(item['url'], r'^https://files\.pythonhosted\.org/packages/.*\.whl$')
                 self.assertRegex(item['hash'], r'^sha256:[0-9a-f]{64}$')
 
     def test_no_other_installers_or_examples_in_shipped_files(self):

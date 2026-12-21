@@ -119,9 +119,8 @@ changed.
 
 - **Readable source.** The full, unminified source is in this repository at
   [`python/analytics-engine/`](https://github.com/atlanai/atlan-plugins/tree/main/python/analytics-engine),
-  tagged `analytics-engine-v<version>` for each release. The wheel and sdist on PyPI are built
-  from that tag by GitHub Actions with trusted publishing and build attestations; no person
-  uploads them.
+  tagged `analytics-engine-v<version>` for each release. GitHub Actions builds the wheel and sdist from reviewed
+  source and publishes them to PyPI with trusted publishing and build attestations.
 - **Pinned.** `pyproject.toml` pins the exact version and `uv.lock` pins its hash, which `uv`
   checks when setup downloads the package. The plugin then runs it from `uv`'s cache with the
   lock frozen, offline and with source builds turned off. Before each metrics step, the worker

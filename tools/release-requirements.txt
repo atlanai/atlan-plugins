@@ -1,0 +1,4 @@
+# The lock tool for the release workflow, installed with --require-hashes on GitHub's Linux x86-64 runner.
+# uv 0.9.7 (2025-10-30), the version the analytics lock was made with.
+uv==0.9.7 \
+    --hash=sha256:8cf6bc2482d1293cc630f66b862b494c09acda9b7faff7307ef52667a2b3ad49
