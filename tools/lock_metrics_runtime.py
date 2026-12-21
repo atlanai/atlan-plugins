@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refresh the Analytics Agent lock after the project and CI pins have been reviewed."""
 import argparse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import re
 import subprocess
@@ -20,6 +20,16 @@ def versions(project):
 OWN_PACKAGES = {'atlan-analytics-engine'}
 
 
+def cutoff(value):
+    """A date, or a timestamp such as the one uv.lock records, kept as given."""
+    if 'T' in value:
+        moment = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return value, moment.date()
+    return value, date.fromisoformat(value)
+
+
 def own_package_cutoff(value):
     package, _, day = value.partition('=')
     if package not in OWN_PACKAGES:
@@ -29,16 +39,18 @@ def own_package_cutoff(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--exclude-newer', type=date.fromisoformat, required=True, metavar='YYYY-MM-DD')
+    parser.add_argument('--exclude-newer', type=cutoff, required=True, metavar='YYYY-MM-DD or timestamp')
     # Our own package, published from reviewed main, can be locked before it is seven days old.
     parser.add_argument('--exclude-newer-package', action='append', default=[], metavar='PACKAGE=YYYY-MM-DD',
                         type=own_package_cutoff)
     args = parser.parse_args()
-    cutoff = args.exclude_newer
-    if cutoff > date.today() - timedelta(days=7):
+    given, day = args.exclude_newer
+    if day > date.today() - timedelta(days=7):
         parser.error('Choose a cutoff at least seven days ago.')
-    cutoffs = ['--exclude-newer', cutoff.isoformat()]
-    for package, day in args.exclude_newer_package:
+    cutoffs = ['--exclude-newer', given]
+    # Our own package is pinned to a version just published from reviewed main, newer than any cutoff.
+    exempt = dict(args.exclude_newer_package) or {name: date.today() for name in OWN_PACKAGES}
+    for package, day in exempt.items():
         cutoffs += ['--exclude-newer-package', f'{package}={day.isoformat()}']
     # Only the constraints of packages already in the project should participate.
     # Keep temporary resolution settings out of the shipped manifest.

@@ -337,6 +337,9 @@ the Analytics Agent's pin and lock, and checks the wheel hash. If the engine cha
 after publication, the run stops before committing. The next release picks a free version.
 For other intervening changes, the workflow plans again before retrying its signed commit.
 An engine change that arrives during a plugin-only release goes through the next run's build.
+Until the engine's release commit lands, main pins the engine version before the change. When
+plugin code needs a new engine function, merge the engine change first and the plugin change
+after its release, so an install from main never pairs new plugin code with the old engine.
 
 The release App commits versions and generated manifests to `main`. The workflow tags that
 commit `<name>--v<version>` for each released plugin, so a dependency with a version range
@@ -344,6 +347,9 @@ resolves in Claude Code, and `analytics-engine-v<version>` for an engine release
 `release sync` workflow opens the pull request that moves its vendored copy of `atlanai` within
 the hour. Marketplace installs get the release at their next refresh. Directory listings
 (Claude, Codex, Cursor) move when their pinned commit is updated.
+
+Set all of this up before the first merge that changes the engine: until a release publishes it,
+`uv.lock` takes the engine from a local stand-in index, and setup from main cannot download it.
 
 An organization admin installs a GitHub App on this repository with contents write as its only
 write permission. Set the repository variable `RELEASE_APP_ID` and secret

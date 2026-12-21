@@ -274,6 +274,14 @@ class History(unittest.TestCase):
         plan = release.make_plan('HEAD', git=self.git, gh=self.api, indexes=set, labels=False)
         self.assertEqual([r['name'] for r in plan['releases']], ['atlanai'])
 
+    def test_release_relocks_with_the_cutoff_the_reviewed_lock_records(self):
+        # A contributor may lock with a cutoff up to seven days old; a release on the same day keeps it.
+        self.write(PLUGIN + 'uv.lock', 'version = 1\n[options]\nexclude-newer = "2026-01-02T18:30:00Z"\n')
+        rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
+        run = Mock()
+        release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 9))
+        self.assertEqual(run.call_args_list[0].args[0][2:4], ['--exclude-newer', '2026-01-02T18:30:00Z'])
+
     def test_lock_waits_for_a_just_published_engine(self):
         rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
         failures = [subprocess.CalledProcessError(1, 'uv lock')] * 2

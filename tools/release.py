@@ -235,8 +235,12 @@ def apply(plan, root=Path('.'), run=subprocess.run, engine_only=False, today=Non
                 raise ValueError(f'Expected one engine pin in {path}')
             target.write_bytes(data)
         today = today or date.today()
-        lock = [sys.executable, 'tools/lock_metrics_runtime.py', '--exclude-newer',
-                str(today - timedelta(days=8)), '--exclude-newer-package', f'{PACKAGE}={today}']
+        # The reviewed lock's own cutoff: a contributor may choose one up to seven days old.
+        recorded = root / ADDON / 'uv.lock'
+        cutoff = (tomllib.loads(recorded.read_text(encoding='utf-8')).get('options', {}).get('exclude-newer')
+                  if recorded.is_file() else None) or str(today - timedelta(days=8))
+        lock = [sys.executable, 'tools/lock_metrics_runtime.py', '--exclude-newer', cutoff,
+                '--exclude-newer-package', f'{PACKAGE}={today}']
         for attempt in range(1, LOCK_ATTEMPTS + 1):
             try:
                 run(lock, cwd=root, check=True)

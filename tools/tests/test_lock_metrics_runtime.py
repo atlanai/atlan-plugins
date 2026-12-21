@@ -1,6 +1,6 @@
 """The lock refresh keeps its cutoffs on both passes and lets only our own package skip them."""
 from contextlib import redirect_stderr
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import io
 from pathlib import Path
 import sys
@@ -27,11 +27,11 @@ class LockRefresh(unittest.TestCase):
         self.enterContext(mock.patch.object(tool, 'PINS', pins))
         self.cutoff = (date.today() - timedelta(days=8)).isoformat()
 
-    def lock(self, *extra):
+    def lock(self, *extra, cutoff=None):
         def run(argv, cwd, check):
             (Path(cwd) / 'uv.lock').write_text(LOCK)
         with mock.patch.object(tool.subprocess, 'run', side_effect=run) as uv, \
-                mock.patch.object(sys, 'argv', ['lock', '--exclude-newer', self.cutoff, *extra]):
+                mock.patch.object(sys, 'argv', ['lock', '--exclude-newer', cutoff or self.cutoff, *extra]):
             tool.main()
         return [call.args[0] for call in uv.call_args_list]
 
@@ -50,6 +50,23 @@ class LockRefresh(unittest.TestCase):
         self.assertEqual(refused.exception.code, 2)
         self.assertIn('only atlan-analytics-engine may skip the seven-day cutoff', error.getvalue())
         self.assertFalse((self.plugin / 'uv.lock').exists())
+
+    def test_our_own_package_skips_the_cutoff_without_being_named(self):
+        # Right after a release, its exact pin is newer than any cutoff a contributor may choose.
+        for argv in self.lock():
+            self.assertEqual(argv[-4:], ['--exclude-newer', self.cutoff, '--exclude-newer-package',
+                                         f'atlan-analytics-engine={date.today()}'])
+
+    def test_a_cutoff_recorded_as_a_timestamp_is_kept_as_it_is(self):
+        recorded = (datetime.now(timezone.utc) - timedelta(days=8)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        for argv in self.lock(cutoff=recorded):
+            self.assertEqual(argv[argv.index('--exclude-newer') + 1], recorded)
+
+    def test_a_timestamp_inside_the_seven_days_is_refused(self):
+        recent = (datetime.now(timezone.utc) - timedelta(days=6)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        with redirect_stderr(io.StringIO()) as error, self.assertRaises(SystemExit):
+            self.lock(cutoff=recent)
+        self.assertIn('at least seven days ago', error.getvalue())
 
 
 if __name__ == '__main__':
