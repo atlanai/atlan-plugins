@@ -1067,12 +1067,12 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         old = os.environ.get('CLAUDE_CONFIG_DIR')
         self.addCleanup(lambda: os.environ.__setitem__('CLAUDE_CONFIG_DIR', old) if old else os.environ.pop('CLAUDE_CONFIG_DIR', None))
-        self.spec = yaml.safe_load(SCENARIO.read_text())
+        self.spec = yaml.safe_load(SCENARIO.read_text(encoding='utf-8'))
 
     def rows(self, name, evidence, check=None):
         """The scenario with the case's check switched on and the case's host, graded on a run built from its evidence."""
         spec = copy.deepcopy(self.spec) if 'scenario' not in evidence else \
-            yaml.safe_load((SCENARIOS / evidence['scenario'] / 'scenario.yaml').read_text())
+            yaml.safe_load((SCENARIOS / evidence['scenario'] / 'scenario.yaml').read_text(encoding='utf-8'))
         spec['setup'].update(evidence.get('setup', {}))
         for n, words in evidence.get('typed', {}).items():   # a pick the case types instead, at the same card
             spec['steps'][n - 1] = {'say': words, 'expect': spec['steps'][n - 1]['expect']}
@@ -1405,7 +1405,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         """A Codex run of the improve loop up to its score (turn 8): a preamble, a progress line, ACC result, then the
         message that holds the card, each its own agent message, as Codex's events give them; `before_after`: the block
         `analytics_eval.py before-after` hands over (`show_first`) before the score."""
-        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text(encoding='utf-8'))
         run = Path(self.tmp.name) / 'codex-score' / 'run'
         run.mkdir(parents=True)
         (run / 'host.json').write_text(json.dumps({'host': 'codex', 'question_tool': False}))
@@ -1468,7 +1468,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
         """Constructed from the Codex improve loop at 4abe142f (2026-12-04), turn 8, with made-up values: ACC result
         writes its output to <ev>/result.json and the score card is composed with `question get demo.check.score
         --options <ev>/result.json`; `printed`: that result carries the card's text (`print`), else only the file has it."""
-        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text(encoding='utf-8'))
         run = Path(self.tmp.name) / f'codex-file-{printed}-{len(card_message)}' / 'run'
         ev = '.atlan-analytics/evals/run_0001'
         (run / 'project' / ev).mkdir(parents=True)
@@ -1622,7 +1622,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
     def test_a_number_in_a_metrics_description_on_the_page_is_no_value(self):
         # Codex round on 4b03001d (2026-12-07): the page showed a metric's description, "a fraction, not a percentage
         # multiplied by 100", and its 100 was read as a number no query returned. A number typed in still fails.
-        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text(encoding='utf-8'))
         at = next(n for n, s in enumerate(spec['steps'], 1) if str(s.get('select', '')).endswith('.dashboard'))
         kept = json.dumps({'command': 'dashboard-page', 'columns': ['value'], 'rows': [[45210.0]]}) + '\n'
         metrics = json.dumps([{'name': 'waste_rate', 'description': 'A fraction, not a percentage multiplied by 100.'}])
@@ -1639,7 +1639,7 @@ class EveryCheckFailsOnWhatItGuards(unittest.TestCase):
     def dashboard_rows(self, name, page, kept, check='dashboard-from-metrics'):
         """The Fixit scenario at its dashboard step, built by the dashboard tool: the page in the working folder, and the
         rows the run's helper kept."""
-        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text(encoding='utf-8'))
         at = next(n for n, s in enumerate(spec['steps'], 1) if str(s.get('select', '')).endswith('.dashboard'))
         return self.rows(name, {'reconstructed': True, 'scenario': 'demo-fixit-history-dashboard-check-no-improve', 'turn': at,
                                 'files': {'job-dashboard.html': page, '.atlan-analytics/run_test/run.json': '{}',
@@ -1770,11 +1770,11 @@ class TheCatalogIsTheOneList(unittest.TestCase):
 
     def test_the_readme_shows_the_catalog(self):
         from grader.catalog import markdown
-        self.assertIn(markdown(), (SCENARIOS / 'README.md').read_text(), 'README.md: paste grade.py --catalog')
+        self.assertIn(markdown(), (SCENARIOS / 'README.md').read_text(encoding='utf-8'), 'README.md: paste grade.py --catalog')
 
     def test_a_scenario_names_every_check_and_only_known_limits(self):
         from grader.catalog import plan
-        spec = yaml.safe_load(SCENARIO.read_text())
+        spec = yaml.safe_load(SCENARIO.read_text(encoding='utf-8'))
         self.assertEqual(plan(spec)['skip']['dashboard-from-metrics'][:16], 'no dashboard ste')
         self.assertEqual(plan(spec)['run']['cost-within-limits']['minutes'], 15)
         c = spec['checks']
@@ -1797,7 +1797,7 @@ class TestedIsAYesToASet(unittest.TestCase):
         # questions on the card that asks which set, or Test on a written set's card; not on the pick of the check. A
         # run that writes new questions and skips them scores nothing, so first-score-below-full does not apply.
         from grader.expect import expand
-        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text(encoding='utf-8'))
         self.assertTrue(expand(spec, ROOT / 'plugins')['outcome']['tested'])
         at = next(i for i, s in enumerate(spec['steps']) if s.get('select') == 'demo.check.pick_set.existing')
         spec['steps'] = spec['steps'][:at] + [{'select': 'demo.check.pick_set.new', 'expect': 'demo.check.run_set'}]
@@ -1812,7 +1812,7 @@ class TestedIsAYesToASet(unittest.TestCase):
         # first score kept, then done; the improve loop covers the fix. Its first score is graded in the owner's bands.
         from grader.catalog import plan
         from grader.expect import expand
-        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-history-dashboard-check-no-improve' / 'scenario.yaml').read_text(encoding='utf-8'))
         tail = [(s.get('select'), s['expect']) for s in spec['steps'][-3:]]
         self.assertEqual(tail, [('demo.check.pick_set.existing', 'demo.check.score'),
                                 ('demo.check.score.keep', 'demo.check.after_score'),
@@ -1829,7 +1829,7 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
 
     def test_a_select_on_a_composed_card_sends_the_label_it_shows(self):
         from grader.expect import live_labels, shipped
-        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text(encoding='utf-8'))
         ship = shipped(spec, ROOT / 'plugins')
         fixes = [{'label': 'Fix 1: Fee Take Rate (Recommended)'}, {'label': 'Fix 2: Gross Sales'}, {'label': 'Keep the score'}]
         self.assertEqual(live_labels(ship, 'demo.check.pick_fixes.fix', fixes), 'Fix 1: Fee Take Rate (Recommended)')
@@ -1851,7 +1851,7 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
 
     def test_the_improve_loop_picks_one_fix_and_ends_higher_than_it_began(self):
         # The owner's journey (2026-12-07): score with misses, one fix, test again, a higher score with misses left, keep
-        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text())
+        spec = yaml.safe_load((SCENARIOS / 'demo-fixit-input-agent-only-improve-loop' / 'scenario.yaml').read_text(encoding='utf-8'))
         at = next(i for i, s in enumerate(spec['steps']) if str(s.get('select', '')).startswith('demo.check.pick_fixes.'))
         pick, after = spec['steps'][at], spec['steps'][at + 1]
         self.assertEqual((pick['select'], pick.get('every'), pick['expect']), ('demo.check.pick_fixes.fix', None, 'demo.check.score'))
@@ -1866,14 +1866,14 @@ class TheRunnerAnswersTheCardAsked(unittest.TestCase):
         from grader.catalog import plan
         from grader.expect import expand
         for path in SCENARIOS.glob('*/scenario.yaml'):
-            spec = yaml.safe_load(path.read_text())
+            spec = yaml.safe_load(path.read_text(encoding='utf-8'))
             with self.subTest(scenario=path.parent.name):
                 plan(spec)
                 self.assertEqual(len(expand(spec, ROOT / 'plugins')['turns']), len(spec['steps']))
 
     def test_every_seed_is_a_folder_beside_its_scenario(self):
         for path in SCENARIOS.glob('*/scenario.yaml'):
-            seed = yaml.safe_load(path.read_text())['setup'].get('seed')
+            seed = yaml.safe_load(path.read_text(encoding='utf-8'))['setup'].get('seed')
             if seed:
                 self.assertTrue((path.parent / seed).is_dir(), path.parent.name)
 
@@ -1896,12 +1896,12 @@ class EachArmIsLabelledFromItsOwnPlugins(unittest.TestCase):
         import shutil
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.spec = yaml.safe_load(SCENARIO.read_text())
+        self.spec = yaml.safe_load(SCENARIO.read_text(encoding='utf-8'))
         skill = ROOT / 'plugins' / 'atlanai-analytics' / 'skills' / self.spec['skill']
         self.arm = Path(tmp.name) / 'arm'
         mine = self.arm / 'atlanai-analytics' / 'skills' / self.spec['skill']
         shutil.copytree(skill / 'assets', mine / 'assets')
-        flow = json.loads((skill / 'flow.json').read_text())
+        flow = json.loads((skill / 'flow.json').read_text(encoding='utf-8'))
         self.select = next(s['select'] for s in self.spec['steps'] if 'select' in s and isinstance(s['select'], str)
                            and not s['select'].startswith('demo.setup.pick_demo'))
         qid, _, oid = self.select.rpartition('.')
@@ -1945,7 +1945,7 @@ class OptionsFollowTheJob(unittest.TestCase):
 
     def test_after_a_dashboard_the_question_offers_a_rule_change_not_another_dashboard(self):
         from grader.expect import expand
-        spec = yaml.safe_load(SCENARIO.read_text())
+        spec = yaml.safe_load(SCENARIO.read_text(encoding='utf-8'))
         spec['steps'][7:7] = [{'select': 'demo.ask.after_answer.dashboard', 'expect': 'demo.ask.after_answer'}]
         plan = expand(spec, ROOT / 'plugins')['turns']
         labels = lambda n: [o.split(':')[0] for o in plan[n]['expected']['options']]  # noqa: E731
