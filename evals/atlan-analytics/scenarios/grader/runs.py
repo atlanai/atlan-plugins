@@ -13,7 +13,7 @@ from pathlib import Path
 # The marks a chip opens with, read from the renderer that draws them (analytics-build's visuals.MARKS), so the
 # grader cannot miss a new one: a hard-coded copy lacked three.
 VISUALS = Path(__file__).resolve().parents[4] / 'plugins' / 'atlanai-analytics' / 'skills' / 'analytics-build' / 'scripts' / 'visuals.py'
-CHIPS = ''.join(sorted(set(re.findall(r"'\w+': '(.)'", re.search(r'MARKS = \{(.*?)\}', VISUALS.read_text(), re.S).group(1)))))
+CHIPS = ''.join(sorted(set(re.findall(r"'\w+': '(.)'", re.search(r'MARKS = \{(.*?)\}', VISUALS.read_text(encoding='utf-8'), re.S).group(1)))))
 SPACE = re.compile(r'\s+')
 
 
@@ -23,7 +23,7 @@ def norm(text: str) -> str:
 
 def json_of(path: Path):
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
 
@@ -125,7 +125,7 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
     for n, t in enumerate(out, 1):
         meta = json_of(run / f'turn{n}.json') or {}
         seconds = run / f'turn{n}.seconds'
-        t['wall'] = int(seconds.read_text()) if seconds.exists() else 0
+        t['wall'] = int(seconds.read_text(encoding='utf-8')) if seconds.exists() else 0
         # The turn's own time, as Claude Code reports it: a stall in the host before the turn starts is not the
         # plugin's (a resumed turn waited 902 s before its first row, then ran in 43 s).
         t['seconds'] = round(meta['duration_ms'] / 1000) if meta.get('duration_ms') else t['wall']
