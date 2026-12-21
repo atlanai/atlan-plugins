@@ -266,6 +266,14 @@ class History(unittest.TestCase):
         self.git('tag', 'atlanai--v0.5.72', self.commit())
         self.assertEqual(release.make_plan('HEAD', git=self.git, gh=self.api, indexes=set)['releases'], [])
 
+    def test_plan_without_an_engine_plans_the_plugins(self):
+        self.git('tag', 'atlanai-mods--v0.4.11')
+        (self.root / ENGINE / 'pyproject.toml').unlink()
+        self.write('plugins/atlanai/skill', 'changed')
+        self.commit()
+        plan = release.make_plan('HEAD', git=self.git, gh=self.api, indexes=set, labels=False)
+        self.assertEqual([r['name'] for r in plan['releases']], ['atlanai'])
+
     def test_lock_waits_for_a_just_published_engine(self):
         rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
         failures = [subprocess.CalledProcessError(1, 'uv lock')] * 2

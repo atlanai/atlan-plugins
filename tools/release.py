@@ -143,7 +143,7 @@ def make_plan(head, git=git_cmd, gh=gh_api, indexes=published_versions, previous
     plugins = components(tomllib.loads(git('show', f'{head}:plugin.toml')))
     analytics = next(name for name, (_, folder) in plugins.items() if folder == ADDON)
     # A plugin-only retry has no published wheel. Its commit leaves the engine tag for the next run.
-    if previous is None or held:
+    if (previous is None or held) and git('ls-tree', '--name-only', head, '--', ENGINE_PROJECT):
         project = tomllib.loads(git('show', f'{head}:{ENGINE_PROJECT}'))
         plugins[ENGINE] = (project['project']['version'], ENGINE_DIR)
     tags = git('tag', '-l').splitlines()
