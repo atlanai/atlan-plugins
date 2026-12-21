@@ -117,7 +117,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: atlanai/ai-registry-action@v1
+      - uses: atlan-oss/ai-registry-action@v1
         env:
           AIREG_TOKEN_ATLAN: ${{ secrets.AIREG_TOKEN_ATLAN }}
 
@@ -133,7 +133,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: atlanai/ai-registry-action@v1
+      - uses: atlan-oss/ai-registry-action@v1
         env:
           AIREG_TOKEN_ATLAN: ${{ secrets.AIREG_TOKEN_ATLAN }}
 ```
