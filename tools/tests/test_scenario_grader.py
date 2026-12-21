@@ -1035,7 +1035,7 @@ def build(spec: dict, evidence: dict, into: Path) -> Path:
         (projects / f'{sid}.jsonl').write_text('\n'.join(json.dumps(r) for r in rs) + '\n')
     for name, text in evidence.get('files', {}).items():   # files the step left in the working folder
         (run / 'project' / name).parent.mkdir(parents=True, exist_ok=True)
-        (run / 'project' / name).write_text(text)
+        (run / 'project' / name).write_text(text, encoding='utf-8')
     for variant, rate in evidence.get('evals', {}).items():   # a check's scores, as the harness records them
         summary = run / 'project' / '.atlan-analytics' / 'evals' / 'run_test' / 'hillclimb' / variant / 'summary.json'
         summary.parent.mkdir(parents=True, exist_ok=True)
