@@ -93,7 +93,7 @@ class ToolkitStartup(unittest.TestCase):
         args, kwargs = run.call_args
         self.assertEqual(args[0][1:3], ["python", "find"])
         for option in ("--system", "--no-project", "--no-config", "--offline",
-                       "--no-python-downloads", ">=3.11,<3.13"):
+                       "--no-python-downloads", ">=3.11,<3.14"):
             self.assertIn(option, args[0])
         self.assertEqual(kwargs["cwd"], PLUGIN)
         self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
@@ -101,7 +101,7 @@ class ToolkitStartup(unittest.TestCase):
         self.assertNotIn("PYTHONPATH", kwargs["env"])
 
     def test_no_compatible_python_or_uv_crash_gives_a_safe_fix(self):
-        for diagnostic, expected in (("no matching Python", "3.11 or 3.12"),
+        for diagnostic, expected in (("no matching Python", "3.12 or 3.13"),
                                      ("panicked at uv/src/main.rs", "uv crashed")):
             failed = subprocess.CompletedProcess([], 1, "", diagnostic + " private diagnostic")
             with self.subTest(diagnostic=diagnostic), \
@@ -125,17 +125,17 @@ class ToolkitStartup(unittest.TestCase):
         self.env["UV_PYTHON_INSTALL_DIR"] = str(self.root / "no interpreters")
         code, result = self.cli("python3", *START)
         self.assertEqual((code, result["status"]), (2, "blocked"))
-        self.assertIn("3.11 or 3.12", result["fix"])
+        self.assertIn("3.12 or 3.13", result["fix"])
         self.assertFalse((self.folder / ".atlan-analytics").exists())
         self.assertFalse((self.root / "no interpreters").exists())
 
     def test_stock_mac_and_uv_managed_python_with_no_other_interpreter_on_path(self):
         self.use_stock_mac_with_uv()
         found = subprocess.run(["uv", "python", "find", "--managed-python", "--no-project",
-                                "--no-config", "--offline", "--no-python-downloads", ">=3.11,<3.13"],
+                                "--no-config", "--offline", "--no-python-downloads", ">=3.11,<3.14"],
                                env=self.env, capture_output=True)
         if found.returncode:
-            self.skipTest("no managed Python 3.11 or 3.12 installed")
+            self.skipTest("no managed Python 3.11 to 3.13 installed")
         (self.folder / ".python-version").write_text("3.9")
         code, result = self.cli("python3", *START)
         # The managed interpreter is usable, but the empty cache cannot start the demo offline.

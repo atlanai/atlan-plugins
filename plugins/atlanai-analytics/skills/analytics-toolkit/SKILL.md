@@ -11,7 +11,7 @@ directory. Commands are `<noun> <verb>` on the job in the working folder (`--fol
 current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives their arguments. Every result names `toolkit`, the exact command to run the next one with: use it as written. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 
 - Start with the command above. If `python3` is incompatible, the toolkit uses `uv` on `PATH`
-  to find an existing Python 3.11 or 3.12 without downloading Python.
+  to find an existing Python 3.11, 3.12 or 3.13 without downloading Python.
 - If the shell or a helper reports missing `uv` or Python, stop immediately, even between
   cards. Tell the person which prerequisite is missing. Never search other locations,
   change `PATH`, install anything or retry with a binary outside `PATH`.

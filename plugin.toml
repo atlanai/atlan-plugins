@@ -206,7 +206,7 @@ queries, then table definitions. It tests each metric and saved query on your da
 your data, before you keep them on this machine or save them to share with your team.
 """
 needs = [
-  "**Local tools** are `python3` and `uv` on your `PATH`, with Python 3.11 or 3.12 already available to `uv`. The plugin never downloads Python.",
+  "**Local tools** are `python3` and `uv` on your `PATH`, with Python 3.11, 3.12 or 3.13 already available to `uv`. The plugin never downloads Python.",
   "**Before first use**, type `/analytics-agent:setup` in Claude Code or select `$setup` in Codex. [Guided setup](#package-setup) explains what your task needs and asks before downloading anything from PyPI. The demo needs no account.",
   "**For your own data** use a dashboard file, a warehouse your coding agent can reach (such as Snowflake or Databricks), or both. For a warehouse, you need read access to its tables and to past queries if you build from them.",
   "**To save for your team** sign in to Atlan through the `atlanai` plugin.",
@@ -289,7 +289,7 @@ troubleshooting = [
   ["The skills say the `atlanai` tools are missing", "Enable `atlanai` in your host's plugin settings. In Claude Code, run `/reload-plugins`."],
   ["Sign-in is needed or has expired", "In Claude Code: `/mcp`, pick `plugin:atlanai:atlan`, **Authenticate**. In Codex: `codex mcp login atlan`."],
   ["No warehouse is found", "The plugin asks to connect one: your coding agent's own connector, a vendor CLI where there is a shell, or the `atlanai` connection."],
-  ["Python or `uv` is missing", "Make sure your host can run `uv` and `python3` and that `uv` can find Python 3.11 or 3.12 ([uv's Python guide](https://docs.astral.sh/uv/guides/install-python/)). Then resume the job."],
+  ["Python or `uv` is missing", "Make sure your host can run `uv` and `python3` and that `uv` can find Python 3.11, 3.12 or 3.13 ([uv's Python guide](https://docs.astral.sh/uv/guides/install-python/)). Then resume the job."],
   ["A required package is missing", "Type `/analytics-agent:setup`, describe your task and review what is missing. Resume the same job when ready."],
   ["There is nowhere to save for your team", "Keep the work on this machine, or ask for access to an existing Atlan workspace. An admin makes new ones."],
 ]

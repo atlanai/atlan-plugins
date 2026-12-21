@@ -9,7 +9,7 @@ description = "The metrics engine and eval builder that the Analytics Agent plug
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.11,<3.14"
 authors = [{ name = "Atlan" }]
 # The plugin's pyproject.toml pins every dependency the engine imports. This package adds none.
 dependencies = []

@@ -27,7 +27,7 @@ EXTRAS = frozenset(FEATURES)
 _CWD = "ATLAN_ANALYTICS_CWD"
 _UV_HELP = "Analytics Agent needs uv on PATH. See https://docs.astral.sh/uv/getting-started/installation/ and retry."
 _PROJECT_HELP = "The Analytics Agent package is incomplete. Refresh the plugin before retrying."
-PYTHON_HELP = ("Make Python 3.11 or 3.12 available to uv. See https://docs.astral.sh/uv/guides/install-python/ "
+PYTHON_HELP = ("Make Python 3.11, 3.12 or 3.13 available to uv. See https://docs.astral.sh/uv/guides/install-python/ "
                "and retry.")
 LIBPQ_HELP = "PostgreSQL needs the system libpq library. Make it available and retry setup."
 
@@ -91,7 +91,7 @@ def installed_python() -> str:
     try:
         result = subprocess.run(
             [str(Path(uv).absolute()), "python", "find", "--system", "--no-project", "--no-config",
-             "--offline", "--no-python-downloads", ">=3.11,<3.13"],
+             "--offline", "--no-python-downloads", ">=3.11,<3.14"],
             cwd=ROOT, env=environment(), stdin=subprocess.DEVNULL, capture_output=True,
             text=True, errors="replace", timeout=10,
         )
@@ -274,7 +274,7 @@ def restore_cwd() -> None:
 FAILURES = {
     "runtime_start_failed": (
         "Analytics Agent could not start its locked tools. "
-        "Check that uv can find Python 3.11 or 3.12, then retry."
+        "Check that uv can find Python 3.11, 3.12 or 3.13, then retry."
     ),
     "runtime_uv_crash": (
         "uv crashed while starting the Analytics Agent tools. "

@@ -1089,7 +1089,7 @@ def main():
     visual = sub.add_parser('visual', help="A moment of the run: its chip or mini card for the chat; connect opens the side page")
     visual.add_argument('kind', choices=visuals.KINDS + ('next',), help='A moment, or `next` for the next one the run has reached')
     # No `choices` on a list: Python 3.10 and 3.11 check its empty default against them and refuse every single moment
-    # ("invalid choice: []"), and the build's Python is 3.11 or 3.12. Each moment named is checked after parsing.
+    # ("invalid choice: []"), and the build's Python can be 3.11. Each moment named is checked after parsing.
     visual.add_argument('also', nargs='*', metavar='kind',
                         help='More moments drawn in the same call, in order (the build card, then the checks chip), each '
                              'printed whole under its own heading, so no script ever has to split them')

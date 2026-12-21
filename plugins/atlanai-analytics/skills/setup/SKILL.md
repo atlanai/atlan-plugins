@@ -62,7 +62,7 @@ and the offline check in this turn.
 Use `python3 "<skill-dir>/scripts/prepare.py"` in this skill's directory through normal
 host permissions. On Windows use `py -3.12`, `py -3.11` or the available `python` of that
 version in place of `python3`. Run each command separately. If the launcher, `uv` or
-Python 3.11 or 3.12 for uv is missing, name the missing prerequisite and stop. Never
+Python 3.11, 3.12 or 3.13 for uv is missing, name the missing prerequisite and stop. Never
 search other locations, change `PATH` or install tools.
 
 For a status request run `python3 "<skill-dir>/scripts/prepare.py" --status` and report

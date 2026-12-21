@@ -30,6 +30,8 @@
 # Security update 2026-11-22 (cutoff 2026-11-15T00:00Z), every other line unchanged: the same
 # command with -P for the opentelemetry packages, after moving their pins. Fixes
 # GHSA-mf5v-w3w3-f6cg (a ReDoS) in opentelemetry-api 1.45.2.
+# Python 3.13 added 2026-12-21, every line unchanged: each pinned version has wheels for
+# Python 3.11 to 3.13 on Linux, macOS and Windows, and the lock resolves each one to the same version.
 # The engine package 2026-12-16: atlan-analytics-engine is built from python/analytics-engine in
 # this repository and pinned exactly; it declares no dependencies of its own.
 annotated-types==0.8.0

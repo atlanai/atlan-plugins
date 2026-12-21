@@ -26,5 +26,5 @@ if __name__ == '__main__':
     result = run_probe('import duckdb, metrics_agent, pytest', features=('duckdb', 'databricks', 'snowflake', 'powerbi'),
                        conformance=True)
     if result.returncode:
-        raise SystemExit('Could not prepare the locked metrics test packages. Check uv, Python 3.11 or 3.12 '
+        raise SystemExit('Could not prepare the locked metrics test packages. Check uv, Python 3.11 to 3.13 '
                          'and access to the required wheels.')

@@ -32,7 +32,7 @@ class AnalyticsLock(unittest.TestCase):
         self.assertEqual(set(self.manifest), {'project'})
         project = self.manifest['project']
         self.assertNotIn('dynamic', project)
-        self.assertEqual(project['requires-python'], '>=3.11,<3.13')
+        self.assertEqual(project['requires-python'], '>=3.11,<3.14')
         for name in ('.venv', '.python-version', 'setup.py', 'uv.toml', 'requirements.txt', 'Dockerfile'):
             self.assertEqual(list(PLUGIN.rglob(name)), [])
         self.assertEqual([p['name'] for p in self.packages if p['source'] == {'virtual': '.'}], [project['name']])

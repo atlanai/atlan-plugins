@@ -44,7 +44,7 @@ The worker and its child stages use the same isolated Python interpreter.
 
 The plugin root contains `pyproject.toml` and `uv.lock`. Setup records the selected features,
 the locked wheel hash and the hashes of the retained engine files. Each invocation checks the
-receipt and uses local Python 3.11 or 3.12 with `uv`. The worker checks the installed Python
+receipt and uses local Python 3.11, 3.12 or 3.13 with `uv`. The worker checks the installed Python
 files against the wheel's RECORD hashes. The first invocation may
 download locked wheels. The cache survives invocations, while the interpreter path does not.
 An existing run with a different digest requires migration. A new demo can use a separate
@@ -117,7 +117,7 @@ The ported engine test suite and its generated fixtures are omitted from this re
 Plugin-level regression tests and runtime acceptance remain in tools/tests. Maintain those
 checks with behavior changes; the source plugs and their common socket contracts remain intact.
 
-Python 3.11 and 3.12 on macOS/Linux are supported by the current runtime. Live model behavior
+Python 3.11 to 3.13 on macOS/Linux are supported by the current runtime. Live model behavior
 evals and external warehouse checks are separate from the offline suite. Never use eval gold
 as metric-generation context.
 

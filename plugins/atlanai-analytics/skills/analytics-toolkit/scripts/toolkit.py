@@ -167,8 +167,8 @@ def main(argv=None):
                 raise FlowError('metrics edit takes --run-dir and a request file, or --evals <eval folder> --fix <n>.')
             return edit(args.run_dir, args.request, f, args.evals, args.misses, args.fix, TOOLKIT)
         if cmd == ('job', 'start'):
-            # Newer interpreters can run the toolkit, but the frozen project needs 3.11 or 3.12.
-            if sys.version_info >= (3, 13):
+            # Newer interpreters can run the toolkit, but the frozen project needs 3.11 to 3.13.
+            if sys.version_info >= (3, 14):
                 try:
                     locked_runtime.installed_python()
                 except ValueError as error:
