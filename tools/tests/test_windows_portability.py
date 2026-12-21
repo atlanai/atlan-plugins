@@ -254,6 +254,30 @@ class WindowsOutput(unittest.TestCase):
         result = json.loads(done.stdout.decode('utf-8'))
         self.assertEqual((result['code'], result['chip']), (0, self.MARK), result)
 
+    def test_on_windows_the_toolkit_restarts_once_in_utf8_mode(self):
+        # Without UTF-8 mode its own reads of the helpers' output decode with the code page (blind review of PR 357).
+        sys.path.insert(0, str(self.SCRIPTS / 'analytics-toolkit/scripts'))
+        import toolkit
+        argv = ['py', '-B', 'toolkit.py', 'job', 'state']
+        self.assertEqual(toolkit.utf8_restart('nt', 0, argv), [sys.executable, '-X', 'utf8', '-B', 'toolkit.py', 'job', 'state'])
+        self.assertIsNone(toolkit.utf8_restart('nt', 1, argv))
+        self.assertIsNone(toolkit.utf8_restart('posix', 0, argv))
+
+    def test_the_helpers_the_toolkit_runs_are_in_utf8_mode(self):
+        program = (
+            'import sys\n'
+            f'sys.path.insert(0, {str(self.SCRIPTS / "analytics-toolkit/scripts")!r})\n'
+            'import toolkit\n'
+            'from kit import job\n'
+            'def add(folder, sample):\n    done = job.call(["-c", "import sys; print(sys.flags.utf8_mode)"])\n'
+            '    return {"status": "ok", "mode": done.stdout.strip()}\n'
+            'toolkit.add_sample = add\n'
+            'sys.exit(toolkit.main(["--folder", ".", "source", "add", "--sample", "yard"]))\n')
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, '-c', program], cwd=folder, capture_output=True,
+                                  env={**os.environ, 'ATLAN_PLUGIN_TELEMETRY': '0'})
+        self.assertEqual(json.loads(done.stdout.decode('utf-8'))['mode'], '1')
+
     def test_side_page_cannot_tell_its_server_on_windows_even_with_a_ps_on_the_path(self):
         sys.path.insert(0, str(self.SCRIPTS / 'analytics-build/scripts'))
         import side_page

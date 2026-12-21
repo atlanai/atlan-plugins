@@ -16,6 +16,11 @@ MODULES = {'metrics': 'modules.metrics.driver'}
 
 
 def main(argv=None):
+    if sys.version_info < (3, 11):
+        # A stock macOS python3 is 3.9; the modules read uv.lock with tomllib. Restart under uv's Python.
+        sys.path.insert(0, str(PLUGIN.parents[1]))
+        import locked_runtime
+        locked_runtime.require_python()
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] not in MODULES:
         print('Available Analytics modules: ' + ', '.join(MODULES))

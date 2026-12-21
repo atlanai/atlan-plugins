@@ -66,13 +66,17 @@ def plan_releases(facts, analytics, taken=(), held_engine=None):
             why = 'release: minor' if minor else ('folder changed' if changed else 'engine pin changed')
         else:
             continue
+        row = dict(name=name, current=current, version=version, why=why)
         if name == ENGINE:
             engine_planned = True
             if held_engine:
-                version, why = held_engine, 'already published in this run'
-            while version in taken:
-                version, why = bump(version), 'earlier version already uploaded'
-        rows.append(dict(name=name, current=current, version=version, why=why))
+                row.update(version=held_engine, why='already published in this run')
+            elif version == current and version in taken:
+                # Main already carries a published version: its release commit landed, its tag did not.
+                row.update(why='already published', published=True)
+            while not row.get('published') and row['version'] in taken:
+                row.update(version=bump(row['version']), why='earlier version already uploaded')
+        rows.append(row)
     return rows
 
 
@@ -132,6 +136,10 @@ def minor_at_merge(events, merged):
 
 def engine_version(plan):
     return next((r['version'] for r in plan['releases'] if r['name'] == ENGINE), None)
+
+
+def engine_to_publish(plan):
+    return next((r['version'] for r in plan['releases'] if r['name'] == ENGINE and not r.get('published')), None)
 
 
 def make_plan(head, git=git_cmd, gh=gh_api, indexes=published_versions, previous=None, labels=True):
@@ -227,7 +235,7 @@ def apply(plan, root=Path('.'), run=subprocess.run, engine_only=False, today=Non
         if row['name'] != ENGINE:
             data = replace_version(data, tables[row['name']], row['version'], row['name'])
     manifest.write_bytes(data)
-    if version:
+    if engine_to_publish(plan):
         for path in (PROJECT, CONSTRAINTS):
             target = root / path
             data, count = pin_pattern(path).subn(lambda m: m[1] + version.encode(), target.read_bytes())
@@ -245,8 +253,9 @@ def apply(plan, root=Path('.'), run=subprocess.run, engine_only=False, today=Non
             try:
                 run(lock, cwd=root, check=True)
                 break
-            except subprocess.CalledProcessError:
-                if attempt == LOCK_ATTEMPTS:
+            except subprocess.CalledProcessError as error:
+                # 2 is the lock tool refusing its arguments: waiting cannot change that.
+                if attempt == LOCK_ATTEMPTS or error.returncode == 2:
                     raise
                 sleep(LOCK_WAIT * attempt)
     run([sys.executable, 'tools/build.py'], cwd=root, check=True)
@@ -330,14 +339,23 @@ def commit_plan(plan, repo, root=Path('.'), git=git_cmd, gh=gh_api):
     additions = [{'path': path, 'contents': base64.b64encode((root / path).read_bytes()).decode()}
                  for path in files if (root / path).exists()]
     deletions = [{'path': path} for path in files if not (root / path).exists()]
-    headline = ', '.join(r['name'] + ' ' + r['version'] for r in plan['releases'])
+    if not (additions or deletions):
+        # Nothing to write: the versions on main are the release, so its head is what gets tagged.
+        return plan['head']
+    headline = 'Release ' + ', '.join(r['name'] + ' ' + r['version'] for r in plan['releases'])
     data = {'branch': {'repositoryNameWithOwner': repo, 'branchName': 'main'},
-            'expectedHeadOid': plan['head'], 'message': {'headline': 'Release ' + headline}}
-    if additions or deletions:
-        data['fileChanges'] = {'additions': additions, **({'deletions': deletions} if deletions else {})}
+            'expectedHeadOid': plan['head'], 'message': {'headline': headline},
+            'fileChanges': {'additions': additions, **({'deletions': deletions} if deletions else {})}}
     query = ('mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) '
              '{ commit { oid } } }')
-    result = gh('graphql', '--input', '-', payload={'query': query, 'variables': {'input': data}})
+    try:
+        result = gh('graphql', '--input', '-', payload={'query': query, 'variables': {'input': data}})
+    except subprocess.CalledProcessError:
+        # The call can fail after GitHub applied the commit: main's head is then this release.
+        head = gh(f'{REPO}/commits/main')
+        if [p['sha'] for p in head['parents']] == [plan['head']] and head['commit']['message'] == headline:
+            return head['sha']
+        raise
     return result['data']['createCommitOnBranch']['commit']['oid']
 
 

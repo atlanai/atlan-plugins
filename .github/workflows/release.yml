@@ -62,12 +62,6 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
-      - name: Report missing release App
-        if: vars.RELEASE_APP_ID == ''
-        run: |
-          notice="No release App is configured, so nothing was released. See AGENTS.md, Releasing."
-          echo "::notice::$notice"
-          echo "$notice" >> "$GITHUB_STEP_SUMMARY"
       - name: Plan releases at the head that passed CI
         id: plan
         env:
@@ -86,7 +80,7 @@ jobs:
             fi
           fi
           python3 tools/release.py plan --json "$RUNNER_TEMP/plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -r '"head=\(.head)", "release=\(.releases | length > 0)", "engine=\(any(.releases[]; .name == "analytics-engine"))"' \
+          jq -r '"head=\(.head)", "release=\(.releases | length > 0)", "engine=\(any(.releases[]; .name == "analytics-engine" and (.published | not)))"' \
             "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.plan.outputs.head != ''
@@ -94,6 +88,14 @@ jobs:
           name: release-plan
           path: ${{ runner.temp }}/plan.json
           if-no-files-found: error
+      # A failed run, not a notice: without the App, merges keep their old versions and nobody gets them.
+      - name: Fail when the release App is missing
+        if: vars.RELEASE_APP_ID == '' && steps.plan.outputs.release == 'true'
+        run: |
+          message="No release App is configured, so nothing was released. See AGENTS.md, Releasing."
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::$message"
+          exit 1
 
   build-engine:
     needs: plan
@@ -267,18 +269,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TOKEN: ${{ steps.app.outputs.token }}
           ENGINE: ${{ needs.plan.outputs.engine }}
+        # Only the commit and tag calls get the App's token; the lock and build tools run without it.
         run: |
           set -euo pipefail
           original="$RUNNER_TEMP/release/plan.json"
           plan="$original"
           for attempt in 0 1 2 3; do
-            python3 tools/release.py apply --plan "$plan"
+            env -u RELEASE_TOKEN python3 tools/release.py apply --plan "$plan"
             if [[ "$ENGINE" == true ]]; then
-              python3 tools/release.py verify-wheel --plan "$plan" --wheel "$RUNNER_TEMP"/dist/*.whl
+              env -u RELEASE_TOKEN python3 tools/release.py verify-wheel --plan "$plan" --wheel "$RUNNER_TEMP"/dist/*.whl
             fi
             if sha=$(GH_TOKEN="$RELEASE_TOKEN" python3 tools/release.py commit --plan "$plan"); then
-              export GH_TOKEN="$RELEASE_TOKEN"
-              python3 tools/release.py tag --plan "$plan" --sha "$sha"
+              GH_TOKEN="$RELEASE_TOKEN" python3 tools/release.py tag --plan "$plan" --sha "$sha"
               exit 0
             fi
             git fetch --tags origin refs/heads/main:refs/remotes/origin/main
@@ -286,7 +288,7 @@ jobs:
             git restore --worktree -- .
             git checkout --detach origin/main
             plan="$RUNNER_TEMP/revised-plan.json"
-            python3 tools/release.py plan --previous "$original" --json "$plan" | tee -a "$GITHUB_STEP_SUMMARY"
+            env -u RELEASE_TOKEN python3 tools/release.py plan --previous "$original" --json "$plan" | tee -a "$GITHUB_STEP_SUMMARY"
             if [[ "$attempt" == 3 ]]; then echo "Main moved on all three retries." >&2; exit 1; fi
             if jq -e '.releases | length == 0' "$plan" >/dev/null; then exit 0; fi
           done

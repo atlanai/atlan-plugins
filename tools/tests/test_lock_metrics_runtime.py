@@ -62,8 +62,15 @@ class LockRefresh(unittest.TestCase):
         for argv in self.lock(cutoff=recorded):
             self.assertEqual(argv[argv.index('--exclude-newer') + 1], recorded)
 
+    def test_the_timestamp_uv_records_for_a_seven_day_old_date_is_accepted(self):
+        # uv records --exclude-newer D as the start of the next day: D+1T00:00:00Z in UTC.
+        seven = date.today() - timedelta(days=7)
+        recorded = f"{seven + timedelta(days=1)}T00:00:00Z"
+        for argv in self.lock(cutoff=recorded):
+            self.assertEqual(argv[argv.index('--exclude-newer') + 1], recorded)
+
     def test_a_timestamp_inside_the_seven_days_is_refused(self):
-        recent = (datetime.now(timezone.utc) - timedelta(days=6)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        recent = (datetime.now(timezone.utc) - timedelta(days=5)).strftime('%Y-%m-%dT%H:%M:%SZ')
         with redirect_stderr(io.StringIO()) as error, self.assertRaises(SystemExit):
             self.lock(cutoff=recent)
         self.assertIn('at least seven days ago', error.getvalue())

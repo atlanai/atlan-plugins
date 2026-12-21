@@ -26,7 +26,8 @@ def cutoff(value):
         moment = datetime.fromisoformat(value.replace('Z', '+00:00'))
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=timezone.utc)
-        return value, moment.date()
+        # uv records a cutoff date as the start of the day after it, in the locker's time zone.
+        return value, (moment - timedelta(days=1)).date()
     return value, date.fromisoformat(value)
 
 

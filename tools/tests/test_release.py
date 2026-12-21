@@ -67,6 +67,13 @@ class Planning(unittest.TestCase):
         facts = {'analytics-engine': ('1.0.0', '1.0.0', True, False)}
         self.assertEqual(release.plan_releases(facts, None, taken)[0]['version'], '1.0.3')
 
+    def test_an_engine_version_main_already_carries_and_pypi_already_has_is_tagged_not_published(self):
+        # A release commit landed, then tagging failed: the next run tags it and uploads nothing.
+        facts = {'analytics-engine': ('1.0.1', '1.0.0', False, False), 'analytics-agent': ('1.2.12', '1.2.11', False, False)}
+        rows = {r['name']: r for r in release.plan_releases(facts, 'analytics-agent', {'1.0.1'})}
+        self.assertEqual((rows['analytics-engine']['version'], rows['analytics-engine'].get('published')), ('1.0.1', True))
+        self.assertEqual(rows['analytics-agent']['version'], '1.2.12')
+
 
 class History(unittest.TestCase):
     def setUp(self):
@@ -282,6 +289,13 @@ class History(unittest.TestCase):
         release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 9))
         self.assertEqual(run.call_args_list[0].args[0][2:4], ['--exclude-newer', '2026-01-02T18:30:00Z'])
 
+    def test_a_refused_lock_is_not_retried(self):
+        rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
+        run = Mock(side_effect=subprocess.CalledProcessError(2, 'lock'))
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 4), sleep=Mock())
+        self.assertEqual(run.call_count, 1)
+
     def test_lock_waits_for_a_just_published_engine(self):
         rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
         failures = [subprocess.CalledProcessError(1, 'uv lock')] * 2
@@ -297,13 +311,28 @@ class History(unittest.TestCase):
             release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 4), sleep=Mock())
         self.assertEqual(run.call_count, release.LOCK_ATTEMPTS)
 
-    def test_as_is_release_commits_the_existing_tree(self):
-        api = Mock(return_value={'data': {'createCommitOnBranch': {'commit': {'oid': 'def'}}}})
+    def test_a_release_with_nothing_to_write_tags_the_head_without_a_commit(self):
+        api = Mock()
         plan = {'head': self.base, 'releases': [{'name': 'atlanai', 'version': '0.5.71'}]}
-        release.commit_plan(plan, 'example/repo', self.root, self.git, api)
-        data = api.call_args.kwargs['payload']['variables']['input']
-        self.assertNotIn('fileChanges', data)
-        self.assertEqual(data['expectedHeadOid'], self.base)
+        self.assertEqual(release.commit_plan(plan, 'example/repo', self.root, self.git, api), self.base)
+        api.assert_not_called()
+
+    def test_a_commit_that_landed_although_the_call_failed_counts(self):
+        self.write('plugins/atlanai/skill', 'released')
+        plan = {'head': self.base, 'releases': [{'name': 'atlanai', 'version': '0.5.72'}]}
+        landed = {'sha': 'abc', 'parents': [{'sha': self.base}], 'commit': {'message': 'Release atlanai 0.5.72'}}
+        api = Mock(side_effect=[subprocess.CalledProcessError(1, 'gh'), landed])
+        self.assertEqual(release.commit_plan(plan, 'example/repo', self.root, self.git, api), 'abc')
+        api = Mock(side_effect=[subprocess.CalledProcessError(1, 'gh'), {**landed, 'parents': [{'sha': 'other'}]}])
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.commit_plan(plan, 'example/repo', self.root, self.git, api)
+
+    def test_a_published_engine_is_not_relocked(self):
+        rows = [{'name': 'analytics-engine', 'version': '1.0.1', 'published': True},
+                {'name': 'analytics-agent', 'version': '1.2.12'}]
+        run = Mock()
+        release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 4))
+        self.assertEqual([c.args[0][1] for c in run.call_args_list], ['tools/build.py'])
 
     def test_check_pr_versions(self):
         for path, old, major in [('plugin.toml', '0.5.71', '1.0.0'), (ENGINE + 'pyproject.toml', '1.0.0', '2.0.0')]:

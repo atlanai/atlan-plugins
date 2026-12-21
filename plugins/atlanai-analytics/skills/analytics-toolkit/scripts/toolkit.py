@@ -32,6 +32,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -160,8 +161,8 @@ def main(argv=None):
     # A Windows console or pipe writes its code page, which cannot hold the chips' marks or many names.
     if (sys.stdout.encoding or '').lower().replace('-', '') != 'utf8' and hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
-    # The helpers it runs inherit this environment, so they write UTF-8 as well.
-    os.environ['PYTHONIOENCODING'] = 'utf-8'
+    # The helpers it runs inherit this environment, so they read and write UTF-8 as well.
+    os.environ.update(PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser().parse_args(argv)
     f = args.folder
@@ -212,5 +213,15 @@ def main(argv=None):
     return 0
 
 
+def utf8_restart(name=os.name, utf8=sys.flags.utf8_mode, argv=None):
+    """On Windows, the command that runs this toolkit again in UTF-8 mode, so its own reads of the helpers'
+    output use UTF-8 too; None where it already does."""
+    if name != 'nt' or utf8:
+        return None
+    argv = argv or getattr(sys, 'orig_argv', [sys.executable, *sys.argv])
+    return [sys.executable, '-X', 'utf8', *argv[1:]]
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    restart = utf8_restart()
+    sys.exit(subprocess.call(restart) if restart else main())

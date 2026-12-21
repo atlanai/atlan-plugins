@@ -15,7 +15,7 @@ class ReleaseTagFormatting(unittest.TestCase):
     def format_tag(self, manifest):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
         command, = [line.strip() for line in workflow.splitlines()
-                    if line.strip().startswith('python3 tools/release.py tag ')]
+                    if 'python3 tools/release.py tag ' in line]
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             plan = work / 'release plan.json'
@@ -28,7 +28,7 @@ class ReleaseTagFormatting(unittest.TestCase):
             gh.chmod(0o755)
             (work / 'python3').symlink_to(sys.executable)
             env = dict(os.environ, PATH=str(work) + os.pathsep + os.environ['PATH'],
-                       RECORD=str(record), plan=str(plan), sha='abc')
+                       RECORD=str(record), plan=str(plan), sha='abc', RELEASE_TOKEN='placeholder')
             subprocess.run(['bash', '-euo', 'pipefail', '-c', command], cwd=ROOT, env=env,
                            check=True, capture_output=True, timeout=10)
             return record.read_text().removeprefix('refs/tags/')

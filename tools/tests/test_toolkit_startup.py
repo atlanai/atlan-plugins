@@ -14,6 +14,7 @@ from unittest import mock
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins/atlanai-analytics"
 DEMO = PLUGIN / "skills/analytics-demo"
 TOOLKIT = PLUGIN / "skills/analytics-toolkit/scripts/toolkit.py"
+AGENT = PLUGIN / "skills/metrics-generation/scripts/analytics_agent.py"
 BUILD = PLUGIN / "skills/analytics-build/scripts"
 START = ["job", "start", "--flow", DEMO / "flow.json", "--samples", DEMO / "assets"]
 sys.path.insert(0, str(PLUGIN))
@@ -119,6 +120,13 @@ class ToolkitStartup(unittest.TestCase):
             self.skipTest("needs an older system Python")
         (self.bin / "uv").symlink_to(shutil.which("uv"))
         self.env.update(PATH=str(self.bin) + ":/usr/bin:/bin", UV_MANAGED_PYTHON="1")
+
+    def test_metrics_commands_on_a_stock_mac_python_relaunch_instead_of_crashing(self):
+        # The metrics driver reads uv.lock with tomllib (3.11 and later); a stock macOS python3 is 3.9.
+        self.use_stock_mac_with_uv()
+        code, result = self.cli("python3", "metrics", "--runtime", str(self.root / "runtime"), "setup", "--demo",
+                                script=AGENT)
+        self.assertIn(result.get("status"), ("BLOCKED", "blocked", "OK", "ok", "ready"), result)
 
     def test_no_managed_interpreter_stops_without_downloading_python(self):
         self.use_stock_mac_with_uv()
