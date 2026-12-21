@@ -318,7 +318,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "Check this demo's run: CHECK start --project \"{folder}\" --run \"{run}\" --questions 8 returns ask, whether to use the sample's own 8 questions or write new ones, and load_command. Ask it as demo.check.pick_set (question get demo.check.pick_set --options - with CHECK start's result on stdin), before anything loads. Ask the check's later questions through this job's cards (question get <id> --options - with the command's result on stdin): CHECK show's ask as demo.check.run_set, ACC fixes's ask as demo.check.pick_fixes, the Metric Studio question as demo.check.studio_approval, and after the result the card ACC result's next names (demo.check.score with misses, else demo.check.after_score), with ACC result's output on stdin (--options -), instead of its ask for more. Write no line of your own about the questions or the question to come: the card says it."
+      "say": "Check this demo's run: CHECK start --project \"{folder}\" --run \"{run}\" --questions 8 returns ask, whether to use the sample's own 8 questions or write new ones, and load_command. Ask it as demo.check.pick_set (question get demo.check.pick_set --options - with CHECK start's result on stdin), before anything loads. Ask the check's later questions through this job's cards (question get <id> --options - with the command's result on stdin): CHECK show's ask as demo.check.run_set, ACC fixes's ask as demo.check.pick_fixes, and after the result the card ACC result's next names (demo.check.score with misses, else demo.check.after_score), with ACC result's output on stdin (--options -), instead of its ask for more. Use the save preview for an editable revision and the proposal workflow's approval for an agent issue. Write no line of your own about the questions or the question to come: the card says it."
      }
     },
     {
@@ -521,7 +521,7 @@
      "leads_to": {
       "kind": "skill",
       "run": "accuracy-check",
-      "say": "follow Apply the picked fixes, including approval before writing to Atlan, then test all the same questions again"
+      "say": "follow Apply the picked fixes. Test the same questions again after a local fix or an approved and verified revision in a workspace the person can edit. Follow Test again before any release. If they can edit the workspace and ask to file for the owners, preview the agent issue and ask before filing. If they cannot edit, use the viewer handoff. End the check at the handoff."
      }
     },
     {
@@ -538,7 +538,7 @@
   },
   "demo.check.studio_approval": {
    "header": "Approval",
-   "question": "Approved it in Metric Studio?",
+   "question": "Did you approve the fix in metrics?",
    "mark_default": false,
    "options": [
     {

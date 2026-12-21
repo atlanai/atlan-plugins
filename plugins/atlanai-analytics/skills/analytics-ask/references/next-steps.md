@@ -31,16 +31,16 @@ the person's reply as the choice
 ## The answer's rule is wrong
 
 Ask what should change, in one question, unless they already said: "What should <metric> count
-instead?" Then call
-`metrics-generation` `edit` with the metric and the change. It revises a definition the
-person owns, or proposes the change to its owners when they do not. Re-answer the question
-with the changed rule only after the edit's check passes, and say "This answer uses your changed
-rule for <metric>: <rule>."
+instead?" For a metric in the local project, call `metrics-generation` `edit` with the metric
+and the change. Re-answer the question with the changed rule only after the edit's check
+passes, and say "This answer uses your changed rule for <metric>: <rule>." For published
+metrics, use the follow-up below.
 
 ## Follow up on an answer
 
-Offer the propose flow once when the person corrects a published metric's number or
-definition: "Next: I can propose this fix to the metric's owners. Nothing changes until they
+When the person is signed out, use the local edit path above and keep a draft when there is
+no local definition to edit. Offer the propose flow once when a signed-in person corrects a published metric's number
+or definition: "Next: I can propose this fix to the metric's owners. Nothing changes until they
 accept it." For an answer with no metric, **Nothing published covers the question** above names the offer. On a
 yes, follow [propose mode](../../metrics-generation/references/propose.md) from step 1. It
 previews before writing and never changes a metric itself. Never propose without asking.

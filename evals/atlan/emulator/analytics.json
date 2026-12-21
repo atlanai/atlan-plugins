@@ -196,6 +196,122 @@
      "query"
     ]
    }
+  },
+  {
+   "name": "extension__eval__propose_metric_fix",
+   "description": "Submit a person's correction to a published metric from a session that read it on a registered agent. Draft one to six replace_block changes at the metric head ordinal, with feedback and up to ten timestamped questions.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false
+   },
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "agent_id": {
+      "type": "string"
+     },
+     "base_version_ordinal": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "changes": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "block_id": {
+         "type": "string"
+        },
+        "evidence": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "heading": {
+         "type": "string"
+        },
+        "op": {
+         "enum": [
+          "replace_block",
+          "insert_after",
+          "delete_block",
+          "replace_description"
+         ],
+         "type": "string"
+        },
+        "proposed_text": {
+         "type": "string"
+        },
+        "rationale": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "op",
+        "block_id",
+        "proposed_text",
+        "rationale"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "conversation": {
+      "additionalProperties": false,
+      "properties": {
+       "feedback": {
+        "type": "string"
+       },
+       "questions": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "at": {
+           "format": "date-time",
+           "type": "string"
+          },
+          "expected_value": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "question": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "question",
+          "at"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "session_id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "session_id",
+       "feedback",
+       "questions"
+      ],
+      "type": "object"
+     },
+     "subject": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "subject",
+     "agent_id",
+     "base_version_ordinal",
+     "conversation",
+     "changes"
+    ],
+    "type": "object"
+   }
   }
  ],
  "artifacts": {
@@ -1585,6 +1701,89 @@
    "version_ordinal": 4,
    "release_id": "rel_01evalairline200",
    "updated_at": "2026-10-30T09:00:00Z"
+  },
+  "agent_example_flights": {
+   "id": "agent_example_flights",
+   "kind": "agent",
+   "name": "example-flights-agent",
+   "workspace_id": "workspace_01evalindigo",
+   "artifact_status": "active",
+   "version_ordinal": 1,
+   "metadata": {}
+  },
+  "session_example_flights": {
+   "id": "session_example_flights",
+   "kind": "session",
+   "name": "example-flights-session",
+   "workspace_id": "workspace_01evalindigo",
+   "artifact_status": "active",
+   "version_ordinal": 1,
+   "metadata": {
+    "subject_kind": "agent",
+    "subject_id": "agent_example_flights"
+   }
+  },
+  "file_example_pending_fix": {
+   "id": "file_example_pending_fix",
+   "kind": "file",
+   "name": "propose-fix-cancellation-rate-202610241230",
+   "workspace_id": "workspace_01evalindigo",
+   "artifact_status": "active",
+   "version_ordinal": 1,
+   "etag": "\"pending-fix-1\"",
+   "metadata": {
+    "path": "improvements/metric/fix-cancellation-rate-202610241230.json",
+    "media_type": "application/vnd.atlan.improvement+json",
+    "source_metadata": {
+     "atlan_improvement": {
+      "subject_kind": "metric",
+      "subject_id": "metric_01evalm10",
+      "subject_name": "cancellation_rate",
+      "base_version_ordinal": 2,
+      "base_content_hash": "36a832a9fc4fe40d10fb86fa13247c5590f5b776569a905044cb8f1e1a3d10ee",
+      "improvement_status": "ready",
+      "requested_by": "Atlan",
+      "summary": "Express cancellation rate as a percentage.",
+      "evidence": {
+       "runs": [
+        {
+         "agent": "example-flights-agent",
+         "trace_id": "trace_example_flights",
+         "question": "What percentage of flights were cancelled?",
+         "asked_by": "unknown",
+         "at": "2026-10-24T12:00:00Z"
+        }
+       ]
+      },
+      "changes": [
+       {
+        "id": "chg_1",
+        "op": {
+         "op": "replace_field",
+         "path": "formula",
+         "value": "100 * count(cancelled) / count(scheduled)"
+        },
+        "rationale": "Report percentage points.",
+        "evidence": {
+         "run_count": 1
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  "session_example_unverified": {
+   "id": "session_example_unverified",
+   "kind": "session",
+   "name": "example-other-session",
+   "workspace_id": "workspace_01evalindigo",
+   "artifact_status": "active",
+   "version_ordinal": 1,
+   "metadata": {
+    "subject_kind": "agent",
+    "subject_id": "agent_example_flights"
+   }
   }
  },
  "rankings": [
@@ -1693,6 +1892,11 @@
     "target": "Station",
     "cardinality": "many_to_one"
    }
+  ]
+ },
+ "session_metric_reads": {
+  "session_example_flights": [
+   "metric_01evalm10"
   ]
  }
 }

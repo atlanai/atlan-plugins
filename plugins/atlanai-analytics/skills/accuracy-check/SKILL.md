@@ -26,7 +26,9 @@ command.
 | Answering each question | `analytics-ask`, in a fresh subagent per question |
 | Saving a check's set and runs to Atlan Trident, when asked | this skill |
 | Generating a set, or saving a set on its own | `eval-generation` |
-| Proposing fixes for the misses, applying the ones picked, releasing and withdrawing them | this skill, [improve the score](references/improve.md) |
+| Applying picked fixes locally or in an editable workspace, testing them and asking before release | this skill, [improve the score](references/improve.md) |
+| Filing fixes for owners to test and review, when the person can edit the workspace | the answering agent's issue, through `/analytics-agent:metrics-generation propose` |
+| Helping viewers get a correction to the owners | **Viewer handoff** in `metrics-generation`'s `propose` reference |
 | Choosing a set | whoever called it |
 
 `CHECK`, `EVAL` and `PROJECT` are as [run and score a set](references/run.md) names them. Run each command as written, the whole command in the call itself, never kept in a shell variable.

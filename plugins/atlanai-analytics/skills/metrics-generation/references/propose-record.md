@@ -1,21 +1,26 @@
-# The proposal record
+# The workspace proposal file
 
-Read when drafting or writing a proposal in [the proposal workflow](propose.md). A proposal
-is what Metric Studio shows a metric's owners as a suggestion to apply or dismiss. Nothing
-about the metric changes until a person applies it.
+A [workspace proposal](propose.md#3-check-and-draft-a-workspace-proposal) gives the
+workspace's owners a suggestion to review in metrics. They decide whether to apply it.
+For a correction reported in conversation, [file the fix on the agent's issue](propose.md#2-file-a-fix-to-a-published-metric).
 
 ## Check for a duplicate first
 
 List the workspace's `file` artifacts with `registry__list_artifacts`, passing `full: true`
-so each row carries its path (list rows are summaries otherwise), and read those under
-`improvements/metric/`.
+so each row carries its path (list rows are summaries otherwise). Follow the pages and
+read the records under `improvements/metric/`.
 
-- **Fix:** if a proposal for this `subject_id` is still `ready` with the same change, write
-  no other. Tell the person: "A proposal for this already exists, so I didn't add another."
-- **New metric:** if a proposal with an empty `subject_id` already proposes this
-  `subject_name`, or the same measure under another name, whatever its
-  `improvement_status`, write no other. If it was dismissed, say "Its owners already
-  decided against this, so I didn't propose it again."
+For a published metric, compare each ready record's `subject_id` and its field replacements
+with the drafted block edits. Compare each target and replacement value, including affected
+examples. A matching fix from an earlier plugin version already has an
+owner review. Give its name and file ID so the person can open it in metrics.
+
+For a direct workspace fix, match the metric ID and the same field replacements.
+
+If a proposal with an empty `subject_id` already proposes this `subject_name`, or the same
+measure under another name, write nothing. Tell the person "A proposal for this already
+exists, so I didn't add another." If it was dismissed, say "Its owners already decided
+against this, so I didn't propose it again."
 
 ## The file
 
