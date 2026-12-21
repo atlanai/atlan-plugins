@@ -189,7 +189,7 @@ changed.
   checks when setup downloads the package. The plugin then runs it from `uv`'s cache with the
   lock frozen, offline and with source builds turned off. Before each metrics step, the worker
   checks every file in the installed package against the package's own record and stops if one
-  was changed.
+  no longer matches it, which catches a damaged or half-updated install.
 - **Same consent.** Setup lists the package with the others and asks before downloading
   anything, as before.
 - **Instructions stay here.** Every instruction your coding agent reads (skills, gate files,

@@ -55,24 +55,36 @@ class Planning(unittest.TestCase):
 
     def test_indexes_both_missing(self):
         opener = Mock(side_effect=HTTPError('index', 404, 'missing', {}, None))
-        self.assertEqual(release.published_versions(opener), set())
+        self.assertEqual(release.published_versions(opener), {'pypi.org': set(), 'test.pypi.org': set()})
         self.assertEqual(opener.call_count, 2)
 
     def test_versions_taken_on_either_index(self):
         opener = Mock(side_effect=[io.BytesIO(b'{"releases":{"1.0.1":[]}}'),
                                    io.BytesIO(b'{"releases":{"1.0.2":[]}}')])
-        taken = release.published_versions(opener)
+        found = release.published_versions(opener)
         self.assertEqual([c.args[0] for c in opener.call_args_list],
                          [f'https://{host}/pypi/{PACKAGE}/json' for host in ('pypi.org', 'test.pypi.org')])
+        self.assertEqual(found, {'pypi.org': {'1.0.1'}, 'test.pypi.org': {'1.0.2'}})
         facts = {'analytics-engine': ('1.0.0', '1.0.0', True, False)}
-        self.assertEqual(release.plan_releases(facts, None, taken)[0]['version'], '1.0.3')
+        self.assertEqual(release.plan_releases(facts, None, {'1.0.1', '1.0.2'})[0]['version'], '1.0.3')
 
     def test_an_engine_version_main_already_carries_and_pypi_already_has_is_tagged_not_published(self):
         # A release commit landed, then tagging failed: the next run tags it and uploads nothing.
         facts = {'analytics-engine': ('1.0.1', '1.0.0', False, False), 'analytics-agent': ('1.2.12', '1.2.11', False, False)}
-        rows = {r['name']: r for r in release.plan_releases(facts, 'analytics-agent', {'1.0.1'})}
+        rows = {r['name']: r for r in release.plan_releases(facts, 'analytics-agent', {'1.0.1'}, landed='1.0.1')}
         self.assertEqual((rows['analytics-engine']['version'], rows['analytics-engine'].get('published')), ('1.0.1', True))
         self.assertEqual(rows['analytics-agent']['version'], '1.2.12')
+
+    def test_a_version_only_testpypi_has_or_main_does_not_pin_is_published_again(self):
+        # A first release whose 1.0.0 is on TestPyPI only (third blind review of PR 357) goes to PyPI as 1.0.1.
+        facts = {'analytics-engine': ('1.0.0', None, False, False)}
+        row, = release.plan_releases(facts, None, {'1.0.0'}, landed=None)
+        self.assertEqual((row['version'], row.get('published')), ('1.0.1', None))
+
+    def test_a_retry_keeps_an_engine_that_was_already_published_out_of_the_lock(self):
+        facts = {'analytics-engine': ('1.0.1', '1.0.0', False, False)}
+        row, = release.plan_releases(facts, None, held_engine='1.0.1', held_published=True)
+        self.assertTrue(row.get('published'))
 
 
 class History(unittest.TestCase):
@@ -124,7 +136,7 @@ class History(unittest.TestCase):
 
     def plan(self, previous=None):
         return release.make_plan('HEAD', git=self.git, gh=self.api,
-                                   indexes=lambda: set(), previous=previous)
+                                   indexes=lambda: {}, previous=previous)
 
     def label(self, action, day):
         return {'event': action, 'created_at': f'2026-01-0{day}T00:00:00Z',
@@ -266,19 +278,19 @@ class History(unittest.TestCase):
         self.git('tag', 'atlanai-mods--v0.4.11')
         self.write('plugins/atlanai/skill', 'changed')
         self.commit()
-        plan = release.make_plan('HEAD', git=self.git, gh=self.api, indexes=set, labels=False)
+        plan = release.make_plan('HEAD', git=self.git, gh=self.api, indexes=dict, labels=False)
         self.assertEqual([(r['name'], r['version']) for r in plan['releases']], [('atlanai', '0.5.72')])
         self.write('plugin.toml', (self.root / 'plugin.toml').read_text().replace('0.5.71', '0.5.72'))
         self.write('plugins/atlanai/manifest', '0.5.72')
         self.git('tag', 'atlanai--v0.5.72', self.commit())
-        self.assertEqual(release.make_plan('HEAD', git=self.git, gh=self.api, indexes=set)['releases'], [])
+        self.assertEqual(release.make_plan('HEAD', git=self.git, gh=self.api, indexes=dict)['releases'], [])
 
     def test_plan_without_an_engine_plans_the_plugins(self):
         self.git('tag', 'atlanai-mods--v0.4.11')
         (self.root / ENGINE / 'pyproject.toml').unlink()
         self.write('plugins/atlanai/skill', 'changed')
         self.commit()
-        plan = release.make_plan('HEAD', git=self.git, gh=self.api, indexes=set, labels=False)
+        plan = release.make_plan('HEAD', git=self.git, gh=self.api, indexes=dict, labels=False)
         self.assertEqual([r['name'] for r in plan['releases']], ['atlanai'])
 
     def test_release_relocks_with_the_cutoff_the_reviewed_lock_records(self):
@@ -287,7 +299,7 @@ class History(unittest.TestCase):
         rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
         run = Mock()
         release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 9))
-        self.assertEqual(run.call_args_list[0].args[0][2:4], ['--exclude-newer', '2026-01-02T18:30:00Z'])
+        self.assertEqual(run.call_args_list[0].args[0][2], '--keep-recorded-cutoff')
 
     def test_a_refused_lock_is_not_retried(self):
         rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
@@ -368,6 +380,16 @@ class History(unittest.TestCase):
         self.write('plugin.toml', (self.root / 'plugin.toml').read_text().replace('0.5.71', '1.0.0'))
         self.assertEqual(release.check_pr(before, self.commit(), self.git),
                          ['atlanai: a major release, 1.0.0, after merge, as edited'])
+
+    def test_check_pr_refuses_a_changed_engine_lock_entry(self):
+        lock = ('version = 1\n[[package]]\nname = "atlan-analytics-engine"\nversion = "1.0.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n'
+                'wheels = [{ url = "https://files.pythonhosted.org/e-1.0.0.whl", hash = "sha256:aa" }]\n')
+        self.write(PLUGIN + 'uv.lock', lock)
+        base = self.commit()
+        self.write(PLUGIN + 'uv.lock', lock.replace('sha256:aa', 'sha256:bb'))
+        with self.assertRaisesRegex(ValueError, 'Versions are set by the release workflow'):
+            release.check_pr(base, self.commit(), self.git)
 
     def test_check_pr_pins(self):
         for path in (PROJECT, CONSTRAINTS):

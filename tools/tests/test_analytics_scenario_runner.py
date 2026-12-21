@@ -43,6 +43,12 @@ class RunFolder(unittest.TestCase):
                 self.assertIn(str(self.top / guide), str(refused.exception.code))
                 (self.top / guide).unlink()
 
+    def test_a_codex_run_under_an_agents_guide_is_refused(self):
+        # Codex reads AGENTS.md from the folders above, as Claude Code reads CLAUDE.md (third blind review of PR 357).
+        (self.top / 'AGENTS.md').write_text('Contributor rules.')
+        self.assertEqual(runner.instructions_above(self.top / 'runs/one', 'codex'), [self.top / 'AGENTS.md'])
+        self.assertEqual(runner.instructions_above(self.top / 'runs/one', 'claude'), [])
+
     def test_by_default_a_run_lands_outside_the_repository(self):
         with mock.patch.object(runner.tempfile, 'gettempdir', return_value=str(self.top)):
             [out] = self.start()

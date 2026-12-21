@@ -20,15 +20,29 @@ def versions(project):
 OWN_PACKAGES = {'atlan-analytics-engine'}
 
 
+def instant(value):
+    moment = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
 def cutoff(value):
-    """A date, or a timestamp such as the one uv.lock records, kept as given."""
+    """A date, or a timestamp, kept as given: either must be at least seven days old."""
     if 'T' in value:
-        moment = datetime.fromisoformat(value.replace('Z', '+00:00'))
-        if moment.tzinfo is None:
-            moment = moment.replace(tzinfo=timezone.utc)
-        # uv records a cutoff date as the start of the day after it, in the locker's time zone.
-        return value, (moment - timedelta(days=1)).date()
-    return value, date.fromisoformat(value)
+        if instant(value) > datetime.now(timezone.utc) - timedelta(days=7):
+            raise argparse.ArgumentTypeError('Choose a cutoff at least seven days ago.')
+        return value
+    if date.fromisoformat(value) > date.today() - timedelta(days=7):
+        raise argparse.ArgumentTypeError('Choose a cutoff at least seven days ago.')
+    return value
+
+
+def recorded_cutoff():
+    """The cutoff the reviewed lock records. uv writes a date as the start of the day after it, so the check
+    allows that one day, and no more, against the seven."""
+    value = tomllib.loads((PLUGIN / 'uv.lock').read_text(encoding='utf-8')).get('options', {}).get('exclude-newer')
+    if not value or instant(value) > datetime.now(timezone.utc) - timedelta(days=6):
+        raise SystemExit('uv.lock records no cutoff at least seven days old. Pass --exclude-newer instead.')
+    return value
 
 
 def own_package_cutoff(value):
@@ -40,15 +54,15 @@ def own_package_cutoff(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--exclude-newer', type=cutoff, required=True, metavar='YYYY-MM-DD or timestamp')
+    chosen = parser.add_mutually_exclusive_group(required=True)
+    chosen.add_argument('--exclude-newer', type=cutoff, metavar='YYYY-MM-DD or timestamp')
+    # The release keeps the reviewed lock's own cutoff.
+    chosen.add_argument('--keep-recorded-cutoff', action='store_true')
     # Our own package, published from reviewed main, can be locked before it is seven days old.
     parser.add_argument('--exclude-newer-package', action='append', default=[], metavar='PACKAGE=YYYY-MM-DD',
                         type=own_package_cutoff)
     args = parser.parse_args()
-    given, day = args.exclude_newer
-    if day > date.today() - timedelta(days=7):
-        parser.error('Choose a cutoff at least seven days ago.')
-    cutoffs = ['--exclude-newer', given]
+    cutoffs = ['--exclude-newer', args.exclude_newer or recorded_cutoff()]
     # Our own package is pinned to a version just published from reviewed main, newer than any cutoff.
     exempt = dict(args.exclude_newer_package) or {name: date.today() for name in OWN_PACKAGES}
     for package, day in exempt.items():

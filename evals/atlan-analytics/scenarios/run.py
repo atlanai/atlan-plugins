@@ -340,12 +340,12 @@ def run_codex(scenario: str, plugins: Path, out: Path, model: str | None = None)
 HARNESSES = {'claude': run_claude, 'codex': run_codex}
 
 
-def instructions_above(folder: Path) -> list[Path]:
-    """Instruction files Claude Code would load from the folders above a run, such as a repository's contributor
+def instructions_above(folder: Path, host: str = 'claude') -> list[Path]:
+    """Instruction files the host would load from the folders above a run, such as a repository's contributor
     guide or ~/.claude/CLAUDE.md read as a project file: a new user has neither (live round 2, 2026-12-17, where a home
-    folder's guide made the improve loop delegate seven times)."""
-    return [guide for parent in (folder, *folder.parents)
-            for guide in (parent / 'CLAUDE.md', parent / '.claude' / 'CLAUDE.md') if guide.is_file()]
+    folder's guide made the improve loop delegate seven times). Codex reads AGENTS.md the same way."""
+    names = ('CLAUDE.md', '.claude/CLAUDE.md') + (('AGENTS.md',) if host == 'codex' else ())
+    return [parent / name for parent in (folder, *folder.parents) for name in names if (parent / name).is_file()]
 
 
 def main() -> int:
@@ -360,7 +360,7 @@ def main() -> int:
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     default = Path(tempfile.gettempdir()) / 'atlan-analytics-scenarios' / f'{args.scenario}-{args.host}-{stamp}'
     base = (args.out or default).resolve()
-    guides = instructions_above(base)
+    guides = instructions_above(base, args.host)
     if guides:
         sys.exit(f'{base} sits under {", ".join(map(str, guides))}: the agent would follow instructions a new user does '
                  'not have. Choose an --out outside them.')

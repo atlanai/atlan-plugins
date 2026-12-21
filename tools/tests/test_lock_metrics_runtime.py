@@ -27,11 +27,12 @@ class LockRefresh(unittest.TestCase):
         self.enterContext(mock.patch.object(tool, 'PINS', pins))
         self.cutoff = (date.today() - timedelta(days=8)).isoformat()
 
-    def lock(self, *extra, cutoff=None):
+    def lock(self, *extra, cutoff=None, chosen=None):
         def run(argv, cwd, check):
             (Path(cwd) / 'uv.lock').write_text(LOCK)
+        chosen = chosen or ['--exclude-newer', cutoff or self.cutoff]
         with mock.patch.object(tool.subprocess, 'run', side_effect=run) as uv, \
-                mock.patch.object(sys, 'argv', ['lock', '--exclude-newer', cutoff or self.cutoff, *extra]):
+                mock.patch.object(sys, 'argv', ['lock', *chosen, *extra]):
             tool.main()
         return [call.args[0] for call in uv.call_args_list]
 
@@ -62,12 +63,25 @@ class LockRefresh(unittest.TestCase):
         for argv in self.lock(cutoff=recorded):
             self.assertEqual(argv[argv.index('--exclude-newer') + 1], recorded)
 
-    def test_the_timestamp_uv_records_for_a_seven_day_old_date_is_accepted(self):
+    def test_the_release_keeps_the_cutoff_uv_recorded_for_a_seven_day_old_date(self):
         # uv records --exclude-newer D as the start of the next day: D+1T00:00:00Z in UTC.
-        seven = date.today() - timedelta(days=7)
-        recorded = f"{seven + timedelta(days=1)}T00:00:00Z"
-        for argv in self.lock(cutoff=recorded):
+        recorded = f"{date.today() - timedelta(days=6)}T00:00:00Z"
+        (self.plugin / 'uv.lock').write_text(f'version = 1\n[options]\nexclude-newer = "{recorded}"\n')
+        for argv in self.lock(chosen=['--keep-recorded-cutoff']):
             self.assertEqual(argv[argv.index('--exclude-newer') + 1], recorded)
+
+    def test_a_recorded_cutoff_newer_than_that_is_refused(self):
+        recorded = (datetime.now(timezone.utc) - timedelta(days=5)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        (self.plugin / 'uv.lock').write_text(f'version = 1\n[options]\nexclude-newer = "{recorded}"\n')
+        with self.assertRaises(SystemExit):
+            self.lock(chosen=['--keep-recorded-cutoff'])
+
+    def test_a_typed_timestamp_gets_no_leeway(self):
+        # Third blind review of PR 357: a typed timestamp is the real cutoff, so it is held to the full seven days.
+        almost = (datetime.now(timezone.utc) - timedelta(days=6, hours=20)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        with redirect_stderr(io.StringIO()) as error, self.assertRaises(SystemExit):
+            self.lock(cutoff=almost)
+        self.assertIn('at least seven days ago', error.getvalue())
 
     def test_a_timestamp_inside_the_seven_days_is_refused(self):
         recent = (datetime.now(timezone.utc) - timedelta(days=5)).strftime('%Y-%m-%dT%H:%M:%SZ')

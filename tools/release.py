@@ -48,7 +48,7 @@ def bump(version, minor=False):
     return f'{major}.{middle + 1}.0' if minor else f'{major}.{middle}.{patch + 1}'
 
 
-def plan_releases(facts, analytics, taken=(), held_engine=None):
+def plan_releases(facts, analytics, taken=(), held_engine=None, landed=None, held_published=False):
     """Each fact carries current version, tagged version, folder difference and minor label."""
     rows = []
     engine_planned = False
@@ -71,8 +71,10 @@ def plan_releases(facts, analytics, taken=(), held_engine=None):
             engine_planned = True
             if held_engine:
                 row.update(version=held_engine, why='already published in this run')
-            elif version == current and version in taken:
-                # Main already carries a published version: its release commit landed, its tag did not.
+                if held_published:
+                    row['published'] = True
+            elif version == current == landed:
+                # Main pins a version pypi.org already has: its release commit landed, its tag did not.
                 row.update(why='already published', published=True)
             while not row.get('published') and row['version'] in taken:
                 row.update(version=bump(row['version']), why='earlier version already uploaded')
@@ -81,15 +83,17 @@ def plan_releases(facts, analytics, taken=(), held_engine=None):
 
 
 def published_versions(opener=urlopen):
-    taken = set()
+    """The versions each index already holds, by host."""
+    found = {}
     for host in ('pypi.org', 'test.pypi.org'):
+        found[host] = set()
         try:
             with opener(f'https://{host}/pypi/{PACKAGE}/json', timeout=30) as response:
-                taken.update(json.load(response)['releases'])
+                found[host].update(json.load(response)['releases'])
         except HTTPError as error:
             if error.code != 404:
                 raise
-    return taken
+    return found
 
 
 def git_cmd(*args):
@@ -189,8 +193,21 @@ def make_plan(head, git=git_cmd, gh=gh_api, indexes=published_versions, previous
                 tag = prefix(name) + tagged
                 commits = git('log', '--format=%H', tag + '..' + head, '--', plugins[name][1])
                 facts[name] = current, tagged, changed, any(minor_commit(sha, tag) for sha in commits.splitlines())
-    taken = indexes() if not held and any(row['name'] == ENGINE for row in rows) else ()
-    return {'head': head, 'releases': plan_releases(facts, analytics, taken, held)}
+    found = indexes() if not held and any(row['name'] == ENGINE for row in rows) else {}
+    taken = set().union(*found.values()) if found else set()
+    landed = None
+    if ENGINE in plugins:
+        current = plugins[ENGINE][0]
+        if current in found.get('pypi.org', ()) and current in pins_at(head, git):
+            landed = current
+    held_published = bool(previous and any(r['name'] == ENGINE and r.get('published') for r in previous['releases']))
+    return {'head': head, 'releases': plan_releases(facts, analytics, taken, held, landed, held_published)}
+
+
+def pins_at(ref, git):
+    """The engine versions the plugin pins at a commit, in its pyproject.toml."""
+    project = tomllib.loads(git('show', f'{ref}:{PROJECT}')).get('project', {})
+    return {line.split('==', 1)[1] for line in project.get('dependencies', []) if line.startswith(PACKAGE + '==')}
 
 
 def replace_version(data, table, version, name=None):
@@ -245,10 +262,9 @@ def apply(plan, root=Path('.'), run=subprocess.run, engine_only=False, today=Non
         today = today or date.today()
         # The reviewed lock's own cutoff: a contributor may choose one up to seven days old.
         recorded = root / ADDON / 'uv.lock'
-        cutoff = (tomllib.loads(recorded.read_text(encoding='utf-8')).get('options', {}).get('exclude-newer')
-                  if recorded.is_file() else None) or str(today - timedelta(days=8))
-        lock = [sys.executable, 'tools/lock_metrics_runtime.py', '--exclude-newer', cutoff,
-                '--exclude-newer-package', f'{PACKAGE}={today}']
+        kept = recorded.is_file() and tomllib.loads(recorded.read_text(encoding='utf-8')).get('options', {}).get('exclude-newer')
+        cutoff = ['--keep-recorded-cutoff'] if kept else ['--exclude-newer', str(today - timedelta(days=8))]
+        lock = [sys.executable, 'tools/lock_metrics_runtime.py', *cutoff, '--exclude-newer-package', f'{PACKAGE}={today}']
         for attempt in range(1, LOCK_ATTEMPTS + 1):
             try:
                 run(lock, cwd=root, check=True)
@@ -278,12 +294,25 @@ def check_pr(base, head, git=git_cmd):
 
     before, pins = snapshot(base)
     after, updated = snapshot(head)
+    old_lock, new_lock = engine_lock(base, git), engine_lock(head, git)
+    if old_lock and old_lock != new_lock:
+        raise ValueError(GUARD)
     for name in before.keys() & after.keys():
         if before[name] != after[name] and after[name] != f'{numbers(before[name])[0] + 1}.0.0':
             raise ValueError(GUARD)
     if any(old and old != new for old, new in zip(pins, updated)):
         raise ValueError(GUARD)
     return preview(base, head, before, after, git)
+
+
+def engine_lock(ref, git):
+    """The engine's entry in the plugin's uv.lock at a commit: version, index and files. None before it exists."""
+    path = ADDON + '/uv.lock'
+    if not git('ls-tree', '--name-only', ref, '--', path):
+        return None
+    entry = next((p for p in tomllib.loads(git('show', f'{ref}:{path}')).get('package', []) if p['name'] == PACKAGE), None)
+    return entry and (entry.get('version'), json.dumps(entry.get('source'), sort_keys=True),
+                      sorted((w.get('url'), w.get('hash')) for w in entry.get('wheels', [])))
 
 
 def preview(base, head, before, after, git):
