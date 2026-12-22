@@ -95,6 +95,13 @@ class History(unittest.TestCase):
                 self.assertEqual(versions['atlanai'], expected)
                 self.assertEqual(versions['analytics-agent'], '1.2.12')
 
+    def test_a_minor_engine_change_makes_a_minor_plugin_release(self):
+        self.write(ENGINE + 'source', 'new feature')
+        self.pr_sha = self.commit()
+        self.events = [self.label('labeled', 1)]
+        versions = {r['name']: r['version'] for r in self.plan()['releases']}
+        self.assertEqual(versions['analytics-agent'], '1.3.0')
+
     def test_reverted_change_needs_no_label_queries(self):
         self.write(PLUGIN + 'skill', 'temporary change')
         self.commit()

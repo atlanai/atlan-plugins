@@ -84,8 +84,20 @@ def prepare(root, sources, request):
             'next': 'Review inferred types and row counts, then bind this database.'}
 
 
+def csv_text(path):
+    """Excel saves UTF-8 with a byte order mark, and on Windows a plain CSV in the machine's own code page."""
+    data = Path(path).read_bytes()
+    try:
+        return data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        if os.name == 'nt':
+            return data.decode('mbcs')
+        raise DataError('This CSV is not saved as UTF-8. In Excel, save it as "CSV UTF-8" and try again.') from None
+
+
 def sqlite_worker(payload):
     import csv
+    import io
     import sqlite3
     # A SQLite file is one schema: the tables are stored by name and attached under it on bind.
     schemas = {item['table'].split('.')[0] for item in payload['tables']}
@@ -107,8 +119,7 @@ def sqlite_worker(payload):
             if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*\.[A-Za-z_][A-Za-z_0-9]*', item['table']):
                 raise DataError('Use simple schema.table names from source evidence.')
             table = item['table'].split('.')[1]
-            with open(item['path'], newline='', encoding='utf-8') as f:
-                header, *rows = list(csv.reader(f))
+            header, *rows = csv.reader(io.StringIO(csv_text(item['path']), newline=''))
             if any(not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9 ]*', h) for h in header) or any(len(r) != len(header) for r in rows):
                 raise DataError('CSV preparation failed. Use a header row of simple column names and equal-length rows.')
             types = [column_type([r[i] for r in rows]) for i in range(len(header))]

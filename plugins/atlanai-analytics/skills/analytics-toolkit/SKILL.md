@@ -23,6 +23,8 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
   `--free-text`.
 - Pass every text you write or copy (`--free-text`, `--typed`, `--question`) as `-` with the text on stdin, in a
   quoted heredoc (`--typed - <<'EOF'`, the text, `EOF`): in double quotes the shell drops a `$` figure.
+  PowerShell has no heredoc: there run `$OutputEncoding = [Text.UTF8Encoding]::new()` and pipe a literal
+  here-string (`@'`, the text, `'@ | <command> --typed -`, each on its own line) in the same call.
 - `next` is the move to make: a `command` to run, a `question` to get, a `skill` to load, a
   `reference` to read and follow, `wait` for their reply, or `stop`. Its `say` adds what to do there, and its `then`
   where the flow goes after it.

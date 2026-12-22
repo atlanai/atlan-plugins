@@ -163,6 +163,9 @@ def main(argv=None):
     # A Windows console or pipe writes its code page, which cannot hold the chips' marks or many names.
     if (sys.stdout.encoding or '').lower().replace('-', '') != 'utf8' and hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
+    # Windows PowerShell puts a byte order mark before the words it pipes in, which then match no option.
+    if hasattr(sys.stdin, 'reconfigure'):
+        sys.stdin.reconfigure(encoding='utf-8-sig')
     # The helpers it runs inherit this environment, so they read and write UTF-8 as well.
     os.environ.update(PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
     argv = list(sys.argv[1:] if argv is None else argv)

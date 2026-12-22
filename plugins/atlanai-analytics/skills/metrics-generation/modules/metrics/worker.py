@@ -93,7 +93,8 @@ def stage_input(source, destination, source_id=None):
 
 def engine_identity():
     data, sha = snapshot()
-    changed = "The metric tools on this machine were changed. I'll set up a fresh copy."
+    changed = ("The metric tools on this machine were changed. Run `uv cache clean atlan-analytics-engine`, then "
+               "/analytics-agent:setup to download them again.")
     try:
         dist = metadata.distribution('atlan-analytics-engine')
         files = dist.files

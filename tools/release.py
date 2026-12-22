@@ -206,6 +206,8 @@ def make_plan(head, git=git_cmd, gh=gh_api, labels=True):
         pin_change = folder == ADDON and any(r['name'] == ENGINE for r in rows)
         if changed or pin_change:
             minor = minor_since(base, folder)
+            if pin_change:
+                minor |= minor_since(base, ENGINE_DIR)
             why = 'release: minor' if minor else ('folder changed' if changed else 'engine pin changed')
             rows.append(dict(name=name, current=current, version=bump(current, minor), why=why))
     return dict(head=head, releases=rows, tags=tag_rows, prs=sorted(included.items()))

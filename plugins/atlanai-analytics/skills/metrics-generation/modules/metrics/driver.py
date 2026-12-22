@@ -71,7 +71,7 @@ def ordinary(path):
 def write(path, value):
     path = ordinary(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as handle:
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as handle:
         os.chmod(handle.name, 0o600)
         json.dump(value, handle, ensure_ascii=False, indent=1)
         handle.write('\n')

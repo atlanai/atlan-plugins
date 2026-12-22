@@ -192,7 +192,8 @@ class IdentityTests(unittest.TestCase):
     def test_worker_checks_the_installed_distribution_and_every_packaged_file(self):
         with mock.patch.object(sys, 'path', [str(MODULE), *sys.path]):
             import worker
-        message = "The metric tools on this machine were changed. I'll set up a fresh copy."
+        message = ("The metric tools on this machine were changed. Run `uv cache clean atlan-analytics-engine`, then "
+               "/analytics-agent:setup to download them again.")
         for change in ('valid', 'windows', 'edited', 'edited data', 'missing hash', 'wrong version', 'outside distribution'):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
                 site = Path(tmp).resolve() / 'site-packages'

@@ -25,9 +25,12 @@ means* and *how it is computed* : and neither can see the SQL you are reading.
 Before handing in the finished cards, read [whole-card review](../references/review-metric-card.md)
 and review them against all supporting source evidence.
 
-- `references/reading-sql.md` : how to read a query for a metric: tracing through CTEs, which
+These two are in this gate's own folder, `gates/author-metric-card/references/`, not in the
+shared `gates/references/`:
+
+- [`references/reading-sql.md`](references/reading-sql.md) : how to read a query for a metric: tracing through CTEs, which
   joins change the answer, finding the true population, the traps that make a card wrong.
-- `references/registry-contract.md` : the exact machine contract: what is required, what is
+- [`references/registry-contract.md`](references/registry-contract.md) : the exact machine contract: what is required, what is
   refused, the two closed vocabularies.
 
 ## A complete card that passes the gate

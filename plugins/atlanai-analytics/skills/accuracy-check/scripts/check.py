@@ -936,6 +936,9 @@ def cmd_link(a) -> dict:
 
 
 def main(argv=None) -> int:
+    # A pipe on Windows is read in its code page, which turns the person's "René" and "£" into other characters.
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8-sig")   # Windows PowerShell also puts a byte order mark first
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     s = p.add_subparsers(dest="cmd", required=True)
     c = s.add_parser("start", help="the built run, where its context lives and the project's eval sets")

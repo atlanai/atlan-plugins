@@ -315,7 +315,8 @@ so it installs beside production's. So:
    one already open. It holds only versions, the manifests generated from them and the engine's
    pin. A plugin gets one new version however many changes the pull request covers.
 3. Someone with write access clicks **Approve workflows to run** on it. A code owner reviews
-   and merges it.
+   and merges it, after checking that it lists the latest merges to `main`: a later one is tagged
+   in the same release, but its `release: minor` label no longer counts.
 4. Once CI passes on that merge, the workflow tags each new version as `<name>--v<version>`.
 
 Until the release pull request merges, people already on a version stay on it, and new installs

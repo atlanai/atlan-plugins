@@ -26,6 +26,7 @@ FEATURES = {
 }
 EXTRAS = frozenset(FEATURES)
 _CWD = "ATLAN_ANALYTICS_CWD"
+_HOST_PATH = "ATLAN_ANALYTICS_HOST_PATH"
 _UV_HELP = "Analytics Agent needs uv on PATH. See https://docs.astral.sh/uv/getting-started/installation/ and retry."
 _PROJECT_HELP = "The Analytics Agent package is incomplete. Refresh the plugin before retrying."
 PYTHON_HELP = "No Python 3.11, 3.12 or 3.13 is available to uv. Type /analytics-agent:setup."
@@ -94,13 +95,20 @@ def _python3_is_a_prompt() -> bool:
     return sys.platform == "darwin" and not any(os.path.lexists(path) for path in MAC_TOOLS)
 
 
+def _host_path() -> str:
+    """The PATH the host runs commands with. Each uv run adds its interpreter's folder first for its child,
+    so the first launch records the PATH without it for the ones inside."""
+    if _HOST_PATH in os.environ:
+        return os.environ[_HOST_PATH]
+    paths = os.get_exec_path()
+    if os.environ.get("UV_RUN_RECURSION_DEPTH") and paths and Path(paths[0]) == Path(sys.executable).parent:
+        paths = paths[1:]
+    return os.pathsep.join(paths)
+
+
 def python_launcher() -> str:
     if sys.platform != "win32":
-        paths = os.get_exec_path()
-        # uv adds its interpreter directory for the child. The host must be able to run the next command.
-        if os.environ.get("UV_RUN_RECURSION_DEPTH") and paths and Path(paths[0]) == Path(sys.executable).parent:
-            paths = paths[1:]
-        found = shutil.which("python3", path=os.pathsep.join(paths)) if paths else None
+        found = shutil.which("python3", path=_host_path())
         if found and not (found == "/usr/bin/python3" and _python3_is_a_prompt()):
             return "python3"
     return 'uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"'
@@ -293,6 +301,7 @@ def environment() -> dict[str, str]:
     """Do not inherit another project's Python imports or virtual environment."""
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV")}
     env[_CWD] = os.getcwd()
+    env[_HOST_PATH] = _host_path()
     # Children write UTF-8 to pipes, as their callers read them, also on Windows.
     env.setdefault("PYTHONUTF8", "1")
     return env

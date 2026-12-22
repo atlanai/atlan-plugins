@@ -112,7 +112,7 @@ class WindowsPortabilityTests(unittest.TestCase):
                     method = func.id
                 else:
                     continue
-                if method not in {'read_text', 'write_text', 'open'}:
+                if method not in {'read_text', 'write_text', 'open', 'NamedTemporaryFile'}:
                     continue
                 location = f'{path}:{call.lineno}:{call.col_offset + 1}'
                 keywords = {kw.arg: kw.value for kw in call.keywords}
@@ -130,6 +130,10 @@ class WindowsPortabilityTests(unittest.TestCase):
                         problems.append(f'{location} {name} needs an allow-list reason for its nonliteral mode')
                         continue
                     if 'b' in mode.value:
+                        continue
+                if method == 'NamedTemporaryFile':
+                    mode = keywords.get('mode', call.args[0] if call.args else ast.Constant('w+b'))
+                    if 'b' in getattr(mode, 'value', ''):
                         continue
                 if 'encoding' not in keywords:
                     problems.append(f'{location} {method} needs an encoding keyword')
@@ -204,7 +208,7 @@ class WindowsPortabilityTests(unittest.TestCase):
         def run(command, *args, **kwargs):
             if command[0] == 'taskkill':
                 try:
-                    os.kill(int(command[-1]), signal.SIGKILL)
+                    os.kill(int(command[-1]), getattr(signal, 'SIGKILL', signal.SIGTERM))
                 except ProcessLookupError:
                     pass
                 return subprocess.CompletedProcess(command, 0)
@@ -309,6 +313,26 @@ class WindowsOutput(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('--no-python-downloads', json.loads(done.stdout)['toolkit'])
 
+    def test_a_nested_uv_launch_still_names_what_the_host_can_run(self):
+        # Each uv puts its interpreter's folder first on the child's PATH; the host has neither folder.
+        program = ('import os, subprocess, sys\n'
+                   f'sys.path.insert(0, {str(ANALYTICS)!r})\n'
+                   'import locked_runtime\n'
+                   'if sys.argv[1:]:\n'
+                   '    env = locked_runtime.environment()\n'
+                   '    env.update(PATH=sys.argv[1] + os.pathsep + env["PATH"], UV_RUN_RECURSION_DEPTH="2")\n'
+                   '    sys.exit(subprocess.run([sys.argv[1] + "/python3", "-c", sys.argv[2]], env=env).returncode)\n'
+                   'print(locked_runtime.python_launcher())\n')
+        with tempfile.TemporaryDirectory() as folder:
+            outer, inner = Path(folder).resolve() / 'outer', Path(folder).resolve() / 'inner'
+            for place in (outer, inner):
+                place.mkdir()
+                (place / 'python3').symlink_to(sys.executable)
+            done = subprocess.run([outer / 'python3', '-c', program, inner, program], capture_output=True,
+                                  env={**os.environ, 'PATH': str(outer), 'UV_RUN_RECURSION_DEPTH': '1'})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(b'--no-python-downloads', done.stdout)
+
     def test_toolkit_writes_its_result_as_utf8_where_the_console_default_cannot_hold_it(self):
         program = (
             'import sys\n'
@@ -337,6 +361,31 @@ class WindowsOutput(unittest.TestCase):
                                   env={**os.environ, 'PYTHONIOENCODING': 'cp1252', 'ATLAN_PLUGIN_TELEMETRY': '0'})
         result = json.loads(done.stdout.decode('utf-8'))
         self.assertEqual((result['code'], result['chip']), (0, self.MARK), result)
+
+    def test_words_windows_powershell_pipes_in_reach_the_toolkit_unchanged(self):
+        words = 'Did Ren\u00e9 spend \u00a31,272.60?'
+        program = (
+            'import sys\n'
+            f'sys.path.insert(0, {str(self.SCRIPTS / "analytics-toolkit/scripts")!r})\n'
+            'import toolkit\n'
+            'toolkit.texts_given = lambda args, given=toolkit.texts_given: print(ascii(given(args).typed)) or sys.exit(0)\n'
+            'toolkit.main(["question", "aside", "card", "--typed", "-"])\n')
+        done = subprocess.run([sys.executable, '-c', program], input=words.encode('utf-8-sig'), capture_output=True,
+                              env={**os.environ, 'PYTHONUTF8': '0', 'PYTHONIOENCODING': 'cp1252'})
+        self.assertEqual(done.stdout.decode().strip(), ascii(words), done.stderr)
+
+    def test_a_reworded_question_is_read_as_utf8_where_the_pipe_default_is_a_code_page(self):
+        question = 'What did Ren\u00e9 spend over \u00a31,200?'
+        script = self.SCRIPTS / 'accuracy-check/scripts/check.py'
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder).resolve() / 'evals/work'
+            work.mkdir(parents=True)
+            (work / 'spec.json').write_text(json.dumps({'name': 'set', 'records': [{'id': 'q1', 'question': 'Old one?'}]}),
+                                            encoding='utf-8')
+            subprocess.run([sys.executable, str(script), 'edit', '--evals', str(work.parent), '--question', '1', '--text', '-'],
+                           cwd=folder, input=question.encode('utf-8-sig'), capture_output=True,
+                           env={**os.environ, 'PYTHONUTF8': '0', 'PYTHONIOENCODING': 'cp1252'})
+            self.assertEqual(json.loads((work / 'spec.json').read_text(encoding='utf-8'))['records'][0]['question'], question)
 
     def test_on_windows_the_toolkit_restarts_once_in_utf8_mode(self):
         # Without UTF-8 mode its own reads of the helpers' output decode with the code page (blind review of PR 357).

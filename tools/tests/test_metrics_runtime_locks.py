@@ -45,6 +45,12 @@ class AnalyticsLock(unittest.TestCase):
         self.assertEqual({re.split(r'==| @ ', dep)[0].lower() for dep in project['dependencies']},
                          {'atlan-analytics-engine', 'jsonschema', 'pyyaml', 'sqlglot'})
         self.assertEqual(extras['duckdb'], ['duckdb==1.5.6'])
+        root, = [p for p in self.packages if p['source'] == {'virtual': '.'}]
+        locked = {None: root['dependencies'], **root['optional-dependencies']}
+        for extra, dependencies in [(None, project['dependencies']), *extras.items()]:
+            # A frozen install reads the lock's own list for the group: one missing there never reaches a user.
+            self.assertEqual({d['name'] for d in locked[extra]},
+                             {re.split(r'==| @ ', d)[0].lower() for d in dependencies}, extra)
         pins = {(p['name'], p['version']) for p in self.packages}
         for dependencies in [project['dependencies'], *extras.values()]:
             for dependency in dependencies:
