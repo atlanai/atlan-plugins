@@ -1,17 +1,14 @@
 """Exercise release decisions, repository history and writes without a network."""
-from datetime import date
 import hashlib
 import io
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
 from unittest.mock import Mock
-from urllib.error import HTTPError
 
 from tools import release
 
@@ -21,70 +18,6 @@ ENGINE = 'python/analytics-engine/'
 CONSTRAINTS = PLUGIN + 'skills/metrics-generation/modules/metrics/engine/constraints.txt'
 PROJECT = PLUGIN + 'pyproject.toml'
 PACKAGE = 'atlan-analytics-engine'
-
-
-class Planning(unittest.TestCase):
-    def next_version(self, current='1.2.9', tagged='1.2.9', changed=False, minor=False):
-        facts = {'example': (current, tagged, changed, minor)}
-        rows = release.plan_releases(facts, None)
-        return rows[0]['version'] if rows else None
-
-    def test_untagged(self):
-        self.assertEqual(self.next_version(tagged=None), '1.2.9')
-
-    def test_unchanged(self):
-        self.assertIsNone(self.next_version())
-
-    def test_patch(self):
-        self.assertEqual(self.next_version(changed=True), '1.2.10')
-
-    def test_reviewed_version(self):
-        self.assertEqual(self.next_version(current='2.0.0'), '2.0.0')
-
-    def test_regression(self):
-        with self.assertRaisesRegex(ValueError, 'example'):
-            self.next_version(current='1.2.8')
-
-    def test_engine_includes_addon(self):
-        for minor, expected in [(False, '1.2.10'), (True, '1.3.0')]:
-            facts = {'analytics-agent': ('1.2.9', '1.2.9', False, minor),
-                     'analytics-engine': ('1.0.0', '1.0.0', True, False)}
-            rows = release.plan_releases(facts, 'analytics-agent')
-            self.assertEqual({r['name']: r['version'] for r in rows},
-                             {'analytics-agent': expected, 'analytics-engine': '1.0.1'})
-
-    def test_indexes_both_missing(self):
-        opener = Mock(side_effect=HTTPError('index', 404, 'missing', {}, None))
-        self.assertEqual(release.published_versions(opener), {'pypi.org': set(), 'test.pypi.org': set()})
-        self.assertEqual(opener.call_count, 2)
-
-    def test_versions_taken_on_either_index(self):
-        opener = Mock(side_effect=[io.BytesIO(b'{"releases":{"1.0.1":[]}}'),
-                                   io.BytesIO(b'{"releases":{"1.0.2":[]}}')])
-        found = release.published_versions(opener)
-        self.assertEqual([c.args[0] for c in opener.call_args_list],
-                         [f'https://{host}/pypi/{PACKAGE}/json' for host in ('pypi.org', 'test.pypi.org')])
-        self.assertEqual(found, {'pypi.org': {'1.0.1'}, 'test.pypi.org': {'1.0.2'}})
-        facts = {'analytics-engine': ('1.0.0', '1.0.0', True, False)}
-        self.assertEqual(release.plan_releases(facts, None, {'1.0.1', '1.0.2'})[0]['version'], '1.0.3')
-
-    def test_an_engine_version_main_already_carries_and_pypi_already_has_is_tagged_not_published(self):
-        # A release commit landed, then tagging failed: the next run tags it and uploads nothing.
-        facts = {'analytics-engine': ('1.0.1', '1.0.0', False, False), 'analytics-agent': ('1.2.12', '1.2.11', False, False)}
-        rows = {r['name']: r for r in release.plan_releases(facts, 'analytics-agent', {'1.0.1'}, landed='1.0.1')}
-        self.assertEqual((rows['analytics-engine']['version'], rows['analytics-engine'].get('published')), ('1.0.1', True))
-        self.assertEqual(rows['analytics-agent']['version'], '1.2.12')
-
-    def test_a_version_only_testpypi_has_or_main_does_not_pin_is_published_again(self):
-        # A first release whose 1.0.0 is on TestPyPI only (third blind review of PR 357) goes to PyPI as 1.0.1.
-        facts = {'analytics-engine': ('1.0.0', None, False, False)}
-        row, = release.plan_releases(facts, None, {'1.0.0'}, landed=None)
-        self.assertEqual((row['version'], row.get('published')), ('1.0.1', None))
-
-    def test_a_retry_keeps_an_engine_that_was_already_published_out_of_the_lock(self):
-        facts = {'analytics-engine': ('1.0.1', '1.0.0', False, False)}
-        row, = release.plan_releases(facts, None, held_engine='1.0.1', held_published=True)
-        self.assertTrue(row.get('published'))
 
 
 class History(unittest.TestCase):
@@ -106,6 +39,7 @@ class History(unittest.TestCase):
             self.git('tag', name + '--v' + version)
         self.git('tag', 'atlanai--v0.5.9')
         self.git('tag', 'analytics-engine-v1.0.0')
+        self.releases = []
         self.api = Mock(side_effect=self.pr_api)
         self.events = []
         self.pr_sha = None
@@ -117,7 +51,8 @@ class History(unittest.TestCase):
         file.write_text(content)
 
     def git(self, *args):
-        return subprocess.run(['git', *args], cwd=self.root, text=True, capture_output=True, check=True).stdout.strip()
+        result = subprocess.check_output(['git', *args], cwd=self.root, stderr=subprocess.PIPE).decode()
+        return result if args[0] == 'show' else result.rstrip('\n')
 
     def commit(self):
         self.git('add', '.')
@@ -126,17 +61,20 @@ class History(unittest.TestCase):
         return self.git('rev-parse', 'HEAD')
 
     def pr_api(self, path, *args):
+        if '/git/matching-refs/heads/' in path:
+            return []
         self.assertIn('--paginate', args)
+        if path.endswith('/releases'):
+            return [self.releases]
         if path.endswith('/pulls'):
-            return [[{'number': 7, 'base': {'ref': 'main'}, 'merge_commit_sha': self.merge_sha or self.pr_sha,
+            return [[{'number': 7, 'title': 'Keep `quotes` and $(value) "literal"', 'base': {'ref': 'main'}, 'merge_commit_sha': self.merge_sha or self.pr_sha,
                       'merged_at': '2026-01-02T00:00:00Z'}]
-                    if self.pr_sha in path else []]
+                    if self.pr_sha and self.pr_sha in path else []]
         self.assertTrue(path.endswith('/issues/7/events'))
         return [self.events[:1], self.events[1:]]
 
-    def plan(self, previous=None):
-        return release.make_plan('HEAD', git=self.git, gh=self.api,
-                                   indexes=lambda: {}, previous=previous)
+    def plan(self):
+        return release.make_plan('HEAD', git=self.git, gh=self.api)
 
     def label(self, action, day):
         return {'event': action, 'created_at': f'2026-01-0{day}T00:00:00Z',
@@ -161,7 +99,8 @@ class History(unittest.TestCase):
         self.commit()
         self.write(PLUGIN + 'skill', 'base')
         self.commit()
-        result = release.make_plan('HEAD', git=self.git, gh=Mock(side_effect=AssertionError('no release')))
+        result = self.plan()
+        self.assertFalse(any('/issues/' in str(call) for call in self.api.call_args_list))
         self.assertNotIn('analytics-agent', [r['name'] for r in result['releases']])
 
     def test_pr_merged_before_tag_cannot_promote_later_change(self):
@@ -178,173 +117,134 @@ class History(unittest.TestCase):
         self.commit()
         return self.plan()
 
-    def test_retry_stops_on_changed_engine(self):
-        plan = self.pending_engine()
-        self.write(ENGINE + 'source', 'two')
-        self.commit()
-        with self.assertRaisesRegex(ValueError, 'engine changed on main after version 1.0.1 was published'):
-            self.plan(previous=plan)
-
-    def test_retry_includes_intervening_plugin_change(self):
-        plan = self.pending_engine()
-        self.write('plugins/atlanai/skill', 'new')
+    def test_another_merge_updates_the_same_bump_and_lists_literal_pr_titles(self):
+        self.write('plugins/atlanai/skill', 'first')
         self.pr_sha = self.commit()
-        self.events = [self.label('labeled', 1)]
-        result = release.make_plan('HEAD', git=self.git, gh=self.api, previous=plan,
-                                     indexes=Mock(side_effect=AssertionError('already published')))
-        self.assertEqual(result['head'], self.pr_sha)
-        versions = {r['name']: r['version'] for r in result['releases']}
-        self.assertEqual(versions['atlanai'], '0.6.0')
-        self.assertEqual(versions['analytics-engine'], '1.0.1')
-
-    def test_plugin_only_retry_leaves_unpublished_engine_for_its_build(self):
-        self.write('plugins/atlanai/skill', 'core')
-        self.pr_sha = self.commit()
-        original = self.plan()
-        self.write(ENGINE + 'source', 'needs a build')
+        first = self.plan()
+        self.write('plugins/atlanai/skill', 'second')
         self.commit()
-        rows = self.plan(previous=original)['releases']
-        self.assertIn('atlanai', [r['name'] for r in rows])
-        self.assertNotIn('analytics-engine', [r['name'] for r in rows])
-        self.assertNotIn('analytics-agent', [r['name'] for r in rows])
-        self.assertIn('analytics-engine', [r['name'] for r in self.plan()['releases']])
+        second = self.plan()
+        self.assertEqual(first['releases'], second['releases'])
+        self.assertIn('Keep `quotes` and $(value) "literal"', release.pr_text(second)[1])
 
-    def test_apply_preserves_bytes_and_runs_tools(self):
-        rows = [{'name': n, 'version': v} for n, v in [('analytics-engine', '1.0.1'),
-                ('atlanai', '0.5.72'), ('analytics-agent', '1.3.0'), ('atlanai-mods', '0.4.12')]]
-        # The apply fixture uses the complete shipped TOML, including its nested tables and prose.
-        real_manifest = (ROOT / 'plugin.toml').read_text()
-        self.write('plugin.toml', real_manifest)
-        expected_manifest = []
-        table = name = None
-        targets = {row['name']: row['version'] for row in rows}
-        for line in real_manifest.splitlines(keepends=True):
-            if line.startswith('['):
-                table, name = line.strip(), None
-            if table in ('[plugin]', '[[addons]]', '[[mods]]'):
-                if line.startswith('name = '):
-                    name = tomllib.loads(line)['name']
-                if line.startswith('version = ') and name in targets:
-                    line = re.sub(r'"[^"]+"', f'"{targets[name]}"', line, count=1)
-            expected_manifest.append(line)
-        paths = ['plugin.toml', ENGINE + 'pyproject.toml', PROJECT, CONSTRAINTS]
-        before = {p: (self.root / p).read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
-                  for p in paths}
-        for path, data in before.items():
-            (self.root / path).write_bytes(data)
-        run = Mock()
-        release.apply({'releases': rows}, self.root, run, engine_only=True)
-        run.assert_not_called()
-        for path in ['plugin.toml', PROJECT, CONSTRAINTS]:
-            self.assertEqual((self.root / path).read_bytes(), before[path])
-        release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 4))
-        for path in paths:
-            expected = before[path]
-            if path == 'plugin.toml':
-                expected = ''.join(expected_manifest).replace('\n', '\r\n').encode()
-            changes = {ENGINE + 'pyproject.toml': [('1.0.0', '1.0.1')]}
-            for old, new in changes.get(path, []):
-                expected = expected.replace(f'version = "{old}"'.encode(), f'version = "{new}"'.encode(), 1)
-            if path in (PROJECT, CONSTRAINTS):
-                expected = expected.replace(b'engine==1.0.0', b'engine==1.0.1')
-            self.assertEqual((self.root / path).read_bytes(), expected, path)
-        self.assertEqual([c.args[0] for c in run.call_args_list], [
-            [sys.executable, 'tools/lock_metrics_runtime.py', '--exclude-newer', '2025-12-27',
-             '--exclude-newer-package', PACKAGE + '=2026-01-04'], [sys.executable, 'tools/build.py']])
-
-    def test_commit_uses_expected_head_and_only_changed_files(self):
-        self.write('plugins/atlanai/skill', 'released')
-        api = Mock(return_value={'data': {'createCommitOnBranch': {'commit': {'oid': 'def'}}}})
-        plan = {'head': self.base, 'releases': [{'name': 'atlanai', 'version': '0.5.72'}]}
-        sha = release.commit_plan(plan, 'example/repo', self.root, self.git, api)
-        self.assertEqual(sha, 'def')
-        data = api.call_args.kwargs['payload']['variables']['input']
-        self.assertEqual(data['expectedHeadOid'], self.base)
-        self.assertEqual(data['branch'], {'repositoryNameWithOwner': 'example/repo', 'branchName': 'main'})
-        self.assertEqual(data['message'], {'headline': 'Release atlanai 0.5.72'})
-        self.assertEqual(data['fileChanges'], {'additions': [{'path': 'plugins/atlanai/skill', 'contents': 'cmVsZWFzZWQ='}]})
-
-    def test_commit_carries_new_and_deleted_files(self):
-        self.write('plugins/atlanai/new-file', 'new')
-        (self.root / PLUGIN / 'skill').unlink()
-        api = Mock(return_value={'data': {'createCommitOnBranch': {'commit': {'oid': 'def'}}}})
-        plan = {'head': self.base, 'releases': [{'name': 'atlanai', 'version': '0.5.72'}]}
-        release.commit_plan(plan, 'example/repo', self.root, self.git, api)
-        changes = api.call_args.kwargs['payload']['variables']['input']['fileChanges']
-        self.assertEqual(changes['additions'], [{'path': 'plugins/atlanai/new-file', 'contents': 'bmV3'}])
-        self.assertEqual(changes['deletions'], [{'path': PLUGIN + 'skill'}])
-
-    def test_released_commit_plans_nothing_more(self):
-        self.git('tag', 'atlanai-mods--v0.4.11')
-        self.write('plugins/atlanai/skill', 'changed')
-        self.commit()
-        plan = release.make_plan('HEAD', git=self.git, gh=self.api, indexes=dict, labels=False)
-        self.assertEqual([(r['name'], r['version']) for r in plan['releases']], [('atlanai', '0.5.72')])
+    def test_release_merged_before_the_latest_change_and_tag_retry(self):
         self.write('plugin.toml', (self.root / 'plugin.toml').read_text().replace('0.5.71', '0.5.72'))
         self.write('plugins/atlanai/manifest', '0.5.72')
-        self.git('tag', 'atlanai--v0.5.72', self.commit())
-        self.assertEqual(release.make_plan('HEAD', git=self.git, gh=self.api, indexes=dict)['releases'], [])
+        self.commit()
+        self.assertFalse(self.plan()['releases'])
+        self.write('plugins/atlanai/skill', 'another change')
+        head = self.commit()
+        plan = self.plan()
+        self.assertIn({'name': 'atlanai', 'version': '0.5.72'}, plan['tags'])
+        self.assertEqual(plan['releases'][0]['version'], '0.5.73')
+        self.git('tag', 'atlanai--v0.5.72', head)
+        self.assertEqual(self.plan()['releases'], plan['releases'])
 
-    def test_plan_without_an_engine_plans_the_plugins(self):
-        self.git('tag', 'atlanai-mods--v0.4.11')
+    def test_published_engine_is_pinned_without_another_publication(self):
+        plan = self.pending_engine()
+        self.assertEqual(release.engine_to_publish(plan), '1.0.1')
+        self.write(ENGINE + 'pyproject.toml', '[project]\nversion = "1.0.1"\n')
+        published = self.commit()
+        self.git('tag', 'analytics-engine-v1.0.1', published)
+        self.releases.append({'tag_name': 'analytics-engine-v1.0.1', 'draft': False})
+        self.write(ENGINE + 'pyproject.toml', '[project]\nversion = "1.0.0"\n')
+        self.commit()
+        retry = self.plan()
+        self.assertIsNone(release.engine_to_publish(retry))
+        self.assertEqual(release.engine_version(retry), '1.0.1')
+        self.assertIn('analytics-agent', [row['name'] for row in retry['releases']])
+
+    def test_hand_edited_majors(self):
+        self.write('plugin.toml', (self.root / 'plugin.toml').read_text().replace('0.5.71', '1.0.0'))
+        self.write(ENGINE + 'pyproject.toml', '[project]\nversion = "2.0.0"\n')
+        self.commit()
+        plan = self.plan()
+        self.assertIn({'name': 'atlanai', 'version': '1.0.0'}, plan['tags'])
+        self.assertEqual(release.engine_to_publish(plan), '2.0.0')
+
+    def test_release_diff_refuses_extra_lines_and_files(self):
+        original = (self.root / 'plugin.toml').read_text()
+        self.write('plugin.toml', original.replace('0.5.71', '0.5.72'))
+        with unittest.mock.patch.object(release.build, 'generated_files', return_value={}):
+            self.assertTrue(release.check_pr(self.base, self.commit(), self.git, release_branch=True))
+            self.write('plugin.toml', original + '# more\n')
+            with self.assertRaisesRegex(ValueError, 'plugin.toml'):
+                release.check_pr(self.base, self.commit(), self.git, release_branch=True)
+            self.write('plugin.toml', original)
+            self.write('unexpected', 'x')
+            with self.assertRaisesRegex(ValueError, 'unexpected'):
+                release.check_pr(self.base, self.commit(), self.git, release_branch=True)
+
+    def test_release_guard_uses_build_output_and_refuses_other_dependency_edits(self):
+        generated = {'generated.md': 'Expected bytes\n'}
+        self.write('generated.md', 'Expected bytes\n')
+        head = self.commit()
+        with (unittest.mock.patch.object(release.build, 'ROOT', self.root),
+              unittest.mock.patch.object(release.build, 'load', return_value={}),
+              unittest.mock.patch.object(release.build, 'generated_files', return_value=generated)):
+            release.check_pr(self.base, head, self.git, release_branch=True)
+            self.write('generated.md', 'different\n')
+            with self.assertRaisesRegex(ValueError, 'build output'):
+                release.check_pr(self.base, self.commit(), self.git, release_branch=True)
+            self.write('generated.md', 'Expected bytes\n')
+            for path in (PROJECT, CONSTRAINTS, ENGINE + 'pyproject.toml'):
+                original = (self.root / path).read_text()
+                self.write(path, original + '# unrelated change\n')
+                with self.assertRaisesRegex(ValueError, 'Unexpected release changes'):
+                    release.check_pr(self.base, self.commit(), self.git, release_branch=True)
+                self.write(path, original)
+
+    def test_first_release_regression_and_engine_absent(self):
+        self.assertIn({'name': 'atlanai-mods', 'version': '0.4.11'}, self.plan()['tags'])
         (self.root / ENGINE / 'pyproject.toml').unlink()
         self.write('plugins/atlanai/skill', 'changed')
         self.commit()
-        plan = release.make_plan('HEAD', git=self.git, gh=self.api, indexes=dict, labels=False)
-        self.assertEqual([r['name'] for r in plan['releases']], ['atlanai'])
+        self.assertEqual([r['name'] for r in self.plan()['releases']], ['atlanai'])
+        self.git('tag', 'atlanai--v3.0.0')
+        with self.assertRaisesRegex(ValueError, 'below tagged version'):
+            self.plan()
 
-    def test_release_relocks_with_the_cutoff_the_reviewed_lock_records(self):
-        # A contributor may lock with a cutoff up to seven days old; a release on the same day keeps it.
-        self.write(PLUGIN + 'uv.lock', 'version = 1\n[options]\nexclude-newer = "2026-01-02T18:30:00Z"\n')
-        rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
+    def test_release_apply_preserves_bytes_and_relocks_only_for_engine(self):
+        self.write(PROJECT, f'[project]\ndependencies = [\n    "{PACKAGE} @ {release.wheel_url("1.0.0")}",\n]\n')
+        for path in ('plugin.toml', PROJECT, CONSTRAINTS, ENGINE + 'pyproject.toml'):
+            file = self.root / path
+            file.write_bytes(file.read_bytes().replace(b'\n', b'\r\n'))
+        before = {p: (self.root / p).read_bytes() for p in ('plugin.toml', PROJECT, CONSTRAINTS, ENGINE + 'pyproject.toml')}
         run = Mock()
-        release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 9))
-        self.assertEqual(run.call_args_list[0].args[0][2], '--keep-recorded-cutoff')
+        release.apply({'releases': [{'name': 'atlanai', 'version': '0.5.72'}]}, self.root, run)
+        self.assertEqual([c.args[0][1:] for c in run.call_args_list], [['tools/build.py']])
+        run.reset_mock()
+        plan = {'releases': [{'name': release.ENGINE, 'version': '1.0.1', 'published': True},
+                             {'name': 'analytics-agent', 'version': '1.2.12'}]}
+        release.apply(plan, self.root, run)
+        for path, data in before.items():
+            expected = data.replace(b'1.0.0', b'1.0.1').replace(b'0.5.71', b'0.5.72').replace(b'1.2.11', b'1.2.12')
+            self.assertEqual((self.root / path).read_bytes(), expected)
+        self.assertEqual([c.args[0][1:] for c in run.call_args_list],
+                         [['tools/lock_metrics_runtime.py', '--keep-recorded-cutoff'], ['tools/build.py']])
 
-    def test_a_refused_lock_is_not_retried(self):
-        rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
-        run = Mock(side_effect=subprocess.CalledProcessError(2, 'lock'))
-        with self.assertRaises(subprocess.CalledProcessError):
-            release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 4), sleep=Mock())
-        self.assertEqual(run.call_count, 1)
+    def test_both_source_and_plugin_changes_warn_about_the_current_pin(self):
+        self.write(ENGINE + 'source', 'feature')
+        self.write(PLUGIN + 'skill', 'consumer')
+        self.assertIn('engine pinned now', release.check_pr(self.base, self.commit(), self.git)[-1])
 
-    def test_lock_waits_for_a_just_published_engine(self):
-        rows = [{'name': 'analytics-engine', 'version': '1.0.1'}, {'name': 'analytics-agent', 'version': '1.2.12'}]
-        failures = [subprocess.CalledProcessError(1, 'uv lock')] * 2
-        run = Mock(side_effect=failures + [None, None])
-        sleep = Mock()
-        release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 4), sleep=sleep)
-        self.assertEqual(run.call_count, 4)
-        self.assertEqual(sleep.call_count, 2)
-        run = Mock(side_effect=[subprocess.CalledProcessError(1, 'uv lock')] * 9)
-        self.write(PROJECT, (self.root / PROJECT).read_text().replace('1.0.1', '1.0.0'))
-        self.write(CONSTRAINTS, 'atlan-analytics-engine==1.0.0\n')
-        with self.assertRaises(subprocess.CalledProcessError):
-            release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 4), sleep=Mock())
-        self.assertEqual(run.call_count, release.LOCK_ATTEMPTS)
+    def test_draft_and_tag_collisions_do_not_reuse_occupied_versions(self):
+        self.write(ENGINE + 'source', 'feature')
+        self.commit()
+        self.git('tag', 'analytics-engine-v1.0.1', self.base)
+        self.releases = [{'tag_name': 'analytics-engine-v1.0.2', 'draft': True, 'target_commitish': 'a' * 40}]
+        self.assertEqual(release.engine_to_publish(self.plan()), '1.0.3')
 
-    def test_a_release_with_nothing_to_write_tags_the_head_without_a_commit(self):
-        api = Mock()
-        plan = {'head': self.base, 'releases': [{'name': 'atlanai', 'version': '0.5.71'}]}
-        self.assertEqual(release.commit_plan(plan, 'example/repo', self.root, self.git, api), self.base)
-        api.assert_not_called()
-
-    def test_a_commit_that_landed_although_the_call_failed_counts(self):
-        self.write('plugins/atlanai/skill', 'released')
-        plan = {'head': self.base, 'releases': [{'name': 'atlanai', 'version': '0.5.72'}]}
-        landed = {'sha': 'abc', 'parents': [{'sha': self.base}], 'commit': {'message': 'Release atlanai 0.5.72'}}
-        api = Mock(side_effect=[subprocess.CalledProcessError(1, 'gh'), landed])
-        self.assertEqual(release.commit_plan(plan, 'example/repo', self.root, self.git, api), 'abc')
-        api = Mock(side_effect=[subprocess.CalledProcessError(1, 'gh'), {**landed, 'parents': [{'sha': 'other'}]}])
-        with self.assertRaises(subprocess.CalledProcessError):
-            release.commit_plan(plan, 'example/repo', self.root, self.git, api)
-
-    def test_a_published_engine_is_not_relocked(self):
-        rows = [{'name': 'analytics-engine', 'version': '1.0.1', 'published': True},
-                {'name': 'analytics-agent', 'version': '1.2.12'}]
-        run = Mock()
-        release.apply({'releases': rows}, self.root, run, today=date(2026, 1, 4))
-        self.assertEqual([c.args[0][1] for c in run.call_args_list], ['tools/build.py'])
+    def test_a_draft_from_the_engine_stage_keeps_its_version(self):
+        plan = self.pending_engine()
+        self.releases = [{'tag_name': 'analytics-engine-v1.0.1', 'draft': True, 'target_commitish': 'a' * 40}]
+        def gh(path, *args):
+            if '/git/matching-refs/heads/' in path:
+                branch = path.split('/heads/')[1]
+                self.assertTrue(branch.startswith('release/stage-' + plan['head']))
+                return [{'ref': 'refs/heads/' + branch, 'object': {'sha': 'a' * 40}}]
+            return self.pr_api(path, *args)
+        self.assertEqual(release.engine_to_publish(release.make_plan('HEAD', self.git, gh)), '1.0.1')
 
     def test_check_pr_versions(self):
         for path, old, major in [('plugin.toml', '0.5.71', '1.0.0'), (ENGINE + 'pyproject.toml', '1.0.0', '2.0.0')]:
@@ -391,6 +291,26 @@ class History(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Versions are set by the release workflow'):
             release.check_pr(base, self.commit(), self.git)
 
+    def test_reviewed_wheel_source_can_change_without_changing_the_artifact(self):
+        version = '1.0.0'
+        url = release.wheel_url(version)
+        name = url.rsplit('/', 1)[1]
+        def lock(source, asset, digest):
+            return (f'[[package]]\nname="{PACKAGE}"\nversion="{version}"\nsource = {{ {source} }}\n'
+                    f'wheels = [{{ url = "{asset}", hash = "sha256:{digest}" }}]\n')
+        registry = 'registry = "https://pypi.org/simple"'
+        asset = 'https://files.pythonhosted.org/packages/fixture/' + name
+        self.write(PLUGIN + 'uv.lock', lock(registry, asset, 'a' * 64))
+        base = self.commit()
+        self.write(PROJECT, f'[project]\ndependencies = [\n    "{PACKAGE} @ {url}",\n]\n')
+        self.write(PLUGIN + 'uv.lock', lock(f'url = "{url}"', url, 'a' * 64))
+        head = self.commit()
+        release.check_pr(base, head, self.git)
+        release.check_pr(head, base, self.git)
+        self.write(PLUGIN + 'uv.lock', lock(f'url = "{url}"', url, 'b' * 64))
+        with self.assertRaisesRegex(ValueError, 'Versions are set'):
+            release.check_pr(base, self.commit(), self.git)
+
     def test_check_pr_pins(self):
         for path in (PROJECT, CONSTRAINTS):
             original = (self.root / path).read_text()
@@ -405,7 +325,7 @@ class History(unittest.TestCase):
 
 class Tagging(unittest.TestCase):
     def test_missing_identical_and_conflicting_tags(self):
-        plan = {'releases': [{'name': 'example', 'version': '1.2.3'}]}
+        plan = {'tags': [{'name': 'example', 'version': '1.2.3'}]}
         ref = 'refs/tags/example--v1.2.3'
         api = Mock(side_effect=[[], {}])
         release.tag(plan, 'abc', api)
@@ -420,27 +340,157 @@ class Tagging(unittest.TestCase):
     def test_lock_hash_must_match_built_wheel(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            wheel = root / 'fixture.whl'
+            wheel = root / 'atlan_analytics_engine-1.0.1-py3-none-any.whl'
             wheel.write_bytes(b'wheel bytes')
             digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
             lock = root / 'uv.lock'
             lock.write_text(f'[[package]]\nname="{PACKAGE}"\nversion="1.0.1"\n'
-                            f'wheels=[{{url="https://files.pythonhosted.org/fixture.whl",hash="sha256:{digest}"}}]')
-            release.verify_wheel(lock, wheel, '1.0.1')
+                            f'wheels=[{{url="https://files.pythonhosted.org/{wheel.name}",hash="sha256:{digest}"}}]')
+            release.verify_wheel(lock, '1.0.1', hashlib.sha256(wheel.read_bytes()).hexdigest())
             wheel.write_bytes(b'different')
             with self.assertRaisesRegex(ValueError, 'wheel'):
-                release.verify_wheel(lock, wheel, '1.0.1')
+                release.verify_wheel(lock, '1.0.1', hashlib.sha256(wheel.read_bytes()).hexdigest())
 
-    def test_pending_and_tagged_engine_lock(self):
-        from tools.tests import test_metrics_runtime_locks as locks
-        case = locks.AnalyticsLock('test_every_distribution_has_pypi_wheels_with_hashes_and_ci_versions')
+    def test_engine_must_use_the_release_wheel_even_before_a_tag_exists(self):
+        from tools.tests.test_metrics_runtime_locks import AnalyticsLock
+        case = AnalyticsLock('test_every_distribution_has_pypi_wheels_with_hashes_and_ci_versions')
         case.setUp()
         engine = next(p for p in case.packages if p['name'] == PACKAGE)
         engine['source'] = {'registry': 'http://localhost/simple'}
-        engine['wheels'][0]['url'] = 'http://localhost/engine.whl'
-        with unittest.mock.patch.object(subprocess, 'check_output', return_value='') as git:
+        with self.assertRaises(AssertionError):
             case.test_every_distribution_has_pypi_wheels_with_hashes_and_ci_versions()
-            self.assertIn('analytics-engine-v' + engine['version'], git.call_args.args[0])
-        with unittest.mock.patch.object(subprocess, 'check_output', return_value='tag'):
-            with self.assertRaises(AssertionError):
-                case.test_every_distribution_has_pypi_wheels_with_hashes_and_ci_versions()
+
+
+class ReleaseBranch(unittest.TestCase):
+    def setUp(self):
+        self.plan = {'head': 'main-sha', 'releases': [{'name': 'atlanai', 'current': '1.0.0', 'version': '1.0.1',
+                                                       'why': 'folder changed'}], 'prs': [(7, 'Use `code` $(x) "y"')]}
+        self.repo = 'example/repo'
+        self.pulls = []
+        self.calls = []
+        self.refs = {'main': 'main-sha'}
+        self.refused = False
+
+    def api(self, path, *args, payload=None):
+        self.calls.append((path, payload))
+        if '/git/matching-refs/heads/' in path:
+            branch = path.split('/heads/')[1]
+            return [{'ref': 'refs/heads/' + branch, 'object': {'sha': self.refs[branch]}}] if branch in self.refs else []
+        if path.endswith('/git/refs'):
+            self.refs[payload['ref'].removeprefix('refs/heads/')] = payload['sha']
+        elif '/git/refs/heads/' in path:
+            if self.refused:
+                raise subprocess.CalledProcessError(1, 'gh', stderr='refusing to allow a GitHub App to update workflow')
+            self.refs[path.split('/heads/')[1]] = payload['sha']
+        elif '/pulls?' in path:
+            return [[pr for pr in self.pulls if pr['state'] == 'open']]
+        elif path.endswith('/pulls'):
+            self.pulls.append({'number': len(self.pulls) + 1, 'head': {'ref': payload['head'],
+                               'repo': {'full_name': self.repo}}, 'user': {'login': 'github-actions[bot]'},
+                               'state': 'open', **{k: payload[k] for k in ('title', 'body')}})
+            return self.pulls[-1]
+        elif '/pulls/' in path:
+            self.pulls[int(path.split('/')[-1]) - 1].update(payload)
+        elif '/comments' not in path:
+            raise AssertionError(path)
+
+    def test_retries_after_commit_and_pr_keep_one_pr_and_the_literal_title(self):
+        for attempt in range(3):
+            self.assertEqual(release.update_pr(self.plan, self.repo, 'commit', self.api), 'release/next')
+            self.assertEqual(self.refs['release/next'], 'commit')
+        self.assertEqual(len(self.pulls), 1)
+        self.assertIn('#7 Use `code` $(x) "y"', self.pulls[0]['body'])
+        self.assertEqual(self.pulls[0]['title'], 'Release atlanai 1.0.1')
+        self.assertFalse(any(p and p.get('ref') == 'refs/heads/release/next' and p.get('sha') == 'main-sha'
+                             for _, p in self.calls))
+
+    def test_refused_update_opens_replacement_before_closing_and_comments(self):
+        release.update_pr(self.plan, self.repo, 'first', self.api)
+        self.refused = True
+        name = release.update_pr(self.plan, self.repo, 'abcdef0123456789', self.api)
+        self.assertTrue(name.startswith('release/next-'))
+        self.assertEqual(self.refs[name], 'abcdef0123456789')
+        self.assertEqual([pr['state'] for pr in self.pulls], ['closed', 'open'])
+        self.assertTrue(any('/comments' in path and '#2' in data['body'] for path, data in self.calls))
+
+    def test_empty_plan_closes_and_stale_main_leaves_the_pr_alone(self):
+        release.update_pr(self.plan, self.repo, 'first', self.api)
+        self.plan['releases'] = []
+        self.refs['main'] = 'moved'
+        self.assertFalse(release.update_pr(self.plan, self.repo, None, self.api))
+        self.assertEqual(self.pulls[0]['state'], 'open')
+        self.refs['main'] = self.plan['head']
+        self.assertFalse(release.update_pr(self.plan, self.repo, None, self.api))
+        self.assertEqual(self.pulls[0]['state'], 'closed')
+
+
+class Staging(unittest.TestCase):
+    def test_retry_after_graphql_commit_reuses_the_verified_child(self):
+        from base64 import b64encode
+        files = [{'path': 'plugin.toml', 'contents': b64encode(b'version').decode()}]
+        response = {'data': {'createCommitOnBranch': {'commit': {'oid': 'child'}}}}
+        api = Mock(side_effect=[[], {}, response])
+        child, branch = release.stage_commit('base', 'example/repo', files, 'Release fixture', api)
+        self.assertNotIn(branch, ('main', 'release/next'))
+        mutation = api.call_args.kwargs['payload']['variables']['input']
+        self.assertEqual(mutation['expectedHeadOid'], 'base')
+        self.assertEqual(mutation['branch']['branchName'], branch)
+        self.assertEqual(mutation['fileChanges'], {'additions': files})
+        refs = [{'ref': 'refs/heads/' + branch, 'object': {'sha': child}}]
+        blob = hashlib.sha1(b'blob 7\0version').hexdigest()
+        commit = {'parents': [{'sha': 'base'}], 'commit': {'message': 'Release fixture'},
+                  'files': [{'filename': 'plugin.toml', 'sha': blob}]}
+        api = Mock(side_effect=[refs, commit])
+        self.assertEqual(release.stage_commit('base', 'example/repo', files, 'Release fixture', api), (child, branch))
+        self.assertEqual(api.call_count, 2)
+        commit['files'][0]['sha'] = 'wrong'
+        with self.assertRaisesRegex(ValueError, 'staging commit'):
+            release.stage_commit('base', 'example/repo', files, 'Release fixture', Mock(side_effect=[refs, commit]))
+
+    def test_draft_upload_and_retry_after_publication_check_the_original_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dist = Path(directory)
+            wheel = 'atlan_analytics_engine-1.0.1-py3-none-any.whl'
+            sdist = 'atlan_analytics_engine-1.0.1.tar.gz'
+            for name in (wheel, sdist):
+                (dist / name).write_bytes(name.encode())
+            digest = hashlib.sha256(wheel.encode()).hexdigest()
+            release_info = {'tag_name': 'analytics-engine-v1.0.1', 'draft': True, 'target_commitish': 'sha'}
+            def public(url, timeout):
+                return io.BytesIO((dist / url.split('/')[-1]).read_bytes())
+            for existing, commands in [([], ['create', 'upload', 'edit']), ([release_info], ['upload', 'edit']),
+                                       ([{**release_info, 'draft': False}], [])]:
+                run = Mock()
+                self.assertEqual(release.publish_engine('1.0.1', 'sha', dist, Mock(return_value=[existing]), run,
+                                                        public), digest)
+                self.assertEqual([call.args[0][2] for call in run.call_args_list], commands)
+                if commands:
+                    upload = run.call_args_list[-2].args[0]
+                    self.assertTrue(all(str(dist / n) in upload for n in (wheel, sdist, 'SHA256SUMS')))
+            with self.assertRaisesRegex(ValueError, 'differs from the build'):
+                release.publish_engine('1.0.1', 'sha', dist, Mock(return_value=[[{**release_info, 'draft': False}]]),
+                                       Mock(), lambda *a, **kw: io.BytesIO(b'different'))
+
+    def test_only_own_bot_pr_on_its_release_branch_gets_version_permissions(self):
+        pr = {'user': {'login': 'github-actions[bot]'}, 'head': {'repo': {'full_name': 'example/repo'},
+              'ref': 'release/next', 'sha': 'child'}, 'base': {'ref': 'main'}}
+        for event in ({'pull_request': pr}, {}):
+            self.assertTrue(release.release_context(event, 'example/repo', 'release/next', 'child',
+                                                    Mock(return_value=[[pr]])))
+        for author, repo in [('contributor', 'example/repo'), ('github-actions[bot]', 'fork/repo')]:
+            pr['user']['login'] = author
+            pr['head']['repo']['full_name'] = repo
+            self.assertFalse(release.release_context({'pull_request': pr}, 'example/repo', 'release/next', 'child'))
+            with self.assertRaisesRegex(ValueError, 'open pull request'):
+                release.release_context({}, 'example/repo', 'release/next', 'child', Mock(return_value=[[pr]]))
+
+    def test_expired_staging_refs_are_removed_only_for_completed_or_abandoned_heads(self):
+        head = 'b' * 40
+        old = 'a' * 40
+        def ref(base, key):
+            return {'ref': f'refs/heads/release/stage-{base}-{key}', 'object': {'sha': 'commit'}}
+        refs = [ref(old, '1' * 24), ref(head, '2' * 24), ref(old, 'manual')]
+        api = Mock(side_effect=[refs, [], None])
+        release.prune_stages(head, api)
+        self.assertEqual(api.call_args.args, (f'{release.REPO}/git/refs/heads/release/stage-{old}-' + '1' * 24,
+                                              '-X', 'DELETE'))

@@ -17,9 +17,6 @@ def versions(project):
     return {(item['name'], item['version']) for item in lock['package'] if item['source'] != {'virtual': '.'}}
 
 
-OWN_PACKAGES = {'atlan-analytics-engine'}
-
-
 def instant(value):
     moment = datetime.fromisoformat(value.replace('Z', '+00:00'))
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
@@ -45,32 +42,21 @@ def recorded_cutoff():
     return value
 
 
-def own_package_cutoff(value):
-    package, _, day = value.partition('=')
-    if package not in OWN_PACKAGES:
-        raise argparse.ArgumentTypeError(f'only {", ".join(sorted(OWN_PACKAGES))} may skip the seven-day cutoff')
-    return package, date.fromisoformat(day)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     chosen = parser.add_mutually_exclusive_group(required=True)
     chosen.add_argument('--exclude-newer', type=cutoff, metavar='YYYY-MM-DD or timestamp')
     # The release keeps the reviewed lock's own cutoff.
     chosen.add_argument('--keep-recorded-cutoff', action='store_true')
-    # Our own package, published from reviewed main, can be locked before it is seven days old.
-    parser.add_argument('--exclude-newer-package', action='append', default=[], metavar='PACKAGE=YYYY-MM-DD',
-                        type=own_package_cutoff)
     args = parser.parse_args()
     cutoffs = ['--exclude-newer', args.exclude_newer or recorded_cutoff()]
-    # Our own package is pinned to a version just published from reviewed main, newer than any cutoff.
-    exempt = dict(args.exclude_newer_package) or {name: date.today() for name in OWN_PACKAGES}
-    for package, day in exempt.items():
-        cutoffs += ['--exclude-newer-package', f'{package}={day.isoformat()}']
     # Only the constraints of packages already in the project should participate.
     # Keep temporary resolution settings out of the shipped manifest.
     pins = [line for line in PINS.read_text().splitlines() if re.match(r'^[\w.-]+==', line)]
     manifest = (PLUGIN / 'pyproject.toml').read_text()
+    dependencies = tomllib.loads(manifest)['project'].get('dependencies', [])
+    direct_urls = {dep.partition('@')[0].strip() for dep in dependencies if '@' in dep}
+    pins = [pin for pin in pins if pin.partition('==')[0] not in direct_urls]
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         project = work / 'pyproject.toml'

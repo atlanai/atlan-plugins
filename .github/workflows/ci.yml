@@ -16,6 +16,9 @@ concurrency:
 jobs:
   check:
     name: check (drift, lint, tests)
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -28,9 +31,10 @@ jobs:
         with:
           python-version: '3.13'
       - name: Check release-owned versions and say what this pull request releases
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'release/next'))
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           { echo '### What merging this pull request releases'; echo; } >> "$GITHUB_STEP_SUMMARY"
@@ -58,3 +62,19 @@ jobs:
       # Pinned: the validator's rules move with Claude Code releases. Bump deliberately.
       - run: npm install --global @anthropic-ai/claude-code@2.1.330
       - run: make validate
+
+  runtime:
+    name: runtime (pinned engine)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check --require-hashes --no-deps -r tools/release-requirements.txt
+      - run: make test-metrics-runtime
+        env:
+          METRICS_RUNTIME: ${{ runner.temp }}/metrics-runtime

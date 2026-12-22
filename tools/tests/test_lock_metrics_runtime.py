@@ -1,4 +1,4 @@
-"""The lock refresh keeps its cutoffs on both passes and lets only our own package skip them."""
+"""The lock refresh keeps its cutoffs on both passes and omits constraints for direct URLs."""
 from contextlib import redirect_stderr
 from datetime import date, datetime, timedelta, timezone
 import io
@@ -20,15 +20,19 @@ class LockRefresh(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.plugin = Path(temp.name)
-        (self.plugin / 'pyproject.toml').write_text('[project]\nname = "plugin"\n')
+        (self.plugin / 'pyproject.toml').write_text('[project]\ndependencies = ["atlan-analytics-engine @ https://example.com/engine.whl"]\nname = "plugin"\n')
         pins = self.plugin / 'constraints.txt'
-        pins.write_text('sqlglot==1.0\n')
+        pins.write_text('atlan-analytics-engine==1.0.0\nsqlglot==1.0\n')
         self.enterContext(mock.patch.object(tool, 'PLUGIN', self.plugin))
         self.enterContext(mock.patch.object(tool, 'PINS', pins))
         self.cutoff = (date.today() - timedelta(days=8)).isoformat()
 
     def lock(self, *extra, cutoff=None, chosen=None):
         def run(argv, cwd, check):
+            manifest = (Path(cwd) / 'pyproject.toml').read_text()
+            self.assertNotIn('atlan-analytics-engine==', manifest)
+            if '--no-config' not in argv:
+                self.assertIn('sqlglot==1.0', manifest)
             (Path(cwd) / 'uv.lock').write_text(LOCK)
         chosen = chosen or ['--exclude-newer', cutoff or self.cutoff]
         with mock.patch.object(tool.subprocess, 'run', side_effect=run) as uv, \
@@ -37,26 +41,20 @@ class LockRefresh(unittest.TestCase):
         return [call.args[0] for call in uv.call_args_list]
 
     def test_both_passes_resolve_with_the_same_cutoffs_online(self):
-        first, second = self.lock('--exclude-newer-package', f'atlan-analytics-engine={date.today()}')
-        cutoffs = ['--exclude-newer', self.cutoff, '--exclude-newer-package', f'atlan-analytics-engine={date.today()}']
-        self.assertEqual(first[-4:], cutoffs)
-        self.assertEqual(second[-4:], cutoffs)
+        first, second = self.lock()
+        cutoffs = ['--exclude-newer', self.cutoff]
+        self.assertEqual(first[-2:], cutoffs)
+        self.assertEqual(second[-2:], cutoffs)
         self.assertIn('--no-config', second)
         self.assertNotIn('--offline', second)
         self.assertEqual((self.plugin / 'uv.lock').read_text(), LOCK)
 
-    def test_only_our_own_package_may_skip_the_seven_day_cutoff(self):
+    def test_package_cutoff_option_is_refused(self):
         with redirect_stderr(io.StringIO()) as error, self.assertRaises(SystemExit) as refused:
             self.lock('--exclude-newer-package', f'sqlglot={date.today()}')
         self.assertEqual(refused.exception.code, 2)
-        self.assertIn('only atlan-analytics-engine may skip the seven-day cutoff', error.getvalue())
+        self.assertIn('unrecognized arguments', error.getvalue())
         self.assertFalse((self.plugin / 'uv.lock').exists())
-
-    def test_our_own_package_skips_the_cutoff_without_being_named(self):
-        # Right after a release, its exact pin is newer than any cutoff a contributor may choose.
-        for argv in self.lock():
-            self.assertEqual(argv[-4:], ['--exclude-newer', self.cutoff, '--exclude-newer-package',
-                                         f'atlan-analytics-engine={date.today()}'])
 
     def test_a_cutoff_recorded_as_a_timestamp_is_kept_as_it_is(self):
         recorded = (datetime.now(timezone.utc) - timedelta(days=8)).strftime('%Y-%m-%dT%H:%M:%SZ')
