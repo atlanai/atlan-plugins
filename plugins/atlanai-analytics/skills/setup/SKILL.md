@@ -100,18 +100,21 @@ A successful local check remembers which tools worked. It does not verify source
   the required packages from the plan's source and verify their pinned versions and hashes.
   In that same question say that after a plugin update these tools move to the versions it
   pins, from the same source, without asking again. Include any `python_download` in
-  that same question. If neither launch form worked because Python is missing, use that same question for Python 3.13, from the builds uv uses, on
-  GitHub, about 17 to 30 MB, and any missing packages from PyPI and GitHub.
+  that same question. If neither launch form worked because Python is missing, use that same
+  question for Python 3.13, from the builds uv uses, on GitHub, about 17 to 30 MB, and any
+  missing packages from PyPI and GitHub.
   Offer **Prepare now** or **Skip for now**.
 - **Skipped** lists tools left out of `all` and why. Name each with its reason.
   Wait for an explicit reply to this plan. The initial yes never approves a download.
 - On decline or cancellation, stop. If the selection changes, recheck it and get fresh
-  approval. Only after approval run `python3 "<skill-dir>/scripts/prepare.py" --apply duckdb`
-  with exactly the selected arguments. If neither offline launch form could start the helper
-  because Python was missing, run
-  `uv run --no-project --no-config --python 3.13 "<skill-dir>/scripts/prepare.py" --apply duckdb`
-  with those arguments instead. Setup verifies the tools offline after download.
-  If the launcher itself fails, summarize the reason in plain words. For disabled Python
+  approval. Only after approval:
+  1. If Python was part of the question, have uv install Python 3.13 on its own, as
+     [uv's guide](https://docs.astral.sh/uv/guides/install-python/) describes, without adding it
+     to `PATH`.
+  2. Run `python3 "<skill-dir>/scripts/prepare.py" --apply duckdb` with exactly the selected
+     arguments, or the uv form from step 3 if `python3` could not run the helper. Setup verifies
+     the tools offline after download.
+- If uv or the launcher itself fails, summarize the reason in plain words. For disabled Python
   downloads ask the person to contact their administrator about a supported Python. For a
   download failure ask them to check network access to GitHub and retry setup. Keep raw uv
   output private. For other failures give the reported recovery step and stop. Never switch

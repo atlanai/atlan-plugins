@@ -104,13 +104,7 @@ class AnalyticsLock(unittest.TestCase):
             'skills/analytics-toolkit/SKILL.md': [offline_launcher],
             'skills/analytics-build/references/conventions.md': [offline_launcher],
             'skills/metrics-generation/references/metrics-engine.md': [offline_launcher],
-            'skills/setup/SKILL.md': [
-                offline_launcher,
-                '`uv run --no-project --no-config --python 3.13 "<skill-dir>/scripts/prepare.py" --apply duckdb`',
-            ],
-            'skills/setup/scripts/prepare.py': [
-                '["uv run --no-project --no-config --python 3.13 python -c pass"]',
-            ],
+            'skills/setup/SKILL.md': [offline_launcher],
         }
         for path in PLUGIN.rglob('*'):
             if not path.is_file() or '__pycache__' in path.parts or path.suffix in {'.pyc', '.pyo'}:

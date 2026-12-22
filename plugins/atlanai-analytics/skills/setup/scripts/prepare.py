@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 sys.dont_write_bytecode = True
@@ -62,24 +61,6 @@ def plan(groups, skipped=(), *, missing_python=False):
     return {**result, "skipped": list(skipped)} if skipped else result
 
 
-def download_python():
-    env = locked_runtime.environment()
-    try:
-        result = subprocess.run(["uv", "run", "--no-project", "--no-config", "--python", "3.13", "python", "-c", "pass"],
-                                env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
-    except subprocess.TimeoutExpired:
-        raise ValueError("Setup could not fetch Python 3.13. Check network access to GitHub and retry setup.") from None
-    except OSError:
-        raise ValueError("Setup could not start uv. Check that uv is on PATH and retry setup.") from None
-    if result.returncode:
-        if env.get("UV_PYTHON_DOWNLOADS") == "never":
-            raise ValueError("Python 3.13 downloads are disabled by UV_PYTHON_DOWNLOADS=never. "
-                             "Please ask your administrator to make a supported Python available to uv.")
-        if locked_runtime.failure_code(result.stderr) == "runtime_uv_crash":
-            raise ValueError(locked_runtime.failure(result.stderr))
-        raise ValueError("Setup could not fetch Python 3.13. Check network access to GitHub and retry setup.")
-
-
 def run(args):
     problem = locked_runtime.preflight()
     if problem:
@@ -121,8 +102,7 @@ def run(args):
             return plan(groups, skipped)
     else:
         if python is None:
-            download_python()
-            locked_runtime.require_python()
+            raise ValueError("Install Python 3.13 with uv first, once the person has agreed. Then run this again.")
         info = locked_runtime.prepare(groups)
 
     # A warm cache needs no apply. Record successful verification either way, so a

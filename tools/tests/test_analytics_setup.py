@@ -230,40 +230,13 @@ class Setup(unittest.TestCase):
             self.assertIn("--no-python-downloads", cmd)
             self.assertIn("--offline", cmd)
 
-    def test_apply_downloads_python_once_before_priming_packages(self):
-        self.run_uv.side_effect = [
-            subprocess.CompletedProcess([], 1, b"", b"error: No interpreter found"),
-            subprocess.CompletedProcess([], 0, b"", b""),
-            OK, OK,
-        ]
+    def test_apply_never_downloads_python_and_says_it_comes_first(self):
+        self.run_uv.return_value = subprocess.CompletedProcess([], 1, b"", b"error: No interpreter found")
         with mock.patch.object(runtime, "installed_python", FIND_PYTHON):
-            self.assertEqual(self.cli("--apply", "demo")["status"], "ready")
-        lookup, download, prime, verify = self.commands()
-        self.assertEqual(download, ["uv", "run", "--no-project", "--no-config", "--python", "3.13", "python", "-c", "pass"])
-        self.assertEqual(prime[-1], "--prime")
-        self.assertEqual(verify[-1], "--verify")
-        for cmd in (lookup, prime, verify):
-            self.assertIn("--no-python-downloads", cmd)
-        self.assertIn("--offline", verify)
-
-    def test_python_download_failure_is_sanitized_and_never_primes_packages(self):
-        for policy, diagnostic, expected in (
-            ("never", b"downloads are disabled; private detail", "ask your administrator"),
-            ("manual", b"Failed to download; private detail", "Check network access to GitHub"),
-        ):
-            with self.subTest(policy=policy), mock.patch.dict(os.environ, {"UV_PYTHON_DOWNLOADS": policy}), \
-                    mock.patch.object(runtime, "installed_python", FIND_PYTHON):
-                self.run_uv.reset_mock()
-                self.run_uv.side_effect = [
-                    subprocess.CompletedProcess([], 1, b"", b"error: No interpreter found"),
-                    subprocess.CompletedProcess([], 1, b"", diagnostic),
-                ]
-                result = self.cli("--apply", "demo", code=2)
-                self.assertIn("Python 3.13", result["reason"])
-                self.assertIn(expected, result["reason"])
-                self.assertNotIn("private detail", result["reason"])
-                self.assertEqual(len(self.commands()), 2)
-                self.assertFalse(self.path.exists())
+            result = self.cli("--apply", "demo", code=2)
+        self.assertIn("Install Python 3.13 with uv first", result["reason"])
+        self.assertEqual([cmd[1:3] for cmd in self.commands()], [["python", "find"]])
+        self.assertFalse(self.path.exists())
 
     def test_postgres_without_libpq_is_refused_before_any_download(self):
         self.libpq.return_value = False
