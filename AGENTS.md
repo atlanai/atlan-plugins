@@ -310,13 +310,12 @@ so it installs beside production's. So:
 
 ## Releasing
 
-After a push to `main` passes CI, the release workflow compares each plugin and the analytics
-engine with its latest tag. It releases a component's current version the first time. After
-that, a change gets a patch. For a minor release, add the label `release: minor` to the pull
-request before merge. For a major release, edit the component's version to the next major
-in a reviewed pull request. Run `make build` for a plugin major. Say what changes for users
-in the pull request's description. CI lists what merging the pull request releases in the
-summary of its `check` job.
+After CI passes on the head of `main`, the release workflow tags any plugin whose version
+has advanced, and each plugin's first release, as `<name>--v<version>`. It opens or updates
+one release pull request for changes since the last release. Each plugin gets one bump
+across the included changes. The pull request lists the versions, reasons and included
+pull requests. A code owner reviews it and GitHub signs its squash merge. The next successful
+CI run tags the reviewed versions. A manual start on `main` uses the same CI check and plan.
 
 ### Choosing patch, minor or major
 
@@ -331,31 +330,31 @@ a pull request is between two levels, take the lower one: a minor can follow, a 
 claimed major cannot be taken back. A label applies to every plugin the pull request touches;
 split the pull request if only one of them should get the minor.
 
-The same workflow builds the engine once and publishes it to TestPyPI and PyPI after each
-environment's reviewers approve. It skips versions already uploaded to either index, updates
-the Analytics Agent's pin and lock, and checks the wheel hash. If the engine changes on main
-after publication, the run stops before committing. The next release picks a free version.
-For other intervening changes, the workflow plans again before retrying its signed commit.
-An engine change that arrives during a plugin-only release goes through the next run's build.
-Until the engine's release commit lands, main pins the engine version before the change. When
-plugin code needs a new engine function, merge the engine change first and the plugin change
-after its release, so an install from main never pairs new plugin code with the old engine.
+When engine source changes or its major version advances, the workflow sets the version on a
+temporary branch. A read-only job builds the wheel and source archive from that commit and
+checks the packaged files against git. A separate job uploads both archives and `SHA256SUMS`
+to a draft GitHub release named `analytics-engine-v<version>`, publishes it and checks the
+public downloads. The release pull request updates the engine version, Analytics Agent's wheel
+URL, constraints and lock. It records the wheel hash for the reviewer. Until that pull request
+merges, plugin code on main must work with the engine already pinned there. The
+`runtime (pinned engine)` check tests this pairing.
 
-The release App commits versions and generated manifests to `main`. The workflow tags that
-commit `<name>--v<version>` for each released plugin, so a dependency with a version range
-resolves in Claude Code, and `analytics-engine-v<version>` for an engine release. The gateway's
-`release sync` workflow opens the pull request that moves its vendored copy of `atlanai` within
-the hour. Marketplace installs get the release at their next refresh. Directory listings
-(Claude, Codex, Cursor) move when their pinned commit is updated.
+The workflow uses GitHub Actions' built-in token to maintain `release/next` and dispatch CI on
+its head. If a workflow change prevents that branch from moving, the bot opens a replacement
+from `release/next-<short sha>` and links it from the old pull request before closing it.
+Runs are serialized. If main moves, its own CI run plans again. A retry reuses an engine
+already published and closes an open release pull request if there is nothing left to release.
 
-Set all of this up before the first merge that changes the engine: until a release publishes it,
-`uv.lock` takes the engine from a local stand-in index, and setup from main cannot download it.
+Before merging this workflow, publish engine 1.0.0 and its wheel on the corresponding GitHub
+release and verify the wheel hash in the lock. A repository admin must allow GitHub Actions to
+create pull requests, enable immutable releases and add `runtime (pinned engine)` to the
+required checks alongside `check` and `validate`. Keep the code-owner and squash-merge rules.
+Moving the package to PyPI later requires changing the dependency line, relocking and replacing
+the upload job.
 
-An organization admin installs a GitHub App on this repository with contents write as its only
-write permission. Set the repository variable `RELEASE_APP_ID` and secret
-`RELEASE_APP_PRIVATE_KEY`. Give only that App bypass on the `main protection` ruleset.
-Configure reviewers for `testpypi-release` and `pypi-release`. On each index, configure the
-trusted publisher for this repository, `release.yml` and the corresponding environment.
+The gateway's `release sync` workflow opens the pull request that moves its vendored copy of
+`atlanai` within the hour. Marketplace installs get the release at their next refresh.
+Directory listings move when their pinned commit is updated.
 
 Before a release that changes install or sign-in, install from a clean profile in each tool
 and run the first prompt in the README.

@@ -52,8 +52,8 @@ folder and leaves the existing run intact.
 
 After reviewing a dependency change, update the plugin manifest and the CI pins in
 `engine/constraints.txt`. Run `python3 tools/lock_metrics_runtime.py --exclude-newer YYYY-MM-DD`
-using a cutoff at least seven days old. The engine package is exempt from it, since the release
-workflow pins it to a version just published from reviewed main. Verify the resulting lock with
+using a cutoff at least seven days old. The release pull request pins the engine wheel directly from this
+repository's GitHub release. The cutoff applies to packages from PyPI. Verify the resulting lock with
 `uv lock --check --offline --no-config --no-python-downloads --directory plugins/atlanai-analytics`.
 
 ## Customer flow

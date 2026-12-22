@@ -102,7 +102,7 @@ all versions and hashes.
 
 | Task | Direct packages |
 |---|---|
-| Demos and local evals | `jsonschema==4.26.0`, `PyYAML==6.0.3`, `sqlglot==30.20.0`, `atlan-analytics-engine==1.0.0` |
+| Demos and local evals | `jsonschema==4.26.0`, `PyYAML==6.0.3`, `sqlglot==30.20.0`, `atlan-analytics-engine @ https://github.com/atlanai/atlan-plugins/releases/download/analytics-engine-v1.0.0/atlan_analytics_engine-1.0.0-py3-none-any.whl` |
 | Build metrics on your own data or use DuckDB | `duckdb==1.5.6` |
 | Read binary Power BI models | `pbixray==0.15.5` |
 | Connect to Power BI | `azure-identity==1.27.0` |
@@ -153,7 +153,8 @@ Report a problem in [Issues](https://github.com/atlanai/atlan-plugins/issues). F
 This plugin has no hooks and ships no executable binaries.
 
 - **Package setup** runs only when you select it. With your approval, `uv` fetches missing
-  wheels from PyPI, checks them against the bundled `uv.lock` and caches them locally.
+  packages from PyPI and the Atlan engine from this repository's GitHub releases, checks their
+  hashes against the bundled `uv.lock` and caches them locally.
   Successful setup records which tools worked, the lock fingerprint, Python version, OS and architecture in
   `atlan/analytics-agent/setup.json` under your user cache. This contains no project or account information.
 - **Normal use** runs bundled helpers with cached dependencies in an isolated environment.

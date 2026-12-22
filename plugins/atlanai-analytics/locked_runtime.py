@@ -62,17 +62,18 @@ def libpq_available() -> bool:
 
 
 def package_sources() -> str:
-    """Name the package indexes uv.lock downloads from, without any credentials in their URLs."""
+    """Name the package sources uv.lock downloads from, without any credentials in their URLs."""
     import tomllib
     try:
         lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
-        urls = {package["source"]["registry"] for package in lock.get("package", [])
-                if "registry" in package.get("source", {})}
+        urls = {url for package in lock.get("package", []) for key, url in package["source"].items()
+                if key in ("registry", "url")}
         names = set()
         for url in urls:
             parts = urlsplit(url)
             host = parts.hostname or ""
             names.add("PyPI" if host in ("pypi.org", "files.pythonhosted.org")
+                      else "GitHub" if host == "github.com"
                       else f"{host}:{parts.port}" if parts.port else host)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         names = set()

@@ -78,7 +78,7 @@ The analytics plugin follows its own design principles, with examples (its skill
 2. Make the change and run `make check` (and `make validate` if you changed a manifest, a
    skill or a command).
 3. Say what changes for users in the pull request's description. Leave versions alone: the
-   release workflow sets them after merge, a patch by default. AGENTS.md, "Choosing patch,
+   release workflow opens a version pull request after merge, a patch by default. AGENTS.md, "Choosing patch,
    minor or major", says when to add the label `release: minor` and when a major edit is due.
 4. Open the pull request and fill in the template. Say which hosts you tried it in.
 

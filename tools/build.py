@@ -805,6 +805,15 @@ def sync(texts: dict[str, str], root: Path, check: bool) -> list[str]:
     return drift
 
 
+def generated_files(source: dict) -> dict[str, str]:
+    texts = {path: render(document) for path, document in outputs(source).items()}
+    texts.update(plugin_assets(source))
+    texts.update(skill_files(source))
+    texts.update(hook_fixtures(source))
+    texts.update(telemetry_files(source))
+    return texts
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="fail on drift instead of writing")
@@ -825,11 +834,7 @@ def main(argv: list[str] | None = None) -> int:
         for gap in directory_gaps(source):
             print(f"the directory listing also asks for {gap}, which plugin.toml does not set", file=sys.stderr)
         return 0
-    texts = {path: render(document) for path, document in outputs(source).items()}
-    texts.update(plugin_assets(source))
-    texts.update(skill_files(source))
-    texts.update(hook_fixtures(source))
-    texts.update(telemetry_files(source))
+    texts = generated_files(source)
     drift = sync(texts, ROOT, args.check)
     target = "python3 tools/build.py"
 

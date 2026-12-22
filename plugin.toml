@@ -236,7 +236,8 @@ privacy = """
 This plugin has no hooks and ships no executable binaries.
 
 - **Package setup** runs only when you select it. With your approval, `uv` fetches missing
-  wheels from PyPI, checks them against the bundled `uv.lock` and caches them locally.
+  packages from PyPI and the Atlan engine from this repository's GitHub releases, checks their
+  hashes against the bundled `uv.lock` and caches them locally.
   Successful setup records which tools worked, the lock fingerprint, Python version, OS and architecture in
   `atlan/analytics-agent/setup.json` under your user cache. This contains no project or account information.
 - **Normal use** runs bundled helpers with cached dependencies in an isolated environment.

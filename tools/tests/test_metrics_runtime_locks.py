@@ -42,34 +42,47 @@ class AnalyticsLock(unittest.TestCase):
         extras = project['optional-dependencies']
         self.assertEqual(set(extras), locked_runtime.EXTRAS)
         self.assertEqual(set(extras) | {'tableau'}, set(driver.FEATURES))
-        self.assertEqual({dep.split('==')[0].lower() for dep in project['dependencies']},
+        self.assertEqual({re.split(r'==| @ ', dep)[0].lower() for dep in project['dependencies']},
                          {'atlan-analytics-engine', 'jsonschema', 'pyyaml', 'sqlglot'})
         self.assertEqual(extras['duckdb'], ['duckdb==1.5.6'])
         pins = {(p['name'], p['version']) for p in self.packages}
         for dependencies in [project['dependencies'], *extras.values()]:
             for dependency in dependencies:
-                self.assertIn(tuple(dependency.lower().split('==')), pins)
+                if ' @ ' in dependency:
+                    name, url = dependency.split(' @ ')
+                    engine, = [p for p in self.packages if p['name'] == name]
+                    self.assertEqual(engine['source'], {'url': url})
+                    project, = [p for p in self.packages if p['source'] == {'virtual': '.'}]
+                    self.assertIn({'name': name, 'url': url}, project['metadata']['requires-dist'])
+                else:
+                    self.assertIn(tuple(dependency.lower().split('==')), pins)
 
     def test_every_distribution_has_pypi_wheels_with_hashes_and_ci_versions(self):
         constraints = set()
         for line in (ENGINE / 'constraints.txt').read_text().splitlines():
             if m := re.match(r'([\w.-]+)==([^\s;]+)', line):
                 constraints.add((re.sub(r'[-_.]+', '-', m[1]).lower(), m[2]))
+        direct_engine = any(dep.startswith('atlan-analytics-engine @ ') for dep in self.manifest['project']['dependencies'])
         for package in self.packages:
             if package['source'] == {'virtual': '.'}:
                 continue
             name = package['name']
             self.assertNotIn(name, {'pip', 'setuptools', 'hatchling', 'wheel'})
             self.assertIn((name, package['version']), constraints)
-            pending = name == 'atlan-analytics-engine' and not subprocess.check_output(
-                ['git', 'tag', '-l', 'analytics-engine-v' + package['version']], cwd=PLUGIN, text=True).strip()
-            if not pending:
+            from_release = name == 'atlan-analytics-engine' and direct_engine
+            if from_release:
+                version = package['version']
+                url = (f'https://github.com/atlanai/atlan-plugins/releases/download/analytics-engine-v{version}/'
+                       f'atlan_analytics_engine-{version}-py3-none-any.whl')
+                self.assertEqual(package['source'], {'url': url})
+                wheel, = package['wheels']
+                self.assertEqual(wheel, {'url': url, 'hash': wheel['hash']})
+                self.assertEqual(locked_runtime.package_sources(), 'PyPI and GitHub')
+            else:
                 self.assertEqual(package['source'], {'registry': 'https://pypi.org/simple'})
             self.assertTrue(package['wheels'], name)
             for item in package['wheels']:
-                if pending:
-                    self.assertTrue(item['url'].endswith('.whl'), name)
-                else:
+                if not from_release:
                     self.assertRegex(item['url'], r'^https://files\.pythonhosted\.org/packages/.*\.whl$')
                 self.assertRegex(item['hash'], r'^sha256:[0-9a-f]{64}$')
 
