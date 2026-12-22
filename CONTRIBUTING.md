@@ -79,7 +79,8 @@ The analytics plugin follows its own design principles, with examples (its skill
    skill or a command).
 3. Say what changes for users in the pull request's description. Leave versions alone: the
    release workflow opens a version pull request after merge, a patch by default. AGENTS.md, "Choosing patch,
-   minor or major", says when to add the label `release: minor` and when a major edit is due.
+   minor or major", says when to add the label `release: minor`
+   (or `release: patch`, to spell out the default) and when a major edit is due.
 4. Open the pull request and fill in the template. Say which hosts you tried it in.
 
 A maintainer reviews every pull request. By contributing, you agree that your contribution is

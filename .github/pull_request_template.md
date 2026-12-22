@@ -14,7 +14,7 @@
 - [ ] `make check` passes
 - [ ] `make validate` passes, or the change touches no manifest, skill or command
 - [ ] Generated files come from `make build`, not hand edits
-- [ ] No version edited, or a major one (AGENTS.md, "Choosing patch, minor or major"); `release: minor` added if it needs a minor release
+- [ ] No version edited, or a major one (AGENTS.md, "Choosing patch, minor or major"); `release: minor` added if it needs a minor release (`release: patch` spells out the default)
 - [ ] Analytics plugin changes work with the engine pinned on main until the release pull request merges
 - [ ] User-facing text follows the Voice section of AGENTS.md
 - [ ] No tokens, tenant names, internal hosts or customer data in the diff, the description or

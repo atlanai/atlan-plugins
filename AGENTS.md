@@ -326,7 +326,7 @@ get the latest `main` under the old version. So merge it promptly.
 
 | Level | When | What to do | Examples |
 |---|---|---|---|
-| Patch | Anything else a user can get: a fix, wording, a prompt or skill text change, an internal refactor, a dependency pin | Nothing. The next release gives each changed plugin and the engine one. | A clearer setup message; a fixed metric query; a skill description that routes better |
+| Patch | Anything else a user can get: a fix, wording, a prompt or skill text change, an internal refactor, a dependency pin | Nothing. The next release gives each changed plugin and the engine one. To show that you chose it, add the label `release: patch`; it changes nothing, and `release: minor` wins if both are set. | A clearer setup message; a fixed metric query; a skill description that routes better |
 | Minor | Something new a user can notice and use, while everything that worked keeps working | Add the label `release: minor` before merge. A label added after merge does not count. | A new skill or command; a new connector; a new setup option; a new engine function the plugin starts using |
 | Major | A change that breaks what an existing user or caller relies on | Edit the version to the next major (`1.4.2` to `2.0.0`) in the pull request, run `make build`, and say what breaks in the description. CI refuses any other hand-edited version. | A skill, command or plugin removed or renamed; a project that needs setup run again; a host or Python version dropped; an engine function the released plugin calls removed or changed |
 
