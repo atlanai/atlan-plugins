@@ -123,8 +123,9 @@ def locked_inventory(path):
             if not result.returncode:
                 return json.loads(target.read_text(encoding='utf-8')), None
             return None, locked_runtime.failure_code(result.stderr)
-        except (ValueError, OSError):
-            return None, 'runtime_start_failed'
+        except (ValueError, OSError) as error:
+            return None, next((code for code, text in locked_runtime.FAILURES.items() if text == str(error)),
+                              'runtime_start_failed')
 
 
 def inspect(path, *, locked=False):

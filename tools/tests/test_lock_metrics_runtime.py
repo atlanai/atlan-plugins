@@ -62,8 +62,9 @@ class LockRefresh(unittest.TestCase):
             self.assertEqual(argv[argv.index('--exclude-newer') + 1], recorded)
 
     def test_the_release_keeps_the_cutoff_uv_recorded_for_a_seven_day_old_date(self):
-        # uv records --exclude-newer D as the start of the next day: D+1T00:00:00Z in UTC.
-        recorded = f"{date.today() - timedelta(days=6)}T00:00:00Z"
+        # uv records --exclude-newer D as the start of the next day where it ran: D+1T00:00:00Z in UTC.
+        midnight = datetime.combine(date.today() - timedelta(days=6), datetime.min.time())
+        recorded = midnight.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         (self.plugin / 'uv.lock').write_text(f'version = 1\n[options]\nexclude-newer = "{recorded}"\n')
         for argv in self.lock(chosen=['--keep-recorded-cutoff']):
             self.assertEqual(argv[argv.index('--exclude-newer') + 1], recorded)

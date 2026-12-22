@@ -132,6 +132,10 @@ class AnalyticsLock(unittest.TestCase):
 
 @mock.patch.object(locked_runtime.shutil, 'which', return_value='/usr/bin/uv')
 class Launcher(unittest.TestCase):
+    def setUp(self):
+        # The developer's own setup must not decide whether a launch checks for updates.
+        self.enterContext(mock.patch.object(locked_runtime, 'read_summary', return_value={}))
+
     def test_project_isolated_from_the_working_directory(self, _):
         script = SCRIPTS / 'local_data.py'
         args = locked_runtime.command(script, ['--worker'], ['duckdb', 'tableau', 'duckdb'])

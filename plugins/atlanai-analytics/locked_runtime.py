@@ -70,7 +70,7 @@ def source_names() -> set[str]:
     names = set()
     try:
         lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
-        for url in set(re.findall(r'^source = \{ (?:registry|url) = "([^"]+)"', lock, re.M)):
+        for url in set(re.findall(r"""\b(?:registry|url) = ["']([^"']+)["']""", lock)):
             parts = urlsplit(url)
             host = parts.hostname or ""
             names.add("PyPI" if host in ("pypi.org", "files.pythonhosted.org")
@@ -82,6 +82,7 @@ def source_names() -> set[str]:
 
 
 def package_sources() -> str:
+    """The same sources in words, for setup's question and the download messages."""
     names = source_names()
     if not names:
         return "the package index in uv.lock"
@@ -193,7 +194,7 @@ def command(script: Path, args, features=()) -> list[str]:
             or script.suffix != ".py" or not script.is_file()):
         raise ValueError("Choose a bundled Analytics Agent script.")
     argv = _command(features) + [str(script), *map(str, args)]
-    refresh()
+    refresh(features)
     return argv
 
 
@@ -234,7 +235,7 @@ class CacheMiss(ValueError):
     """The frozen project needs a wheel missing from the local cache."""
 
 
-def _probe(argv, features, *, verify=False) -> dict[str, str]:
+def _probe(argv, features, *, verify=False, timeout=300) -> dict[str, str]:
     script = ROOT / "runtime_check.py"
     if not script.is_file() or script.is_symlink():
         raise ValueError(_PROJECT_HELP)
@@ -247,7 +248,7 @@ def _probe(argv, features, *, verify=False) -> dict[str, str]:
     try:
         result = subprocess.run(
             [*argv, str(script), *args], env=environment(),
-            stdin=subprocess.DEVNULL, capture_output=True, timeout=300,
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired):
         raise ValueError(failure()) from None
@@ -303,51 +304,89 @@ def summary_path() -> Path:
     return base / "atlan/analytics-agent/setup.json"
 
 
+def _groups(names) -> bool:
+    return isinstance(names, list) and set(names) <= EXTRAS
+
+
 def read_summary(path) -> dict:
     """What setup prepared on this computer. Its values only ever select this plugin's own fixed package groups."""
     try:
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
             return {}
         data = json.loads(path.read_text(encoding="utf-8"))
-        if (isinstance(data, dict) and isinstance(data.get("features"), list)
-                and set(data["features"]) <= EXTRAS):
-            return data
-    except (OSError, ValueError, TypeError, RecursionError):
-        pass
-    return {}
+        if not isinstance(data["fingerprint"], str) or not _groups(data["features"]):
+            return {}
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return {}
+    try:
+        approved = data["approved"]
+        if not _groups(approved["features"]) or not isinstance(approved["sources"], list):
+            raise ValueError
+    except (ValueError, TypeError, KeyError):
+        data.pop("approved", None)
+    return data
 
 
 def save_summary(path, data) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
         json.dump(data, tmp, sort_keys=True)
-    os.replace(tmp.name, path)
-
-
-def refresh_approved(summary) -> bool:
-    """Setup asked to download these tools and later versions of them. A source it never named needs a new yes."""
-    approved, sources = summary.get("approved_sources"), source_names()
-    return isinstance(approved, list) and bool(sources) and all(name in approved for name in sources)
-
-
-def refresh() -> None:
-    """After a plugin update, fetch the versions it pins for the tools this person already approved."""
-    path = summary_path()
-    summary = read_summary(path)
-    if not summary or summary.get("fingerprint") == fingerprint() or not refresh_approved(summary):
-        return
-    print(f"Preparing Analytics Agent's tools for the updated plugin, from {package_sources()}.", file=sys.stderr)
     try:
-        _probe(_project_args() + _extras(summary["features"]), summary["features"])
-        save_summary(path, {**summary, "fingerprint": fingerprint()})
-    except (ValueError, OSError):
-        # The offline launch that follows says what is missing and how to repair it.
+        os.replace(tmp.name, path)
+    except OSError:
+        os.unlink(tmp.name)
+        raise
+
+
+def approve(summary, features) -> dict:
+    """Record a yes to downloading these tools now and their later versions, from the sources setup named.
+    Earlier tools stay approved only if their yes already covered every one of these sources."""
+    sources, earlier = source_names(), summary.get("approved", {"features": [], "sources": []})
+    kept = earlier["features"] if sources <= set(earlier["sources"]) else []
+    return {"features": sorted({*kept, *features}), "sources": sorted(sources)}
+
+
+def refresh_approved(summary, features=()) -> bool:
+    approved, sources = summary.get("approved"), source_names()
+    return bool(approved and sources) and sources <= set(approved["sources"]) and set(features) <= set(approved["features"])
+
+
+_refresh_tried = set()
+
+
+def refresh(features) -> None:
+    """Before a tool's first use after a plugin update, fetch the version the update pins, if setup covered that."""
+    wanted, path, current = set(features) - {"tableau"}, summary_path(), fingerprint()
+    summary = read_summary(path)
+    if summary.get("fingerprint") == current and wanted <= set(summary["features"]):
         return
+    # A launch can check its tools and then build its command. One failed download is enough for both.
+    attempt = (current, frozenset(wanted))
+    if attempt in _refresh_tried or not refresh_approved(summary, wanted):
+        return
+    _refresh_tried.add(attempt)
+    try:
+        try:
+            info = _probe(_command(wanted), wanted)
+        except CacheMiss:
+            print(f"Preparing Analytics Agent's tools for the updated plugin, from {package_sources()}.", file=sys.stderr)
+            # Shorter than setup's own limit: some callers stop a launch after two minutes.
+            _probe(_project_args() + _extras(wanted), wanted, timeout=90)
+            info = _probe(_command(wanted), wanted)
+        latest = read_summary(path) or summary
+        ready = set(latest["features"]) if latest["fingerprint"] == current else set()
+        save_summary(path, {**latest, **info, "fingerprint": current, "features": sorted(ready | wanted)})
+    except OSError:
+        return
+    except ValueError as error:
+        if str(error) == FAILURES["runtime_integrity"]:
+            raise
+        # Otherwise the offline launch that follows says what is missing and how to repair it.
 
 
 def check_ready(features) -> str | None:
     try:
-        refresh()
+        refresh(features)
         _probe(_command(features), features)
     except ValueError as exc:
         return str(exc)

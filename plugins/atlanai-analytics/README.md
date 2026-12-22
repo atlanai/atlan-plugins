@@ -90,9 +90,10 @@ select Analytics Agent Setup. No arguments are needed.
 3. **Prepare missing tools.** Setup explains what is missing and asks before downloading.
    Only after you approve, `uv` fetches missing packages from PyPI and GitHub, checks the pinned
    versions and hashes, caches them on this computer and verifies they load offline.
-   Setup remembers which tools worked. The first use after a plugin update fetches the versions
-   it pins for those tools, from the same sources, without asking again. Run setup again to add
-   a source or repair the cache.
+   Setup remembers which tools worked. After a plugin update, the first use of each tool you
+   approved fetches the version the update pins, from the same sources, without asking again. If
+   that download fails, your work is unchanged and the next use tries again. Run setup again to
+   add a source or repair the cache.
 
 Listing a connection does not test it. Opening a file, testing a warehouse with
 `SELECT 1` or reading tables each needs your permission.
@@ -162,7 +163,7 @@ This plugin has no hooks and ships no executable binaries.
   Successful setup records which tools worked, the sources you approved, the lock fingerprint, Python version, OS and architecture in
   `atlan/analytics-agent/setup.json` under your user cache. This contains no project or account information.
 - **Normal use** runs bundled helpers with cached dependencies in an isolated environment.
-  Package lookups are offline, except for the first use after a plugin update (see
+  Package lookups are offline, except for a tool's first use after a plugin update (see
   [Package setup](#package-setup)). Nothing runs when you add the plugin. It never downloads
   Python, builds packages from source or creates a project virtual environment.
   Network access for warehouses, Atlan Trident and other selected services is separate.

@@ -100,9 +100,10 @@ def run(args):
     fingerprint = locked_runtime.fingerprint()
     if args.status:
         if previous and previous.get("fingerprint") != fingerprint:
-            return {"status": "stale", "reason": "The plugin was updated. Its packages are prepared the next time you use it."
-                    if locked_runtime.refresh_approved(previous) else
-                    "Packages changed. Type /analytics-agent:setup to review them."}
+            reason = ("The plugin was updated. Each tool you approved gets its new version the next time you use it."
+                      if locked_runtime.refresh_approved(previous) else
+                      "Packages changed. Type /analytics-agent:setup to review them.")
+            return {"status": "stale", "reason": reason}
         groups = sorted(set(previous.get("features", [])))
         info = locked_runtime.inspect_cache(groups)
         return {"status": "ready", "tools_for": capabilities(groups), "recorded": bool(previous), **info}
@@ -126,15 +127,18 @@ def run(args):
 
     # A warm cache needs no apply. Record successful verification either way, so a
     # new lock or a previously unrecorded connector is reflected in the next status.
+    # Another setup may have finished during the download.
+    previous = locked_runtime.read_summary(path)
     identity = {"fingerprint": fingerprint, **info}
     known = set(groups)
     if all(previous.get(key) == value for key, value in identity.items()):
         known.update(previous["features"])
     summary = {**identity, "features": sorted(known)}
-    # Only a download the person agreed to approves later refreshes. A check keeps what they agreed to before.
-    approved = locked_runtime.source_names() if args.apply else previous.get("approved_sources")
-    if approved:
-        summary["approved_sources"] = sorted(approved)
+    # Only a download the person agreed to covers later updates. A check keeps what they agreed to before.
+    if args.apply:
+        summary["approved"] = locked_runtime.approve(previous, groups)
+    elif "approved" in previous:
+        summary["approved"] = previous["approved"]
     if summary != previous:
         locked_runtime.save_summary(path, summary)
     result = {"status": "ready", "tools_for": capabilities(groups), **info}

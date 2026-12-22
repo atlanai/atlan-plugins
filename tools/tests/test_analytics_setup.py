@@ -145,7 +145,7 @@ class Setup(unittest.TestCase):
             self.assertIn(flag, online)
         self.assertEqual(json.loads(self.path.read_text()), {
             "features": ["databricks", "duckdb"], "fingerprint": runtime.fingerprint(),
-            "approved_sources": ["GitHub", "PyPI"], **INFO})
+            "approved": {"features": ["databricks", "duckdb"], "sources": ["GitHub", "PyPI"]}, **INFO})
         with self.assertRaises(ValueError):
             runtime.command(SCRIPT, ["--apply", "all"])
 
@@ -170,7 +170,7 @@ class Setup(unittest.TestCase):
         with mock.patch.object(runtime, "fingerprint", return_value="updated"):
             stale = self.cli("--status", code=2)
             self.assertEqual(stale["status"], "stale")
-            self.assertIn("next time", stale["reason"])
+            self.assertIn("tool you approved", stale["reason"])
             self.run_uv.assert_not_called()
             self.cli("--apply", "core")
             self.assertEqual(json.loads(self.path.read_text())["features"], [])
@@ -179,66 +179,6 @@ class Setup(unittest.TestCase):
             self.assertFalse(self.cli("--status")["recorded"])
             self.assertIn("--offline", self.commands()[-1])
             self.assertNotIn("--extra", self.commands()[-1])
-
-    def update(self, **patches):
-        """Run the next tool launch as if the plugin had just been updated to new pins."""
-        self.run_uv.reset_mock()
-        with mock.patch.multiple(runtime, fingerprint=mock.Mock(return_value="updated"), **patches), \
-                contextlib.redirect_stderr(io.StringIO()) as said:
-            problem = runtime.check_ready(["duckdb"])
-        return problem, said.getvalue()
-
-    def test_a_plugin_update_refreshes_the_approved_tools_once_without_asking_again(self):
-        self.cli("--apply", "snowflake")
-        problem, said = self.update()
-        self.assertIsNone(problem)
-        online, launch = self.commands()
-        self.assertEqual(online, [arg for arg in runtime._command(["duckdb", "snowflake"]) if arg != "--offline"]
-                         + [str(PLUGIN / "runtime_check.py"), "--prime"])
-        for flag in ("--frozen", "--no-build", "--no-config", "--no-python-downloads"):
-            self.assertIn(flag, online)
-        self.assertIn("--offline", launch)
-        self.assertIn("PyPI and GitHub", said)
-        self.assertEqual(json.loads(self.path.read_text())["fingerprint"], "updated")
-        problem, said = self.update()
-        self.assertIsNone(problem)
-        self.assertEqual(said, "")
-        self.assertTrue(all("--offline" in cmd for cmd in self.commands()))
-
-    def test_every_bundled_script_launch_refreshes_first(self):
-        self.cli("--apply", "duckdb")
-        self.run_uv.reset_mock()
-        with mock.patch.object(runtime, "fingerprint", return_value="updated"), \
-                contextlib.redirect_stderr(io.StringIO()):
-            runtime.command(PLUGIN / "skills/analytics-build/scripts/local_data.py", [], ["duckdb"])
-        self.assertEqual(self.commands()[0][-1], "--prime")
-
-    def test_a_refresh_needs_an_approved_download_from_the_same_sources(self):
-        self.cli("--check", "duckdb")   # Already cached, so nobody was asked about downloads.
-        self.update()
-        self.assertTrue(all("--offline" in cmd for cmd in self.commands()))
-        self.cli("--apply", "duckdb")
-        self.cli("--check", "duckdb")   # A later check keeps the approval.
-        self.update(source_names=mock.Mock(return_value={"PyPI", "mirror.example"}))
-        self.assertTrue(all("--offline" in cmd for cmd in self.commands()))
-        self.update(source_names=mock.Mock(return_value={"PyPI"}))
-        self.assertEqual(self.commands()[0][-1], "--prime")
-
-    def test_a_failed_refresh_points_to_setup_and_is_tried_again(self):
-        self.cli("--apply", "duckdb")
-        before = self.path.read_bytes()
-        self.run_uv.return_value = MISS
-        for _ in range(2):
-            problem, _ = self.update()
-            self.assertIn("/analytics-agent:setup", problem)
-            self.assertNotIn("private", problem)
-            self.assertEqual(self.commands()[0][-1], "--prime")
-            self.assertEqual(before, self.path.read_bytes())
-
-    def test_an_unwritable_summary_does_not_stop_the_launch(self):
-        self.cli("--apply", "duckdb")
-        problem, _ = self.update(save_summary=mock.Mock(side_effect=PermissionError))
-        self.assertIsNone(problem)
 
     def test_cache_eviction_and_a_failed_repair_do_not_destroy_the_last_summary(self):
         self.cli("--apply", "pbix")
@@ -367,6 +307,194 @@ class Setup(unittest.TestCase):
             reason = self.cli("--apply", "core", code=2)["reason"]
         self.assertIn("mirror.example", reason)
         self.assertNotIn("PyPI", reason)
+
+
+class Update(unittest.TestCase):
+    """What the first tool launches do once a plugin update has changed the pinned packages."""
+
+    def setUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(folder)}))
+        self.enterContext(mock.patch.object(runtime.shutil, "which", return_value="/existing/uv"))
+        self.enterContext(mock.patch.object(runtime, "installed_python", return_value=sys.executable))
+        self.enterContext(mock.patch.object(runtime, "libpq_available", return_value=True))
+        self.pins = self.enterContext(mock.patch.object(runtime, "fingerprint", return_value="first"))
+        self.enterContext(mock.patch.object(subprocess, "run", side_effect=self.uv))
+        self.enterContext(mock.patch.object(runtime, "_refresh_tried", set()))
+        self.path, self.cached, self.calls, self.online = runtime.summary_path(), set(), [], OK
+        self.keeps = True
+
+    def uv(self, argv, **_):
+        """Stand in for uv and its package cache: a wheel is there only once it was fetched for these pins."""
+        needs = {(self.pins(), name) for name in ["core", *(argv[i + 1] for i, arg in enumerate(argv) if arg == "--extra")]}
+        self.calls.append("offline" if "--offline" in argv else sorted(name for _, name in needs))
+        if "--offline" in argv:
+            return OK if needs <= self.cached else MISS
+        if self.online is OK and self.keeps:
+            self.cached |= needs
+        return self.online
+
+    def setup(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            setup.main(args)
+        return json.loads(output.getvalue())
+
+    def update(self):
+        self.pins.return_value = "second"
+        self.calls.clear()
+
+    def launch(self, *features):
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            problem = runtime.check_ready(features)
+        return problem, said.getvalue()
+
+    def downloads(self):
+        return [call for call in self.calls if call != "offline"]
+
+    def test_the_first_use_of_an_approved_tool_fetches_its_new_version_once(self):
+        self.setup("--apply", "snowflake")
+        self.update()
+        problem, said = self.launch("duckdb")
+        self.assertIsNone(problem)
+        self.assertIn("PyPI and GitHub", said)
+        self.assertEqual(self.downloads(), [["core", "duckdb"]])
+        self.assertEqual(self.launch("duckdb"), (None, ""))
+        self.assertEqual(self.launch("duckdb", "snowflake")[0], None)
+        self.assertEqual(self.downloads(), [["core", "duckdb"], ["core", "duckdb", "snowflake"]])
+        self.calls.clear()
+        self.assertEqual(self.launch("snowflake"), (None, ""))
+        self.assertEqual(self.calls, ["offline"])
+
+    def test_a_script_launch_fetches_first_and_itself_stays_offline(self):
+        self.setup("--apply", "duckdb")
+        self.update()
+        with contextlib.redirect_stderr(io.StringIO()):
+            argv = runtime.command(PLUGIN / "skills/analytics-build/scripts/local_data.py", [], ["duckdb"])
+        self.assertEqual(self.downloads(), [["core", "duckdb"]])
+        self.assertIn("--offline", argv)
+
+    def test_a_tool_that_was_only_checked_is_never_fetched(self):
+        self.setup("--apply", "demo")
+        self.cached |= {("first", name) for name in ("core", "duckdb", "snowflake")}
+        self.assertEqual(self.setup("--check", "snowflake")["status"], "ready")
+        self.update()
+        self.assertIn("/analytics-agent:setup", self.launch("snowflake", "duckdb")[0])
+        self.assertEqual(self.downloads(), [])
+        self.assertIsNone(self.launch()[0])
+        self.assertEqual(self.downloads(), [["core"]])
+
+    def test_a_new_package_source_needs_a_new_yes(self):
+        self.setup("--apply", "snowflake")
+        self.update()
+        with mock.patch.object(runtime, "source_names", return_value={"PyPI", "GitHub", "mirror.example"}):
+            self.assertIn("/analytics-agent:setup", self.launch("duckdb")[0])
+            self.assertEqual(self.downloads(), [])
+            self.setup("--apply", "pbix")   # A yes to the new source for one tool does not cover the others.
+            self.setup("--apply", "demo")
+        self.assertEqual(json.loads(self.path.read_text())["approved"]["features"], ["duckdb", "pbix"])
+
+    def test_a_cached_version_is_used_without_contacting_a_source(self):
+        self.setup("--apply", "snowflake")
+        self.update()
+        self.cached |= {("second", "core"), ("second", "duckdb")}
+        self.online = MISS
+        self.assertEqual(self.launch("duckdb"), (None, ""))
+        self.assertEqual(self.downloads(), [])
+
+    def test_a_failed_download_is_tried_once_per_launch_and_again_later(self):
+        self.setup("--apply", "duckdb")
+        before = self.path.read_bytes()
+        self.update()
+        self.online = MISS
+        for _ in range(2):
+            self.assertIn("/analytics-agent:setup", self.launch("duckdb")[0])
+        self.assertEqual(len(self.downloads()), 1)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.online = OK
+        with mock.patch.object(runtime, "_refresh_tried", set()):   # The next command is a new process.
+            self.assertIsNone(self.launch("duckdb")[0])
+
+    def test_a_download_that_uv_does_not_keep_is_not_recorded(self):
+        self.setup("--apply", "duckdb")
+        before = self.path.read_bytes()
+        self.update()
+        self.keeps = False
+        self.assertIn("/analytics-agent:setup", self.launch("duckdb")[0])
+        self.assertEqual(self.downloads(), [["core", "duckdb"]])
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_a_wrong_hash_stops_the_launch_with_its_own_message(self):
+        self.setup("--apply", "duckdb")
+        self.update()
+        self.online = subprocess.CompletedProcess([], 1, "", "hash mismatch, private detail")
+        self.assertIn("locked hash", self.launch("duckdb")[0])
+        with mock.patch.object(runtime, "_refresh_tried", set()), contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaisesRegex(ValueError, "locked hash"):
+            runtime.command(PLUGIN / "skills/analytics-build/scripts/local_data.py", [], ["duckdb"])
+
+    def test_a_damaged_or_older_record_approves_nothing(self):
+        good = {"features": ["duckdb"], "fingerprint": "first",
+                "approved": {"features": ["duckdb"], "sources": ["PyPI", "GitHub"]}, **INFO}
+        for change in ({"approved": None}, {"approved": 7}, {"approved": {"features": ["duckdb"]}},
+                       {"approved": {"features": ["--with"], "sources": ["PyPI", "GitHub"]}},
+                       {"approved": {"features": ["duckdb"], "sources": 7}},
+                       {"approved": {"features": {"duckdb": False}, "sources": ["PyPI", "GitHub"]}},
+                       {"approved": {"features": ["duckdb"], "sources": {"PyPI": False, "GitHub": False}}},
+                       {"features": {"duckdb": False}}, {"fingerprint": None}, {"features": 7}):
+            with self.subTest(change=change):
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.path.write_text(json.dumps({**good, **change}))
+                self.pins.return_value = "second"
+                self.calls.clear()
+                self.assertIn("/analytics-agent:setup", self.launch("duckdb")[0])
+                self.assertEqual(self.setup("--check", "duckdb")["status"], "plan")
+                self.assertEqual(self.downloads(), [])
+
+    def test_a_setup_saved_during_the_download_is_kept(self):
+        self.setup("--apply", "duckdb")
+        self.update()
+
+        def save_meanwhile(argv, **kwargs):
+            result = self.uv(argv, **kwargs)
+            if "--offline" not in argv:
+                saved = json.loads(self.path.read_text())
+                saved["approved"]["features"] = ["duckdb", "pbix"]
+                self.path.write_text(json.dumps(saved))
+            return result
+
+        with mock.patch.object(subprocess, "run", side_effect=save_meanwhile):
+            self.assertIsNone(self.launch("duckdb")[0])
+        self.assertEqual(json.loads(self.path.read_text())["approved"]["features"], ["duckdb", "pbix"])
+
+    def test_two_setups_at_once_keep_both_approvals(self):
+        def finish_another_setup(argv, **kwargs):
+            result = self.uv(argv, **kwargs)
+            if "--offline" not in argv:
+                with mock.patch.object(subprocess, "run", side_effect=self.uv):
+                    self.setup("--apply", "snowflake")
+            return result
+
+        with mock.patch.object(subprocess, "run", side_effect=finish_another_setup):
+            self.setup("--apply", "pbix")
+        self.assertEqual(json.loads(self.path.read_text())["approved"]["features"], ["duckdb", "pbix", "snowflake"])
+
+    def test_a_record_that_cannot_be_written_leaves_nothing_behind(self):
+        self.setup("--apply", "duckdb")
+        self.update()
+        with mock.patch.object(os, "replace", side_effect=PermissionError) as replace:
+            self.assertIsNone(self.launch("duckdb")[0])
+            replace.assert_called_once()
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_the_sources_include_the_hosts_the_files_come_from(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "uv.lock").write_text(
+            '[[package]]\nname = "a"\nsource = { registry = "https://pypi.org/simple" }\n'
+            'wheels = [\n    { url = "https://user:secret@files.mirror.example/a.whl", hash = "sha256:0" },\n'
+            "    { url = 'https://other.example/a.whl' },\n]\n")
+        with mock.patch.object(runtime, "ROOT", folder):
+            self.assertEqual(runtime.source_names(), {"PyPI", "files.mirror.example", "other.example"})
+        self.assertEqual(runtime.source_names(), {"PyPI", "GitHub"})
 
 
 class SetupBoundary(unittest.TestCase):
