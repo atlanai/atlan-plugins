@@ -5,8 +5,9 @@ or Tableau dashboard projects, including demos and local-only repository/folder 
 The owned metrics-agent module drives source processing, compilation, verification and metric gates.
 
 `ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics --runtime <runtime>`. Run each command as written, the whole command in the call itself, never kept in a shell variable.
-On Windows, start it with `py -3.12` (or `py -3.11`) instead of `python3`. The runtime runs
-natively there; never ask to install WSL.
+On Windows or when `python3` cannot run the helper, replace `python3` with
+`uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"`.
+The runtime runs natively on Windows. Never ask to install WSL.
 Use `.atlan-analytics/runtime/` inside the authorized project or another permitted durable
 folder outside the plugin and any generated agent package. The folder stores a setup record
 for this plugin version and its selected features, plus a copy of the engine's gate files and guides. Keep it for later runs. Always invoke
@@ -50,8 +51,8 @@ and `pbix` for embedded binary models. The `postgres` reader also needs system `
 
 `ENGINE setup` records the project's features locally. It cannot prepare missing packages.
 The engine uses cached dependencies offline. It can still reach the selected data sources.
-If `uv` or compatible Python is missing, name the prerequisite and stop. If packages are
-missing, ask the person to type `/analytics-agent:setup` without arguments or select setup
+If `uv` is missing, tell the person to make it available on `PATH` and stop. If Python or
+packages are missing, ask the person to type `/analytics-agent:setup` without arguments or select setup
 in their host. Describe the task and source in plain words. Keep engine flags internal.
 Never run package setup for the person. Resume the saved step after preparation.
 

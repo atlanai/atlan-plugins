@@ -19,6 +19,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
+
 HARNESS = pathlib.Path(__file__).resolve().parents[2] / "analytics-build" / "scripts" / "analytics_eval.py"
 BANNER = (" *   .  '   *    .   '  *   .    '   *  .",
           " '   *   .   {n} OUT OF {n} RIGHT   .   *   '",
@@ -296,11 +299,14 @@ def _runs(ev: pathlib.Path) -> list:
 
 def _score(ev: pathlib.Path, variant: str) -> dict:
     out = subprocess.run([sys.executable, str(HARNESS), "summary", "--dir", str(ev), "--variant", variant],
-                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+                         capture_output=True)
     try:
-        s = json.loads(out.stdout)
+        s = json.loads(locked_runtime.decode_utf8(out.stdout))
+    except UnicodeDecodeError:
+        raise Blocked(f"No score for {variant}: unreadable result.") from None
     except json.JSONDecodeError:
-        raise Blocked(f"No score for {variant}: {(out.stdout or out.stderr)[-200:]}")
+        detail = locked_runtime.decode_utf8(out.stdout or out.stderr, errors="replace")
+        raise Blocked(f"No score for {variant}: {detail[-200:]}")
     v = s.get("validation") or {}
     n = int(v.get("n") or 0)
     # The score line's own rounding, from the count right rather than the rounded rate: 23 of 40 is 58% in both.
@@ -315,11 +321,12 @@ def _questions(n) -> str:
 def _compare(ev: pathlib.Path, after: str) -> dict:
     """The before-and-after comparison: column names only against the context, on the same questions, with the
     result's numbers (`result`) and a widget (`widget`)."""
-    out = subprocess.run([sys.executable, str(HARNESS), "before-after", "--dir", str(ev),
-                          "--before", "raw", "--after", after], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
+        out = subprocess.run([sys.executable, str(HARNESS), "before-after", "--dir", str(ev),
+                              "--before", "raw", "--after", after], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, encoding="utf-8")
         got = json.loads(out.stdout)
-    except json.JSONDecodeError:
+    except ValueError:
         got = {}
     if not got.get("report"):
         raise Blocked("This check has no raw-source pass to compare with. Run the before-and-after pass, "
@@ -402,10 +409,11 @@ def job_here(ev: pathlib.Path):
 
 def report(ev: pathlib.Path) -> dict:
     """`EVAL report`'s result for the check's last run, or {}."""
-    out = subprocess.run([sys.executable, str(HARNESS), "report", "--dir", str(ev)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
+        out = subprocess.run([sys.executable, str(HARNESS), "report", "--dir", str(ev)],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8")
         got = json.loads(out.stdout)
-    except json.JSONDecodeError:
+    except ValueError:
         return {}
     return got if isinstance(got, dict) else {}
 

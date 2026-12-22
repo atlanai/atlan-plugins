@@ -82,7 +82,8 @@ class RuntimeBootstrap(unittest.TestCase):
         blocked = json.loads(output.getvalue())
         self.assertEqual(blocked['status'], 'BLOCKED')
         script = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/scripts/analytics_agent.py'
-        self.assertIn(f'python3 "{script}" metrics --runtime "{self.root}" setup', blocked['fix'])
+        self.assertIn(f'{driver.locked_runtime.python_launcher()} "{script}" metrics --runtime "{self.root}" setup',
+                      blocked['fix'])
         self.assertIn('--demo', blocked['fix'])
 
     def test_empty_cache_blocks_before_unpacking_or_binding(self):
@@ -147,6 +148,16 @@ class RuntimeBootstrap(unittest.TestCase):
         self.assertEqual(env['ATLAN_ANALYTICS_CWD'], str(Path.cwd()))
         self.assertNotIn('PYTHONPATH', env)
         self.assertNotIn('PYTHONHOME', env)
+
+    def test_malformed_worker_output_is_a_normal_runtime_error(self):
+        self.ready.return_value = None
+        driver.setup(self.root, [])
+        raw = b'{"status":"ok","name":"\xff"}'
+        real_run = subprocess.run
+        with mock.patch.object(driver.subprocess, 'run', side_effect=lambda argv, **kwargs: real_run(
+                [sys.executable, '-c', f'import sys; sys.stdout.buffer.write({raw!r})'], **kwargs)):
+            result, code = driver.invoke(self.root, 'discover', [])
+        self.assertEqual((result, code), ({'status': 'BLOCKED', 'reason': driver.locked_runtime.failure()}, 2))
 
     def test_invalid_feature_or_changed_gate_stops_before_launch(self):
         driver.setup(self.root, [])

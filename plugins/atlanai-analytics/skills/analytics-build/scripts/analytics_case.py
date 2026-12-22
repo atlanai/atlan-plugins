@@ -91,9 +91,12 @@ def run_case(host, context, question, out, instructions=""):
         started = time.monotonic()
         # Codex writes its final schema-bound response to raw_answer. Claude returns its
         # final result as one JSON envelope on stdout. Neither runner needs an event log.
-        result = subprocess.run(args, input=prompt, text=True, encoding="utf-8", errors="replace", cwd=folder, env=env,
-                                stdout=subprocess.PIPE if host == "claude" else subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, timeout=240, check=False)
+        try:
+            result = subprocess.run(args, input=prompt, encoding="utf-8", cwd=folder, env=env,
+                                    stdout=subprocess.PIPE if host == "claude" else subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=240, check=False)
+        except UnicodeDecodeError:
+            raise ValueError("Host did not return a final result.") from None
         elapsed = round(time.monotonic() - started, 3)
         if result.returncode:
             raise ValueError("The question runner failed.")

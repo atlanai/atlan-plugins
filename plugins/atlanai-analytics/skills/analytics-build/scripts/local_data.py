@@ -160,7 +160,7 @@ def _call_worker(binding, request, timeout):
     command, env = worker_command(__file__, binding['path'])
     try:
         proc = subprocess.run(command, env=env,
-                              input=json.dumps(request), text=True, encoding='utf-8', errors='replace', capture_output=True,
+                              input=json.dumps(request).encode('utf-8'), capture_output=True,
                               timeout=timeout)
     except subprocess.TimeoutExpired:
         raise DataError('Query timed out. Narrow the query or its data scope.') from None
@@ -171,7 +171,7 @@ def _call_worker(binding, request, timeout):
     if proc.returncode or len(proc.stdout) > 4_000_000:
         raise DataError('Local execution failed or exceeded the result limit. Narrow the query.')
     try:
-        result = json.loads(proc.stdout)
+        result = json.loads(locked_runtime.decode_utf8(proc.stdout))
     except ValueError:
         raise DataError('Local execution did not return a supported result.') from None
     if result.get('status') != 'ok':

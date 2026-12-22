@@ -14,6 +14,8 @@ from kit.flow import FlowError, entry, holds, fill, load_flow
 SKILLS = Path(__file__).resolve().parents[3]
 BUILD = SKILLS / 'analytics-build' / 'scripts'
 sys.path.insert(0, str(BUILD))
+sys.path.insert(0, str(SKILLS.parent))
+import locked_runtime  # noqa: E402
 # A call into metrics-generation: its metrics engine, whose runtime the run is set up with.
 ENGINE = SKILLS / 'metrics-generation' / 'scripts' / 'analytics_agent.py'
 # The file in a sample's folder that names it: the job reads the picked sample's facts from it.
@@ -72,8 +74,7 @@ def setup_runtime(runtime):
 
 # ---------- the job record: the flow, the picks and the run, in the working folder ----------
 
-# The command the person's shell runs: Windows has no python3, so name this version through its py launcher.
-PYTHON = f'py -{sys.version_info[0]}.{sys.version_info[1]}' if sys.platform == 'win32' else 'python3'
+PYTHON = locked_runtime.python_launcher()
 
 # The exact command that runs this toolkit, for a move that names one (toolkit.py's results carry it as `toolkit`).
 TOOLKIT = f'{PYTHON} "{(Path(__file__).resolve().parents[1] / "toolkit.py")}"'
@@ -288,8 +289,8 @@ def apply_move(job, ev, pos):
     # The fix is read from fixes.json by the toolkit: the model wrote each request file by hand from it (validation
     # of PR 270 at 89466741, 2026-12-04).
     return {'kind': 'skill', 'run': 'accuracy-check', 'say': (
-        f'apply fix {n} of the picked fixes ({pos["picked"]}), {metric}: {TOOLKIT} metrics edit --run-dir {run} --evals '
-        f'{ev} --fix {n}' + (f'; then {left} more, as job state names each' if left else '; then test the same '
+        f'apply fix {n} of the picked fixes ({pos["picked"]}), {metric}: {TOOLKIT} metrics edit --run-dir "{run}" --evals '
+        f'"{ev}" --fix {n}' + (f'; then {left} more, as job state names each' if left else '; then test the same '
                                                                                          'questions again'))}
 
 

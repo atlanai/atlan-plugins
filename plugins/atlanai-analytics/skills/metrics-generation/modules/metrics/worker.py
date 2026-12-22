@@ -302,8 +302,7 @@ def authored_step(gate):
                     f'big it is.')}
 
 
-# The command the person's shell runs: Windows has no python3, so name this version through its py launcher.
-PYTHON = f'py -{sys.version_info[0]}.{sys.version_info[1]}' if sys.platform == 'win32' else 'python3'
+PYTHON = locked_runtime.python_launcher()
 
 
 def batch_progress(run, gate):

@@ -102,7 +102,7 @@ class ToolkitStartup(unittest.TestCase):
         self.assertNotIn("PYTHONPATH", kwargs["env"])
 
     def test_no_compatible_python_or_uv_crash_gives_a_safe_fix(self):
-        for diagnostic, expected in (("no matching Python", "3.12 or 3.13"),
+        for diagnostic, expected in (("no matching Python", "/analytics-agent:setup"),
                                      ("panicked at uv/src/main.rs", "uv crashed")):
             failed = subprocess.CompletedProcess([], 1, "", diagnostic + " private diagnostic")
             with self.subTest(diagnostic=diagnostic), \
@@ -111,6 +111,25 @@ class ToolkitStartup(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, expected) as caught:
                 locked_runtime.installed_python()
             self.assertNotIn("private diagnostic", str(caught.exception))
+
+    def test_a_mac_without_developer_tools_is_given_the_uv_command(self):
+        # Its /usr/bin/python3 only opens a prompt to install them, on every call.
+        for tools, expected in ((True, "python3"), (False, "uv run")):
+            with self.subTest(tools=tools), mock.patch.object(sys, "platform", "darwin"), \
+                    mock.patch.object(shutil, "which", return_value="/usr/bin/python3"), \
+                    mock.patch.object(os.path, "lexists", return_value=tools):
+                self.assertTrue(locked_runtime.python_launcher().startswith(expected))
+
+    def test_dashboard_preflight_uses_the_shared_python_resolver(self):
+        import dashboard_preflight
+
+        version = subprocess.CompletedProcess([], 0, "[3, 13, 2]", "")
+        with mock.patch.object(locked_runtime, "installed_python", return_value=sys.executable) as resolve, \
+                mock.patch.object(subprocess, "run", return_value=version) as run:
+            result = dashboard_preflight.preflight(source="file")["checks"]["python"]
+        resolve.assert_called_once_with()
+        self.assertEqual(result, {"status": "available", "version": "3.13.2", "executable": sys.executable})
+        self.assertEqual(run.call_args.args[0][0], sys.executable)
 
     def use_stock_mac_with_uv(self):
         if sys.platform != "darwin" or not shutil.which("uv"):
@@ -133,7 +152,7 @@ class ToolkitStartup(unittest.TestCase):
         self.env["UV_PYTHON_INSTALL_DIR"] = str(self.root / "no interpreters")
         code, result = self.cli("python3", *START)
         self.assertEqual((code, result["status"]), (2, "blocked"))
-        self.assertIn("3.12 or 3.13", result["fix"])
+        self.assertIn("/analytics-agent:setup", result["fix"])
         self.assertFalse((self.folder / ".atlan-analytics").exists())
         self.assertFalse((self.root / "no interpreters").exists())
 

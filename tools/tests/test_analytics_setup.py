@@ -206,20 +206,61 @@ class Setup(unittest.TestCase):
         self.assertFalse(self.path.exists())
         self.run_uv.assert_called_once()
 
-    def test_missing_uv_and_python_stop_before_any_download(self):
+    def test_missing_uv_stops_before_any_download(self):
         with mock.patch.object(runtime.shutil, "which", return_value=None):
             self.assertIn("uv on PATH", self.cli("--apply", "core", code=2)["reason"])
-        with mock.patch.object(runtime, "installed_python", side_effect=ValueError(runtime.PYTHON_HELP)):
-            self.assertEqual(self.cli("--apply", "core", code=2)["reason"], runtime.PYTHON_HELP)
         self.assertFalse(self.path.exists())
         self.run_uv.assert_not_called()
 
-    def test_missing_python_points_to_how_to_install_it(self):
-        self.run_uv.return_value = subprocess.CompletedProcess([], 2, "", "error: No interpreter found")
+    def test_missing_python_plans_without_downloading_or_recording_readiness(self):
+        self.run_uv.return_value = subprocess.CompletedProcess([], 1, b"", b"error: No interpreter found")
         with mock.patch.object(runtime, "installed_python", FIND_PYTHON):
-            reason = self.cli("--check", "demo", code=2)["reason"]
-        self.assertIn("https://docs.astral.sh/uv/guides/install-python/", reason)
-        self.assertEqual(len(self.commands()), 1)
+            result = self.cli("--check", "demo")
+            self.assertEqual(result, self.cli("--plan", "demo"))
+            self.assertNotEqual(self.cli("--status", code=2)["status"], "ready")
+        self.assertEqual(result["status"], "plan")
+        self.assertEqual(result["python_download"], "Python 3.13, from the builds uv uses, on GitHub; about 17 to 30 MB")
+        self.assertFalse(self.path.exists())
+        self.assertEqual(len(self.commands()), 3)
+        for cmd in self.commands():
+            self.assertEqual(cmd[1:3], ["python", "find"])
+            self.assertIn("--no-python-downloads", cmd)
+            self.assertIn("--offline", cmd)
+
+    def test_apply_downloads_python_once_before_priming_packages(self):
+        self.run_uv.side_effect = [
+            subprocess.CompletedProcess([], 1, b"", b"error: No interpreter found"),
+            subprocess.CompletedProcess([], 0, b"", b""),
+            OK, OK,
+        ]
+        with mock.patch.object(runtime, "installed_python", FIND_PYTHON):
+            self.assertEqual(self.cli("--apply", "demo")["status"], "ready")
+        lookup, download, prime, verify = self.commands()
+        self.assertEqual(download, ["uv", "run", "--no-project", "--no-config", "--python", "3.13", "python", "-c", "pass"])
+        self.assertEqual(prime[-1], "--prime")
+        self.assertEqual(verify[-1], "--verify")
+        for cmd in (lookup, prime, verify):
+            self.assertIn("--no-python-downloads", cmd)
+        self.assertIn("--offline", verify)
+
+    def test_python_download_failure_is_sanitized_and_never_primes_packages(self):
+        for policy, diagnostic, expected in (
+            ("never", b"downloads are disabled; private detail", "ask your administrator"),
+            ("manual", b"Failed to download; private detail", "Check network access to GitHub"),
+        ):
+            with self.subTest(policy=policy), mock.patch.dict(os.environ, {"UV_PYTHON_DOWNLOADS": policy}), \
+                    mock.patch.object(runtime, "installed_python", FIND_PYTHON):
+                self.run_uv.reset_mock()
+                self.run_uv.side_effect = [
+                    subprocess.CompletedProcess([], 1, b"", b"error: No interpreter found"),
+                    subprocess.CompletedProcess([], 1, b"", diagnostic),
+                ]
+                result = self.cli("--apply", "demo", code=2)
+                self.assertIn("Python 3.13", result["reason"])
+                self.assertIn(expected, result["reason"])
+                self.assertNotIn("private detail", result["reason"])
+                self.assertEqual(len(self.commands()), 2)
+                self.assertFalse(self.path.exists())
 
     def test_postgres_without_libpq_is_refused_before_any_download(self):
         self.libpq.return_value = False
@@ -312,6 +353,8 @@ class SetupBoundary(unittest.TestCase):
         order = ("setup-survey", "--check duckdb", "Wait for an explicit reply", "--apply duckdb")
         positions = [flow.index(step) for step in order]
         self.assertEqual(positions, sorted(positions))
+        self.assertIn("On decline or cancellation, stop", flow)
+        self.assertIn("Include any `python_download` in that same question", flow)
         self.assertIn("download approval never grants source access", " ".join(flow.split()))
 
     def test_setup_survey_is_a_listing_not_a_project_or_warehouse_read(self):

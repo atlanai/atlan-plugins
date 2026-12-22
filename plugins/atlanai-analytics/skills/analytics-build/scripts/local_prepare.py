@@ -56,7 +56,7 @@ def prepare(root, sources, request):
         command, env = worker_command(__file__, staged)
         try:
             process = subprocess.run(command, env=env,
-                                     input=json.dumps(payload), capture_output=True, text=True, encoding='utf-8', errors='replace',
+                                     input=json.dumps(payload).encode('utf-8'), capture_output=True,
                                      timeout=60)
         except subprocess.TimeoutExpired:
             raise DataError('Data preparation timed out. Select a smaller CSV scope.') from None
@@ -67,7 +67,7 @@ def prepare(root, sources, request):
         if process.returncode or len(process.stdout) > 1_000_000:
             raise DataError('Data preparation failed. Check the selected CSVs and database runtime.')
         try:
-            result = json.loads(process.stdout)
+            result = json.loads(locked_runtime.decode_utf8(process.stdout))
         except ValueError:
             raise DataError('Data preparation returned an unsupported result.') from None
         if result.get('status') != 'ok':

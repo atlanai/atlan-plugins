@@ -107,8 +107,8 @@ databases and user edits. For Parquet or transformations beyond this helper, kee
 visible and use an already approved loader only after reviewing its side effects; otherwise
 hold execution for that source. Do not improvise a custom loader or agent application.
 
-Preserve the survey on failure. If `uv` or a compatible Python is missing, report that
-prerequisite and stop. For a missing package, relay the helper's setup guidance and stop.
+Preserve the survey on failure. If `uv` is missing, tell the person to make it available on
+`PATH` and stop. For missing Python or packages, relay the helper's setup guidance and stop.
 Only the person may start package setup. Resume the saved step after recovery.
 
 When one database clearly matches the selected estate, state the selection and run

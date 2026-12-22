@@ -10,13 +10,10 @@ user-invocable: false
 directory. Commands are `<noun> <verb>` on the job in the working folder (`--folder`, default the
 current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives their arguments. Every result names `toolkit`, the exact command to run the next one with: use it as written. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 
-- Start with the command above. If `python3` is incompatible, the toolkit uses `uv` on `PATH`
-  to find an existing Python 3.11, 3.12 or 3.13 without downloading Python.
-- If the shell or a helper reports missing `uv` or Python, stop immediately, even between
-  cards. Tell the person which prerequisite is missing. Never search other locations,
-  change `PATH`, install anything or retry with a binary outside `PATH`.
-  Resume the saved job with the original command once the prerequisite is available.
-- For missing packages only, say what task needs the tools. Ask the person to type
+- On Windows or when `python3` cannot run the helper, replace `python3` with
+  `uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"`.
+- If `uv` is missing, tell the person to make it available on `PATH` and stop.
+- For missing Python or packages, say what task needs the tools. Ask the person to type
   `/analytics-agent:setup` without arguments or select setup in their host. Stop.
   Never start setup for them.
   Normal commands use cached packages offline. Resume the saved step after preparation.

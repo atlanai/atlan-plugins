@@ -54,7 +54,9 @@ The approved setup plan names the current folder explicitly. Otherwise never ass
 the current folder. Never widen a listing to a parent directory.
 
 Run `python3 "<build-dir>/scripts/project.py" discover --workspace "<chosen-folder>"`
-once, with the folder as one quoted argument. No run directory is needed. Report counts
+once, with the folder as one quoted argument. If `python3` is unavailable or the host is on
+Windows, use the launch instructions from `analytics-build`'s shared conventions.
+No run directory is needed. Report counts
 and examples of supported sources. Mention a partial listing if `limited` or any
 `omitted` count is positive. This verifies names only. It proves no content is readable.
 For `setup-survey`, return to the other approved steps. For a standalone listing stop here.

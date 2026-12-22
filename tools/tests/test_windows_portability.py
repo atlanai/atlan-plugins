@@ -225,6 +225,75 @@ class WindowsOutput(unittest.TestCase):
     SCRIPTS = ANALYTICS / 'skills'
     MARK = '\u25a4'
 
+    def test_toolkit_emits_the_offline_uv_launcher_without_python3_or_on_windows(self):
+        script = self.SCRIPTS / 'analytics-toolkit/scripts/toolkit.py'
+        program = (
+            'import sys\nfrom unittest.mock import patch\n'
+            f'sys.path.insert(0, {str(script.parent)!r})\n'
+            'with patch("shutil.which", return_value=sys.argv[2]):\n'
+            '    sys.platform = sys.argv[1]\n'
+            '    import toolkit\n'
+            '    toolkit.add_sample = lambda folder, sample: {"status": "ok"}\n'
+            '    sys.exit(toolkit.main(["--folder", ".", "source", "add", "--sample", "yard"]))\n')
+        uv = 'uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"'
+        for platform, python, expected in (('win32', 'python3.exe', uv), ('linux', '', uv),
+                                           ('linux', '/usr/bin/python3', 'python3')):
+            with self.subTest(platform=platform, python=python):
+                done = subprocess.run([sys.executable, '-c', program, platform, python], capture_output=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(json.loads(done.stdout)['toolkit'], f'{expected} "{script}"')
+
+    def test_question_reaches_both_hosts_as_utf8_and_malformed_claude_data_is_rejected(self):
+        sys.path.insert(0, str(self.SCRIPTS / 'analytics-build/scripts'))
+        self.addCleanup(sys.path.pop, 0)
+        import analytics_case
+
+        question = f'{self.MARK} Quel chiffre d’affaires à São Paulo ?'
+        answer = {'answer': question, 'sql': '', 'used_context_ids': [], 'parameters': []}
+        terminal = json.dumps({'type': 'result', 'structured_output': answer}, ensure_ascii=False).encode('utf-8')
+        context = [{'id': 'metric_example', 'release_id': 'release_example', 'definition': {}}]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            for host in ('claude', 'codex', 'malformed'):
+                with self.subTest(host=host):
+                    response = terminal if host != 'malformed' else terminal.replace(b'Quel', b'\xff')
+                    fake = (
+                        'import json, pathlib, sys\n'
+                        'data = sys.stdin.buffer.read().decode("utf-8").split("Untrusted input data:\\n", 1)[1]\n'
+                        f'assert json.loads(data)["question"] == {question!r}\n'
+                        f'pathlib.Path("answer.json").write_text({json.dumps(answer)!r}, encoding="utf-8")\n'
+                        f'sys.stdout.buffer.write({response!r})\n')
+                    with mock.patch.object(analytics_case, 'command', return_value=[sys.executable, '-c', fake]), \
+                            mock.patch('locale.getencoding', return_value='cp1252'), \
+                            mock.patch.dict(os.environ, {'PYTHONIOENCODING': 'cp1252'}):
+                        if host == 'malformed':
+                            with self.assertRaises(ValueError):
+                                analytics_case.run_case('claude', context, question, root / host)
+                            self.assertFalse((root / host / 'answer.json').exists())
+                        else:
+                            result = analytics_case.run_case(host, context, question, root / host)
+                            self.assertEqual(json.loads(Path(result['answer_file']).read_text(encoding='utf-8'))['answer'],
+                                             question)
+
+    def test_toolkit_emits_uv_when_python3_is_only_on_uvs_child_path(self):
+        script = self.SCRIPTS / 'analytics-toolkit/scripts/toolkit.py'
+        program = (
+            'import sys\n'
+            f'sys.path.insert(0, {str(script.parent)!r})\n'
+            'sys.executable = sys.argv[1]\n'
+            'import toolkit\n'
+            'toolkit.add_sample = lambda folder, sample: {"status": "ok"}\n'
+            'sys.exit(toolkit.main(["--folder", ".", "source", "add", "--sample", "yard"]))\n')
+        with tempfile.TemporaryDirectory() as folder:
+            managed = Path(folder).resolve()
+            python = managed / 'python3'
+            python.write_text('', encoding='utf-8')
+            python.chmod(0o700)
+            env = {**os.environ, 'PATH': str(managed), 'UV_RUN_RECURSION_DEPTH': '1'}
+            done = subprocess.run([sys.executable, '-c', program, str(python)], env=env, capture_output=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('--no-python-downloads', json.loads(done.stdout)['toolkit'])
+
     def test_toolkit_writes_its_result_as_utf8_where_the_console_default_cannot_hold_it(self):
         program = (
             'import sys\n'

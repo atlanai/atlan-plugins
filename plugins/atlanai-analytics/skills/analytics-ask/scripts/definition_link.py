@@ -5,7 +5,12 @@ import argparse
 import json
 import subprocess
 import re
+from pathlib import Path
+import sys
 from urllib.parse import quote, urlencode, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
 
 
 def definition_link(origin: str, org: str, kind: str, handle: str, workspace: str) -> str:
@@ -41,18 +46,18 @@ class CliReadError(ValueError):
 def _cli_json(arguments):
     """Let the approved CLI own authentication; retain only selected public metadata."""
     try:
-        result = subprocess.run(["atlanai", *arguments], capture_output=True, text=True, encoding="utf-8", errors="replace",
+        result = subprocess.run(["atlanai", *arguments], capture_output=True,
                                 timeout=30, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ValueError("The Atlan CLI isn't installed or isn't responding.") from exc
     if result.returncode:
         # Never echo transport stderr or a response body into a user-facing error. Keep only
         # the gateway's error code: a not_found and an auth failure need different next steps.
-        code = re.search(r"\(HTTP \d{3}, ([a-z_]+)\)", result.stderr or "")
+        code = re.search(r"\(HTTP \d{3}, ([a-z_]+)\)", locked_runtime.decode_utf8(result.stderr or "", errors="replace"))
         raise CliReadError(code.group(1) if code else "read_failed")
     try:
-        value = json.loads(result.stdout)
-    except (TypeError, json.JSONDecodeError) as exc:
+        value = json.loads(locked_runtime.decode_utf8(result.stdout))
+    except (TypeError, ValueError) as exc:
         raise ValueError("Atlan sent back something I couldn't read.") from exc
     if not isinstance(value, dict):
         raise ValueError("Atlan sent back something I couldn't read.")

@@ -44,6 +44,9 @@ import python_version  # noqa: E402
 
 python_version.require()
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
+
 from eval_runs import Blocked, execution, find_run, fix_problem, load, questions, questions_chip, questions_folder, run_of, set_key, use_case  # noqa: E402,F401  (fix_problem: ACC fixes)
 import analytics_eval as harness  # noqa: E402
 from run_facts import report_name  # noqa: E402
@@ -245,11 +248,14 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
         rq = req / f"{r['id']}.json"
         rq.write_text(json.dumps({"sql": r["golden_sql"], "limit": 1000}), encoding="utf-8")
         proc = subprocess.run([sys.executable, str(RUNNER), "--run-dir", str(run), "--full", "execute", str(rq)],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+                              capture_output=True, timeout=120)
         try:
-            res = json.loads(proc.stdout)
+            res = json.loads(locked_runtime.decode_utf8(proc.stdout))
+        except UnicodeDecodeError:
+            res = {"status": "error", "message": "The local query runner returned no readable result."}
         except json.JSONDecodeError:
-            res = {"status": "error", "message": (proc.stderr or proc.stdout)[:300]}
+            detail = locked_runtime.decode_utf8(proc.stderr or proc.stdout, errors="replace")
+            res = {"status": "error", "message": detail[:300]}
         if res.get("status") != "ok":
             res = {"error": res.get("message") or res.get("reason") or "didn't work on your data"}
         why = _keep(res)
@@ -451,8 +457,7 @@ def with_toolkit(result, a):
     return {**result, "toolkit": job["toolkit"]} if job and job.get("toolkit") else result
 
 
-# The command the person's shell runs: Windows has no python3, so name this version through its py launcher.
-PYTHON = f'py -{sys.version_info[0]}.{sys.version_info[1]}' if sys.platform == 'win32' else 'python3'
+PYTHON = locked_runtime.python_launcher()
 
 # The commands this skill's results name whole: a model that kept one in a shell variable ran it as one program name.
 CHECK = f'{PYTHON} "{pathlib.Path(__file__).resolve()}"'

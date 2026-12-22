@@ -17,7 +17,7 @@ response with the payloads stripped.
 ## Quick start
 
 `ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics --runtime "<runtime>"`,
-as described in the metrics engine guide. Use local Python 3.11, 3.12 or 3.13 and `uv` on `PATH`.
+as described in the metrics engine guide. Follow that guide if Python or packages are missing.
 Run each command as written, the whole command in the call itself, never kept in a shell variable.
 Put the selected link before any flags. Use a private output directory.
 

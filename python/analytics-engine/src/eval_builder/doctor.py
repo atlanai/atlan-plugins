@@ -52,10 +52,14 @@ def requires(*capabilities: str) -> Callable[[Check], Check]:
     return wrap
 
 
-def _run(cmd: list[str], timeout: int = 20) -> tuple[int, str, str]:
+def _run(cmd: list[str], timeout: int = 20, *, data: bool = False) -> tuple[int, str, str]:
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
-        return p.returncode, p.stdout.strip(), p.stderr.strip()
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout)
+        out = p.stdout.decode("utf-8", errors="strict" if data else "replace").strip()
+        err = p.stderr.decode("utf-8", errors="replace").strip()
+        return p.returncode, out, err
+    except UnicodeDecodeError:
+        return 1, "", "unreadable UTF-8 output"
     except FileNotFoundError:
         return 127, "", "not found"
     except subprocess.TimeoutExpired:
@@ -124,7 +128,7 @@ def check_registry_role() -> Result:
     `delete` was absent by being refused, after five datasets and a skill had
     already been published, is the failure this exists to prevent.
     """
-    code, out, err = _run(["atlanai", "api", "GET", "/registry/v1/auth/whoami"])
+    code, out, err = _run(["atlanai", "api", "GET", "/registry/v1/auth/whoami"], data=True)
     if code != 0:
         return Result("registry.role", Status.WARN,
                       f"could not read identity: {(err or out)[:90]}",
@@ -375,7 +379,7 @@ def _mcp_servers(timeout: int = 45) -> list[tuple[str, bool]]:
     """
     if MCP_CONFIG:
         return _mcp_servers_from_config(MCP_CONFIG)
-    code, out, _ = _run(["claude", "mcp", "list"], timeout=timeout)
+    code, out, _ = _run(["claude", "mcp", "list"], timeout=timeout, data=True)
     if code not in (0, 1) or not out:
         return []
     servers = []

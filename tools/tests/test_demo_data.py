@@ -818,7 +818,7 @@ class DemoFlow(unittest.TestCase):
         (ev / 'fixes.json').write_text(json.dumps([{'kind': 'metric', 'metric': 'Margin', 'misses': ['b'], 'changes': []}]))
         for moved in (start()['next'], kit.job.state(self.folder)['check']):
             self.assertIn('metrics edit', moved['say'])
-            self.assertIn(f'--evals {ev} --fix 1', moved['say'])
+            self.assertIn(f'--evals "{ev}" --fix 1', moved['say'])
             self.assertNotIn('EVAL todo', moved['say'])
             self.assertNotIn('set is running', moved['say'])
         (ev / 'hillclimb' / 'v1').mkdir()
@@ -843,7 +843,7 @@ class DemoFlow(unittest.TestCase):
         (ev / 'fixes.json').write_text(fixes)
         run = self.folder / '.atlan-analytics' / 'run_x'
         say = kit.job.state(self.folder)['check']['say']
-        self.assertIn(f'toolkit.py" metrics edit --run-dir {run} --evals {ev} --fix 2', say)
+        self.assertIn(f'toolkit.py" metrics edit --run-dir "{run}" --evals "{ev}" --fix 2', say)
         self.assertIn('Sell-Through', say, 'the picked fix, a shared one, by its metric')
         self.assertNotIn('Gross Sales', say)
         self.assertNotIn('Not Picked', say)
@@ -876,7 +876,7 @@ class DemoFlow(unittest.TestCase):
         # Validation of PR 270 at 89466741 (2026-12-04): `question choose demo.check.pick_fixes.1+2` returned only "apply
         # only the fixes picked, in order"; job state alone named the command.
         ev, picked = self.picked_fixes()
-        self.assertIn(f'metrics edit --run-dir {self.folder / ".atlan-analytics" / "run_x"} --evals {ev} --fix 1',
+        self.assertIn(f'metrics edit --run-dir "{self.folder / ".atlan-analytics" / "run_x"}" --evals "{ev}" --fix 1',
                       picked['next']['say'])
         self.assertIn('toolkit.py"', picked['next']['say'])
         self.assertEqual(picked['next'], kit.job.state(self.folder)['check'], 'the same move job state names')

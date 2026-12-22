@@ -194,24 +194,26 @@ class PreflightAndErrors(unittest.TestCase):
         self.assertEqual(public_error(sql)['retry'],'after_correction')
 
     @patch('dashboard_preflight.probe')
-    @patch('dashboard_preflight.shutil.which', return_value=None)
-    def test_preflight_only_recommends_a_python_supported_by_the_lock(self, which, probe):
-        probe.return_value = '[3,13,0]'
+    @patch('dashboard_preflight.locked_runtime.installed_python', return_value='/approved/python')
+    def test_preflight_only_recommends_a_python_supported_by_the_lock(self, resolve, probe):
+        probe.return_value = '[3,14,0]'
         self.assertEqual(dashboard_preflight.python_runtime()['status'], 'needs_setup')
-        probe.return_value = '[3,11,0]'
-        self.assertEqual(dashboard_preflight.python_runtime()['status'], 'available')
+        for version in ('[3,11,0]', '[3,12,0]', '[3,13,0]'):
+            probe.return_value = version
+            self.assertEqual(dashboard_preflight.python_runtime()['status'], 'available')
 
-    @patch('dashboard_preflight.probe')
-    @patch('dashboard_preflight.shutil.which')
-    def test_preflight_resolves_python_without_using_default_or_authenticating(self,which,probe):
-        which.side_effect=lambda name: '/approved/'+name
-        probe.side_effect=lambda cmd: '[3,9,6]' if cmd[0]==sys.executable else '[3,12,1]' if 'python3.' in cmd[0] else None
+    @patch('dashboard_preflight.probe', return_value='[3,12,1]')
+    @patch('dashboard_preflight.shutil.which', return_value='/approved/uv')
+    @patch('dashboard_preflight.locked_runtime.installed_python', return_value='/approved/python')
+    def test_preflight_resolves_python_without_using_default_or_authenticating(self,resolve,which,probe):
         with patch.object(dashboard_preflight.locked_runtime, 'check_ready',
                           side_effect=AssertionError('no binary model selected')):
             result=dashboard_preflight.preflight()
         self.assertEqual(result['checks']['python']['version'],'3.12.1')
         self.assertEqual(result['checks']['decoder']['status'], 'not_checked')
         self.assertFalse(result['network_auth_performed'])
+        resolve.assert_called_once_with()
+        self.assertEqual(probe.call_args.args[0][0], '/approved/python')
         self.assertEqual(result['checks']['registry']['status'],'unknown')
         self.assertFalse(any('login' in c.args[0] for c in probe.call_args_list))
         self.assertEqual(result['checks']['warehouse']['status'], 'not_checked')

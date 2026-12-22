@@ -80,6 +80,19 @@ class AnalyticsLock(unittest.TestCase):
             r"|\buv\s+(?:sync|add|tool\s+(?:run|install)|python\s+install)\b"
             r"|\b(?:curl|wget)\b[^\n|]*\|\s*(?:sh|bash|python3?)\b"
             r"|\b(?:claude|codex)\s+plugin\s+(?:install|add)\b|^# /// script", re.I | re.M)
+        offline_launcher = '`uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"`'
+        allowed_runs = {
+            'skills/analytics-toolkit/SKILL.md': [offline_launcher],
+            'skills/analytics-build/references/conventions.md': [offline_launcher],
+            'skills/metrics-generation/references/metrics-engine.md': [offline_launcher],
+            'skills/setup/SKILL.md': [
+                offline_launcher,
+                '`uv run --no-project --no-config --python 3.13 "<skill-dir>/scripts/prepare.py" --apply duckdb`',
+            ],
+            'skills/setup/scripts/prepare.py': [
+                '["uv run --no-project --no-config --python 3.13 python -c pass"]',
+            ],
+        }
         for path in PLUGIN.rglob('*'):
             if not path.is_file() or '__pycache__' in path.parts or path.suffix in {'.pyc', '.pyo'}:
                 continue
@@ -91,6 +104,9 @@ class AnalyticsLock(unittest.TestCase):
                 continue
             source = re.sub(r"""["']\s*,\s*["']""", " ", source)
             self.assertIsNone(installer.search(source), path)
+            for command in allowed_runs.get(path.relative_to(PLUGIN).as_posix(), ()):
+                self.assertEqual(source.count(command), 1, path)
+                source = source.replace(command, '', 1)
             if re.search(r'\buv\s+run\b', source):
                 self.assertEqual(path, PLUGIN / 'locked_runtime.py')
 

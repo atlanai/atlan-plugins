@@ -45,7 +45,7 @@ class NotSetUp(ValueError):
     def __init__(self, root):
         super().__init__("The metric tools aren't set up yet. I'll set them up first.")
         script = HERE.parents[1] / 'scripts' / 'analytics_agent.py'
-        self.fix = (f'Run `python3 "{script}" metrics --runtime "{root}" setup` (add `--demo` for the bundled '
+        self.fix = (f'Run `{locked_runtime.python_launcher()} "{script}" metrics --runtime "{root}" setup` (add `--demo` for the bundled '
                     'samples), then send this command again.')
 
 
@@ -259,7 +259,7 @@ def _invoke(root, command, args):
             # The standalone extractor owns its terminal prompts, stdout and exit status.
             return None, subprocess.run(argv, env=locked_runtime.environment()).returncode
         proc = subprocess.run(argv, env=locked_runtime.environment(), stdout=subprocess.PIPE,
-                              stderr=None if interactive else subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
+                              stderr=None if interactive else subprocess.PIPE,
                               timeout=SIGN_IN_TIMEOUT if interactive and command == 'prepare' else None)
     except subprocess.TimeoutExpired:
         return {'status': 'BLOCKED', 'reason': 'Sign-in timed out.',
@@ -268,7 +268,7 @@ def _invoke(root, command, args):
         return {'status': 'BLOCKED', 'reason': locked_runtime.failure()}, 2
     if proc.returncode in (0, 2, 3):
         try:
-            response = json.loads(proc.stdout)
+            response = json.loads(locked_runtime.decode_utf8(proc.stdout))
         except ValueError:
             response = None
         if isinstance(response, dict):

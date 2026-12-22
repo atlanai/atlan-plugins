@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -15,6 +16,7 @@ import locked_runtime
 
 BASIC = {"demo", "local-evals", "core"}  # Keep older helper invocations working.
 CHOICES = sorted(locked_runtime.EXTRAS | BASIC | {"all"})
+PYTHON_DOWNLOAD = "Python 3.13, from the builds uv uses, on GitHub; about 17 to 30 MB"
 
 
 def features(names):
@@ -45,17 +47,39 @@ def capabilities(groups):
     return ["demos and local evaluations", *(locked_runtime.FEATURES[name] for name in groups)]
 
 
-def plan(groups, skipped=()):
-    import tomllib
-
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    packages = project["dependencies"].copy()
-    for name in groups:
-        packages.extend(project["optional-dependencies"][name])
-    result = {"status": "plan", "tools_for": capabilities(groups), "source": locked_runtime.package_sources(),
-              "direct_packages": packages, "lock": "uv.lock", "wheels_only": True,
+def plan(groups, skipped=(), *, missing_python=False):
+    result = {"status": "plan", "tools_for": capabilities(groups), "source": "the package indexes in uv.lock",
+              "lock": "uv.lock", "wheels_only": True,
               "system_requirements": ["libpq"] if "postgres" in groups else []}
+    if sys.version_info >= (3, 11):
+        import tomllib
+
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        packages = project["dependencies"].copy()
+        for name in groups:
+            packages.extend(project["optional-dependencies"][name])
+        result.update(source=locked_runtime.package_sources(), direct_packages=packages)
+    if missing_python:
+        result["python_download"] = PYTHON_DOWNLOAD
     return {**result, "skipped": list(skipped)} if skipped else result
+
+
+def download_python():
+    env = locked_runtime.environment()
+    try:
+        result = subprocess.run(["uv", "run", "--no-project", "--no-config", "--python", "3.13", "python", "-c", "pass"],
+                                env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        raise ValueError("Setup could not fetch Python 3.13. Check network access to GitHub and retry setup.") from None
+    except OSError:
+        raise ValueError("Setup could not start uv. Check that uv is on PATH and retry setup.") from None
+    if result.returncode:
+        if env.get("UV_PYTHON_DOWNLOADS") == "never":
+            raise ValueError("Python 3.13 downloads are disabled by UV_PYTHON_DOWNLOADS=never. "
+                             "Please ask your administrator to make a supported Python available to uv.")
+        if locked_runtime.failure_code(result.stderr) == "runtime_uv_crash":
+            raise ValueError(locked_runtime.failure(result.stderr))
+        raise ValueError("Setup could not fetch Python 3.13. Check network access to GitHub and retry setup.")
 
 
 def summary_path():
@@ -95,9 +119,16 @@ def run(args):
     problem = locked_runtime.preflight()
     if problem:
         raise ValueError(problem)
-    locked_runtime.installed_python()
+    try:
+        python = locked_runtime.installed_python()
+    except locked_runtime.MissingPython:
+        python = None
+        if args.status:
+            raise
+    if python:
+        locked_runtime.require_python(python)
     if args.plan:
-        return plan(*usable(args.plan, features(args.plan)))
+        return plan(*usable(args.plan, features(args.plan)), missing_python=python is None)
 
     path = summary_path()
     previous = read_summary(path)
@@ -114,11 +145,16 @@ def run(args):
     names = args.check or args.apply
     groups, skipped = usable(names, features(names))
     if args.check:
+        if python is None:
+            return plan(groups, skipped, missing_python=True)
         try:
             info = locked_runtime.inspect_cache(groups)
         except locked_runtime.CacheMiss:
             return plan(groups, skipped)
     else:
+        if python is None:
+            download_python()
+            locked_runtime.require_python()
         info = locked_runtime.prepare(groups)
 
     # A warm cache needs no apply. Record successful verification either way, so a
@@ -153,5 +189,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    locked_runtime.require_python()
     sys.exit(main())

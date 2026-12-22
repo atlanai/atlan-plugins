@@ -32,6 +32,9 @@ import python_version  # noqa: E402
 
 python_version.require()
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
+
 from eval_runs import Blocked, built_runs, engine_dir, execution, find_run, question_counts, set_key, use_case  # noqa: E402
 import layout  # noqa: E402
 
@@ -420,8 +423,7 @@ def cmd_wait(a) -> dict:
             "next": f"Every question is drafted: {evalgen(a.gen)} review --name <slug>, then SCOPE emit (step 5)."}
 
 
-# The command the person's shell runs: Windows has no python3, so name this version through its py launcher.
-PYTHON = f'py -{sys.version_info[0]}.{sys.version_info[1]}' if sys.platform == 'win32' else 'python3'
+PYTHON = locked_runtime.python_launcher()
 
 # Every result names SCOPE whole, as the toolkit's results name `toolkit`: a Desktop session kept a skill's command in a
 # shell variable and zsh ran "$E" as one program name (PR 270 at 2c94a2a9, 2026-12-04 19:41:57).

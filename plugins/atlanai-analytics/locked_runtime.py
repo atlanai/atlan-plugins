@@ -27,8 +27,7 @@ EXTRAS = frozenset(FEATURES)
 _CWD = "ATLAN_ANALYTICS_CWD"
 _UV_HELP = "Analytics Agent needs uv on PATH. See https://docs.astral.sh/uv/getting-started/installation/ and retry."
 _PROJECT_HELP = "The Analytics Agent package is incomplete. Refresh the plugin before retrying."
-PYTHON_HELP = ("Make Python 3.11, 3.12 or 3.13 available to uv. See https://docs.astral.sh/uv/guides/install-python/ "
-               "and retry.")
+PYTHON_HELP = "No Python 3.11, 3.12 or 3.13 is available to uv. Type /analytics-agent:setup."
 LIBPQ_HELP = "PostgreSQL needs the system libpq library. Make it available and retry setup."
 
 
@@ -83,6 +82,34 @@ def package_sources() -> str:
     return " and ".join(sorted(names, key=lambda name: (name != "PyPI", name)))
 
 
+def decode_utf8(value: bytes | str, *, errors: str = "strict") -> str:
+    return value.decode("utf-8", errors=errors) if isinstance(value, bytes) else value
+
+
+# Any of these means a Mac has the developer tools. Without them its /usr/bin/python3 only asks to install them.
+MAC_TOOLS = ("/var/db/xcode_select_link", "/Library/Developer/CommandLineTools", "/Applications/Xcode.app")
+
+
+def _python3_is_a_prompt() -> bool:
+    return sys.platform == "darwin" and not any(os.path.lexists(path) for path in MAC_TOOLS)
+
+
+def python_launcher() -> str:
+    if sys.platform != "win32":
+        paths = os.get_exec_path()
+        # uv adds its interpreter directory for the child. The host must be able to run the next command.
+        if os.environ.get("UV_RUN_RECURSION_DEPTH") and paths and Path(paths[0]) == Path(sys.executable).parent:
+            paths = paths[1:]
+        found = shutil.which("python3", path=os.pathsep.join(paths)) if paths else None
+        if found and not (found == "/usr/bin/python3" and _python3_is_a_prompt()):
+            return "python3"
+    return 'uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"'
+
+
+class MissingPython(ValueError):
+    """uv could not find an installed interpreter in the supported range."""
+
+
 def installed_python() -> str:
     """Find an existing interpreter without using the caller's project or fetching Python."""
     uv = shutil.which("uv")
@@ -93,21 +120,26 @@ def installed_python() -> str:
             [str(Path(uv).absolute()), "python", "find", "--system", "--no-project", "--no-config",
              "--offline", "--no-python-downloads", ">=3.11,<3.14"],
             cwd=ROOT, env=environment(), stdin=subprocess.DEVNULL, capture_output=True,
-            text=True, encoding="utf-8", errors="replace", timeout=10,
+            timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired):
         raise ValueError(failure()) from None
     if result.returncode:
-        if failure_code(result.stderr) == "runtime_uv_crash":
-            raise ValueError(failure(result.stderr))
-        raise ValueError(PYTHON_HELP)
-    path = Path(result.stdout.strip())
+        detail = decode_utf8(result.stderr or "", errors="replace").lower()
+        if any(marker in detail for marker in ("no interpreter found", "no matching python",
+                                               "no python installation found")):
+            raise MissingPython(PYTHON_HELP)
+        raise ValueError(failure(result.stderr))
+    try:
+        path = Path(decode_utf8(result.stdout).strip())
+    except UnicodeDecodeError:
+        raise ValueError(failure()) from None
     if not path.is_absolute() or not path.is_file():
-        raise ValueError(PYTHON_HELP)
+        raise ValueError(failure())
     return str(path)
 
 
-def require_python() -> None:
+def require_python(python=None) -> None:
     """On older system Python, launch this bundled CLI once with a supported local Python."""
     if sys.version_info >= (3, 11):
         return
@@ -118,7 +150,7 @@ def require_python() -> None:
     if (entry.suffix == '.py' and ROOT / 'skills' in entry.parents
             and not os.environ.get('ATLAN_ANALYTICS_RELAUNCHED')):
         try:
-            python = installed_python()
+            python = python or installed_python()
             env = dict(os.environ, ATLAN_ANALYTICS_RELAUNCHED='1')
             raise SystemExit(subprocess.call([python, '-E', '-s', '-B', str(entry), *sys.argv[1:]], env=env))
         except ValueError as error:
@@ -200,12 +232,12 @@ def _probe(argv, features, *, verify=False) -> dict[str, str]:
     try:
         result = subprocess.run(
             [*argv, str(script), *args], env=environment(),
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=300,
         )
     except (OSError, subprocess.TimeoutExpired):
         raise ValueError(failure()) from None
     if result.returncode:
-        group = (result.stdout or "").strip()
+        group = decode_utf8(result.stdout or "", errors="replace").strip()
         if group == "libpq":
             raise ValueError(LIBPQ_HELP)
         if group in EXTRAS | {"core"}:
@@ -221,7 +253,7 @@ def _probe(argv, features, *, verify=False) -> dict[str, str]:
     if online:
         return {}
     try:
-        info = json.loads(result.stdout or "{}")
+        info = json.loads(decode_utf8(result.stdout or "{}"))
     except ValueError:
         raise ValueError(failure()) from None
     if not isinstance(info, dict) or not all(isinstance(info.get(key), str)
@@ -276,7 +308,7 @@ def restore_cwd() -> None:
 FAILURES = {
     "runtime_start_failed": (
         "Analytics Agent could not start its locked tools. "
-        "Check that uv can find Python 3.11, 3.12 or 3.13, then retry."
+        "Type /analytics-agent:setup to check Python and the local packages."
     ),
     "runtime_uv_crash": (
         "uv crashed while starting the Analytics Agent tools. "
