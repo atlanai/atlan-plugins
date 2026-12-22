@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -63,19 +64,17 @@ def libpq_available() -> bool:
 
 def package_sources() -> str:
     """Name the package sources uv.lock downloads from, without any credentials in their URLs."""
-    import tomllib
+    # Setup shows this before a supported Python exists, so it cannot use tomllib.
+    names = set()
     try:
-        lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
-        urls = {url for package in lock.get("package", []) for key, url in package["source"].items()
-                if key in ("registry", "url")}
-        names = set()
-        for url in urls:
+        lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
+        for url in set(re.findall(r'^source = \{ (?:registry|url) = "([^"]+)"', lock, re.M)):
             parts = urlsplit(url)
             host = parts.hostname or ""
             names.add("PyPI" if host in ("pypi.org", "files.pythonhosted.org")
                       else "GitHub" if host == "github.com"
                       else f"{host}:{parts.port}" if parts.port else host)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, ValueError):
         names = set()
     names.discard("")
     if not names:

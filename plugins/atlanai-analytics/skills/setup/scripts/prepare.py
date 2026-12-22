@@ -48,7 +48,7 @@ def capabilities(groups):
 
 
 def plan(groups, skipped=(), *, missing_python=False):
-    result = {"status": "plan", "tools_for": capabilities(groups), "source": "the package indexes in uv.lock",
+    result = {"status": "plan", "tools_for": capabilities(groups), "source": locked_runtime.package_sources(),
               "lock": "uv.lock", "wheels_only": True,
               "system_requirements": ["libpq"] if "postgres" in groups else []}
     if sys.version_info >= (3, 11):
@@ -58,7 +58,7 @@ def plan(groups, skipped=(), *, missing_python=False):
         packages = project["dependencies"].copy()
         for name in groups:
             packages.extend(project["optional-dependencies"][name])
-        result.update(source=locked_runtime.package_sources(), direct_packages=packages)
+        result["direct_packages"] = packages
     if missing_python:
         result["python_download"] = PYTHON_DOWNLOAD
     return {**result, "skipped": list(skipped)} if skipped else result
