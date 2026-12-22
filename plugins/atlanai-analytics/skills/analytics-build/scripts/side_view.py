@@ -211,6 +211,12 @@ def views(result):
     return [v] if isinstance(v, dict) else list(v or []) if isinstance(v, list) else ([v] if v else [])
 
 
+def printed(out):
+    """What a helper printed. Bytes in: on Windows a text pipe turns unreadable output into None without an error."""
+    text = out.decode('utf-8') if isinstance(out, bytes) else out or ''
+    return text.replace('\r\n', '\n').strip()
+
+
 def show_card(run, kind, data=None, *, questions_dir=None):
     """A card drawn from what the result that produced it holds, as `visual <kind> --input -` draws it, and recorded:
     the result carries it whole. A guide line alone left the answer card undrawn (dry run C, 2026-11-25). Empty when it
@@ -223,13 +229,13 @@ def show_card(run, kind, data=None, *, questions_dir=None):
     if widget_mode(run):
         cmd.append('--widget')
     try:
-        done = subprocess.run(cmd + (['--input', '-'] if data else []), input=json.dumps(data) if data else None,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding='utf-8', timeout=90)
+        done = subprocess.run(cmd + (['--input', '-'] if data else []), input=json.dumps(data).encode() if data else None,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=90)
+        shown = printed(done.stdout)
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return ''
     if done.returncode:
         return ''
-    shown = done.stdout.strip()
     if kind == 'answer' and isinstance(data, dict) and isinstance(data.get('result'), dict):
         try:
             return json.loads(shown)['show_first']
@@ -293,10 +299,10 @@ def show_due(run, engine_dir=None, limit=4):
             cmd.append('--widget')
         try:
             done = subprocess.run(cmd + (['--engine-dir', str(engine_dir)] if engine_dir else []),
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding='utf-8', timeout=90)
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=90)
+            text = printed(done.stdout)
         except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
             break
-        text = (done.stdout or '').strip()
         if done.returncode or not text or 'Nothing new to show yet' in text:
             break
         shown.append(text)

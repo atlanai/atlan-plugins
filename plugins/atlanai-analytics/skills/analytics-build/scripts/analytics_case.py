@@ -91,19 +91,19 @@ def run_case(host, context, question, out, instructions=""):
         started = time.monotonic()
         # Codex writes its final schema-bound response to raw_answer. Claude returns its
         # final result as one JSON envelope on stdout. Neither runner needs an event log.
-        try:
-            result = subprocess.run(args, input=prompt, encoding="utf-8", cwd=folder, env=env,
-                                    stdout=subprocess.PIPE if host == "claude" else subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, timeout=240, check=False)
-        except UnicodeDecodeError:
-            raise ValueError("Host did not return a final result.") from None
+        result = subprocess.run(args, input=prompt.encode("utf-8"), cwd=folder, env=env,
+                                stdout=subprocess.PIPE if host == "claude" else subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=240, check=False)
         elapsed = round(time.monotonic() - started, 3)
         if result.returncode:
             raise ValueError("The question runner failed.")
         if host == "codex":
             answer = json.loads(raw_answer.read_text(encoding="utf-8"))
         else:
-            terminal = json.loads(result.stdout)
+            try:
+                terminal = json.loads(result.stdout)
+            except UnicodeDecodeError:
+                raise ValueError("Host did not return a final result.") from None
             if not isinstance(terminal, dict) or terminal.get("type") != "result":
                 raise ValueError("Host did not return a final result.")
             if terminal.get("is_error"):

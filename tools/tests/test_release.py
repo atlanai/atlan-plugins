@@ -130,14 +130,15 @@ class History(unittest.TestCase):
     def test_release_merged_before_the_latest_change_and_tag_retry(self):
         self.write('plugin.toml', (self.root / 'plugin.toml').read_text().replace('0.5.71', '0.5.72'))
         self.write('plugins/atlanai/manifest', '0.5.72')
-        self.commit()
+        boundary = self.commit()
         self.assertFalse(self.plan()['releases'])
         self.write('plugins/atlanai/skill', 'another change')
-        head = self.commit()
+        self.commit()
         plan = self.plan()
-        self.assertIn({'name': 'atlanai', 'version': '0.5.72'}, plan['tags'])
+        self.assertIn({'name': 'atlanai', 'version': '0.5.72', 'sha': boundary}, plan['tags'])
+        self.assertIn({'name': 'atlanai-mods', 'version': '0.4.11', 'sha': self.base}, plan['tags'])
         self.assertEqual(plan['releases'][0]['version'], '0.5.73')
-        self.git('tag', 'atlanai--v0.5.72', head)
+        self.git('tag', 'atlanai--v0.5.72', boundary)
         self.assertEqual(self.plan()['releases'], plan['releases'])
 
     def test_published_engine_is_pinned_without_another_publication(self):
@@ -159,8 +160,9 @@ class History(unittest.TestCase):
         self.write(ENGINE + 'pyproject.toml', '[project]\nversion = "2.0.0"\n')
         self.commit()
         plan = self.plan()
-        self.assertIn({'name': 'atlanai', 'version': '1.0.0'}, plan['tags'])
+        self.assertIn({'name': 'atlanai', 'version': '1.0.0', 'sha': plan['head']}, plan['tags'])
         self.assertEqual(release.engine_to_publish(plan), '2.0.0')
+        self.assertEqual(release.stage_engine(plan, 'example/repo', self.git, self.api), (plan['head'], ''))
 
     def test_release_diff_refuses_extra_lines_and_files(self):
         original = (self.root / 'plugin.toml').read_text()
@@ -194,8 +196,22 @@ class History(unittest.TestCase):
                     release.check_pr(self.base, self.commit(), self.git, release_branch=True)
                 self.write(path, original)
 
+    def test_release_lock_preserves_other_entries_and_metadata(self):
+        path = PLUGIN + 'uv.lock'
+        lock = (ROOT / path).read_text()
+        self.write(path, lock)
+        base = self.commit()
+        version = next(p['version'] for p in tomllib.loads(lock)['package'] if p['name'] == PACKAGE)
+        updated = lock.replace(release.wheel_url(version), release.wheel_url(release.bump(version)))
+        self.write(path, updated)
+        release.check_pr(base, self.commit(), self.git, release_branch=True)
+        for other in ('\n[unrelated]\nvalue = true\n', '\n# unrelated\n'):
+            self.write(path, updated + other)
+            with self.assertRaisesRegex(ValueError, 'uv.lock'):
+                release.check_pr(base, self.commit(), self.git, release_branch=True)
+
     def test_first_release_regression_and_engine_absent(self):
-        self.assertIn({'name': 'atlanai-mods', 'version': '0.4.11'}, self.plan()['tags'])
+        self.assertIn({'name': 'atlanai-mods', 'version': '0.4.11', 'sha': self.base}, self.plan()['tags'])
         (self.root / ENGINE / 'pyproject.toml').unlink()
         self.write('plugins/atlanai/skill', 'changed')
         self.commit()
@@ -236,15 +252,10 @@ class History(unittest.TestCase):
         self.assertEqual(release.engine_to_publish(self.plan()), '1.0.3')
 
     def test_a_draft_from_the_engine_stage_keeps_its_version(self):
-        plan = self.pending_engine()
-        self.releases = [{'tag_name': 'analytics-engine-v1.0.1', 'draft': True, 'target_commitish': 'a' * 40}]
-        def gh(path, *args):
-            if '/git/matching-refs/heads/' in path:
-                branch = path.split('/heads/')[1]
-                self.assertTrue(branch.startswith('release/stage-' + plan['head']))
-                return [{'ref': 'refs/heads/' + branch, 'object': {'sha': 'a' * 40}}]
-            return self.pr_api(path, *args)
-        self.assertEqual(release.engine_to_publish(release.make_plan('HEAD', self.git, gh)), '1.0.1')
+        self.pending_engine()
+        self.releases = [{'tag_name': 'analytics-engine-v1.0.1', 'draft': True,
+                          'author': {'login': 'github-actions[bot]'}}]
+        self.assertEqual(release.engine_to_publish(self.plan()), '1.0.1')
 
     def test_check_pr_versions(self):
         for path, old, major in [('plugin.toml', '0.5.71', '1.0.0'), (ENGINE + 'pyproject.toml', '1.0.0', '2.0.0')]:
@@ -325,17 +336,18 @@ class History(unittest.TestCase):
 
 class Tagging(unittest.TestCase):
     def test_missing_identical_and_conflicting_tags(self):
-        plan = {'tags': [{'name': 'example', 'version': '1.2.3'}]}
+        plan = {'tags': [{'name': 'example', 'version': '1.2.3', 'sha': 'abc'}]}
         ref = 'refs/tags/example--v1.2.3'
         api = Mock(side_effect=[[], {}])
-        release.tag(plan, 'abc', api)
+        release.tag(plan, api)
         self.assertIn('ref=' + ref, api.call_args.args)
         self.assertIn('sha=abc', api.call_args.args)
         api = Mock(return_value=[{'ref': ref, 'object': {'type': 'commit', 'sha': 'abc'}}])
-        release.tag(plan, 'abc', api)
+        release.tag(plan, api)
         self.assertEqual(api.call_count, 1)
         with self.assertRaisesRegex(ValueError, 'example--v1.2.3'):
-            release.tag(plan, 'def', api)
+            plan['tags'][0]['sha'] = 'def'
+            release.tag(plan, api)
 
     def test_lock_hash_must_match_built_wheel(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -370,18 +382,28 @@ class ReleaseBranch(unittest.TestCase):
         self.calls = []
         self.refs = {'main': 'main-sha'}
         self.refused = False
+        self.author = 'github-actions[bot]'
+        self.race = False
 
     def api(self, path, *args, payload=None):
         self.calls.append((path, payload))
         if '/git/matching-refs/heads/' in path:
             branch = path.split('/heads/')[1]
             return [{'ref': 'refs/heads/' + branch, 'object': {'sha': self.refs[branch]}}] if branch in self.refs else []
+        if '/commits/' in path:
+            return {'author': {'login': self.author}}
         if path.endswith('/git/refs'):
             self.refs[payload['ref'].removeprefix('refs/heads/')] = payload['sha']
-        elif '/git/refs/heads/' in path:
-            if self.refused:
-                raise subprocess.CalledProcessError(1, 'gh', stderr='refusing to allow a GitHub App to update workflow')
-            self.refs[path.split('/heads/')[1]] = payload['sha']
+        elif path == release.REPO:
+            return {'node_id': 'repository'}
+        elif path == 'graphql':
+            update, = payload['variables']['input']['refUpdates']
+            branch = update['name'].removeprefix('refs/heads/')
+            if self.race:
+                self.refs[branch] = 'concurrent'
+            if self.refused or update['beforeOid'] != self.refs[branch]:
+                raise subprocess.CalledProcessError(1, 'gh', stderr='no details')
+            self.refs[branch] = update['afterOid']
         elif '/pulls?' in path:
             return [[pr for pr in self.pulls if pr['state'] == 'open']]
         elif path.endswith('/pulls'):
@@ -399,6 +421,7 @@ class ReleaseBranch(unittest.TestCase):
             self.assertEqual(release.update_pr(self.plan, self.repo, 'commit', self.api), 'release/next')
             self.assertEqual(self.refs['release/next'], 'commit')
         self.assertEqual(len(self.pulls), 1)
+        self.assertTrue(self.pulls[0]['body'].startswith('Approve the workflow runs below, then review and merge. Merging tags the release.'))
         self.assertIn('#7 Use `code` $(x) "y"', self.pulls[0]['body'])
         self.assertEqual(self.pulls[0]['title'], 'Release atlanai 1.0.1')
         self.assertFalse(any(p and p.get('ref') == 'refs/heads/release/next' and p.get('sha') == 'main-sha'
@@ -413,6 +436,19 @@ class ReleaseBranch(unittest.TestCase):
         self.assertEqual([pr['state'] for pr in self.pulls], ['closed', 'open'])
         self.assertTrue(any('/comments' in path and '#2' in data['body'] for path, data in self.calls))
 
+    def test_human_branch_is_left_in_place(self):
+        self.refs['release/next'] = 'human'
+        self.author = 'contributor'
+        self.assertEqual(release.update_pr(self.plan, self.repo, 'child', self.api), 'release/next-child')
+        self.assertEqual(self.refs['release/next'], 'human')
+
+    def test_update_cannot_overwrite_a_concurrent_branch_change(self):
+        self.refs['release/next'] = 'bot'
+        self.race = True
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.update_pr(self.plan, self.repo, 'child', self.api)
+        self.assertEqual(self.refs['release/next'], 'concurrent')
+
     def test_empty_plan_closes_and_stale_main_leaves_the_pr_alone(self):
         release.update_pr(self.plan, self.repo, 'first', self.api)
         self.plan['releases'] = []
@@ -425,27 +461,14 @@ class ReleaseBranch(unittest.TestCase):
 
 
 class Staging(unittest.TestCase):
-    def test_retry_after_graphql_commit_reuses_the_verified_child(self):
-        from base64 import b64encode
-        files = [{'path': 'plugin.toml', 'contents': b64encode(b'version').decode()}]
+    def test_fresh_stage_for_each_attempt(self):
         response = {'data': {'createCommitOnBranch': {'commit': {'oid': 'child'}}}}
-        api = Mock(side_effect=[[], {}, response])
-        child, branch = release.stage_commit('base', 'example/repo', files, 'Release fixture', api)
-        self.assertNotIn(branch, ('main', 'release/next'))
-        mutation = api.call_args.kwargs['payload']['variables']['input']
-        self.assertEqual(mutation['expectedHeadOid'], 'base')
-        self.assertEqual(mutation['branch']['branchName'], branch)
-        self.assertEqual(mutation['fileChanges'], {'additions': files})
-        refs = [{'ref': 'refs/heads/' + branch, 'object': {'sha': child}}]
-        blob = hashlib.sha1(b'blob 7\0version').hexdigest()
-        commit = {'parents': [{'sha': 'base'}], 'commit': {'message': 'Release fixture'},
-                  'files': [{'filename': 'plugin.toml', 'sha': blob}]}
-        api = Mock(side_effect=[refs, commit])
-        self.assertEqual(release.stage_commit('base', 'example/repo', files, 'Release fixture', api), (child, branch))
-        self.assertEqual(api.call_count, 2)
-        commit['files'][0]['sha'] = 'wrong'
-        with self.assertRaisesRegex(ValueError, 'staging commit'):
-            release.stage_commit('base', 'example/repo', files, 'Release fixture', Mock(side_effect=[refs, commit]))
+        for attempt in ('1', '2'):
+            api = Mock(side_effect=[{}, response])
+            with unittest.mock.patch.dict('os.environ', GITHUB_RUN_ID='123', GITHUB_RUN_ATTEMPT=attempt):
+                _, branch = release.stage_commit('base', 'example/repo', [], 'Release fixture', api)
+            self.assertEqual(branch, 'release/stage-123-' + attempt)
+            self.assertEqual(api.call_args.kwargs['payload']['variables']['input']['expectedHeadOid'], 'base')
 
     def test_draft_upload_and_retry_after_publication_check_the_original_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -455,14 +478,16 @@ class Staging(unittest.TestCase):
             for name in (wheel, sdist):
                 (dist / name).write_bytes(name.encode())
             digest = hashlib.sha256(wheel.encode()).hexdigest()
-            release_info = {'tag_name': 'analytics-engine-v1.0.1', 'draft': True, 'target_commitish': 'sha'}
+            release_info = {'tag_name': 'analytics-engine-v1.0.1', 'draft': True, 'target_commitish': 'old', 'id': 7, 'author': {'login': 'github-actions[bot]'}}
             def public(url, timeout):
                 return io.BytesIO((dist / url.split('/')[-1]).read_bytes())
-            for existing, commands in [([], ['create', 'upload', 'edit']), ([release_info], ['upload', 'edit']),
+            for existing, commands in [([], ['create', 'upload', 'edit']), ([release_info], ['create', 'upload', 'edit']),
                                        ([{**release_info, 'draft': False}], [])]:
                 run = Mock()
-                self.assertEqual(release.publish_engine('1.0.1', 'sha', dist, Mock(return_value=[existing]), run,
-                                                        public), digest)
+                api = Mock(return_value=[existing])
+                self.assertEqual(release.publish_engine('1.0.1', 'sha', dist, api, run, public), digest)
+                if existing and existing[0]['draft']:
+                    self.assertEqual(api.call_args.args, (release.REPO + '/releases/7', '-X', 'DELETE'))
                 self.assertEqual([call.args[0][2] for call in run.call_args_list], commands)
                 if commands:
                     upload = run.call_args_list[-2].args[0]
@@ -474,23 +499,27 @@ class Staging(unittest.TestCase):
     def test_only_own_bot_pr_on_its_release_branch_gets_version_permissions(self):
         pr = {'user': {'login': 'github-actions[bot]'}, 'head': {'repo': {'full_name': 'example/repo'},
               'ref': 'release/next', 'sha': 'child'}, 'base': {'ref': 'main'}}
-        for event in ({'pull_request': pr}, {}):
-            self.assertTrue(release.release_context(event, 'example/repo', 'release/next', 'child',
-                                                    Mock(return_value=[[pr]])))
+        pr['base']['sha'] = 'base'
+        for login, verified, parents, count, expected in [
+            ('github-actions[bot]', True, ['parent'], '1', True),
+            ('contributor', True, ['parent'], '1', False),
+            ('github-actions[bot]', False, ['parent'], '1', False),
+            ('github-actions[bot]', True, ['other'], '2', False),
+            ('github-actions[bot]', True, ['parent', 'other'], '1', False),
+        ]:
+            api = Mock(return_value={'author': {'login': login}, 'parents': [{'sha': p} for p in parents],
+                                     'commit': {'verification': {'verified': verified}}})
+            self.assertEqual(release.release_context({'pull_request': pr}, 'example/repo', api,
+                                                     Mock(return_value=count)), expected)
+            self.assertTrue(api.call_args.args[0].endswith('/commits/child'))
+        self.assertFalse(release.release_context({}, 'example/repo'))
         for author, repo in [('contributor', 'example/repo'), ('github-actions[bot]', 'fork/repo')]:
             pr['user']['login'] = author
             pr['head']['repo']['full_name'] = repo
-            self.assertFalse(release.release_context({'pull_request': pr}, 'example/repo', 'release/next', 'child'))
-            with self.assertRaisesRegex(ValueError, 'open pull request'):
-                release.release_context({}, 'example/repo', 'release/next', 'child', Mock(return_value=[[pr]]))
+            self.assertFalse(release.release_context({'pull_request': pr}, 'example/repo'))
 
-    def test_expired_staging_refs_are_removed_only_for_completed_or_abandoned_heads(self):
-        head = 'b' * 40
-        old = 'a' * 40
-        def ref(base, key):
-            return {'ref': f'refs/heads/release/stage-{base}-{key}', 'object': {'sha': 'commit'}}
-        refs = [ref(old, '1' * 24), ref(head, '2' * 24), ref(old, 'manual')]
-        api = Mock(side_effect=[refs, [], None])
-        release.prune_stages(head, api)
-        self.assertEqual(api.call_args.args, (f'{release.REPO}/git/refs/heads/release/stage-{old}-' + '1' * 24,
-                                              '-X', 'DELETE'))
+    def test_only_attempt_stages_are_pruned(self):
+        refs = [{'ref': 'refs/heads/release/stage-' + suffix} for suffix in ('123-2', 'manual')]
+        api = Mock(side_effect=[refs, None])
+        release.prune_stages(api)
+        self.assertEqual(api.call_args.args, (release.REPO + '/git/refs/heads/release/stage-123-2', '-X', 'DELETE'))

@@ -11,7 +11,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-main
+  group: >-
+    ${{ ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)) && 'release-main' || format('release-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -40,23 +43,17 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          CI_HEAD: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           head=$(git rev-parse HEAD)
-          if [[ -n "$CI_HEAD" ]]; then
-            [[ "$head" == "$CI_HEAD" ]] || exit 0
-          else
-            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$head" --jq '.workflow_runs[0].conclusion')
-            [[ "$result" == success ]] || exit 0
-          fi
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&head_sha=$head" --jq '.total_count')
+          [[ "$result" -gt 0 ]] || exit 0
           plan="$RUNNER_TEMP/plan.json"
           python3 tools/release.py prune-stages
           python3 tools/release.py plan --json "$plan"
           main_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           [[ "$main_head" == "$head" ]] || exit 0
-          sha="$head"
-          python3 tools/release.py tag --plan "$plan" --sha "$sha"
+          python3 tools/release.py tag --plan "$plan"
       - name: Prepare the engine commit
         id: engine
         if: steps.plan.outputs.engine != ''
@@ -199,9 +196,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    outputs:
-      branch: ${{ steps.pr.outputs.branch }}
-      sha: ${{ steps.pr.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -235,34 +229,15 @@ jobs:
           python tools/release.py apply --plan "$plan"
       - name: Open, update or close the release pull request
         if: steps.current.outputs.current == 'true'
-        id: pr
         env:
           GH_TOKEN: ${{ github.token }}
           WHEEL_SHA256: ${{ needs.publish.outputs.digest }}
-        run: python tools/release.py pr --plan "$RUNNER_TEMP/release/plan.json"
-
-  dispatch:
-    needs: [prepare, release-pr]
-    if: "!cancelled() && needs.release-pr.result == 'success' && needs.release-pr.outputs.branch != ''"
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Start CI on the release branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ needs.release-pr.outputs.branch }}
-          HEAD_SHA: ${{ needs.prepare.outputs.head }}
-          RELEASE_SHA: ${{ needs.release-pr.outputs.sha }}
         run: |
           set -euo pipefail
-          api="repos/$GITHUB_REPOSITORY"
-          main_head=$(gh api "$api/commits/main" --jq .sha)
-          [[ "$main_head" == "$HEAD_SHA" ]] || exit 0
-          release_head=$(gh api "$api/git/ref/heads/$BRANCH" --jq .object.sha)
-          [[ "$release_head" == "$RELEASE_SHA" ]] || exit 0
-          status=$(gh api -X GET "$api/actions/workflows/ci.yml/runs" -f branch="$BRANCH" -f head_sha="$RELEASE_SHA" -f event=workflow_dispatch --jq '.workflow_runs[0] | .conclusion // .status')
-          case "$status" in success|in_progress|queued|requested|waiting|pending) exit 0 ;; esac
-          GH_REPO="$GITHUB_REPOSITORY" gh workflow run ci.yml --ref "$BRANCH"
+          python tools/release.py prune-stages
+          python tools/release.py pr --plan "$RUNNER_TEMP/release/plan.json"
+      - name: Remove temporary release branches
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py prune-stages

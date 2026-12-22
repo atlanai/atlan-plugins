@@ -27,6 +27,7 @@ class Runner:
     kind='databricks'
     def __init__(self):
         self.db=duckdb.connect()
+        self.db.execute("SET TimeZone='UTC'")
         self.db.execute("ATTACH ':memory:' AS history_test")
         self.db.execute('CREATE SCHEMA history_test.query')
         self.db.execute('CREATE TABLE history_test.query.history(workspace_id VARCHAR,statement_text VARCHAR,executed_by_user_id VARCHAR,statement_id VARCHAR,start_time TIMESTAMP,execution_status VARCHAR,statement_type VARCHAR)')

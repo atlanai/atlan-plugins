@@ -1135,7 +1135,7 @@ def _run_local(run, sql, where, parameters=None):
     try:
         p = subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("project.py")), "--run-dir", str(run),
                             "--full", "execute", str(where)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           encoding="utf-8", timeout=600)
+                           timeout=600)
         response = json.loads(p.stdout)
     except ValueError as exc:
         raise Blocked("The local query runner returned no readable result.") from exc

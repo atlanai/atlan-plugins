@@ -13,9 +13,8 @@ import locked_runtime  # noqa: E402
 
 def probe(command, *, errors='replace'):
     try:
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                encoding='utf-8', errors=errors, timeout=10)
-        return result.stdout.strip() if result.returncode == 0 else None
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+        return locked_runtime.decode_utf8(result.stdout, errors=errors).strip() if result.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
         return None
 

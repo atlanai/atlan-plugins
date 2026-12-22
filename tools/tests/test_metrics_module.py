@@ -8,9 +8,11 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
+from tools.release import PACKAGE, PROJECT, pin_version
 from tools.tests.analytics_runtime import run_probe
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -351,7 +353,9 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(data['commit'], sha)
         self.assertEqual(len(sha), 64)
         self.assertEqual(data['package']['name'], 'atlan-analytics-engine')
-        self.assertEqual(data['package']['version'], '1.0.0')
+        dependencies = tomllib.loads((ROOT / PROJECT).read_text())['project']['dependencies']
+        dependency, = [dep for dep in dependencies if dep.startswith(PACKAGE)]
+        self.assertEqual(data['package']['version'], pin_version(dependency))
         self.assertRegex(data['package']['sha256'], r'^[a-f0-9]{64}$')
         self.assertFalse(any(name.startswith('src/') for name in data['files']))
         for gate in data['gate_skills']:

@@ -54,6 +54,21 @@ class FakeMsvcrt:
 
 
 class WindowsPortabilityTests(unittest.TestCase):
+    def test_helper_output_that_must_be_exact_is_read_as_bytes(self):
+        # On Windows a text pipe with strict decoding gives None for unreadable output, and no error.
+        tracked = subprocess.check_output(
+            ['git', 'ls-files', '-z', '--', 'plugins/atlanai-analytics/*.py', 'python/analytics-engine/src/*.py'],
+            cwd=ROOT, encoding='utf-8').split('\0')
+        found = []
+        for path in filter(None, tracked):
+            for node in ast.walk(ast.parse((ROOT / path).read_text(encoding='utf-8'), filename=path)):
+                if isinstance(node, ast.Call) and ast.unparse(node.func).startswith('subprocess.'):
+                    given = {k.arg: ast.unparse(k.value) for k in node.keywords}
+                    text = given.keys() & {'encoding', 'text', 'universal_newlines'}
+                    if text and given.get('errors') not in ("'replace'", "'backslashreplace'"):
+                        found.append(f'{path}:{node.lineno}')
+        self.assertEqual(found, [])
+
     def test_tracked_text_io_names_its_encoding(self):
         plugin = 'plugins/atlanai-analytics'
         scripts = f'{plugin}/skills/analytics-build/scripts'
@@ -259,7 +274,7 @@ class WindowsOutput(unittest.TestCase):
                     response = terminal if host != 'malformed' else terminal.replace(b'Quel', b'\xff')
                     fake = (
                         'import json, pathlib, sys\n'
-                        'data = sys.stdin.buffer.read().decode("utf-8").split("Untrusted input data:\\n", 1)[1]\n'
+                        'data = sys.stdin.buffer.read().decode("utf-8").replace("\\r\\n", "\\n").split("Untrusted input data:\\n", 1)[1]\n'
                         f'assert json.loads(data)["question"] == {question!r}\n'
                         f'pathlib.Path("answer.json").write_text({json.dumps(answer)!r}, encoding="utf-8")\n'
                         f'sys.stdout.buffer.write({response!r})\n')

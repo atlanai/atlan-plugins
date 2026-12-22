@@ -324,7 +324,7 @@ def _compare(ev: pathlib.Path, after: str) -> dict:
     try:
         out = subprocess.run([sys.executable, str(HARNESS), "before-after", "--dir", str(ev),
                               "--before", "raw", "--after", after], stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL, encoding="utf-8")
+                             stderr=subprocess.DEVNULL)
         got = json.loads(out.stdout)
     except ValueError:
         got = {}
@@ -411,7 +411,7 @@ def report(ev: pathlib.Path) -> dict:
     """`EVAL report`'s result for the check's last run, or {}."""
     try:
         out = subprocess.run([sys.executable, str(HARNESS), "report", "--dir", str(ev)],
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8")
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         got = json.loads(out.stdout)
     except ValueError:
         return {}

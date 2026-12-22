@@ -31,9 +31,9 @@ jobs:
         with:
           python-version: '3.13'
       - name: Check release-owned versions and say what this pull request releases
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'release/next'))
+        if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail

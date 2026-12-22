@@ -310,18 +310,22 @@ so it installs beside production's. So:
 
 ## Releasing
 
-After CI passes on the head of `main`, the release workflow tags any plugin whose version
-has advanced, and each plugin's first release, as `<name>--v<version>`. It opens or updates
-one release pull request for changes since the last release. Each plugin gets one bump
-across the included changes. The pull request lists the versions, reasons and included
-pull requests. A code owner reviews it and GitHub signs its squash merge. The next successful
-CI run tags the reviewed versions. A manual start on `main` uses the same CI check and plan.
+1. Pull requests merge to `main` as usual, without editing versions.
+2. Once CI passes on `main`, a bot opens one pull request titled "Release ...", or updates the
+   one already open. It holds only versions, the manifests generated from them and the engine's
+   pin. A plugin gets one new version however many changes the pull request covers.
+3. Someone with write access clicks **Approve workflows to run** on it. A code owner reviews
+   and merges it.
+4. Once CI passes on that merge, the workflow tags each new version as `<name>--v<version>`.
+
+Until the release pull request merges, people already on a version stay on it, and new installs
+get the latest `main` under the old version. So merge it promptly.
 
 ### Choosing patch, minor or major
 
 | Level | When | What to do | Examples |
 |---|---|---|---|
-| Patch | Anything else a user can get: a fix, wording, a prompt or skill text change, an internal refactor, a dependency pin | Nothing. Every merged change that touches a plugin or the engine gets one. | A clearer setup message; a fixed metric query; a skill description that routes better |
+| Patch | Anything else a user can get: a fix, wording, a prompt or skill text change, an internal refactor, a dependency pin | Nothing. The next release gives each changed plugin and the engine one. | A clearer setup message; a fixed metric query; a skill description that routes better |
 | Minor | Something new a user can notice and use, while everything that worked keeps working | Add the label `release: minor` before merge. A label added after merge does not count. | A new skill or command; a new connector; a new setup option; a new engine function the plugin starts using |
 | Major | A change that breaks what an existing user or caller relies on | Edit the version to the next major (`1.4.2` to `2.0.0`) in the pull request, run `make build`, and say what breaks in the description. CI refuses any other hand-edited version. | A skill, command or plugin removed or renamed; a project that needs setup run again; a host or Python version dropped; an engine function the released plugin calls removed or changed |
 
@@ -330,27 +334,26 @@ a pull request is between two levels, take the lower one: a minor can follow, a 
 claimed major cannot be taken back. A label applies to every plugin the pull request touches;
 split the pull request if only one of them should get the minor.
 
-When engine source changes or its major version advances, the workflow sets the version on a
-temporary branch. A read-only job builds the wheel and source archive from that commit and
-checks the packaged files against git. A separate job uploads both archives and `SHA256SUMS`
-to a draft GitHub release named `analytics-engine-v<version>`, publishes it and checks the
-public downloads. The release pull request updates the engine version, Analytics Agent's wheel
-URL, constraints and lock. It records the wheel hash for the reviewer. Until that pull request
-merges, plugin code on main must work with the engine already pinned there. The
-`runtime (pinned engine)` check tests this pairing.
+### What the workflow does
 
-The workflow uses GitHub Actions' built-in token to maintain `release/next` and dispatch CI on
-its head. If a workflow change prevents that branch from moving, the bot opens a replacement
-from `release/next-<short sha>` and links it from the old pull request before closing it.
-Runs are serialized. If main moves, its own CI run plans again. A retry reuses an engine
-already published and closes an open release pull request if there is nothing left to release.
+For an engine change, a read-only job builds the wheel and source archive and compares both
+with git. It builds from main if the version is already set, otherwise from a temporary
+branch for that attempt. The publisher uploads both archives and `SHA256SUMS` to
+`analytics-engine-v<version>` and checks the downloads. A fresh run removes leftover
+staging branches, replaces a bot draft and reuses a published engine.
 
-Before merging this workflow, publish engine 1.0.0 and its wheel on the corresponding GitHub
-release and verify the wheel hash in the lock. A repository admin must allow GitHub Actions to
-create pull requests, enable immutable releases and add `runtime (pinned engine)` to the
-required checks alongside `check` and `validate`. Keep the code-owner and squash-merge rules.
-Moving the package to PyPI later requires changing the dependency line, relocking and replacing
-the upload job.
+The bot updates `release/next`. If someone else owns its head or GitHub refuses the move,
+the bot opens a replacement on `release/next-<short sha>` and links it before closing the
+old pull request. With nothing to release, it closes the bot's open release pull request.
+The pull request lists versions, reasons, included changes and the engine wheel hash when
+the pin changes. Every run plans again from `main`, the tags, the published releases and the
+open pull request, so a failed one can simply be started again.
+
+Before enabling the workflow, publish the initially pinned engine and verify the wheel
+hash in the lock. Allow GitHub Actions to create pull requests, enable immutable releases
+and require `check`, `validate` and `runtime (pinned engine)`. Keep code-owner review and
+squash merges. Plugin changes must work with the engine pinned on main until the release
+pull request merges.
 
 The gateway's `release sync` workflow opens the pull request that moves its vendored copy of
 `atlanai` within the hour. Marketplace installs get the release at their next refresh.

@@ -144,7 +144,7 @@ name = "atlan-analytics-engine"
 version = "1.0.0"
 source = { url = "https://github.com/atlanai/atlan-plugins/releases/download/analytics-engine-v1.0.0/atlan_analytics_engine-1.0.0-py3-none-any.whl" }
 wheels = [
-    { url = "https://github.com/atlanai/atlan-plugins/releases/download/analytics-engine-v1.0.0/atlan_analytics_engine-1.0.0-py3-none-any.whl", hash = "sha256:dc39b374601ef3b488e4b5c275b6992284e98ccde49357d854d4a022e201f72c" },
+    { url = "https://github.com/atlanai/atlan-plugins/releases/download/analytics-engine-v1.0.0/atlan_analytics_engine-1.0.0-py3-none-any.whl", hash = "sha256:ef5f7b3902fb80504ca2454bce59924cd08f1ee7e3c8d859aff999ce05c9712c" },
 ]
 
 [[package]]

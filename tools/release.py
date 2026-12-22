@@ -27,6 +27,7 @@ CONSTRAINTS = ADDON + '/skills/metrics-generation/modules/metrics/engine/constra
 PACKAGE = 'atlan-analytics-engine'
 REPO = 'repos/{owner}/{repo}'
 ASSETS = 'https://github.com/atlanai/atlan-plugins/releases/download/'
+BOT = 'github-actions[bot]'
 NEXT = 'release/next'
 VERSION = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 GUARD = ('Versions are set by the release workflow after merge. For a minor release, add the label '
@@ -152,13 +153,15 @@ def make_plan(head, git=git_cmd, gh=gh_api, labels=True):
                 minor |= minor_at_merge(pages(f'/issues/{pr["number"]}/events'), pr['merged_at'])
         return minor
 
-    def version_boundary(name, current, previous, end):
-        # A busy main can already have another change when the reviewed version is first tagged.
-        history = git('log', '--first-parent', '--format=%H', previous + '..' + end, '--', 'plugin.toml')
+    def version_boundary(name, current, previous):
+        boundary = head
+        history = git('log', '--first-parent', '--format=%H', previous + '..' + head if previous else head,
+                      '--', 'plugin.toml')
         for sha in history.splitlines():
-            if plugins_at(sha).get(name, (None,))[0] == current and plugins_at(sha + '^').get(name, (None,))[0] != current:
-                return sha
-        return end
+            if plugins_at(sha).get(name, (None,))[0] != current:
+                break
+            boundary = sha
+        return boundary
 
     rows, tag_rows = [], []
     engine_tags = versions(tags, ENGINE)
@@ -178,12 +181,8 @@ def make_plan(head, git=git_cmd, gh=gh_api, labels=True):
             why = 'engine source changed' if changed else 'major version edited'
             while prefix(ENGINE) + version in releases or version in engine_tags:
                 draft = releases.get(prefix(ENGINE) + version, {})
-                if draft.get('draft') and version not in engine_tags:
-                    target = draft['target_commitish']
-                    updated = replace_version(engine_project.encode(), 'project', version)
-                    branch = stage_branch(head, [addition(ENGINE_PROJECT, updated)])
-                    if ref_sha(branch, gh) == target:
-                        break
+                if draft.get('draft') and draft.get('author', {}).get('login') == BOT and version not in engine_tags:
+                    break
                 version = bump(version)
             rows.append(dict(name=ENGINE, current=pin, version=version, why=why))
         elif published and published[-1] != pin:
@@ -197,13 +196,10 @@ def make_plan(head, git=git_cmd, gh=gh_api, labels=True):
         latest = tagged[-1] if tagged else None
         if latest and numbers(current) < numbers(latest):
             raise ValueError(f'{name} version {current} is below tagged version {latest}')
+        base = prefix(name) + latest if latest else None
         if latest != current:
-            tag_rows.append(dict(name=name, version=current))
-            base = version_boundary(name, current, prefix(name) + latest, head) if latest else head
-        else:
-            base = prefix(name) + latest
-            if len(tagged) >= 2:
-                base = version_boundary(name, current, prefix(name) + tagged[-2], base)
+            base = version_boundary(name, current, base)
+            tag_rows.append(dict(name=name, version=current, sha=base))
         changed = differs(git, base, head, folder)
         pin_change = folder == ADDON and any(r['name'] == ENGINE for r in rows)
         if changed or pin_change:
@@ -314,6 +310,8 @@ def check_release_diff(base, head, rows, git):
         if mode != '100644' or old_mode != ':100644' and not (old_mode == ':000000' and path in generated):
             raise ValueError(f'Unexpected release file type or mode change: {path}')
         if path == lock:
+            if lock_remainder(git('show', f'{base}:{lock}')) != lock_remainder(git('show', f'{head}:{lock}')):
+                raise ValueError(f'Unexpected release changes in {lock}')
             continue
         if path in generated:
             if (build.sync({path: generated[path]}, build.ROOT, check=True)
@@ -331,6 +329,19 @@ def check_release_diff(base, head, rows, git):
             expected = replace_version(before, 'project', version) if path == ENGINE_PROJECT else set_pin(before, path, version)
         if expected != after:
             raise ValueError(f'Unexpected release changes in {path}')
+
+
+def lock_remainder(text):
+    blocks = text.split('[[package]]\n')
+    for i, block in enumerate(blocks):
+        if block.startswith(f'name = "{PACKAGE}"\n'):
+            blocks[i] = re.sub(r'(?ms)\A.*?(?=^\[|\Z)', '', block, count=1)
+        elif block.startswith('name = "analytics-agent-runtime"\n'):
+            before, marker, metadata = block.partition('[package.metadata]\nrequires-dist = [\n')
+            requirements, end, after = metadata.partition('\n]')
+            line = rf'(?m)^    \{{ name = "{PACKAGE}", (?:url|specifier) = "[^"\n]+" \}},$'
+            blocks[i] = before + marker + re.sub(line, PACKAGE, requirements, count=1) + end + after
+    return blocks
 
 
 def source_only_change(old, new, before, after):
@@ -384,9 +395,10 @@ def preview(base, head, before, after, git):
     return lines or ['This pull request releases nothing: it changes no plugin and not the engine.']
 
 
-def tag(plan, sha, gh=gh_api):
+def tag(plan, gh=gh_api):
     for row in plan['tags']:
         name = prefix(row['name']) + row['version']
+        sha = row['sha']
         ref = 'refs/tags/' + name
         matches = gh(f'{REPO}/git/matching-refs/tags/{name}')
         entry = next((r['object'] for r in matches if r['ref'] == ref), None)
@@ -414,21 +426,10 @@ def ref_sha(branch, gh):
     return next((r['object']['sha'] for r in entries if r['ref'] == 'refs/heads/' + branch), None)
 
 
-def prune_stages(head, gh=gh_api):
-    prefix = 'refs/heads/release/stage-'
-    stale = [ref for ref in gh(f'{REPO}/git/matching-refs/heads/release/stage-')
-             if re.fullmatch(prefix + r'[0-9a-f]{40}-[0-9a-f]{24}', ref['ref'])
-             and not ref['ref'].startswith(prefix + head + '-')]
-    if not stale:
-        return
-    commits = {ref['object']['sha'] for ref in stale}
-    for page in gh(REPO + '/releases', '--paginate', '--slurp'):
-        for item in page:
-            if (item['draft'] and item['target_commitish'] in commits and item['author']['login'] == 'github-actions[bot]'
-                    and re.fullmatch('analytics-engine-v' + VERSION, item['tag_name'])):
-                gh(f"{REPO}/releases/{item['id']}", '-X', 'DELETE')
-    for ref in stale:
-        gh(f"{REPO}/git/{ref['ref']}", '-X', 'DELETE')
+def prune_stages(gh=gh_api):
+    for ref in gh(f'{REPO}/git/matching-refs/heads/release/stage-'):
+        if re.fullmatch(r'refs/heads/release/stage-[0-9]+-[0-9]+', ref['ref']):
+            gh(f"{REPO}/git/{ref['ref']}", '-X', 'DELETE')
 
 
 def create_branch(branch, sha, gh):
@@ -437,7 +438,7 @@ def create_branch(branch, sha, gh):
 
 def open_prs(repo, gh):
     pages = gh(REPO + '/pulls?state=open&base=main&per_page=100', '--paginate', '--slurp')
-    return [pr for page in pages for pr in page if pr['user']['login'] == 'github-actions[bot]'
+    return [pr for page in pages for pr in page if pr['user']['login'] == BOT
             and pr['head']['repo'] and pr['head']['repo']['full_name'] == repo
             and pr['head']['ref'].startswith(NEXT)]
 
@@ -445,42 +446,19 @@ def open_prs(repo, gh):
 def pr_text(plan):
     rows = plan['releases']
     title = 'Release ' + ', '.join(f"{r['name']} {r['version']}" for r in rows if r['name'] != ENGINE)
-    lines = [f"- {r['name']} {r['current']} to {r['version']} ({r['why']})" for r in rows]
+    lines = ['Approve the workflow runs below, then review and merge. Merging tags the release.', '']
+    lines += [f"- {r['name']} {r['current']} to {r['version']} ({r['why']})" for r in rows]
     if digest := plan.get('hash'):
         lines += ['', f'Engine {engine_version(plan)} wheel SHA256: {digest}']
     if plan['prs']:
         lines += ['', 'Included pull requests', '']
         lines.extend(f'- #{number} {title}' for number, title in plan['prs'])
-    lines += ['', 'Merging this tags the release.', 'Contains only versions, generated manifests and the engine pin.']
     return title, '\n'.join(lines)
 
 
-def stage_branch(head, additions):
-    # A content-derived ref survives a lost response, including after createCommitOnBranch.
-    key = hashlib.sha256(json.dumps(additions, sort_keys=True).encode()).hexdigest()[:24]
-    return f'release/stage-{head}-{key}'
-
-
-def stage_commit(head, repo, additions, headline, gh=gh_api, unchanged=False):
-    branch = stage_branch(head, additions)
-    sha = ref_sha(branch, gh)
-    if not sha:
-        create_branch(branch, head, gh)
-    elif sha != head:
-        commit = gh(f'{REPO}/commits/{sha}')
-        if [p['sha'] for p in commit['parents']] != [head] or commit['commit']['message'] != headline:
-            raise ValueError('Unexpected release staging commit')
-        expected = {}
-        for f in additions:
-            data = base64.b64decode(f['contents'])
-            expected[f['path']] = hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
-        if any(f['sha'] != expected.get(f['filename']) for f in commit['files']):
-            raise ValueError('Unexpected file in release staging commit')
-        if set(expected) != {f['filename'] for f in commit['files']}:
-            # A hand-edited engine major already has the requested version on main.
-            if commit['files'] or not unchanged:
-                raise ValueError('Incomplete release staging commit')
-        return sha, branch
+def stage_commit(head, repo, additions, headline, gh=gh_api):
+    branch = f"release/stage-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+    create_branch(branch, head, gh)
     data = {'branch': {'repositoryNameWithOwner': repo, 'branchName': branch},
             'expectedHeadOid': head, 'message': {'headline': headline}, 'fileChanges': {'additions': additions}}
     query = ('mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) '
@@ -499,8 +477,9 @@ def stage_engine(plan, repo, git=git_cmd, gh=gh_api):
         return git('rev-parse', prefix(ENGINE) + version + '^{commit}'), ''
     data = git('show', f"{plan['head']}:{ENGINE_PROJECT}").encode()
     updated = replace_version(data, 'project', version)
-    return stage_commit(plan['head'], repo, [addition(ENGINE_PROJECT, updated)], f'Release {ENGINE} {version}', gh,
-                        unchanged=data == updated)
+    if data == updated:
+        return plan['head'], ''
+    return stage_commit(plan['head'], repo, [addition(ENGINE_PROJECT, updated)], f'Release {ENGINE} {version}', gh)
 
 
 def update_pr(plan, repo, sha, gh=gh_api):
@@ -516,11 +495,19 @@ def update_pr(plan, repo, sha, gh=gh_api):
     branch = pulls[0]['head']['ref'] if pulls else NEXT
     before = ref_sha(branch, gh)
     if before and before != sha:
-        try:
-            gh(f'{REPO}/git/refs/heads/{branch}', '-X', 'PATCH', '--input', '-', payload={'sha': sha, 'force': True})
-        except subprocess.CalledProcessError as error:
-            if not re.search(r'workflow|HTTP 403', error.stderr or '', re.I):
-                raise
+        if (gh(f'{REPO}/commits/{before}')['author'] or {}).get('login') == BOT:
+            update = {'name': 'refs/heads/' + branch, 'beforeOid': before, 'afterOid': sha, 'force': True}
+            data = {'repositoryId': gh(REPO)['node_id'], 'refUpdates': [update]}
+            query = 'mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }'
+            try:
+                gh('graphql', '--input', '-', payload={'query': query, 'variables': {'input': data}})
+                before = sha
+            except subprocess.CalledProcessError:
+                current = ref_sha(branch, gh)
+                if current not in (sha, before):
+                    raise
+                before = current
+        if before != sha:
             branch = NEXT + '-' + sha[:12]
             before = ref_sha(branch, gh)
             if before and before != sha:
@@ -551,13 +538,15 @@ def publish_engine(version, sha, dist, gh=gh_api, run=subprocess.run, opener=url
     sums.write_text(''.join(f'{digest}  {name}\n' for name, digest in hashes.items()))
     releases = gh(REPO + '/releases', '--paginate', '--slurp')
     existing = next((r for page in releases for r in page if r['tag_name'] == tag_name), None)
+    if existing and existing['draft']:
+        if existing['author']['login'] != BOT:
+            raise ValueError('Engine draft belongs to another author')
+        gh(f"{REPO}/releases/{existing['id']}", '-X', 'DELETE')
+        existing = None
     if not existing:
         run(['gh', 'release', 'create', tag_name, '--draft', '--target', sha, '--title', tag_name,
              '--notes', f'Analytics engine {version}'], check=True)
-    if not existing or existing['draft']:
-        if existing and existing['target_commitish'] != sha:
-            raise ValueError('The draft targets another engine commit')
-        run(['gh', 'release', 'upload', tag_name, *[str(dist / n) for n in names], str(sums), '--clobber'], check=True)
+        run(['gh', 'release', 'upload', tag_name, *[str(dist / n) for n in names], str(sums)], check=True)
         run(['gh', 'release', 'edit', tag_name, '--draft=false'], check=True)
     for name in [*names, sums.name]:
         with opener(f'{ASSETS}{tag_name}/{name}', timeout=60) as asset:
@@ -566,15 +555,15 @@ def publish_engine(version, sha, dist, gh=gh_api, run=subprocess.run, opener=url
     return hashes[wheel]
 
 
-def release_context(event, repo, branch, head, gh=gh_api):
-    if not branch.startswith(NEXT):
+def release_context(event, repo, gh=gh_api, git=git_cmd):
+    pr = event.get('pull_request')
+    if not (pr and pr['user']['login'] == BOT and pr['base']['ref'] == 'main'
+            and pr['head']['repo']['full_name'] == repo and pr['head']['ref'].startswith(NEXT)):
         return False
-    if pr := event.get('pull_request'):
-        return (pr['user']['login'] == 'github-actions[bot]' and pr['head']['repo']['full_name'] == repo
-                and pr['base']['ref'] == 'main' and pr['head']['ref'] == branch)
-    if not any(p['head']['ref'] == branch and p['head']['sha'] == head for p in open_prs(repo, gh)):
-        raise ValueError('Release branch dispatch needs an open pull request from github-actions[bot]')
-    return True
+    commit = gh(f"{REPO}/commits/{pr['head']['sha']}")
+    commits = pr['base']['sha'] + '..' + pr['head']['sha']
+    return ((commit['author'] or {}).get('login') == BOT and commit['commit']['verification']['verified']
+            and len(commit['parents']) == 1 and git('rev-list', '--count', commits) == '1')
 
 
 def output(**values):
@@ -599,22 +588,18 @@ def main():
     for name in ('tag', 'stage-engine', 'publish', 'apply', 'pr'):
         cmd = commands.add_parser(name)
         cmd.add_argument('--plan', type=Path, required=True)
-        if name in ('tag', 'publish'):
-            cmd.add_argument('--sha', required=True)
         if name == 'publish':
+            cmd.add_argument('--sha', required=True)
             cmd.add_argument('--dist', type=Path, required=True)
     args = parser.parse_args()
     repo = os.getenv('GITHUB_REPOSITORY', '')
     if args.command == 'check-pr':
         event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()) if 'GITHUB_EVENT_PATH' in os.environ else {}
-        branch = event.get('pull_request', {}).get('head', {}).get('ref', os.getenv('GITHUB_REF_NAME', ''))
-        bot = release_context(event, repo, branch, git_cmd('rev-parse', args.head))
+        bot = release_context(event, repo)
         print('\n'.join(check_pr(args.base, args.head, release_branch=bot)))
         return
     if args.command == 'prune-stages':
-        head = git_cmd('rev-parse', 'HEAD')
-        if ref_sha('main', gh_api) == head:
-            prune_stages(head)
+        prune_stages()
         return
     if args.command == 'plan':
         plan = make_plan(args.head, labels=not args.no_labels)
@@ -630,7 +615,7 @@ def main():
     if args.command == 'apply':
         apply(plan)
     elif args.command == 'tag':
-        tag(plan, args.sha)
+        tag(plan)
     elif args.command == 'stage-engine':
         sha, _ = stage_engine(plan, repo)
         output(sha=sha)
@@ -656,9 +641,7 @@ def main():
             if not additions:
                 raise ValueError('Expected a release diff')
             sha, _ = stage_commit(plan['head'], repo, additions, pr_text(plan)[0])
-        branch = update_pr(plan, repo, sha)
-        if branch:
-            output(branch=branch, sha=sha)
+        update_pr(plan, repo, sha)
 
 
 if __name__ == '__main__':

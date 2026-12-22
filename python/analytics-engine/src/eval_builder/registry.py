@@ -215,11 +215,12 @@ def active_workspace() -> str:
     """
     try:
         proc = subprocess.run(["atlanai", "context", "show"], stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, encoding="utf-8", timeout=30)
+                              stderr=subprocess.DEVNULL, timeout=30)
+        shown = _decode_utf8(proc.stdout)
     except UnicodeDecodeError:
         raise RegistryError("workspace context returned unreadable output") from None
-    if proc.returncode == 0 and proc.stdout.strip():
-        m = re.search(r"\bworkspace_[a-z0-9]+\b", proc.stdout)
+    if proc.returncode == 0 and shown.strip():
+        m = re.search(r"\bworkspace_[a-z0-9]+\b", shown)
         if m:
             return m.group(0)
     raise RegistryError(
