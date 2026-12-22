@@ -45,8 +45,9 @@ The worker and its child stages use the same isolated Python interpreter.
 The plugin root contains `pyproject.toml` and `uv.lock`. Setup records the selected features,
 the locked wheel hash and the hashes of the retained engine files. Each invocation checks the
 receipt and uses local Python 3.11, 3.12 or 3.13 with `uv`. The worker checks the installed Python
-files against the wheel's RECORD hashes. The first invocation may
-download locked wheels. The cache survives invocations, while the interpreter path does not.
+files against the wheel's RECORD hashes. The first invocation after a plugin update
+downloads the newly locked wheels if the person approved downloads at setup. Every other
+invocation is offline. The cache survives invocations, while the interpreter path does not.
 An existing run with a different digest requires migration. A new demo can use a separate
 folder and leaves the existing run intact.
 

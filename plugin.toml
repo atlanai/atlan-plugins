@@ -145,7 +145,9 @@ select Analytics Agent Setup. No arguments are needed.
 3. **Prepare missing tools.** Setup explains what is missing and asks before downloading.
    Only after you approve, `uv` fetches missing packages from PyPI and GitHub, checks the pinned
    versions and hashes, caches them on this computer and verifies they load offline.
-   Setup remembers which tools worked. Run setup again to add a source or repair the cache.
+   Setup remembers which tools worked. The first use after a plugin update fetches the versions
+   it pins for those tools, from the same sources, without asking again. Run setup again to add
+   a source or repair the cache.
 
 Listing a connection does not test it. Opening a file, testing a warehouse with
 `SELECT 1` or reading tables each needs your permission.
@@ -192,7 +194,8 @@ changed.
   checks every file in the installed package against the package's own record and stops if one
   no longer matches it, which catches a damaged or half-updated install.
 - **Same consent.** Setup lists the package with the others and asks before downloading
-  anything, as before.
+  anything. Your yes also covers the versions that later plugin updates pin for the same tools
+  from the same sources. A new tool, a new source or Python itself needs a new yes.
 - **Instructions stay here.** Every instruction your coding agent reads (skills, gate files,
   guardrails) is still in this plugin. The package holds Python code and the data files that
   code reads.
@@ -239,10 +242,11 @@ This plugin has no hooks and ships no executable binaries.
 - **Package setup** runs only when you select it. With your approval, `uv` fetches missing
   packages from PyPI and the Atlan engine from this repository's GitHub releases, checks their
   hashes against the bundled `uv.lock` and caches them locally.
-  Successful setup records which tools worked, the lock fingerprint, Python version, OS and architecture in
+  Successful setup records which tools worked, the sources you approved, the lock fingerprint, Python version, OS and architecture in
   `atlan/analytics-agent/setup.json` under your user cache. This contains no project or account information.
 - **Normal use** runs bundled helpers with cached dependencies in an isolated environment.
-  Package lookups are offline. Nothing runs when you add the plugin. It never downloads
+  Package lookups are offline, except for the first use after a plugin update (see
+  [Package setup](#package-setup)). Nothing runs when you add the plugin. It never downloads
   Python, builds packages from source or creates a project virtual environment.
   Network access for warehouses, Atlan Trident and other selected services is separate.
   The plugin can use your existing `atlanai`, `snow` and `databricks` tools when you choose them.

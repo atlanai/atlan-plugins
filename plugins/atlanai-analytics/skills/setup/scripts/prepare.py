@@ -3,11 +3,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
@@ -82,39 +80,6 @@ def download_python():
         raise ValueError("Setup could not fetch Python 3.13. Check network access to GitHub and retry setup.")
 
 
-def summary_path():
-    base = Path(os.environ.get("XDG_CACHE_HOME", ""))
-    if not base.is_absolute():
-        if sys.platform == "darwin":
-            base = Path.home() / "Library/Caches"
-        elif os.name == "nt" and Path(os.environ.get("LOCALAPPDATA", "")).is_absolute():
-            base = Path(os.environ["LOCALAPPDATA"])
-        else:
-            base = Path.home() / ".cache"
-    return base / "atlan/analytics-agent/setup.json"
-
-
-def read_summary(path):
-    # A previous selection is for offline status only. Never feed it to prepare().
-    try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
-            return {}
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if (isinstance(data, dict) and isinstance(data.get("features"), list)
-                and set(data["features"]) <= locked_runtime.EXTRAS):
-            return data
-    except (OSError, ValueError, TypeError, RecursionError):
-        pass
-    return {}
-
-
-def save_summary(path, data):
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
-        json.dump(data, tmp, sort_keys=True)
-    os.replace(tmp.name, path)
-
-
 def run(args):
     problem = locked_runtime.preflight()
     if problem:
@@ -130,12 +95,14 @@ def run(args):
     if args.plan:
         return plan(*usable(args.plan, features(args.plan)), missing_python=python is None)
 
-    path = summary_path()
-    previous = read_summary(path)
+    path = locked_runtime.summary_path()
+    previous = locked_runtime.read_summary(path)
     fingerprint = locked_runtime.fingerprint()
     if args.status:
         if previous and previous.get("fingerprint") != fingerprint:
-            return {"status": "stale", "reason": "Packages changed. Type /analytics-agent:setup to review them."}
+            return {"status": "stale", "reason": "The plugin was updated. Its packages are prepared the next time you use it."
+                    if locked_runtime.refresh_approved(previous) else
+                    "Packages changed. Type /analytics-agent:setup to review them."}
         groups = sorted(set(previous.get("features", [])))
         info = locked_runtime.inspect_cache(groups)
         return {"status": "ready", "tools_for": capabilities(groups), "recorded": bool(previous), **info}
@@ -164,8 +131,12 @@ def run(args):
     if all(previous.get(key) == value for key, value in identity.items()):
         known.update(previous["features"])
     summary = {**identity, "features": sorted(known)}
+    # Only a download the person agreed to approves later refreshes. A check keeps what they agreed to before.
+    approved = locked_runtime.source_names() if args.apply else previous.get("approved_sources")
+    if approved:
+        summary["approved_sources"] = sorted(approved)
     if summary != previous:
-        save_summary(path, summary)
+        locked_runtime.save_summary(path, summary)
     result = {"status": "ready", "tools_for": capabilities(groups), **info}
     return {**result, "skipped": skipped} if skipped else result
 

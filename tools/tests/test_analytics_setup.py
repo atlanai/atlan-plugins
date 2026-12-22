@@ -1,4 +1,4 @@
-"""Package preparation has one user-selected online action. All other paths stay offline."""
+"""Setup asks before the first download. A later plugin update may only refresh what was approved there."""
 import contextlib
 import importlib.util
 import io
@@ -36,7 +36,7 @@ class Setup(unittest.TestCase):
         self.enterContext(mock.patch.object(runtime, "installed_python", return_value=sys.executable))
         self.libpq = self.enterContext(mock.patch.object(runtime, "libpq_available", return_value=True))
         self.run_uv = self.enterContext(mock.patch.object(subprocess, "run", return_value=OK))
-        self.path = setup.summary_path()
+        self.path = runtime.summary_path()
 
     def cli(self, *args, code=0):
         with contextlib.redirect_stdout(io.StringIO()) as output:
@@ -144,7 +144,8 @@ class Setup(unittest.TestCase):
         for flag in ("--frozen", "--no-dev", "--isolated", "--no-build", "--no-config", "--no-python-downloads"):
             self.assertIn(flag, online)
         self.assertEqual(json.loads(self.path.read_text()), {
-            "features": ["databricks", "duckdb"], "fingerprint": runtime.fingerprint(), **INFO})
+            "features": ["databricks", "duckdb"], "fingerprint": runtime.fingerprint(),
+            "approved_sources": ["GitHub", "PyPI"], **INFO})
         with self.assertRaises(ValueError):
             runtime.command(SCRIPT, ["--apply", "all"])
 
@@ -167,7 +168,9 @@ class Setup(unittest.TestCase):
         self.cli("--apply", "snowflake")
         self.run_uv.reset_mock()
         with mock.patch.object(runtime, "fingerprint", return_value="updated"):
-            self.assertEqual(self.cli("--status", code=2)["status"], "stale")
+            stale = self.cli("--status", code=2)
+            self.assertEqual(stale["status"], "stale")
+            self.assertIn("next time", stale["reason"])
             self.run_uv.assert_not_called()
             self.cli("--apply", "core")
             self.assertEqual(json.loads(self.path.read_text())["features"], [])
@@ -176,6 +179,66 @@ class Setup(unittest.TestCase):
             self.assertFalse(self.cli("--status")["recorded"])
             self.assertIn("--offline", self.commands()[-1])
             self.assertNotIn("--extra", self.commands()[-1])
+
+    def update(self, **patches):
+        """Run the next tool launch as if the plugin had just been updated to new pins."""
+        self.run_uv.reset_mock()
+        with mock.patch.multiple(runtime, fingerprint=mock.Mock(return_value="updated"), **patches), \
+                contextlib.redirect_stderr(io.StringIO()) as said:
+            problem = runtime.check_ready(["duckdb"])
+        return problem, said.getvalue()
+
+    def test_a_plugin_update_refreshes_the_approved_tools_once_without_asking_again(self):
+        self.cli("--apply", "snowflake")
+        problem, said = self.update()
+        self.assertIsNone(problem)
+        online, launch = self.commands()
+        self.assertEqual(online, [arg for arg in runtime._command(["duckdb", "snowflake"]) if arg != "--offline"]
+                         + [str(PLUGIN / "runtime_check.py"), "--prime"])
+        for flag in ("--frozen", "--no-build", "--no-config", "--no-python-downloads"):
+            self.assertIn(flag, online)
+        self.assertIn("--offline", launch)
+        self.assertIn("PyPI and GitHub", said)
+        self.assertEqual(json.loads(self.path.read_text())["fingerprint"], "updated")
+        problem, said = self.update()
+        self.assertIsNone(problem)
+        self.assertEqual(said, "")
+        self.assertTrue(all("--offline" in cmd for cmd in self.commands()))
+
+    def test_every_bundled_script_launch_refreshes_first(self):
+        self.cli("--apply", "duckdb")
+        self.run_uv.reset_mock()
+        with mock.patch.object(runtime, "fingerprint", return_value="updated"), \
+                contextlib.redirect_stderr(io.StringIO()):
+            runtime.command(PLUGIN / "skills/analytics-build/scripts/local_data.py", [], ["duckdb"])
+        self.assertEqual(self.commands()[0][-1], "--prime")
+
+    def test_a_refresh_needs_an_approved_download_from_the_same_sources(self):
+        self.cli("--check", "duckdb")   # Already cached, so nobody was asked about downloads.
+        self.update()
+        self.assertTrue(all("--offline" in cmd for cmd in self.commands()))
+        self.cli("--apply", "duckdb")
+        self.cli("--check", "duckdb")   # A later check keeps the approval.
+        self.update(source_names=mock.Mock(return_value={"PyPI", "mirror.example"}))
+        self.assertTrue(all("--offline" in cmd for cmd in self.commands()))
+        self.update(source_names=mock.Mock(return_value={"PyPI"}))
+        self.assertEqual(self.commands()[0][-1], "--prime")
+
+    def test_a_failed_refresh_points_to_setup_and_is_tried_again(self):
+        self.cli("--apply", "duckdb")
+        before = self.path.read_bytes()
+        self.run_uv.return_value = MISS
+        for _ in range(2):
+            problem, _ = self.update()
+            self.assertIn("/analytics-agent:setup", problem)
+            self.assertNotIn("private", problem)
+            self.assertEqual(self.commands()[0][-1], "--prime")
+            self.assertEqual(before, self.path.read_bytes())
+
+    def test_an_unwritable_summary_does_not_stop_the_launch(self):
+        self.cli("--apply", "duckdb")
+        problem, _ = self.update(save_summary=mock.Mock(side_effect=PermissionError))
+        self.assertIsNone(problem)
 
     def test_cache_eviction_and_a_failed_repair_do_not_destroy_the_last_summary(self):
         self.cli("--apply", "pbix")
@@ -354,7 +417,9 @@ class SetupBoundary(unittest.TestCase):
         positions = [flow.index(step) for step in order]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("On decline or cancellation, stop", flow)
-        self.assertIn("Include any `python_download` in that same question", flow)
+        self.assertIn("Include any `python_download` in that same question", " ".join(flow.split()))
+        self.assertIn("after a plugin update", " ".join(flow.split()))
+        self.assertIn("after a plugin update", " ".join(readme.split()))
         self.assertIn("download approval never grants source access", " ".join(flow.split()))
 
     def test_setup_survey_is_a_listing_not_a_project_or_warehouse_read(self):

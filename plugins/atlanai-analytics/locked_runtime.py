@@ -13,6 +13,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
@@ -63,8 +64,8 @@ def libpq_available() -> bool:
     return not result.returncode and bool(libdir) and (Path(libdir) / "libpq.dylib").is_file()
 
 
-def package_sources() -> str:
-    """Name the package sources uv.lock downloads from, without any credentials in their URLs."""
+def source_names() -> set[str]:
+    """The package sources uv.lock downloads from, without any credentials in their URLs."""
     # Setup shows this before a supported Python exists, so it cannot use tomllib.
     names = set()
     try:
@@ -77,7 +78,11 @@ def package_sources() -> str:
                       else f"{host}:{parts.port}" if parts.port else host)
     except (OSError, ValueError):
         names = set()
-    names.discard("")
+    return names - {""}
+
+
+def package_sources() -> str:
+    names = source_names()
     if not names:
         return "the package index in uv.lock"
     return " and ".join(sorted(names, key=lambda name: (name != "PyPI", name)))
@@ -187,7 +192,9 @@ def command(script: Path, args, features=()) -> list[str]:
     if (not script.is_relative_to(ROOT / "skills") or script.is_relative_to(ROOT / "skills/setup")
             or script.suffix != ".py" or not script.is_file()):
         raise ValueError("Choose a bundled Analytics Agent script.")
-    return _command(features) + [str(script), *map(str, args)]
+    argv = _command(features) + [str(script), *map(str, args)]
+    refresh()
+    return argv
 
 
 def metrics_features(features, *, demo=False) -> list[str]:
@@ -219,7 +226,7 @@ def _extras(features) -> list[str]:
 
 
 def _command(features) -> list[str]:
-    """Every normal launch must work without a package source, including cache misses."""
+    """Every launch of the plugin's tools stays offline. Only setup and refresh() contact a package source."""
     return _project_args() + ["--offline"] + _extras(features)
 
 
@@ -284,8 +291,63 @@ def inspect_cache(features) -> dict[str, str]:
     return _probe(_command(features), features, verify=True)
 
 
+def summary_path() -> Path:
+    base = Path(os.environ.get("XDG_CACHE_HOME", ""))
+    if not base.is_absolute():
+        if sys.platform == "darwin":
+            base = Path.home() / "Library/Caches"
+        elif os.name == "nt" and Path(os.environ.get("LOCALAPPDATA", "")).is_absolute():
+            base = Path(os.environ["LOCALAPPDATA"])
+        else:
+            base = Path.home() / ".cache"
+    return base / "atlan/analytics-agent/setup.json"
+
+
+def read_summary(path) -> dict:
+    """What setup prepared on this computer. Its values only ever select this plugin's own fixed package groups."""
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if (isinstance(data, dict) and isinstance(data.get("features"), list)
+                and set(data["features"]) <= EXTRAS):
+            return data
+    except (OSError, ValueError, TypeError, RecursionError):
+        pass
+    return {}
+
+
+def save_summary(path, data) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+        json.dump(data, tmp, sort_keys=True)
+    os.replace(tmp.name, path)
+
+
+def refresh_approved(summary) -> bool:
+    """Setup asked to download these tools and later versions of them. A source it never named needs a new yes."""
+    approved, sources = summary.get("approved_sources"), source_names()
+    return isinstance(approved, list) and bool(sources) and all(name in approved for name in sources)
+
+
+def refresh() -> None:
+    """After a plugin update, fetch the versions it pins for the tools this person already approved."""
+    path = summary_path()
+    summary = read_summary(path)
+    if not summary or summary.get("fingerprint") == fingerprint() or not refresh_approved(summary):
+        return
+    print(f"Preparing Analytics Agent's tools for the updated plugin, from {package_sources()}.", file=sys.stderr)
+    try:
+        _probe(_project_args() + _extras(summary["features"]), summary["features"])
+        save_summary(path, {**summary, "fingerprint": fingerprint()})
+    except (ValueError, OSError):
+        # The offline launch that follows says what is missing and how to repair it.
+        return
+
+
 def check_ready(features) -> str | None:
     try:
+        refresh()
         _probe(_command(features), features)
     except ValueError as exc:
         return str(exc)
