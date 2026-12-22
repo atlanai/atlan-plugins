@@ -11,7 +11,7 @@ your data, before you keep them on this machine or save them to share with your 
 ## You need
 
 - **Local tools** require `uv` on your `PATH`. Analytics Agent uses Python 3.11, 3.12 or 3.13 if available. Otherwise, setup asks before letting `uv` download its own copy.
-- **Before first use**, type `/analytics-agent:setup` in Claude Code or select `$setup` in Codex. [Guided setup](#package-setup) explains what your task needs and asks before downloading anything from PyPI. The demo needs no account.
+- **Before first use**, type `/analytics-agent:setup` in Claude Code or select `$setup` in Codex. [Guided setup](#package-setup) explains what your task needs and asks before downloading anything. The demo needs no account.
 - **For your own data** use a dashboard file, a warehouse your coding agent can reach (such as Snowflake or Databricks), or both. For a warehouse, you need read access to its tables and to past queries if you build from them.
 - **To save for your team** sign in to Atlan through the `atlanai` plugin.
 
@@ -88,7 +88,7 @@ select Analytics Agent Setup. No arguments are needed.
    sent to Atlan is a generic search for warehouse connectors. For the demo alone,
    say "Just the demo" to skip the survey. The demo needs no account.
 3. **Prepare missing tools.** Setup explains what is missing and asks before downloading.
-   Only after you approve, `uv` fetches missing packages from PyPI, checks the pinned
+   Only after you approve, `uv` fetches missing packages from PyPI and GitHub, checks the pinned
    versions and hashes, caches them on this computer and verifies they load offline.
    Setup remembers which tools worked. Run setup again to add a source or repair the cache.
 
@@ -97,7 +97,8 @@ Listing a connection does not test it. Opening a file, testing a warehouse with
 
 The first row below is shared by all tasks. Work on your own data also includes DuckDB.
 Power BI workspace support includes the file reader. Direct PostgreSQL access also needs
-system `libpq`. The table lists direct packages from PyPI. See [uv.lock](uv.lock) for
+system `libpq`. The table lists direct packages: the engine comes from
+this repository's GitHub releases, the others from PyPI. See [uv.lock](uv.lock) for
 all versions and hashes.
 
 | Task | Direct packages |
@@ -120,7 +121,7 @@ changed.
 - **Readable source.** The full, unminified source is in this repository at
   [`python/analytics-engine/`](https://github.com/atlanai/atlan-plugins/tree/main/python/analytics-engine),
   tagged `analytics-engine-v<version>` for each release. GitHub Actions builds the wheel and sdist from reviewed
-  source and publishes them to PyPI with trusted publishing and build attestations.
+  source and publishes them on that GitHub release with their SHA-256 sums.
 - **Pinned.** `pyproject.toml` pins the exact version and `uv.lock` pins its hash, which `uv`
   checks when setup downloads the package. The plugin then runs it from `uv`'s cache with the
   lock frozen, offline and with source builds turned off. Before each metrics step, the worker

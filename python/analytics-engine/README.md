@@ -15,8 +15,9 @@ compiler's rule tables and regression corpus.
 
 ## Releases
 
-After CI passes on main, GitHub Actions builds the engine and publishes the same distributions to
-TestPyPI and PyPI with trusted publishing and build attestations. The release workflow checks the
-plugin's lock against the built wheel and tags the signed release commit `analytics-engine-v<version>`.
+After an engine change merges and CI passes on main, GitHub Actions builds the wheel and source
+archive, checks them against git and publishes both on this repository's GitHub release
+`analytics-engine-v<version>`, with their SHA-256 sums. The next release pull request moves the
+plugin's pin to that wheel.
 
 Licensed under [Apache-2.0](LICENSE).
