@@ -9,6 +9,7 @@ import tempfile
 import tomllib
 import unittest
 from unittest.mock import Mock
+import zipfile
 
 from tools import release
 
@@ -460,6 +461,13 @@ class ReleaseBranch(unittest.TestCase):
         self.assertEqual(self.pulls[0]['state'], 'closed')
 
 
+def archive(content, compression=zipfile.ZIP_DEFLATED):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w', compression) as z:
+        z.writestr(zipfile.ZipInfo('engine.py'), content * 50, compression)
+    return data.getvalue()
+
+
 class Staging(unittest.TestCase):
     def test_fresh_stage_for_each_attempt(self):
         response = {'data': {'createCommitOnBranch': {'commit': {'oid': 'child'}}}}
@@ -475,9 +483,9 @@ class Staging(unittest.TestCase):
             dist = Path(directory)
             wheel = 'atlan_analytics_engine-1.0.1-py3-none-any.whl'
             sdist = 'atlan_analytics_engine-1.0.1.tar.gz'
-            for name in (wheel, sdist):
-                (dist / name).write_bytes(name.encode())
-            digest = hashlib.sha256(wheel.encode()).hexdigest()
+            (dist / wheel).write_bytes(archive(b'engine'))
+            (dist / sdist).write_bytes(b'sdist')
+            digest = hashlib.sha256((dist / wheel).read_bytes()).hexdigest()
             release_info = {'tag_name': 'analytics-engine-v1.0.1', 'draft': True, 'target_commitish': 'old', 'id': 7, 'author': {'login': 'github-actions[bot]'}}
             def public(url, timeout):
                 return io.BytesIO((dist / url.split('/')[-1]).read_bytes())
@@ -494,7 +502,13 @@ class Staging(unittest.TestCase):
                     self.assertTrue(all(str(dist / n) in upload for n in (wheel, sdist, 'SHA256SUMS')))
             with self.assertRaisesRegex(ValueError, 'differs from the build'):
                 release.publish_engine('1.0.1', 'sha', dist, Mock(return_value=[[{**release_info, 'draft': False}]]),
-                                       Mock(), lambda *a, **kw: io.BytesIO(b'different'))
+                                       Mock(), lambda *a, **kw: io.BytesIO(archive(b'different')))
+            # Another machine's zlib packs the same files into different bytes: the published wheel stands.
+            repacked = archive(b'engine', zipfile.ZIP_STORED)
+            self.assertNotEqual(repacked, (dist / wheel).read_bytes())
+            self.assertEqual(release.publish_engine('1.0.1', 'sha', dist, Mock(return_value=[[{**release_info, 'draft': False}]]),
+                                                    Mock(), lambda *a, **kw: io.BytesIO(repacked)),
+                             hashlib.sha256(repacked).hexdigest())
 
     def test_only_own_bot_pr_on_its_release_branch_gets_version_permissions(self):
         pr = {'user': {'login': 'github-actions[bot]'}, 'head': {'repo': {'full_name': 'example/repo'},

@@ -4,6 +4,7 @@ import argparse
 import base64
 from functools import cache
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import tomllib
 from urllib.request import urlopen
+import zipfile
 
 if __package__:
     from . import build
@@ -529,6 +531,11 @@ def update_pr(plan, repo, sha, gh=gh_api):
     return branch
 
 
+def contents(wheel):
+    with zipfile.ZipFile(io.BytesIO(wheel)) as z:
+        return {name: z.read(name) for name in z.namelist()}
+
+
 def publish_engine(version, sha, dist, gh=gh_api, run=subprocess.run, opener=urlopen):
     tag_name = prefix(ENGINE) + version
     wheel = wheel_url(version).rsplit('/', 1)[1]
@@ -543,11 +550,17 @@ def publish_engine(version, sha, dist, gh=gh_api, run=subprocess.run, opener=url
             raise ValueError('Engine draft belongs to another author')
         gh(f"{REPO}/releases/{existing['id']}", '-X', 'DELETE')
         existing = None
-    if not existing:
-        run(['gh', 'release', 'create', tag_name, '--draft', '--target', sha, '--title', tag_name,
-             '--notes', f'Analytics engine {version}'], check=True)
-        run(['gh', 'release', 'upload', tag_name, *[str(dist / n) for n in names], str(sums)], check=True)
-        run(['gh', 'release', 'edit', tag_name, '--draft=false'], check=True)
+    if existing:
+        # The same files compress to other bytes under another zlib, so a rebuild is compared by content.
+        with opener(f'{ASSETS}{tag_name}/{wheel}', timeout=60) as asset:
+            published = asset.read()
+        if contents(published) != contents((dist / wheel).read_bytes()):
+            raise ValueError(f'Published {wheel} differs from the build')
+        return hashlib.sha256(published).hexdigest()
+    run(['gh', 'release', 'create', tag_name, '--draft', '--target', sha, '--title', tag_name,
+         '--notes', f'Analytics engine {version}'], check=True)
+    run(['gh', 'release', 'upload', tag_name, *[str(dist / n) for n in names], str(sums)], check=True)
+    run(['gh', 'release', 'edit', tag_name, '--draft=false'], check=True)
     for name in [*names, sums.name]:
         with opener(f'{ASSETS}{tag_name}/{name}', timeout=60) as asset:
             if hashlib.file_digest(asset, 'sha256').digest() != hashlib.sha256((dist / name).read_bytes()).digest():
