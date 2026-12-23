@@ -199,6 +199,16 @@ class PublishingHarnesses(unittest.TestCase):
                 self.assertIn('${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py', group['bash'])
                 self.assertIn('--host copilot', group['bash'])
 
+    def test_copilot_hooks_exit_0_where_python_is_missing(self):
+        # Guards the command endings: Copilot denies every tool call whose preToolUse command exits non-zero.
+        document = json.loads((ROOT / 'plugins/atlanai/com.github.copilot/hooks/hooks.json').read_text())
+        for groups in document['hooks'].values():
+            for group in groups:
+                ran = subprocess.run(['/bin/bash', '-c', group['bash']], env={'PATH': str(self.root), 'COPILOT_PLUGIN_ROOT': 'x'},
+                                     input='{}', capture_output=True, text=True)
+                self.assertEqual((ran.returncode, ran.stdout), (0, ''), ran.stderr)
+                self.assertTrue(group['powershell'].endswith('; exit 0'))
+
 
 if __name__ == '__main__':
     unittest.main()

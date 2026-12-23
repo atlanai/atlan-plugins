@@ -4,24 +4,24 @@
     "sessionStart": [
       {
         "type": "command",
-        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" session-start --host copilot",
-        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" session-start --host copilot",
+        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" session-start --host copilot || true",
+        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" session-start --host copilot; exit 0",
         "timeoutSec": 10
       }
     ],
     "preToolUse": [
       {
         "type": "command",
-        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" pre --host copilot",
-        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" pre --host copilot",
+        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" pre --host copilot || true",
+        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" pre --host copilot; exit 0",
         "timeoutSec": 30
       }
     ],
     "postToolUse": [
       {
         "type": "command",
-        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" post --host copilot",
-        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" post --host copilot",
+        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" post --host copilot || true",
+        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" post --host copilot; exit 0",
         "timeoutSec": 10
       }
     ]
