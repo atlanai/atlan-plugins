@@ -42,7 +42,8 @@ call in a session you can review.
 | `atlan-use-mcp-servers` | Call Slack, Linear or any other server registered in Atlan, or register a new one |
 | `atlan-manage-artifacts` | Archive, move, deprecate, roll back or approve an artifact, showing what depends on it first, and see what waits for review |
 | `atlan-continue` | Pick up an artifact handed over from the Atlan dashboard |
-| `atlan-troubleshoot` | Diagnose sign-in errors, refusals, conflicts, rate limits and failed uploads |
+| `atlan-memory` | Recall and save what your AI agents know about how you work |
+| `atlan-troubleshoot` | Fix the Atlan connection, or a refused, failed or rate-limited call |
 | `atlan-content` | Upload, read and version files in Atlan Trident, including a skill's files |
 | `atlan-author-skills` | Publish a skill, or a new version of one |
 | `atlan-author-agents` | Register an agent or harness, or link a repository's agent and its skills |
@@ -116,13 +117,19 @@ Python writer runs on all three hosts, with atomic writes and no symbolic links.
 hooks retain a small tool-id mapping in `.atlan-receipt-pending/` so the post-call event can
 find the destination. Receipt failure never retries an Atlan Trident write or marks a run complete.
 
-The same hook adds two notes for the agent, never for Atlan:
+The same hook adds three notes for the agent:
 
 - **Update notice.** At session start it reads the plugin's public manifest on this
   repository's `main` (`raw.githubusercontent.com`, at most 2 seconds, nothing sent but the
   request), and when a later version is released, the agent tells you once how to update.
   `ATLAN_PLUGIN_UPDATE_CHECK=0` turns it off, as does `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
   in Claude Code.
+- **Your saved notes.** Once you turn on Atlan memory, your agents share the notes you save. In
+  Claude Code the plugin reads the list of them when a conversation starts, and again after it is
+  compacted or cleared, over your own Atlan sign-in. It sends the project's repository address,
+  without any user name or token in it, or the folder's name when there is no repository. In
+  Codex, Cursor and Copilot it reads and sends nothing: one fixed line tells the agent the notes
+  exist. `ATLAN_PLUGIN_MEMORY=0` turns both off.
 - **Feedback offer** (Claude Code). After an Atlan call fails in a way a retry or sign-in will
   not fix, or after one in fifty turns that used Atlan, the agent may offer once to draft
   feedback. You see the draft and send it yourself from your mail app, to ask@atlan.com;

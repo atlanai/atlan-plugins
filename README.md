@@ -98,7 +98,8 @@ The core plugin connects one MCP server, `atlan`, and teaches your agent when to
 | `atlan-use-mcp-servers` | Call Slack, Linear or any other server registered in Atlan, or register a new one |
 | `atlan-manage-artifacts` | Archive, move, deprecate, roll back or approve an artifact, showing what depends on it first, and see what waits for review |
 | `atlan-continue` | Pick up an artifact handed over from the Atlan dashboard |
-| `atlan-troubleshoot` | Diagnose sign-in errors, refusals, conflicts, rate limits and failed uploads |
+| `atlan-memory` | Recall and save what your AI agents know: how you like things done, decisions, project facts |
+| `atlan-troubleshoot` | Fix the Atlan connection, or a refused, failed or rate-limited call |
 | `atlan-content` | Write, upload, read or append files in Atlan Trident |
 | `atlan-author-skills` | Create a skill in Atlan or publish a new version |
 | `atlan-author-agents` | Register an agent or harness, link a repository's agent, or update one |
@@ -206,7 +207,9 @@ and point at live tools instead of copying reference data that would go stale.
   immutable private run files and small tool-id mappings in `.atlan-receipt-pending/`.
   The same hook reads
   `atlanai`'s public manifest on `main` at session start, so the agent can tell you once when an
-  update is out (`ATLAN_PLUGIN_UPDATE_CHECK=0` turns it off), and in Claude Code may offer to
+  update is out (`ATLAN_PLUGIN_UPDATE_CHECK=0` turns it off). In Claude Code it also reads the list
+  of your saved Atlan notes when a conversation starts, over your sign-in, naming the project by its
+  repository address or folder name (`ATLAN_PLUGIN_MEMORY=0` turns it off), and may offer to
   draft feedback after a failed Atlan call (`DO_NOT_TRACK=1` turns it off). Feedback is shown to
   you and sent by you, never by a hook. `atlanai-mods` is code
   that runs inside Claude Code; its [README](plugins/atlanai-mods) lists every call it makes.
@@ -241,6 +244,8 @@ See Atlan's [privacy notice](https://atlan.com/privacy-policy/). To report a vul
 - **Installed from the `atlan-plugins` marketplace.** The marketplace is now named `atlan`.
   Remove the old one (`claude plugin marketplace remove atlan-plugins` in Claude Code) and
   install again.
+- **Anything about the connection.** Say "Fix my Atlan connection". Your agent checks the sign-in,
+  the organization, the tools and memory, and gives you the one step.
 - **A call is refused or fails.** Ask your agent to use `atlan-troubleshoot`. It reads the
   error and says whether to sign in again, ask for access or retry.
 

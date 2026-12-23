@@ -1,7 +1,7 @@
 interface:
   display_name: "Troubleshoot Atlan"
-  short_description: "Diagnose failing or refused Atlan tool calls"
-  default_prompt: "Use $atlan-troubleshoot to find out why my last Atlan call failed."
+  short_description: "Fix the connection, or a failed Atlan call"
+  default_prompt: "Use $atlan-troubleshoot to fix my Atlan connection."
 dependencies:
   tools:
     - type: "mcp"

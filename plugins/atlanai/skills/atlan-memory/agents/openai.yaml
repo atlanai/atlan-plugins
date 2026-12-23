@@ -1,0 +1,11 @@
+interface:
+  display_name: "Atlan Memory"
+  short_description: "Recall and save what your AI agents know"
+  default_prompt: "Use $atlan-memory to check what my AI agents already know about how I like this done."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "atlan"
+      description: "Atlan's MCP server, signed in with OAuth"
+      transport: "streamable_http"
+      url: "https://api.atlan.com/mcp"

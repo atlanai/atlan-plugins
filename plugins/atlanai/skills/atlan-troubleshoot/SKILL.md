@@ -1,6 +1,6 @@
 ---
 name: atlan-troubleshoot
-description: "Diagnose a failing, refused or duplicated Atlan tool call: a sign-in error, a refused session, a 400, 409 or rate limit, a failed upload, an unreadable file or a server stuck behind connect. Use when any `atlan` MCP call errors or looks wrong."
+description: "Fix the Atlan connection, or say why an Atlan call failed: signed out, wrong organization, missing or doubled tools, memory off, a refused session, a 400, 409 or rate limit, a failed upload. Use for \"fix my Atlan connection\" or any `atlan` error."
 license: Apache-2.0
 ---
 
@@ -13,15 +13,10 @@ step that fixes it, under 80 words, with no apology or tour of how the tools wor
 
 ## Connection and sign-in
 
-| Symptom | Cause and fix |
-|---|---|
-| No `atlan` tools at all | The server is not installed or not started. Follow `atlan-get-started/references/install-and-sign-in.md` for the user's tool. |
-| `401`, "authentication required", "needs login" | The user has not signed in, or the sign-in expired. They re-authenticate from their tool (`/mcp` in Claude Code, `codex mcp login atlan` in Codex, Tools & MCP in Cursor). Never ask for a token. |
-| Signed in but no organization, or sign-in refused | The account has no Atlan organization to join. They need an invitation from their organization's Atlan admin, or support@atlan.com. |
-| Every Atlan tool or skill appears twice | The `atlanai` plugin is installed from two marketplaces (this one and `api.atlan.com/public/marketplace.git`), or the `atlan` server was added by hand. Keep one. Only get-started, continue, share and use-skill twice is expected: each is a command beside its skill. |
-| The `atlan` tools are there but are not `mcp__search_tools`, `mcp__describe_tools` and the `mcp__call_…tool` runners | A different plugin's server answers: the data-catalog plugin named `atlan` (Anthropic's directory, atlanhq/agent-toolkit) points at `https://mcp.atlan.com/mcp`. Both can stay installed under their different names; this plugin's tools are the `plugin:atlanai:atlan` ones (`mcp__plugin_atlanai_atlan__…` in Claude Code). If only the other plugin's tools show, install `atlanai`. |
-| A skill's step fails in a way it already handles, or a hook or rule these skills describe does not run | The installed plugin is older than the marketplace's: Claude Code keeps the version first installed. Compare `claude plugin list` with the marketplace, then follow "Updating" in `atlan-get-started/references/install-and-sign-in.md`. |
-| Artifacts the user expects are missing | They may be signed in to a different Atlan environment from the one that holds it: an artifact read with `verbose: true` carries a `uri` (`api.atlan.com` or `api.dev.example`) that says which one answered. Or the artifact is in a workspace they cannot read, which looks the same as not existing. |
+"Fix my Atlan connection", no `atlan` tools, a `401`, the wrong organization, tools or skills twice,
+a read-only connection, memory that is off, a hook that does not run, an older plugin: follow
+`references/fix-connection.md`. It checks each in order and has the one step for whichever fails.
+Make the checks yourself before you ask the user anything.
 
 ## Calling tools
 
@@ -31,7 +26,7 @@ step that fixes it, under 80 words, with no apology or tour of how the tools wor
 | `"code": "invalid_handle"` | The handle is not `<kind>_<identifier>`. Pass the `id` a search or read returned, whole, never a name or a bare identifier. |
 | `"code": "unknown_kind"` | The kind named, or the handle's prefix, is not registered for this account: a typo (`skills`, `out_…`), or an app the organization does not have. `registry__get_artifact_counts` with `group_by: "kind"` lists the kinds it holds. |
 | A search with `kind` returns nothing at all | Older gateways answer an unknown kind with an empty page instead of `unknown_kind`. Before saying nothing exists, check the kind against `registry__get_artifact_counts` with `group_by: "kind"`, then search again without `kind`. |
-| `"code": "not_found"` | No artifact by that handle, or one the user cannot see; the two read alike on purpose. Do not retry with variants. Search by name (`registry__search_artifacts`), and if it is still missing, see "Artifacts the user expects are missing". |
+| `"code": "not_found"` | No artifact by that handle, or one the user cannot see; the two read alike on purpose. Do not retry with variants. Search by name (`registry__search_artifacts`), and if it is still missing, it is in a workspace or an Atlan environment they cannot read. |
 | `"code": "invalid_arguments"` | The arguments are malformed or contradict each other, and the message names which. Fix those and send once more. |
 | `tool is unavailable; refresh tools/list` | The name is wrong for this connection's mode. In search mode run it through the runner for its tier (`mcp__call_read_tool` for a read) unless the host lists it by name; on a `?tools=full` URL the search-mode helpers do not exist. |
 | "Not run: this tool is … Retry the same call … through `mcp__call_…`" (`reason: runner_below_tier`) | The runner is below the tool's tier: the read runner runs only reads, the write runner nothing destructive. A write goes through the runner `run_with` names, after the user's yes. A refused read named `get_`, `list_` or `search_` means the tier lookup failed: retry it once alone through `mcp__call_read_tool`; only if refused again, use the named runner and tell the user. |

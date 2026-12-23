@@ -1,0 +1,65 @@
+# Fixing the Atlan connection
+
+Work down the checks and stop at the first one that fails. Run them yourself; the user only does
+what needs their screen. The reply is the cause in one sentence and that row's one step, then "say
+done and I will check again". When they say done, start again from the first check.
+
+## 1. Are the right tools listed?
+
+Hosts prefix names, so match how a name ends (`…mcp__call_read_tool`).
+
+| What you see | Cause | The one step |
+|---|---|---|
+| No `atlan` tools, or only a sign-in tool | Not installed, not started or not signed in | Sign in: "Sign in again" below. If their tool lists no `atlan` server at all, the install step for it in `atlan-get-started/references/install-and-sign-in.md`. |
+| `atlan` tools, but none ending `mcp__call_read_tool` | Another server is also called `atlan`: the data-catalog plugin (Anthropic's directory, atlanhq/agent-toolkit), at `https://mcp.atlan.com/mcp` | It can stay. Install `atlanai`, or sign in to it if it is installed: its tools carry `atlanai` (`mcp__plugin_atlanai_atlan__…` in Claude Code). |
+| Every Atlan tool or skill twice | The plugin came from two marketplaces (this one and `api.atlan.com/public/marketplace.git`), or an `atlan` server was added by hand | Remove one. In Claude Code, `claude mcp remove atlan` takes out the one added by hand. Get-started, continue, share and use-skill twice is expected: each is a command beside its skill. |
+| `…mcp__call_read_tool`, but no `…mcp__call_write_tool` | The connection is read-only: its address ends in `?access=read` | Take `?access=read` off the address in their tool's MCP settings, then reconnect. If someone set it on purpose, say what it blocks (saving, publishing, connecting apps) and ask first. |
+
+## 2. Does it answer, and as whom?
+
+Call `mcp__get_connection_status { "rationale": "Checking my Atlan connection." }` when it is listed.
+Not listed, or refused for a missing session: run `registry__list_workspaces` with
+`{ "kind": "org_default" }` through `mcp__call_read_tool`, with an `objective` and a `rationale`.
+That read is also what names the organization, so make it either way.
+
+| What you see | Cause | The one step |
+|---|---|---|
+| `401`, "authentication required", "needs login" | The sign-in is missing or expired | "Sign in again" below. |
+| The organization is not the one they mean | Signed in with another account | Name both, then "Sign in again" below with the account that belongs to the right one. |
+| Signed in, but no organization | The account has none to join | An invitation from their Atlan admin, or support@atlan.com. |
+| It answers, but what they expect is missing | The artifact is in a workspace they cannot read, which looks the same as not existing, or in another Atlan environment: read with `verbose: true`, an artifact's `uri` says which one answered | Ask its owner for access, or sign in where it lives. |
+| `502`, `503`, a timeout | Atlan is not answering; nothing on their side is wrong | Try again in a few minutes. |
+
+## 3. Does memory work?
+
+Only when they mention memory or what you should remember, or everything above passed.
+
+| What you see | Cause | The one step |
+|---|---|---|
+| No `…mcp__get_memory`, though the checks above passed | Their Atlan does not offer memory yet | None. Say so; the rest of Atlan works. |
+| `mcp__get_memory` says memory is off or was never used | It starts off | Ask: "May Atlan keep private notes that the AI agents you connect can read?" On a yes, their next saved note turns it on. |
+| It works when asked, but a new chat does not start with it: Codex | Codex runs a plugin's hooks only after the person trusts them | Type `/hooks` in the Codex CLI and trust the Atlan ones. |
+| The same, in Claude Code or Cursor | An older plugin, or `ATLAN_PLUGIN_MEMORY=0` is set | Update the plugin: next section. |
+| The same, in a chat app | Chat apps run no hooks | The paragraph in `atlan-memory/references/agent-instructions.md`, pasted into their own instructions. |
+
+## 4. Is the plugin current?
+
+A step fails in a way its skill already handles, or something these skills describe does not happen:
+the installed plugin is older than the marketplace's. Claude Code keeps the version first installed.
+Compare `claude plugin list` with the marketplace, then "Updating" in
+`atlan-get-started/references/install-and-sign-in.md`.
+
+Everything passes: say it works, as whom and for which organization, and ask what they saw go wrong.
+
+## Sign in again
+
+Never ask for a token, a password or a code. To change account, sign out first.
+
+| Tool | Sign in | Sign out |
+|---|---|---|
+| Claude Code | `/mcp`, `plugin:atlanai:atlan`, **Authenticate** | The same menu, **Clear authentication** |
+| Codex | `codex mcp login atlan` | `codex mcp logout atlan` |
+| Claude chat, Cowork | The Atlan plugin's **Connectors** tab, **Connect** | The same tab, **Disconnect** |
+| Cursor | Settings, **Tools & MCP**, connect `atlan` | The same row, log out |
+
+A sign-in made in a terminal reaches chats opened after it.

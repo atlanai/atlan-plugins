@@ -193,7 +193,7 @@ class PublishingHarnesses(unittest.TestCase):
         path = ROOT / 'plugins/atlanai/com.github.copilot/hooks/hooks.json'
         document = json.loads(path.read_text())
         self.assertEqual(document['version'], 1)
-        self.assertEqual(set(document['hooks']), {'preToolUse', 'postToolUse'})
+        self.assertEqual(set(document['hooks']), {'preToolUse', 'postToolUse', 'sessionStart'})
         for groups in document['hooks'].values():
             for group in groups:
                 self.assertIn('${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py', group['bash'])

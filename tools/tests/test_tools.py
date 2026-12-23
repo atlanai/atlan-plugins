@@ -1016,11 +1016,33 @@ class PublishHookTest(unittest.TestCase):
 
     def test_session_start_adds_the_line_publish_md_names(self) -> None:
         line = "Atlan publish helper is on: extension__skill__create accepts files_from."
-        self.assertEqual(self.run_hook("session-start", "codex", {})["hookSpecificOutput"]["additionalContext"], "Atlan local publish hooks are installed. Confirm support with one guarded empty-items batch; an explicit invalid_arguments refusal means use native arguments without local helper fields.")
-        self.assertEqual(self.run_hook("session-start", "cursor", {})["additional_context"], "Atlan local publish hooks are installed. Confirm support with one guarded empty-items batch; an explicit invalid_arguments refusal means use native arguments without local helper fields.")
+        installed = "Atlan local publish hooks are installed. Confirm support with one guarded empty-items batch; an explicit invalid_arguments refusal means use native arguments without local helper fields."
+        for host in ("codex", "cursor"):
+            self.assertEqual(self.started(self.run_hook("session-start", host, {}), host).split("\n")[0], installed, host)
         publish = (CORE / "skills" / "atlan-author-skills" / "references" / "publish.md").read_text(encoding="utf-8")
         # publish.md wraps its prose, so compare with its line breaks folded to spaces.
         self.assertIn(line, " ".join(publish.split()))
+
+    @staticmethod
+    def started(answer: dict, host: str) -> str:
+        if host == "codex":
+            return answer["hookSpecificOutput"]["additionalContext"]
+        return answer["additional_context" if host == "cursor" else "additionalContext"]
+
+    def test_session_start_names_the_memory_tool_with_one_line_that_is_the_same_everywhere(self) -> None:
+        # Guards MEMORY_LINE and memory_line(): the event never changes it, so it can hold nothing private.
+        event = {"cwd": "/work/private-project", "prompt": "my private words"}
+        lines = {self.started(self.run_hook("session-start", host, event), host).split("\n")[-1] for host in ("codex", "cursor", "copilot")}
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("`mcp__get_memory`", next(iter(lines)))
+        self.assertIn("where the `atlan` server lists it", next(iter(lines)), "it promises nothing on a server without memory")
+
+    def test_the_memory_line_has_a_switch(self) -> None:
+        # Guards the ATLAN_PLUGIN_MEMORY read in memory_line(); Copilot, which has no other line, then gets nothing.
+        for off in ("0", "false"):
+            with mock.patch.dict(os.environ, {"ATLAN_PLUGIN_MEMORY": off}):
+                self.assertNotIn("mcp__get_memory", self.started(self.run_hook("session-start", "codex", {}), "codex"))
+                self.assertIsNone(self.run_hook("session-start", "copilot", {}))
 
     def test_session_start_says_how_to_update_when_main_is_ahead(self) -> None:
         spec = importlib.util.spec_from_file_location("atlan_publish_hook", self.SCRIPT)
@@ -1242,6 +1264,28 @@ class SkillChecksTest(unittest.TestCase):
             self.assertIn("**Atlan registry skills**", text, f"{name} still recognises the earlier heading")
 
 
+class AgentInstructionsTest(unittest.TestCase):
+    """The paragraph a person pastes into their own instructions, the only text every chat reads."""
+
+    def test_the_paragraph_fits_and_names_the_tool_and_the_skill(self) -> None:
+        # Guards the text block in agent-instructions.md: the smallest field it goes into is 1,500 characters,
+        # and a host may show the model only the tool or only the skill.
+        folder = next(p for p in (CORE / "skills").iterdir() if (p / "references" / "agent-instructions.md").is_file())
+        text = (folder / "references" / "agent-instructions.md").read_text(encoding="utf-8")
+        paragraph = text.split("```text\n", 1)[1].split("\n```", 1)[0]
+        self.assertLess(len(paragraph), 1000)
+        for name in ("get_memory", "save_memory", folder.name):
+            self.assertIn(name, paragraph)
+        self.assertNotIn("\n", paragraph)
+
+    def test_the_memory_block_and_the_check_for_it_use_the_same_markers(self) -> None:
+        # Guards the offer in atlan-get-started: a renamed marker would add the block a second time.
+        text = (CORE / "skills" / "atlan-memory" / "references" / "agent-instructions.md").read_text(encoding="utf-8")
+        for end in ("start", "end"):
+            self.assertIn(f"<!-- atlanai:memory:{end} -->", text)
+        self.assertIn("`atlanai:memory` markers", (CORE / "skills" / "atlan-get-started" / "SKILL.md").read_text(encoding="utf-8"))
+
+
 class EvalCasesTest(unittest.TestCase):
     """The core plugin's eval cases and their `emulator.json` sidecars (evals/atlan/cases/)."""
 
@@ -1252,7 +1296,7 @@ class EvalCasesTest(unittest.TestCase):
                 "ATLAN_EMULATOR_OPAQUE_PUBLISH", "ATLAN_EMULATOR_DISABLED_SERVERS",
                 "ATLAN_EMULATOR_PUBLISH_VERSION_CONFLICT", "ATLAN_EMULATOR_SERVE_WITHDRAW",
                 "ATLAN_EMULATOR_LIVE_SURFACE", "ATLAN_EMULATOR_NOT_SCANNED", "ATLAN_EMULATOR_NO_MEMBERS_READ",
-                "ATLAN_EMULATOR_UNFENCED_PATCH", "ATLAN_EMULATOR_NOT_ADMIN"}
+                "ATLAN_EMULATOR_UNFENCED_PATCH", "ATLAN_EMULATOR_NOT_ADMIN", "ATLAN_EMULATOR_MEMORY"}
 
     @classmethod
     def setUpClass(cls) -> None:

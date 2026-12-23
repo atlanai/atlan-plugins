@@ -11,7 +11,11 @@
   "gateway_tools": [
     "mcp__connect_server",
     "mcp__initialise",
-    "mcp__retrieve_artifacts"
+    "mcp__retrieve_artifacts",
+    "mcp__get_connection_status",
+    "mcp__get_memory",
+    "mcp__save_memory",
+    "mcp__delete_memory"
   ],
   "core_registry_reads": [
     "registry__search_artifacts",

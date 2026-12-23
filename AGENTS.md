@@ -97,8 +97,8 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   inline, and it announces that with one prompt line. In Claude Code that line is `prompt.submit`
   context on a conversation's first prompt, not `prompt.compose`: Claude Code's built-in
   `cc-plugin-sec-default`, seated for Team and Enterprise organizations and on machines with
-  managed settings, passes installed plugins over on `prompt.compose`, `prompt.context` and
-  `skill.prompt`, while their `prompt.submit` and `tool.call` hooks run. Use those two for anything
+  managed settings, passes installed plugins over on `prompt.compose`, `prompt.context`,
+  `skill.prompt` and `session.compact`, while their `prompt.submit` and `tool.call` hooks run. Use those two for anything
   a hook must tell the model. The skill text does not wait for the line either: it
   sends `files_from` whenever the skill's folder is in the working directory, and where no hook
   expands it, the server refuses `files_from` by name before writing, and the skill sends `files`.
@@ -106,7 +106,11 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   call. The same helper carries two notices, each one line to the model and each failing silent:
   an update notice when main's `plugin.json` (`claude-hooks/release.ts`, written by the build)
   names a later version, and, in Claude Code, an offer to draft feedback after a failed Atlan
-  call or one turn in fifty after Atlan work (`claude-hooks/notices.ts`). Feedback is drafted by
+  call or one turn in fifty after Atlan work (`claude-hooks/notices.ts`). It also starts a
+  conversation with the person's saved notes: `claude-hooks/memory.ts` reads `mcp__get_memory` over
+  the plugin's own connection and adds the answer to the first real prompt, waiting 2.5 seconds at
+  most; the command hook prints one fixed line that names the tool. State facts in both: a model
+  ignores or reports a hook that gives it commands. Feedback is drafted by
   the model from `atlan-troubleshoot/references/feedback.md` and sent by the user; no hook sends
   it. It also carries usage telemetry (`claude-hooks/telemetry.ts`, `command-hooks/telemetry.py`),
   built as the dashboard's is (the frontend's `apps/dashboard/src/lib/observability/analytics.ts`):
@@ -338,7 +342,10 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
 - **[MUST]** The hooks reach only the Atlan server, for the update notice the core's
   `plugin.json` on this repository's `main`, and for usage telemetry the one HTTPS endpoint
   `[telemetry] endpoint` names in `plugin.toml`: analytics.atlan.com, which passes the batch on to
-  Segment, with the write key beside it. No hook sends feedback, and the first two are sent nothing about the user or the session.
+  Segment, with the write key beside it. No hook sends feedback. The update
+  notice is sent nothing about the user or the session, and the memory read sends the Atlan server
+  only the repository's address, without credentials, or the folder's name (`readAhead` and
+  `indexFor` in `claude-hooks/memory.ts`). What it returns goes to the model and nowhere else.
 - **[MUST]** Usage telemetry carries only what `command-hooks/telemetry_events.json` lists: a
   closed set of events whose properties are booleans, versions, values from a fixed list, or the
   names of skills and commands this repository ships, the `skill_…` artifact id an Atlan registry

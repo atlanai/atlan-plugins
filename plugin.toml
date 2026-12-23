@@ -14,7 +14,7 @@
 name = "atlanai"
 display_name = "Atlan Trident"
 # Bump on every release: Claude Code holds users on the version they installed.
-version = "0.5.71"
+version = "0.5.72"
 description = "Your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key."
 short_description = "Skills, agents and tools"
 long_description = "Connect your coding agent to Atlan Trident with one OAuth sign-in. Search your organization's skills, agents, knowledge and MCP servers, install an Atlan Trident skill into the current project, reach every MCP server your organization registered through one gateway, and publish skills, agents and outputs back with Atlan Trident's own authoring recipes."
@@ -351,8 +351,13 @@ prompt = "Use $atlan-continue to catch me up on this Atlan artifact and the sess
 
 [skills.atlan-troubleshoot]
 display_name = "Troubleshoot Atlan"
-short_description = "Diagnose failing or refused Atlan tool calls"
-prompt = "Use $atlan-troubleshoot to find out why my last Atlan call failed."
+short_description = "Fix the connection, or a failed Atlan call"
+prompt = "Use $atlan-troubleshoot to fix my Atlan connection."
+
+[skills.atlan-memory]
+display_name = "Atlan Memory"
+short_description = "Recall and save what your AI agents know"
+prompt = "Use $atlan-memory to check what my AI agents already know about how I like this done."
 
 [skills.atlan-content]
 display_name = "Atlan Files"
