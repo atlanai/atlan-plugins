@@ -200,9 +200,11 @@ This plugin has no hooks and ships no executable binaries.
   Saving an accuracy check also sends scores for the runs shown, including any retests and, for checks run with version 1.2.5 onward, the structured answers,
   their SQL and the identifiers of the definitions they cite. It never sends credentials or connection settings to Atlan.
 - **Starts:** a progress page served on `127.0.0.1` for this machine only, shown in the app or
-  your browser; and, where the app has them, helper agents in your own Claude Code or Codex
-  session: a build can use them to read sources and write the metrics, and an accuracy check uses
-  them to answer each test question fresh. The chat says so before the first one starts.
+  your browser; a background step that sends the usage events described below, for up to 3
+  seconds each time, unless you turn them off; and, where the app has them, helper agents in your
+  own Claude Code or Codex session: a build can use them to read sources and write the metrics,
+  and an accuracy check uses them to answer each test question fresh. The chat says so before the
+  first one starts.
 - **To stop** end the skill or decline its next command. Deleting `.atlan-analytics/` removes
   project runs, settings and tests. The package setup summary, outside folders and shared `uv` cache
   are separate. Unset the listed credentials to stop access through those variables.

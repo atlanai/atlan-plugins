@@ -81,6 +81,15 @@ class NothingHidesHelpersOrSkipsTheGoAhead(unittest.TestCase):
         self.assertIn('a build can use them to read sources and write the metrics', text)
         self.assertIn('The chat says so before the first one starts.', text)
 
+    def test_the_readme_lists_the_usage_event_step_among_what_starts(self):
+        text = ' '.join((PLUGIN / 'README.md').read_text(encoding='utf-8').split())
+        starts = text[text.index('**Starts:**'):text.index('**To stop**')]
+        self.assertIn('a background step that sends the usage events', starts)
+
+    def test_the_listing_description_names_helpers(self):
+        manifest = json.loads((PLUGIN / '.claude-plugin/plugin.json').read_text(encoding='utf-8'))
+        self.assertIn('I can run helper agents in your session, and I say so first', manifest['description'])
+
 
 if __name__ == '__main__':
     unittest.main()

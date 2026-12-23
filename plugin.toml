@@ -113,7 +113,7 @@ name = "analytics-agent"
 dir = "atlanai-analytics"
 display_name = "Analytics Agent"
 version = "1.2.11"
-description = "Build an agent that answers your data questions, on a demo or your own data: I extract the context in your dashboards and past queries, add detailed information to it and validate it, then you store it here or save it to Atlan Trident, ask it questions and build a dashboard."
+description = "Build an agent that answers your data questions, on a demo or your own data: I extract the context in your dashboards and past queries, add detailed information to it and validate it, then you store it here or save it to Atlan Trident, ask it questions and build a dashboard. When you start a build or an accuracy check, I can run helper agents in your session, and I say so first."
 short_description = "Build an agent that answers your data questions"
 long_description = "Analytics Agent includes seven analytics skills, a shared toolkit and a guided setup that checks local tools for your task and asks before downloading packages or checking a source. analytics-demo walks through a made-up firm end to end. analytics-build does the same on your own data, starting from nothing, a dashboard or a subject: it surveys what you already have, asks what you want to answer, and builds from dashboards first, then past queries, then table definitions. source-survey says what a setup, a subject or a source holds, what can be built from it, and which metric names it offers. metrics-generation builds, tests, edits, proposes and saves metrics and saved queries. analytics-ask answers a data question from saved metrics, names what each answer is based on, and turns answers into a dashboard; when no metric covers a question, it follows the queries your team already runs and checks its number against one of them. eval-generation turns the questions a team already asks into test questions with known answers, kept here or saved to Atlan Trident. accuracy-check tests your agent on those questions and scores it, saying why each miss failed. It finds your Snowflake, Databricks or other warehouse through Atlan or your own connector, and uses the Atlan plugin's connection."
 keywords = ["atlan", "analytics", "metrics", "text-to-sql", "talk-to-data", "snowflake", "databricks", "dashboards"]
@@ -283,9 +283,11 @@ This plugin has no hooks and ships no executable binaries.
   Saving an accuracy check also sends scores for the runs shown, including any retests and, for checks run with version 1.2.5 onward, the structured answers,
   their SQL and the identifiers of the definitions they cite. It never sends credentials or connection settings to Atlan.
 - **Starts:** a progress page served on `127.0.0.1` for this machine only, shown in the app or
-  your browser; and, where the app has them, helper agents in your own Claude Code or Codex
-  session: a build can use them to read sources and write the metrics, and an accuracy check uses
-  them to answer each test question fresh. The chat says so before the first one starts.
+  your browser; a background step that sends the usage events described below, for up to 3
+  seconds each time, unless you turn them off; and, where the app has them, helper agents in your
+  own Claude Code or Codex session: a build can use them to read sources and write the metrics,
+  and an accuracy check uses them to answer each test question fresh. The chat says so before the
+  first one starts.
 - **To stop** end the skill or decline its next command. Deleting `.atlan-analytics/` removes
   project runs, settings and tests. The package setup summary, outside folders and shared `uv` cache
   are separate. Unset the listed credentials to stop access through those variables.
