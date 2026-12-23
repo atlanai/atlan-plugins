@@ -12,9 +12,9 @@ that all of this person's AI agents share. Call them by name, with no runner, `s
 
 **Neither is listed:** this connection has no memory. Stop here and make no Atlan call for it: do not
 search for a memory tool, and never use the `extension__agent__memory_…` ones, which serve a project's
-own agent and refuse people. Do the task without it and say nothing about it. Only if they asked you
-to recall or remember something, say in one line that Atlan memory is not available here and nothing
-was saved. Never keep the note somewhere else instead.
+own agent and refuse people. Do the task without it and say nothing about it. Only if they asked what
+you remember, say in one line that Atlan memory is not available here; if they asked you to remember
+something, add that it was not saved. Never keep the note somewhere else instead.
 
 ## Look first
 
