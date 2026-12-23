@@ -1285,6 +1285,21 @@ class AgentInstructionsTest(unittest.TestCase):
             self.assertIn(f"<!-- atlanai:memory:{end} -->", text)
         self.assertIn("`atlanai:memory` markers", (CORE / "skills" / "atlan-get-started" / "SKILL.md").read_text(encoding="utf-8"))
 
+    def test_the_repair_guide_quotes_what_the_memory_read_says_when_it_is_off(self) -> None:
+        # Guards the memory table in fix-connection.md: a row that paraphrases the gateway's sentence is never matched.
+        guide = (CORE / "skills" / "atlan-troubleshoot" / "references" / "fix-connection.md").read_text(encoding="utf-8")
+        emulator = (ROOT / "evals" / "atlan" / "emulator" / "atlan_emulator.py").read_text(encoding="utf-8")
+        self.assertIn('return "Nothing saved yet."', emulator)
+        for says in ("Nothing saved yet", "Memory is turned off"):
+            self.assertIn(f'"{says}"', guide)
+
+    def test_a_search_skill_sends_personal_questions_to_memory(self) -> None:
+        # Guards atlan-find-artifacts: Codex shows the model skill names alone, so the skill's own table has to say it too.
+        text = (CORE / "skills" / "atlan-find-artifacts" / "SKILL.md").read_text(encoding="utf-8")
+        description, table = text.split("\n---\n", 1)[0], text.split("## Pick the read", 1)[1].split("\n\n## ", 1)[0]
+        self.assertIn("(atlan-memory)", description)
+        self.assertIn("`mcp__get_memory` first, when listed (`atlan-memory`)", table.split("\n")[4])
+
 
 class EvalCasesTest(unittest.TestCase):
     """The core plugin's eval cases and their `emulator.json` sidecars (evals/atlan/cases/)."""

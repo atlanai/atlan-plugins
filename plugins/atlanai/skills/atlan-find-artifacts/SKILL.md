@@ -1,6 +1,6 @@
 ---
 name: atlan-find-artifacts
-description: Search Atlan for skills, agents, knowledge, MCP servers, files, outputs and runs. Use when asked what Atlan has or holds on a topic, for our definition of a term, who owns or uses an artifact, or what agents ran. Not for data questions.
+description: Search Atlan for skills, agents, knowledge, MCP servers, files, outputs and runs. Use when asked what Atlan has on a topic, our definition of a term, who owns or uses one, or what agents ran. Not for data questions or preferences (atlan-memory).
 license: Apache-2.0
 ---
 
@@ -8,7 +8,7 @@ license: Apache-2.0
 
 Everything in Trident is an **artifact**: a versioned item of one **kind**, homed in one
 **workspace** and optionally one **project**, with a handle shaped `<kind>_<id>`
-(`skill_01j…`, `agent_01k…`). Reads are safe: nothing here writes.
+(`skill_01j…`, `agent_01k…`).
 
 Calls below are written in search mode, each through the runner its tool needs: reads use
 `mcp__call_read_tool`. The first call opens the session
@@ -26,6 +26,7 @@ Atlan is not answering. Never repeat a write: read it back first.
 
 | Question | Tool |
 |---|---|
+| How they do something, what was decided, or a task's background | `mcp__get_memory` first, when listed (`atlan-memory`) |
 | "Is there a skill for X?" "Find the agent that does Y" | `registry__search_artifacts` |
 | "What do we have?" "Find me skills" "How many?", with no task named | [Overview](#overview) with `registry__get_artifact_counts`, then a search for the user's task |
 | "What changed recently?" "List all our MCP servers" | `registry__list_artifacts`: [Browse](#browse) |
@@ -49,12 +50,12 @@ mcp__call_read_tool {
 }
 ```
 
-- **Write `query` as natural words** describing the thing, not a keyword list.
+- **Write `query` as natural words**, not a keyword list.
 - **Pass `limit`**: 10 is enough to choose from. Rows are summaries (name, description,
   workspace, status, handle); pass `full: true` only for a kind's own properties. A skill's
   files come from `registry__get_artifact`, not from a list.
-- **Make each call once.** Answer follow-ups from what a result told you (names, handles,
-  workspaces, statuses, `page.total`); call again only for a different page, scope or query.
+- **Make each call once.** Answer follow-ups from what a result told you; call again only
+  for a different page, scope or query.
 - **Set `semantic: true`** when the user's wording may not match the artifact's. Leave it
   off for exact names.
 - **Narrow with `kind`** when you know the type. Omit it to search every discoverable kind.
@@ -108,7 +109,7 @@ most recently changed rows.
 
 - **Everything of one kind** ("list our MCP servers"): one call
   with `kind` and `limit: 50`, then `offset` pages until `page.total` rows are read. Never
-  enumerate a kind with repeated searches: search ranks, it does not list.
+  enumerate a kind by searching.
 - **What changed since a date:** `limit: 20` pages, stopping at the first row older than the
   window.
 

@@ -35,7 +35,8 @@ Their session-start line runs only once the person trusts the plugin's hooks. Of
 | Copilot CLI | `copilot-instructions.md` in `$COPILOT_HOME` (by default `~/.copilot`) |
 | Cursor | No file: the person pastes it under Cursor Settings, Rules |
 
-1. Show the paragraph and the path, and wait for a yes. No shell on their computer: they paste it.
+1. Show the paragraph and the path, and wait for a yes. Atlan's setup prompt already asks for it, so
+   pasting that prompt is the yes. No shell on their computer: they paste it.
 2. Add it at the end of the file between the two markers below, creating the file when missing. If
    the markers are already there, replace only what is between them. Change nothing else.
 3. Say the path, that it applies from the next session, and that "stop looking at my Atlan notes"

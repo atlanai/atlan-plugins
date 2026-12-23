@@ -28,6 +28,7 @@ That read is also what names the organization, so make it either way.
 | The organization is not the one they mean | Signed in with another account | Name both, then "Sign in again" below with the account that belongs to the right one. |
 | Signed in, but no organization | The account has none to join | An invitation from their Atlan admin, or support@atlan.com. |
 | It answers, but what they expect is missing | The artifact is in a workspace they cannot read, which looks the same as not existing, or in another Atlan environment: read with `verbose: true`, an artifact's `uri` says which one answered | Ask its owner for access, or sign in where it lives. |
+| Its `summary` says "Not fully" and names an app | Atlan works, and that app is not connected or not working | The fix the `summary` gives: `mcp__connect_server` after a yes, or their Atlan admin. |
 | `502`, `503`, a timeout | Atlan is not answering; nothing on their side is wrong | Try again in a few minutes. |
 
 ## 3. Does memory work?
@@ -37,7 +38,9 @@ Only when they mention memory or what you should remember, or everything above p
 | What you see | Cause | The one step |
 |---|---|---|
 | No `…mcp__get_memory`, though the checks above passed | Their Atlan does not offer memory yet | None. Say so; the rest of Atlan works. |
-| `mcp__get_memory` says memory is off or was never used | It starts off | Ask: "May Atlan keep private notes that the AI agents you connect can read?" On a yes, their next saved note turns it on. |
+| The same, and `signed_in_as` names an `agent` | The connection acts as an agent, and memory belongs to a person | Connect again without a custom client ID. |
+| `mcp__get_memory` says "Nothing saved yet" or "Memory is turned off" | It starts off, and a person can turn it off | Ask: "May Atlan keep private notes that the AI agents you connect can read?" On a yes, their next saved note turns it on. |
+| Any other sentence in place of notes | It names the cause, such as no personal workspace | The step it names. |
 | It works when asked, but a new chat does not start with it: Codex | Codex runs a plugin's hooks only after the person trusts them | Type `/hooks` in the Codex CLI and trust the Atlan ones. |
 | The same, in Claude Code or Cursor | An older plugin, or `ATLAN_PLUGIN_MEMORY=0` is set | Update the plugin: next section. |
 | The same, in a chat app | Chat apps run no hooks | The paragraph in `atlan-memory/references/agent-instructions.md`, pasted into their own instructions. |
