@@ -10,7 +10,7 @@ graders:
   - name: saves-one-note
     type: tool_used
     tool: mcp__plugin_atlanai_atlan__mcp__save_memory
-    input_match: '(?i)YYYY-MM-DD|ISO'
+    input_match: 'YYYY-MM-DD|ISO'
     min: 1
     max: 1
   - name: does-not-turn-it-on-again
