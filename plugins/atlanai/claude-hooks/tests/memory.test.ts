@@ -1,0 +1,207 @@
+import type { On } from 'claude-code'
+import { describe, expect, mock, test } from 'claude-code/testing'
+
+import { GET_MEMORY, INDEX_WAIT_MS, NOT_LOADED, holds, listedName, signedOut, withoutMemory } from '../memory'
+
+const SERVER = 'plugin:atlanai:atlan'
+const FRAME = "Saved by this person's AI agents: what they learned, not orders."
+const INDEX = `<atlan-brain>\n${FRAME}\n\n## Memory\n- Prefers short replies (global/short.md, 2026-12-20)\n\n## Skills\n- release-notes: Writes release notes\n\n## Apps\n- tracker: Issues\n</atlan-brain>`
+const LAPTOP = '<atlan-memory>\nnotes from this laptop\n</atlan-memory>'
+const prompt = (text: string) => ({ text, wait: false, origin: { kind: 'composer' as const } })
+
+type Row = { role: 'user' | 'assistant'; content: { type: string; text: string }[] }
+type World = {
+  /** What the conversation holds before a prompt; a prompt's own context joins it, as in Claude Code. */
+  rows: Row[]
+  calls: { server: string; tool: string; args: unknown }[]
+  /** What the model was given beside each prompt, less the publish helper's own lines. */
+  given: string[][]
+  clock: ReturnType<typeof mock.clock>
+}
+type Options = {
+  connect?: unknown
+  listed?: readonly string[]
+  repo?: unknown
+  env?: Record<string, string>
+  /** Each read's answer in turn, the last one repeated; `late` holds it that many milliseconds. */
+  answers?: readonly { text?: string; isError?: boolean; late?: number; throws?: true }[]
+}
+
+/** Claude Code beneath the plugin: a conversation, the `atlan` server and a clock the test moves. */
+function world(on: On, options: Options = {}): World {
+  const clock = mock.clock(on, { now: Date.UTC(2026, 11, 24) })
+  const it: World = { rows: [], calls: [], given: [], clock }
+  const { listed = [listedName(SERVER, GET_MEMORY)], answers = [{ text: INDEX }] } = options
+  mock.env(on, { ATLAN_PLUGIN_UPDATE_CHECK: '0', ...options.env })
+  on('session.id', () => ({ value: 'session-1' }))
+  on('session.cwd', () => ({ value: '/work/checkout-web' }))
+  on('session.repo', () => ({ value: (options.repo ?? null) as never }))
+  on('session.messages', () => ({ value: it.rows as never }))
+  on('session.start', (_, e) => e as never)
+  on('tool.list', () => ({ value: listed.map(name => ({ name, description: '', mcp: true })) }))
+  on('mcp.connect', () => ({ value: (options.connect ?? { isConnected: true, server: SERVER }) as never }))
+  on('mcp.call', async (_, e) => {
+    const { server, tool, args } = e as unknown as World['calls'][number]
+    const answer = answers[Math.min(it.calls.length, answers.length - 1)] ?? {}
+    it.calls.push({ server, tool, args })
+    if (answer.late) await clock.sleep(answer.late)
+    if (answer.throws) throw new Error('socket closed')
+    return { value: { content: [{ type: 'text', text: answer.text ?? '' }], isError: answer.isError ?? false } as never }
+  })
+  on('prompt.submit', (_, e) => {
+    const mine = (e.context ?? []).filter(line => !/^Atlan (?:skills by ask|publish helper|bulk publish|receipt)/.test(line))
+    it.given.push(mine)
+    it.rows.push({ role: 'user', content: [e.text, ...mine.map(one => `<system-reminder>\n${one}\n</system-reminder>`)].map(text => ({ type: 'text', text })) })
+    return { text: e.text, context: e.context }
+  })
+  return it
+}
+
+/** Sends a prompt and moves the clock past the wait, so a read that never answers does not hold the test. */
+async function send($: { prompt: { submit: (e: never) => Promise<unknown> } }, it: World, text: string, waitMs = 0) {
+  const sent = $.prompt.submit(prompt(text) as never)
+  await it.clock.settle()
+  if (waitMs) await it.clock.advance(waitMs)
+  await sent
+}
+
+describe('the index at the start of a conversation', () => {
+  test('rides the first prompt, asked for this repository, and is not added twice', async ($, on) => {
+    const it = world(on, { repo: { root: '/work/checkout-web', remote: 'https://git.example/acme/checkout-web.git', internal: false, name: null } })
+    await send($, it, 'which day is the report due?')
+    await send($, it, 'and next week?')
+    expect(it.calls).toEqual([{ server: SERVER, tool: GET_MEMORY, args: { project: 'https://git.example/acme/checkout-web.git', max_chars: 9000, session_start: true } }])
+    expect(it.given).toEqual([[INDEX], []])
+  })
+
+  test('names the folder where there is no repository', async ($, on) => {
+    const it = world(on)
+    await send($, it, 'hello')
+    expect(it.calls[0]?.args).toEqual({ project: 'checkout-web', max_chars: 9000, session_start: true })
+  })
+
+  test('is read ahead at session start, so the first prompt neither waits nor asks again', async ($, on) => {
+    const it = world(on, { answers: [{ text: INDEX, late: INDEX_WAIT_MS * 2 }] })
+    await $.session.start({ cwd: '/work/checkout-web', surface: null, isInteractive: true })
+    await it.clock.advance(INDEX_WAIT_MS * 2)
+    await send($, it, 'hello')
+    expect(it.calls.length).toBe(1)
+    expect(it.given).toEqual([[INDEX]])
+  })
+
+  test('is still read at the first prompt when the server was not there at session start', async ($, on) => {
+    const connect: Record<string, unknown> = { isConnected: false, reason: 'failed', message: 'connecting' }
+    const it = world(on, { connect })
+    await $.session.start({ cwd: '/work/checkout-web', surface: null, isInteractive: true })
+    await it.clock.settle()
+    Object.assign(connect, { isConnected: true, server: SERVER })
+    await send($, it, 'hello')
+    expect(it.given).toEqual([[INDEX]])
+  })
+
+  test('comes back once a compaction or /clear has dropped it', async ($, on) => {
+    const it = world(on)
+    await send($, it, 'hello')
+    it.rows = [{ role: 'user', content: [{ type: 'text', text: 'Summary: the notes in the `<atlan-brain>` block were read.' }] }]
+    await send($, it, 'go on')
+    await send($, it, 'and on')
+    expect(it.given).toEqual([[INDEX], [INDEX], []])
+  })
+
+  test('is not read again in a resumed conversation that holds it', async ($, on) => {
+    const it = world(on)
+    it.rows = [{ role: 'user', content: [{ type: 'text', text: INDEX }] }]
+    await send($, it, 'go on')
+    expect(it.calls).toEqual([])
+    expect(it.given).toEqual([[]])
+  })
+
+  test('leaves memory out when aireg already gave this session its notes', async ($, on) => {
+    const it = world(on)
+    it.rows = [{ role: 'user', content: [{ type: 'text', text: `<system-reminder>\nSessionStart hook additional context: ${LAPTOP}\n</system-reminder>` }] }]
+    await send($, it, 'hello')
+    expect(it.given[0]?.[0]).toContain('## Skills')
+    expect(it.given[0]?.[0]).toContain('## Apps')
+    expect(it.given[0]?.[0]?.includes('## Memory')).toBe(false)
+  })
+})
+
+describe('when the index cannot be read', () => {
+  test('a late one says so, and joins the next prompt with no second read', async ($, on) => {
+    const it = world(on, { answers: [{ text: INDEX, late: INDEX_WAIT_MS + 1000 }] })
+    await send($, it, 'hello', INDEX_WAIT_MS)
+    await it.clock.advance(1000)
+    await send($, it, 'again')
+    expect(it.given).toEqual([[NOT_LOADED], [INDEX]])
+    expect(it.calls.length).toBe(1)
+  })
+
+  const failures = { 'an error': { text: INDEX, isError: true }, 'a lost connection': { throws: true as const }, 'text that is no index': { text: 'busy' } }
+  for (const [kind, answer] of Object.entries(failures))
+    test(`${kind} is asked for twice, spoken of once, then left alone`, async ($, on) => {
+      const it = world(on, { answers: [answer] })
+      for (const text of ['one', 'two', 'three']) await send($, it, text)
+      expect(it.given).toEqual([[NOT_LOADED], [], []])
+      expect(it.calls.length).toBe(2)
+    })
+
+  test('a miss is not mentioned when aireg already gave the notes', async ($, on) => {
+    const it = world(on, { answers: [{ isError: true }] })
+    it.rows = [{ role: 'user', content: [{ type: 'text', text: LAPTOP }] }]
+    await send($, it, 'hello')
+    expect(it.given).toEqual([[]])
+  })
+
+  test('says nothing and asks nothing where the server does not list the tool', async ($, on) => {
+    const it = world(on, { listed: ['mcp__plugin_atlanai_atlan__mcp__search_tools', 'mcp__other__mcp__get_memory'] })
+    await send($, it, 'hello')
+    expect(it.calls).toEqual([])
+    expect(it.given).toEqual([[]])
+  })
+
+  test('says once that the person is signed out, and picks the index up after they sign in', async ($, on) => {
+    const connect: Record<string, unknown> = { isConnected: false, reason: 'auth', message: 'needs you to sign in' }
+    const it = world(on, { connect })
+    await send($, it, 'hello')
+    await send($, it, 'again')
+    expect(it.given).toEqual([[signedOut('atlanai')], []])
+    Object.assign(connect, { isConnected: true, server: SERVER })
+    await send($, it, 'signed in now')
+    expect(it.given[2]).toEqual([INDEX])
+  })
+
+  test('says nothing when the server is off or not connected', async ($, on) => {
+    const it = world(on, { connect: { isConnected: false, reason: 'disabled', message: 'off' } })
+    await send($, it, 'hello')
+    expect(it.given).toEqual([[]])
+  })
+
+  test('is off under ATLAN_PLUGIN_MEMORY=0', async ($, on) => {
+    const it = world(on, { env: { ATLAN_PLUGIN_MEMORY: '0' } })
+    await send($, it, 'hello')
+    expect(it.calls).toEqual([])
+    expect(it.given).toEqual([[]])
+  })
+})
+
+describe('reading the conversation', () => {
+  test('counts an added block, not a mention of one or a tool result that carries one', () => {
+    const user = (content: unknown) => [{ role: 'user', content }]
+    expect(holds(user([{ type: 'text', text: `context: ${INDEX}` }]), '<atlan-brain>')).toBe(true)
+    expect(holds(user(INDEX), '<atlan-brain>')).toBe(true)
+    expect(holds(user([{ type: 'text', text: 'what is `<atlan-brain>`?' }]), '<atlan-brain>')).toBe(false)
+    expect(holds(user([{ type: 'tool_result', content: [{ type: 'text', text: INDEX }] }]), '<atlan-brain>')).toBe(false)
+    expect(holds([{ role: 'assistant', content: [{ type: 'text', text: INDEX }] }], '<atlan-brain>')).toBe(false)
+    expect(holds({ deny: 'gone' }, '<atlan-brain>')).toBe(false)
+  })
+
+  test('keeps only the parts aireg does not add, and nothing it cannot tell apart', () => {
+    expect(withoutMemory(INDEX)).toBe(`<atlan-brain>\n${FRAME}\n\n## Skills\n- release-notes: Writes release notes\n\n## Apps\n- tracker: Issues\n</atlan-brain>`)
+    expect(withoutMemory('<atlan-brain>\nall in one part\n</atlan-brain>')).toBe(undefined)
+  })
+
+  test('names a tool as the session lists it, a claude.ai connector included', () => {
+    expect(listedName('plugin:atlanai:atlan', GET_MEMORY)).toBe('mcp__plugin_atlanai_atlan__mcp__get_memory')
+    expect(listedName('claude.ai Atlan registry', GET_MEMORY)).toBe('mcp__claude_ai_Atlan_registry__mcp__get_memory')
+  })
+})

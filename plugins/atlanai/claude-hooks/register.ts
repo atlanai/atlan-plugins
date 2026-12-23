@@ -8,6 +8,8 @@
 // public manifest on main, LATEST_URL), and an offer to draft feedback for Atlan after a failed
 // Atlan call or, one turn in fifty, after Atlan work. Feedback is never sent by a hook.
 //
+// memory.ts puts the index of the person's shared memory beside a conversation's first prompt.
+//
 // Every hook here fails open: a bug passes the call on as the model wrote it, and the skill app
 // refuses `files_from` by name, saying to send `files`. So a fault costs speed, never a publish.
 //
@@ -33,6 +35,7 @@ import {
   updateNotice,
   versionOf,
 } from './notices'
+import { indexFor, newMemory, readAhead } from './memory'
 import { LATEST_URL, VERSION } from './release'
 import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, noteSkillTool, noteSlashCommand, runnerOf, track, trackRefusal, type Config } from './telemetry'
 import { TELEMETRY } from './telemetry-config'
@@ -475,8 +478,10 @@ export const register: Register = on => {
   let isUpdateTold = false
   const offered = new Set<string>()
   const usedAtlan = new Set<string>()
+  const memory = newMemory()
 
   on('session.start', async ($, e, next) => {
+    void readAhead($, memory).catch(() => undefined)
     latest ??= checkLatest($).catch(() => undefined)
     track($, telemetry, 'install_active', { surface: e.surface ?? 'none', interactive: e.isInteractive })
     return next(e)
@@ -529,6 +534,8 @@ export const register: Register = on => {
       notes.push(FEEDBACK_SAMPLED)
       track($, telemetry, 'feedback_offered', { trigger: 'sampled' })
     }
+    const index = await indexFor($, memory).catch(() => undefined)
+    if (index) notes.push(index)
     return notes.length > 0 ? next({ ...e, context: [...(e.context ?? []), ...notes] }) : next(e)
   }).catch(($, e, next) => next(e))
 

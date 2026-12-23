@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The atlanai publish helper as a command hook, for Codex and Cursor. Standard library only.
 
-    python3 publish_hook.py session-start --host codex|cursor
+    python3 publish_hook.py session-start --host codex|cursor|copilot
     python3 publish_hook.py pre --host codex|cursor    # before a tool call: expand files_from
     python3 publish_hook.py post --host codex|cursor   # after one: note a lost or blocked publish
     python3 publish_hook.py mcp-guard --host cursor    # before Cursor sends an MCP call: check its server
@@ -11,7 +11,9 @@ on stdout, or nothing. It is claude-hooks/register.ts for the harnesses that run
 
 - session-start adds the line atlan-author-skills' publish.md waits for before it sends files_from,
   and, when main's manifest names a later release than this install, one line saying how to update
-  (one read of that public file, at most 2 seconds; ATLAN_PLUGIN_UPDATE_CHECK=0 turns it off);
+  (one read of that public file, at most 2 seconds; ATLAN_PLUGIN_UPDATE_CHECK=0 turns it off), and one
+  line saying which tool returns the person's saved notes (ATLAN_PLUGIN_MEMORY=0 turns it off), the
+  only line Copilot gets;
 - pre, on the Atlan gateway's call_tool or call_write_tool naming extension__skill__create, and on
   no other server's tool of a like name, reads each `files_from` folder
   in the working tree, checks it with check_bundle.py's rules and sends its files inline with each
@@ -48,6 +50,13 @@ CAPABILITY = "Atlan publish helper is on: extension__skill__create accepts files
 BULK_CAPABILITY = "Atlan bulk publish helper is on: registry__create_artifacts accepts items_from with items: []."
 RECEIPT_CAPABILITY = "Atlan receipt helper is on: publication calls accept receipt_dir; released readbacks are saved without model copying."
 LOCAL_CAPABILITY = "Atlan local publish hooks are installed. Confirm support with one guarded empty-items batch; an explicit invalid_arguments refusal means use native arguments without local helper fields."
+# Codex, Cursor and Copilot hooks cannot call the signed-in server, so this one fact names the tool and the model calls it.
+# It must stay true where the server does not list the tool yet, and state facts: a hook's orders read as an injection.
+GET_MEMORY = "mcp__get_memory"
+MEMORY_LINE = (
+    "Atlan keeps private notes that this person's AI agents share: preferences, past decisions, team and project facts. This "
+    f"line does not hold them: `{GET_MEMORY}` returns them, where the `atlan` server lists it, and its `project` takes this "
+    "repository's address or folder name.")
 # A shared output's one-call tool: its inline `file.content` is checked for credentials before it
 # leaves. The agent app serves it; a gateway that predates the move serves the same tool, with the
 # same arguments, under Atlan Trident's prefix, so the check holds it under either name.
@@ -120,6 +129,11 @@ def update_notice(host: str, fetch=None) -> str | None:
                 f"the user in one line that they can update it with {UPDATE_STEP[host]}. Say it once.")
     except Exception:  # noqa: BLE001 - the check is a courtesy: any fault says nothing
         return None
+
+
+def memory_line() -> list[str]:
+    """The one line about the person's saved notes, unless they turned it off."""
+    return [] if os.environ.get("ATLAN_PLUGIN_MEMORY", "").strip().lower() in ("0", "false") else [MEMORY_LINE]
 
 
 def load_checker():
@@ -595,6 +609,8 @@ def copilot_answer(result, entry):
 def answer(entry: str, host: str, event: dict):
     """The JSON the harness reads, or None for no output."""
     if host == 'copilot':
+        if entry == 'session-start':
+            return {'additionalContext': line} if (line := '\n'.join(memory_line())) else None
         normalized = {**copilot_event(event), '_host': 'copilot'}
         if entry == 'post' and isinstance(normalized.get('tool_input'), dict):
             args = args_of(normalized['tool_input'].get('arguments'))
@@ -611,9 +627,7 @@ def answer(entry: str, host: str, event: dict):
     codex = host == "codex"
     if entry == "session-start":
         notice = update_notice(host)
-        context = LOCAL_CAPABILITY
-        if notice is not None:
-            context += f"\n{notice}"
+        context = "\n".join([LOCAL_CAPABILITY, *memory_line(), *([notice] if notice is not None else [])])
         return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}} if codex else {"additional_context": context}
     if entry == "mcp-guard":
         refusal = guard(event) if not codex else None

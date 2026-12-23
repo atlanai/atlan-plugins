@@ -388,7 +388,7 @@ def lint_command_hooks(root: Path) -> list[str]:
     if copilot.is_file():
         document = json.loads(copilot.read_text(encoding="utf-8"))
         expected = {}
-        for event, entry in (("preToolUse", "pre"), ("postToolUse", "post")):
+        for event, entry in (("sessionStart", "session-start"), ("preToolUse", "pre"), ("postToolUse", "post")):
             expected[event] = [{"type": "command",
                 "bash": 'python3 "${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py" ' + entry + ' --host copilot',
                 "powershell": 'python3 "$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py" ' + entry + ' --host copilot',
