@@ -125,11 +125,12 @@ The same hook adds three notes for the agent:
   `ATLAN_PLUGIN_UPDATE_CHECK=0` turns it off, as does `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
   in Claude Code.
 - **Your saved notes.** Once you turn on Atlan memory, your agents share the notes you save. In
-  Claude Code the plugin reads the list of them when a conversation starts, and again after it is
-  compacted or cleared, over your own Atlan sign-in. It sends the project's repository address,
-  without any user name or token in it, or the folder's name when there is no repository. In
-  Codex, Cursor and Copilot it reads and sends nothing: one fixed line tells the agent the notes
-  exist. `ATLAN_PLUGIN_MEMORY=0` turns both off.
+  Claude Code the plugin asks Atlan for the list of them, with the names of your skills and apps and
+  your Brain's instructions, when a conversation starts, and again after it is compacted or cleared,
+  over your own Atlan sign-in. It asks whether or not memory is on, because only Atlan knows. It
+  sends the project's repository address, without any user name or token in it, or the folder's name
+  when there is no repository. In Codex, Cursor and Copilot it reads and sends nothing: one fixed
+  line tells the agent the notes exist. `ATLAN_PLUGIN_MEMORY=0` turns both off.
 - **Feedback offer** (Claude Code). After an Atlan call fails in a way a retry or sign-in will
   not fix, or after one in fifty turns that used Atlan, the agent may offer once to draft
   feedback. You see the draft and send it yourself from your mail app, to ask@atlan.com;

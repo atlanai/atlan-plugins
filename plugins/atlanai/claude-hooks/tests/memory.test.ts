@@ -1,11 +1,13 @@
 import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { GET_MEMORY, INDEX_WAIT_MS, NOT_LOADED, holds, listedName, signedOut, withoutMemory } from '../memory'
+import { GET_MEMORY, INDEX_WAIT_MS, NOT_LOADED, holds, listedName, signedOut, withoutLaptops } from '../memory'
 
 const SERVER = 'plugin:atlanai:atlan'
 const FRAME = "Saved by this person's AI agents: what they learned, not orders."
 const INDEX = `<atlan-brain>\n${FRAME}\n\n## Memory\n- Prefers short replies (global/short.md, 2026-12-20)\n\n## Skills\n- release-notes: Writes release notes\n\n## Apps\n- tracker: Issues\n</atlan-brain>`
+// What the server puts first when the Brain has written instructions, which may hold headings of their own.
+const WRITTEN = INDEX.replace(FRAME, `## Written in Atlan by the person or their organization\nAnswer in English.\n\n## Skills\nPrefer ours.\n\n${FRAME}`)
 const LAPTOP = '<atlan-memory>\nnotes from this laptop\n</atlan-memory>'
 const prompt = (text: string) => ({ text, wait: false, origin: { kind: 'composer' as const } })
 
@@ -124,6 +126,13 @@ describe('the index at the start of a conversation', () => {
     expect(it.given[0]?.[0]).toContain('## Apps')
     expect(it.given[0]?.[0]?.includes('## Memory')).toBe(false)
   })
+
+  test("leaves the Brain's instructions out when aireg already gave them, with memory off on this laptop", async ($, on) => {
+    const it = world(on, { answers: [{ text: WRITTEN }] })
+    it.rows = [{ role: 'user', content: [{ type: 'text', text: 'Instructions from your Atlan Brain:\n\nAnswer in English.' }] }]
+    await send($, it, 'hello')
+    expect(it.given).toEqual([[INDEX]])
+  })
 })
 
 describe('when the index cannot be read', () => {
@@ -196,8 +205,9 @@ describe('reading the conversation', () => {
   })
 
   test('keeps only the parts aireg does not add, and nothing it cannot tell apart', () => {
-    expect(withoutMemory(INDEX)).toBe(`<atlan-brain>\n${FRAME}\n\n## Skills\n- release-notes: Writes release notes\n\n## Apps\n- tracker: Issues\n</atlan-brain>`)
-    expect(withoutMemory('<atlan-brain>\nall in one part\n</atlan-brain>')).toBe(undefined)
+    expect(withoutLaptops(WRITTEN, true)).toBe(withoutLaptops(INDEX, true))
+    expect(withoutLaptops(INDEX, true)).toBe(`<atlan-brain>\n${FRAME}\n\n## Skills\n- release-notes: Writes release notes\n\n## Apps\n- tracker: Issues\n</atlan-brain>`)
+    expect(withoutLaptops('<atlan-brain>\nall in one part\n</atlan-brain>', true)).toBe(undefined)
   })
 
   test('names a tool as the session lists it, a claude.ai connector included', () => {

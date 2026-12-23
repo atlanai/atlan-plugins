@@ -20,9 +20,9 @@ const INDEX_CHARS = 9000
 /** Reads that may fail before the session stops asking. */
 const MAX_FAILURES = 2
 const INDEX_OPEN = '<atlan-brain>'
-const INDEX_CLOSE = '</atlan-brain>'
-/** How `aireg brain hook` opens the notes it adds from this laptop's own copy. */
+/** How `aireg brain hook` opens the notes, and the Brain's instructions, it adds from this laptop's own copy. */
 const LAPTOP_OPEN = '<atlan-memory>'
+const LAPTOP_WRITTEN = 'Instructions from your Atlan Brain:'
 
 /** Facts, never orders: a hook's text that commands reads as an injection. Each is said once a session. */
 export const signedOut = (plugin: string) =>
@@ -47,11 +47,16 @@ function once(memory: Memory, line: string): string | undefined {
 /** A server's tool as the session lists it: `plugin:atlanai:atlan` is `mcp__plugin_atlanai_atlan__…`. */
 export const listedName = (server: string, tool: string) => `mcp__${server.replace(/[^A-Za-z0-9_-]/g, '_')}__${tool}`
 
-/** The index less its memory, for a session aireg gave the notes: only the parts it does not add. */
-export function withoutMemory(text: string): string | undefined {
-  const [frame = '', ...sections] = text.replace(INDEX_CLOSE, '').split(/^(?=## )/m)
-  const kept = sections.filter(section => /^## (?:Skills|Apps)\s*$/m.test(section))
-  return kept.length > 0 ? `${frame}${kept.join('')}`.trimEnd() + `\n${INDEX_CLOSE}` : undefined
+/**
+ * The index less what aireg gave the session: the Brain's instructions, and its memory when `isMemoryTold`.
+ * The last heading of a name is the index's own: only the instructions, which come first, can repeat one.
+ */
+export function withoutLaptops(text: string, isMemoryTold: boolean): string | undefined {
+  const from = text.lastIndexOf(isMemoryTold ? '\n## Skills\n' : '\n## Memory\n')
+  const memory = text.lastIndexOf('\n## Memory\n')
+  if (from < 0 || memory < 0) return isMemoryTold ? undefined : text
+  const notice = text.slice(0, memory).trimEnd().split('\n').pop()
+  return `${INDEX_OPEN}\n${notice}\n${text.slice(from)}`
 }
 
 /**
@@ -116,7 +121,7 @@ export async function indexFor($: Dollar, memory: Memory): Promise<string | unde
   memory.hasWaited = true
   if (!loaded) return miss(NOT_LOADED)
   memory.load = undefined
-  if (loaded.state === 'ready') return isLaptopTold ? withoutMemory(loaded.text) : loaded.text
+  if (loaded.state === 'ready') return isLaptopTold || holds(rows, LAPTOP_WRITTEN) ? withoutLaptops(loaded.text, isLaptopTold) : loaded.text
   if (loaded.state === 'none') return undefined
   if (loaded.state === 'signed-out') return miss(signedOut($.plugin.name))
   memory.failures += 1
