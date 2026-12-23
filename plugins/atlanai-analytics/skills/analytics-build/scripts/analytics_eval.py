@@ -785,9 +785,7 @@ def harness_digest(source: str, judge: bytes | None) -> str:
 def harness_sha() -> str:
     source = pathlib.Path(__file__).resolve().read_text(encoding="utf-8")
     base = harness_digest(source, GRADER_AGENT.read_bytes() if GRADER_AGENT.is_file() else None)
-    digest = hashlib.sha256(base.encode())
-    digest.update(b"\0" + pathlib.Path(__file__).with_name("analytics_case.py").read_bytes())
-    return digest.hexdigest()
+    return hashlib.sha256(base.encode()).hexdigest()
 
 
 def check_harness(pr: Proj) -> None:

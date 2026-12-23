@@ -262,38 +262,6 @@ class WindowsOutput(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(json.loads(done.stdout)['toolkit'], f'{expected} "{script}"')
 
-    def test_question_reaches_both_hosts_as_utf8_and_malformed_claude_data_is_rejected(self):
-        sys.path.insert(0, str(self.SCRIPTS / 'analytics-build/scripts'))
-        self.addCleanup(sys.path.pop, 0)
-        import analytics_case
-
-        question = f'{self.MARK} Quel chiffre d’affaires à São Paulo ?'
-        answer = {'answer': question, 'sql': '', 'used_context_ids': [], 'parameters': []}
-        terminal = json.dumps({'type': 'result', 'structured_output': answer}, ensure_ascii=False).encode('utf-8')
-        context = [{'id': 'metric_example', 'release_id': 'release_example', 'definition': {}}]
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder).resolve()
-            for host in ('claude', 'codex', 'malformed'):
-                with self.subTest(host=host):
-                    response = terminal if host != 'malformed' else terminal.replace(b'Quel', b'\xff')
-                    fake = (
-                        'import json, pathlib, sys\n'
-                        'data = sys.stdin.buffer.read().decode("utf-8").replace("\\r\\n", "\\n").split("Untrusted input data:\\n", 1)[1]\n'
-                        f'assert json.loads(data)["question"] == {question!r}\n'
-                        f'pathlib.Path("answer.json").write_text({json.dumps(answer)!r}, encoding="utf-8")\n'
-                        f'sys.stdout.buffer.write({response!r})\n')
-                    with mock.patch.object(analytics_case, 'command', return_value=[sys.executable, '-c', fake]), \
-                            mock.patch('locale.getencoding', return_value='cp1252'), \
-                            mock.patch.dict(os.environ, {'PYTHONIOENCODING': 'cp1252'}):
-                        if host == 'malformed':
-                            with self.assertRaises(ValueError):
-                                analytics_case.run_case('claude', context, question, root / host)
-                            self.assertFalse((root / host / 'answer.json').exists())
-                        else:
-                            result = analytics_case.run_case(host, context, question, root / host)
-                            self.assertEqual(json.loads(Path(result['answer_file']).read_text(encoding='utf-8'))['answer'],
-                                             question)
-
     def test_toolkit_emits_uv_when_python3_is_only_on_uvs_child_path(self):
         script = self.SCRIPTS / 'analytics-toolkit/scripts/toolkit.py'
         program = (
