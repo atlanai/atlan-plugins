@@ -33,12 +33,12 @@ Do not create a second authoring path because an executor is unavailable.
 
 Reuse the existing survey, scope, business focus and interview answers. Prepare one engine
 run under this setup run. Advance through its maintained gates for the complete selected
-collection. At X3, continue without an extra user decision: a demo selected its sources,
+collection. At X3 the person's earlier choice covers the step: a demo selected its sources,
 and own data chose its use cases in step 3. Author all scoped
 cards using the returned instructions and continue through the remaining gates. Gate answers
 are the assistant's work, not customer choices. After each gate, show what that step
-produced with `PROJECT visual next`; the side page shows what it has made. Do not stop for a single-card preview or request permission to
-generate the remaining already-selected context.
+produced with `PROJECT visual next`; the side page shows what it has made. The context the person selected is covered by that
+selection, so generate all of it and show no single-card preview first.
 
 After completion, export into a fresh `engine-export/` and install the unchanged metric,
 query, link, source-receipt and publication-hold files into this run's context as the engine

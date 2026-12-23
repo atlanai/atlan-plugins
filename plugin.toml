@@ -146,7 +146,7 @@ select Analytics Agent Setup. No arguments are needed.
    Only after you approve, `uv` fetches missing packages from PyPI and GitHub, checks the pinned
    versions and hashes, caches them on this computer and verifies they load offline.
    Setup remembers which tools worked. After a plugin update, the first use of each tool you
-   approved fetches the version the update pins, from the same sources, without asking again. If
+   approved fetches the version the update pins, from the same sources, under that same approval. If
    that download fails, your work is unchanged and the next use tries again. Run setup again to
    add a source or repair the cache.
 
@@ -282,9 +282,10 @@ This plugin has no hooks and ships no executable binaries.
   question, its identifier, tags and a hash of its trusted SQL. The trusted SQL stays local.
   Saving an accuracy check also sends scores for the runs shown, including any retests and, for checks run with version 1.2.5 onward, the structured answers,
   their SQL and the identifiers of the definitions they cite. It never sends credentials or connection settings to Atlan.
-- **Starts:** a progress page served on `127.0.0.1` for this machine only, opened in your browser;
-  and, when you check accuracy, helper agents in your own Claude Code or Codex session to answer
-  each test question fresh.
+- **Starts:** a progress page served on `127.0.0.1` for this machine only, shown in the app or
+  your browser; and, where the app has them, helper agents in your own Claude Code or Codex
+  session: a build can use them to read sources and write the metrics, and an accuracy check uses
+  them to answer each test question fresh. The chat says so before the first one starts.
 - **To stop** end the skill or decline its next command. Deleting `.atlan-analytics/` removes
   project runs, settings and tests. The package setup summary, outside folders and shared `uv` cache
   are separate. Unset the listed credentials to stop access through those variables.

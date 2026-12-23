@@ -1322,9 +1322,9 @@ class ScopeTest(unittest.TestCase):
     def test_the_run_question_reads_right_for_one_question(self) -> None:
         one, many = check.run_ask(1), check.run_ask(3)
         self.assertEqual(one["question"], "Test your agent on this question?")
-        self.assertEqual(one["options"][0]["description"], "I test it with metrics and with column names only.")
+        self.assertEqual(one["options"][0]["description"], "I test it with helper agents in this chat, with metrics and with column names only.")
         self.assertEqual(many["question"], "Test your agent on these 3 questions?")
-        self.assertEqual(many["options"][0]["description"], "I test all 3, with metrics and with column names only.")
+        self.assertEqual(many["options"][0]["description"], "I test all 3 with helper agents in this chat, with metrics and with column names only.")
         self.assertNotIn("1 questions", json.dumps(one))
 
     def test_the_report_gives_the_misses_and_the_comparison_on_their_own(self) -> None:

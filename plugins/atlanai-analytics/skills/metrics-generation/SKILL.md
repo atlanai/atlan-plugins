@@ -39,8 +39,8 @@ plugin when the dispatcher reports missing module files.
 - **A person called it**: ask only for what the operation cannot proceed without, once: the
   source for `generate` ("Which dashboard, file or past queries should I build from?"), the
   metric for `edit` ("Which metric should I change?"), the destination for `save` ("Keep these
-  on this machine, or save them to Atlan Trident?"). Then show the definition and its check status
-  and stop.
+  on this machine, or save them to Atlan Trident?"). Before a helper agent starts, say so in one
+  chat line. Then show the definition and its check status and stop.
 
 For generation without a survey, run `source-survey` `inventory` within the selected scope.
 Never probe connections to prepare a local preview or decide where to save.

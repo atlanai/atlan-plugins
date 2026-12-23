@@ -33,7 +33,7 @@
     "next": {
      "kind": "command",
      "run": "metrics step --model <your model id>",
-     "say": "Build the metrics one engine step at a time: each metrics step returns the step to answer, as its instructions say, or the export when the run completes. The source choice authorizes the whole local build: ask nothing until the checks have run."
+     "say": "Build the metrics one engine step at a time: each metrics step returns the step to answer, as its instructions say, or the export when the run completes. The person's source choice covers the whole local build, through the checks."
     }
    },
    {
@@ -225,7 +225,8 @@
    },
    "text": [
     "{free_text}",
-    "Your agent answers from metrics. A metric is one number {sample.facts.firm} cares about, with one definition, so the same question gets the same number."
+    "Your agent answers from metrics. A metric is one number {sample.facts.firm} cares about, with one definition, so the same question gets the same number.",
+    "The build can start helper agents in this chat. A page on this machine shows progress."
    ],
    "question": "What should I build your agent from?",
    "options": [

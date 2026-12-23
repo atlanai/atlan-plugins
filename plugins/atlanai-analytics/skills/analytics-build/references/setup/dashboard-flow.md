@@ -83,7 +83,8 @@ about.
    it in the same turn with `PROJECT wait-task`, as that module says: a turn that ends here takes
    the task list with it. Say the person is signed in only when the wait returns `signed_in`,
    with its `say` line.
-3. **Fetch what can be picked.** A background helper fetches the link or reads the file and
+3. **Fetch what can be picked.** Where no question in this chat has named helper agents yet, say
+   so in one line first, as [the conventions](../conventions.md) say. A background helper fetches the link or reads the file and
    returns names and counts only: for a **workspace link**, its reports with their page and
    measure counts; for a **report link or file**, its pages with their tile counts. For a
    Power BI report link, step 2's command already fetched it. The sign-in was said when it

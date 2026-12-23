@@ -80,8 +80,9 @@ show them: do exactly that, where the host keeps a task list. In a toolkit job's
    more](references/run.md#ask-for-more).
 
 When the person asks what will happen before anything runs, answer in a few plain sentences,
-naming only their decisions: which questions, whether to run them, whether to find the fix behind a
-miss, and only after the score, whether to save it.
+naming their decisions: which questions, whether to run them, whether to find the fix behind a
+miss, and only after the score, whether to save it. Say too that helper agents in this chat answer
+the questions.
 
 ## A new check is a new check
 

@@ -282,8 +282,8 @@ def apply_move(job, ev, pos):
                 edits.append((n, m['metric']))
     if not edits:
         return {'kind': 'skill', 'run': 'accuracy-check',
-                'say': 'every picked fix is applied: test the same questions again (Test again), and ask nothing until '
-                       'its score'}
+                'say': 'every picked fix is applied: test the same questions again (Test again), and show its score '
+                       'before the next question'}
     n, metric = edits[0]
     left = len({k for k, _ in edits}) - 1
     # The fix is read from fixes.json by the toolkit: the model wrote each request file by hand from it (validation

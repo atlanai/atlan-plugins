@@ -36,7 +36,7 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
 How every Analytics Agent skill speaks to the person:
 
 - Ask the next question; never announce it ("Next I'm asking what to build your agent from").
-- Speak at cards, not between steps. Your own words appear only in a card's one declared sentence and, when the host asks what you're doing, one line: what's done and what's next, in the firm's terms. Between steps say nothing about the work: no file, folder, repair, re-check, route, engine, gate, helper, batch, compiler, subagent, prompt, card, judge or verdict, no note to yourself about a command's output, and never that you'll carry on. Exceptions are an aside's answer and the consent questions below.
+- Speak at cards, not between steps. Your own words appear only in a card's one declared sentence and, when the host asks what you're doing, one line: what's done and what's next, in the firm's terms. Between steps say nothing about the work: no file, folder, repair, re-check, route, engine, gate, helper, batch, compiler, subagent, prompt, card, judge or verdict, no note to yourself about a command's output, and never that you'll carry on. Exceptions are an aside's answer, the one line that says helper agents are starting where no card said so, and the consent questions below.
 - Before new connections, sign-in or sharing, follow the relevant skill's consent rules even
   between cards. Show the destination, audience and data in the approval question itself.
   If the card omits required details, ask directly. Wait for an explicit reply before continuing.

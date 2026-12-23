@@ -99,7 +99,7 @@ A successful local check remembers which tools worked. It does not verify source
   any listed system requirements (PostgreSQL needs libpq). Ask once to download and cache
   the required packages from the plan's source and verify their pinned versions and hashes.
   In that same question say that after a plugin update these tools move to the versions it
-  pins, from the same source, without asking again. Include any `python_download` in
+  pins, from the same source, under this same approval. Include any `python_download` in
   that same question. If neither launch form worked because Python is missing, use that same
   question for Python 3.13, from the builds uv uses, on GitHub, about 17 to 30 MB, and any
   missing packages from PyPI and GitHub.

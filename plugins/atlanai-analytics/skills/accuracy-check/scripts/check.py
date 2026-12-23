@@ -188,7 +188,8 @@ def cmd_start(a) -> dict:
         out["ask"] = {
             "question": f"Use the {n} questions {team} already ask, or write new ones?",
             "text": (f"I test your agent on {n} questions {team} already ask, each with a known answer. Each is answered "
-                     "with metrics, and again with column names only."),
+                     "with metrics, and again with column names only. Helper agents in this chat write any new "
+                     "questions and answer each one."),
             "options": [{"label": f"Use the {n} existing questions",
                          "description": "Each with its known answer. I test them straight away."},
                         {"label": f"Write {a.questions} new questions",
@@ -212,8 +213,8 @@ def cmd_start(a) -> dict:
         "question": "Which questions should I test your agent with?",
         "text": ("I test your agent on questions with known answers. "
                  f"This folder has {len(found)} set{'s' if len(found) != 1 else ''}: {names}.\n"
-                 "Each question is answered in a fresh chat with metrics, "
-                 "and in a second with column names only. I compare both answers with the known one. "
+                 "A helper agent in this chat answers each question fresh with metrics, "
+                 "and a second with column names only. I compare both answers with the known one. "
                  "Which questions should I test your agent with?"),
         "options": [{"label": f"{s['name']} ({q(s['questions'])})",
                      "description": "Written earlier from what your team already asks, each with its known answer."
@@ -703,8 +704,8 @@ def run_ask(n: int, text: str = "") -> dict:
     one = n == 1
     return {**({"text": text} if text else {}), "question": "Test your agent on this question?" if one else f"Test your agent on these {n} questions?",
             "options": [{"label": "Test it (Recommended)" if one else "Test them (Recommended)",
-                         "description": "I test it with metrics and with column names only." if one else
-                         f"I test all {n}, with metrics and with column names only."},
+                         "description": "I test it with helper agents in this chat, with metrics and with column names only." if one else
+                         f"I test all {n} with helper agents in this chat, with metrics and with column names only."},
                         {"label": "Edit the question" if one else "Edit questions",
                          "description": "Reword it before testing." if one else
                          "Reword a question or leave some out before testing."},
