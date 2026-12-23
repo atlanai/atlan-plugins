@@ -31,7 +31,7 @@ def configure_metrics(folder, sources):
     if history:
         project(run_dir, 'history')
     req = jobs_dir(folder) / f"{job['name']}-engine-request.json"
-    req.write_text(json.dumps({'sources': 'all' if history else 'dashboard', 'bi': job.get('bi')}))
+    req.write_text(json.dumps({'sources': 'all' if history else 'dashboard', 'bi': job.get('bi')}), encoding='utf-8')
     cfg = project(run_dir, 'engine-config', req)
     job['engine_run'] = cfg.get('engine_run')
     job['engine_config'] = cfg.get('config')
@@ -142,10 +142,10 @@ def install_export(run_dir, export):
         return list(EXPORTED)
     held = [n for n in CANDIDATES if (context / n).is_file()]
     checks = context / 'candidate-checks.json'
-    if checks.is_file() and json.loads(checks.read_text() or '{}'):
+    if checks.is_file() and json.loads(checks.read_text(encoding='utf-8') or '{}'):
         held.append('candidate-checks.json')
     run_state = run_dir / 'run.json'
-    if run_state.is_file() and (json.loads(run_state.read_text()) or {}).get('publication'):
+    if run_state.is_file() and (json.loads(run_state.read_text(encoding='utf-8')) or {}).get('publication'):
         held.append('a save to Atlan Trident')
     if held:
         raise FlowError(f'The context already holds an earlier build ({", ".join(held)}), so this export was not installed '
@@ -172,7 +172,7 @@ def edit(run_dir, request, folder=None, evals=None, misses=None, fix=None, toolk
         code, result = _edit_fix(run_dir, folder, evals, fix)
     else:
         try:
-            asked = json.loads(Path(request).read_text())
+            asked = json.loads(Path(request).read_text(encoding='utf-8'))
         except (OSError, ValueError, TypeError) as exc:
             code, result = _blocked(exc, folder, evals)
         else:
@@ -185,7 +185,7 @@ def fix_requests(ev, n):
     """Fix n of <ev>/fixes.json as `metrics edit` requests, one per metric it changes, with the misses it is for:
     [(request, misses)]."""
     try:
-        fixes = json.loads((Path(ev) / 'fixes.json').read_text())
+        fixes = json.loads((Path(ev) / 'fixes.json').read_text(encoding='utf-8'))
     except (OSError, ValueError) as exc:
         raise ProjectError(f'No fixes to apply in {Path(ev) / "fixes.json"}: write them with ACC fixes first.') from exc
     fixes = fixes if isinstance(fixes, list) else []
@@ -299,7 +299,7 @@ def missed_words(ev, misses):
     """The edit card's before and after for a fix of a check: each missed question with its known answer and the
     agent's last answer, and the after "on the next test". A fix's card showed the metric's total before and after,
     unchanged, for a miss the total never showed (audit #6, 2026-12-03)."""
-    spec = json.loads((ev / 'work' / 'spec.json').read_text()) if (ev / 'work' / 'spec.json').is_file() else {}
+    spec = json.loads((ev / 'work' / 'spec.json').read_text(encoding='utf-8')) if (ev / 'work' / 'spec.json').is_file() else {}
     number = {str(r.get('id')): (n, r.get('question') or '') for n, r in enumerate(spec.get('records') or [], 1)}
     runs = sorted((d for d in (ev / 'hillclimb').glob('*') if d.name != 'raw' and (d / 'answers').is_dir()),
                   key=lambda d: d.stat().st_mtime)
@@ -307,10 +307,10 @@ def missed_words(ev, misses):
     for case in misses:
         n, question = number.get(case, (case, ''))
         gold = ev / 'eval' / 'gold' / f'{case}.json'
-        rows = (json.loads(gold.read_text()) or {}).get('rows') if gold.is_file() else None
+        rows = (json.loads(gold.read_text(encoding='utf-8')) or {}).get('rows') if gold.is_file() else None
         known = ', '.join(_cell(x) for x in rows[0]) if rows and isinstance(rows[0], list) else 'not recorded'
         said = runs[-1] / 'answers' / f'{case}_rep0.json' if runs else None
-        got = str((json.loads(said.read_text()) or {}).get('answer') or '').strip() if said and said.is_file() else ''
+        got = str((json.loads(said.read_text(encoding='utf-8')) or {}).get('answer') or '').strip() if said and said.is_file() else ''
         said = clipped(got) or 'nothing'
         lines.append(f'Question {n}' + (f', "{question}"' if question else '') + f': known answer {known}; your agent '
                      f'answered {said}' + ('' if said.endswith('…') else '.'))
@@ -343,7 +343,7 @@ def check_fixes(run_dir, fixes, card):
     dimension the metric does not declare). `ACC fixes` makes the same check when it writes them, so this one is the
     backstop for fixes written by hand."""
     try:
-        listed = json.loads(Path(fixes).read_text())
+        listed = json.loads(Path(fixes).read_text(encoding='utf-8'))
     except (OSError, ValueError, TypeError):
         return   # no fixes file beside the card: `metrics edit` still checks each change before it keeps it
     problem = mine.fix_problem(listed if isinstance(listed, list) else [], *_context(Project(layout.follow(run_dir))))
@@ -448,7 +448,7 @@ def fix_in_place(run_dir, name, changes):
     context = Path(run_dir or '') / 'context'
     for kind, file in (('metric', 'metrics.json'), ('sql_query', 'queries.json')):
         try:
-            bodies = json.loads((context / file).read_text())
+            bodies = json.loads((context / file).read_text(encoding='utf-8'))
         except (OSError, ValueError):
             continue
         body = next((b for b in bodies if isinstance(b, dict) and name in (b.get('name'), b.get('display_name'))), None)
@@ -569,7 +569,7 @@ def _keep(path, value):
     # Beside the run under .atlan-analytics/, outside the run's guarded store on purpose.
     path = ordinary(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=1))
+    path.write_text(json.dumps(value, indent=1), encoding='utf-8')
 
 def _apply_card(card, changes):
     """Carry definition-field changes onto an engine card, which names a few fields differently."""

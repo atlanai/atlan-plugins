@@ -1,0 +1,10 @@
+{
+  "exit_code": 0,
+  "stderr": "",
+  "stdout": {
+    "reason": "Analytics Agent could not start its locked tools. Check that uv can find Python 3.11 or 3.12, then retry.",
+    "status": "refused",
+    "toolkit": "python3 \"<REPO>/plugins/atlanai-analytics/skills/analytics-toolkit/scripts/toolkit.py\""
+  },
+  "stdout_is_one_json_value": true
+}

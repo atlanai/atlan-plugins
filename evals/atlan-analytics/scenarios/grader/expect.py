@@ -57,8 +57,8 @@ def fill(text, ctx):
 def shipped(spec: dict, plugins: Path) -> dict:
     """The skill's flow, its samples in picker order, and the scenario's sample."""
     skill = plugins / 'atlanai-analytics' / 'skills' / spec['skill']
-    flow = json.loads((skill / 'flow.json').read_text())
-    samples = sorted((json.loads(p.read_text()) | {'_id': p.parent.name} for p in (skill / 'assets').glob('*/demo.json')),
+    flow = json.loads((skill / 'flow.json').read_text(encoding='utf-8'))
+    samples = sorted((json.loads(p.read_text(encoding='utf-8')) | {'_id': p.parent.name} for p in (skill / 'assets').glob('*/demo.json')),
                      key=lambda m: (m.get('picker') or {}).get('order', 99))
     sample = next(m for m in samples if m['_id'] == spec['setup']['sample'])
     return {'skill': skill, 'flow': flow, 'samples': samples, 'sample': sample,

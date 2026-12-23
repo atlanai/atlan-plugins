@@ -677,7 +677,7 @@ class WholeResults(unittest.TestCase):
     def test_the_engine_says_data_where_it_means_a_local_file_too(self):
         # A rule change on a local SQLite run said the new rule "ran on the warehouse": the grade's reason says so for
         # every source, and an internal stage name rode along (2026-11-27).
-        policy = (SCRIPTS.parent.parent / 'metrics-generation/modules/metrics/engine/src/metrics_agent/data/agent_policy.yml').read_text()
+        policy = (Path(__file__).resolve().parents[2] / 'python/analytics-engine/src/metrics_agent/data/agent_policy.yml').read_text()
         wording = policy.split('  wording:', 1)[1].split('\n\n', 1)[0]
         self.assertNotIn('warehouse', wording)
         self.assertNotIn('A4', wording)

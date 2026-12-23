@@ -438,7 +438,7 @@ def _after_asking(f, accuracy):
     # draws its questions from the saved queries, at most 20: the joint run of 2026-11-25 said 20, found 11, took 12.
     questions = 8 if f.interaction.get('flow') == 'demo' else min(20, max((f.context or {}).get('queries') or 20, 1))
     check = [{'label': 'Check how accurate it is', 'description': 'Test your agent on questions %s, and see how many it '
-              'gets right. About %d minutes.' % ('your dashboard already answers' if tiles else 'your team already asks',
+              'gets right. I run the test with helper agents in this chat. About %d minutes.' % ('your dashboard already answers' if tiles else 'your team already asks',
                                                  questions)}] \
         if accuracy else []
     # Own data offers the dashboard here (the person's words, 2026-11-22); a demo keeps its own order, asking first.

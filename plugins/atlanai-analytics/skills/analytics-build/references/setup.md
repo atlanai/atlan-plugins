@@ -28,7 +28,7 @@ All setup uses [one presentation flow](setup/presentation.md), with actual sourc
 
 Explain the outcome, next action and controls. For example: "I'll build
 an agent that answers questions about these dashboards, using only the sources you
-choose. You'll see each step and choose what matters." Continue authorized work without another go-ahead. On resume, state the saved result
+choose. You'll see each step and choose what matters." Continue the work the person's choices cover. On resume, state the saved result
 and next action instead of repeating the introduction.
 
 Read [native conversation and saved choices](setup/workbench.md) on starting or resuming.

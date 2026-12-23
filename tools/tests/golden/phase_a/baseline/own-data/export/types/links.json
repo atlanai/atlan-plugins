@@ -1,0 +1,16 @@
+[
+  {
+    "attributes": {
+      "origin": "str"
+    },
+    "from": {
+      "kind": "str",
+      "name": "str"
+    },
+    "rel_type": "str",
+    "to": {
+      "kind": "str",
+      "name": "str"
+    }
+  }
+]

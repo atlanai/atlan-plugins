@@ -14,6 +14,7 @@ from unittest import mock
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins/atlanai-analytics"
 DEMO = PLUGIN / "skills/analytics-demo"
 TOOLKIT = PLUGIN / "skills/analytics-toolkit/scripts/toolkit.py"
+AGENT = PLUGIN / "skills/metrics-generation/scripts/analytics_agent.py"
 BUILD = PLUGIN / "skills/analytics-build/scripts"
 START = ["job", "start", "--flow", DEMO / "flow.json", "--samples", DEMO / "assets"]
 sys.path.insert(0, str(PLUGIN))
@@ -93,7 +94,7 @@ class ToolkitStartup(unittest.TestCase):
         args, kwargs = run.call_args
         self.assertEqual(args[0][1:3], ["python", "find"])
         for option in ("--system", "--no-project", "--no-config", "--offline",
-                       "--no-python-downloads", ">=3.11,<3.13"):
+                       "--no-python-downloads", ">=3.11,<3.14"):
             self.assertIn(option, args[0])
         self.assertEqual(kwargs["cwd"], PLUGIN)
         self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
@@ -101,7 +102,7 @@ class ToolkitStartup(unittest.TestCase):
         self.assertNotIn("PYTHONPATH", kwargs["env"])
 
     def test_no_compatible_python_or_uv_crash_gives_a_safe_fix(self):
-        for diagnostic, expected in (("no matching Python", "3.11 or 3.12"),
+        for diagnostic, expected in (("no matching Python", "/analytics-agent:setup"),
                                      ("panicked at uv/src/main.rs", "uv crashed")):
             failed = subprocess.CompletedProcess([], 1, "", diagnostic + " private diagnostic")
             with self.subTest(diagnostic=diagnostic), \
@@ -110,6 +111,25 @@ class ToolkitStartup(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, expected) as caught:
                 locked_runtime.installed_python()
             self.assertNotIn("private diagnostic", str(caught.exception))
+
+    def test_a_mac_without_developer_tools_is_given_the_uv_command(self):
+        # Its /usr/bin/python3 only opens a prompt to install them, on every call.
+        for tools, expected in ((True, "python3"), (False, "uv run")):
+            with self.subTest(tools=tools), mock.patch.object(sys, "platform", "darwin"), \
+                    mock.patch.object(shutil, "which", return_value="/usr/bin/python3"), \
+                    mock.patch.object(os.path, "lexists", return_value=tools):
+                self.assertTrue(locked_runtime.python_launcher().startswith(expected))
+
+    def test_dashboard_preflight_uses_the_shared_python_resolver(self):
+        import dashboard_preflight
+
+        version = subprocess.CompletedProcess([], 0, "[3, 13, 2]", "")
+        with mock.patch.object(locked_runtime, "installed_python", return_value=sys.executable) as resolve, \
+                mock.patch.object(subprocess, "run", return_value=version) as run:
+            result = dashboard_preflight.preflight(source="file")["checks"]["python"]
+        resolve.assert_called_once_with()
+        self.assertEqual(result, {"status": "available", "version": "3.13.2", "executable": sys.executable})
+        self.assertEqual(run.call_args.args[0][0], sys.executable)
 
     def use_stock_mac_with_uv(self):
         if sys.platform != "darwin" or not shutil.which("uv"):
@@ -120,22 +140,29 @@ class ToolkitStartup(unittest.TestCase):
         (self.bin / "uv").symlink_to(shutil.which("uv"))
         self.env.update(PATH=str(self.bin) + ":/usr/bin:/bin", UV_MANAGED_PYTHON="1")
 
+    def test_metrics_commands_on_a_stock_mac_python_relaunch_instead_of_crashing(self):
+        # The metrics driver reads uv.lock with tomllib (3.11 and later); a stock macOS python3 is 3.9.
+        self.use_stock_mac_with_uv()
+        code, result = self.cli("python3", "metrics", "--runtime", str(self.root / "runtime"), "setup", "--demo",
+                                script=AGENT)
+        self.assertIn(result.get("status"), ("BLOCKED", "blocked", "OK", "ok", "ready"), result)
+
     def test_no_managed_interpreter_stops_without_downloading_python(self):
         self.use_stock_mac_with_uv()
         self.env["UV_PYTHON_INSTALL_DIR"] = str(self.root / "no interpreters")
         code, result = self.cli("python3", *START)
         self.assertEqual((code, result["status"]), (2, "blocked"))
-        self.assertIn("3.11 or 3.12", result["fix"])
+        self.assertIn("/analytics-agent:setup", result["fix"])
         self.assertFalse((self.folder / ".atlan-analytics").exists())
         self.assertFalse((self.root / "no interpreters").exists())
 
     def test_stock_mac_and_uv_managed_python_with_no_other_interpreter_on_path(self):
         self.use_stock_mac_with_uv()
         found = subprocess.run(["uv", "python", "find", "--managed-python", "--no-project",
-                                "--no-config", "--offline", "--no-python-downloads", ">=3.11,<3.13"],
+                                "--no-config", "--offline", "--no-python-downloads", ">=3.11,<3.14"],
                                env=self.env, capture_output=True)
         if found.returncode:
-            self.skipTest("no managed Python 3.11 or 3.12 installed")
+            self.skipTest("no managed Python 3.11 to 3.13 installed")
         (self.folder / ".python-version").write_text("3.9")
         code, result = self.cli("python3", *START)
         # The managed interpreter is usable, but the empty cache cannot start the demo offline.

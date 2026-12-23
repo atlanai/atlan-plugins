@@ -23,7 +23,7 @@ lint:
 test:
 	$(PYTHON) -m unittest discover -s tools/tests -q
 
-# The optional integration target prepares the suite's wheels once, then runs offline.
+# The optional integration target prepares the locked engine and test wheels, then runs offline.
 # Set UV_OFFLINE=1 to require a populated cache even during this test-only preparation.
 test-metrics-runtime:
 	test -n "$(METRICS_RUNTIME)"

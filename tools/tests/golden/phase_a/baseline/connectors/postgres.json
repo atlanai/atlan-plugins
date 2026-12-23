@@ -1,0 +1,149 @@
+{
+  "entries": {
+    "metrics_agent.artifacts": [],
+    "metrics_agent.plugs": [
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "local-files",
+        "value": "metrics_agent.plugs.local_files:LocalFiles"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "files",
+        "value": "metrics_agent.plugs.files:Files"
+      },
+      {
+        "distribution": [
+          "metrics-agent-postgres-example",
+          "0.1.0.dev0"
+        ],
+        "name": "postgres-direct",
+        "value": "metrics_agent_postgres:Direct"
+      }
+    ],
+    "metrics_agent.readers": [
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "tableau",
+        "value": "metrics_agent.plugs.readers.tableau:TableauReader"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "powerbi",
+        "value": "metrics_agent.plugs.readers.powerbi:PowerBIReader"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "powerbi-scan",
+        "value": "metrics_agent.plugs.readers.powerbi_scan:PowerBIScanReader"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "powerbi-paginated",
+        "value": "metrics_agent.plugs.readers.powerbi_rdl:PowerBIPaginatedReader"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "powerbi-goals",
+        "value": "metrics_agent.plugs.readers.powerbi_goals:PowerBIGoalsReader"
+      }
+    ]
+  },
+  "features": [
+    "postgres"
+  ],
+  "plugs": [
+    {
+      "kind": "output",
+      "lane": "files",
+      "name": "files",
+      "package": "metrics-agent",
+      "requires_env": [],
+      "version": "0.1.0.dev0"
+    },
+    {
+      "capabilities": [
+        "query_history",
+        "table_schema",
+        "bi_definitions",
+        "sql_runner"
+      ],
+      "custody": "customer",
+      "kind": "input",
+      "name": "local-files",
+      "package": "metrics-agent",
+      "requires_env": [],
+      "version": "0.1.0.dev0"
+    },
+    {
+      "capabilities": [
+        "sql_runner"
+      ],
+      "custody": "customer",
+      "kind": "input",
+      "name": "postgres-direct",
+      "package": "metrics-agent-postgres-example",
+      "requires_env": [
+        "METRICS_AGENT_WAREHOUSE_DSN"
+      ],
+      "version": "0.1.0.dev0"
+    }
+  ],
+  "readers": [
+    "powerbi",
+    "powerbi-goals",
+    "powerbi-paginated",
+    "powerbi-scan",
+    "tableau"
+  ],
+  "stages": [
+    "a1_parse_bi",
+    "a2_question_units",
+    "a3_loop",
+    "a3_translate",
+    "a3b_review",
+    "a4_witness_bi",
+    "c1_normalise",
+    "c2_merge",
+    "c3_questions",
+    "c4_gates",
+    "c5_emit",
+    "d1_candidates",
+    "d4b_consistency",
+    "h0_corpus",
+    "h1_shapes",
+    "h2_measures",
+    "h5_verified",
+    "m1_merge",
+    "m2_describe",
+    "run",
+    "s0_inputs",
+    "s_fetch_bi",
+    "x1_propose",
+    "x2_merge",
+    "x3_emit",
+    "x3_loop",
+    "x4_relate"
+  ]
+}

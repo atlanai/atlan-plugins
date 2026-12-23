@@ -22,8 +22,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 METRICS = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics'
-ENGINE = METRICS / 'engine'
-sys.path.insert(0, str(ENGINE / 'packages/metrics-agent-powerbi/src'))
+ENGINE = ROOT / 'python/analytics-engine/src'
+sys.path.insert(0, str(ENGINE))
 from metrics_agent_powerbi import pbi_definition_extract as x  # noqa: E402
 from metrics_agent_powerbi.credentials import TokenProvider  # noqa: E402
 
@@ -71,7 +71,6 @@ class SuppliedToken(unittest.TestCase):
 class ReportWithoutModel(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sys.path.insert(0, str(ENGINE / 'src'))
         from metrics_agent import readers
         from metrics_agent.plugs.readers.powerbi import PowerBIReader
         # Readers register when the engine is installed; a checkout asks the reader directly.
@@ -113,7 +112,7 @@ class ReportWithoutModel(unittest.TestCase):
                            item={'kind': 'bi_input', 'name': 'report.pbix'},
                            not_read='a report', ask='its model')
         self.assertEqual(b['effect'], 'not_read')
-        schema = (ENGINE / 'src/metrics_agent/data/schemas/access_report.schema.json').read_text()
+        schema = (ENGINE / 'metrics_agent/data/schemas/access_report.schema.json').read_text()
         self.assertIn('"model_not_included"', schema)
 
 
@@ -139,7 +138,6 @@ class BoundModelName(unittest.TestCase):
 class PrepareAndErrors(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sys.path.insert(0, str(ENGINE / 'src'))
         sys.path.insert(0, str(METRICS))
         import worker
         from metrics_agent import readers
@@ -214,7 +212,6 @@ class PersonSignIn(unittest.TestCase):
 class PlugSignInChoice(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sys.path.insert(0, str(ENGINE / 'src'))
         from metrics_agent_powerbi import plug
         cls.plug = plug
 

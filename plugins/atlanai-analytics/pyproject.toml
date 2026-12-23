@@ -1,12 +1,14 @@
 [project]
 name = "analytics-agent-runtime"
 version = "1.0.0"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.11,<3.14"
 dependencies = [
     "jsonschema==4.26.0",
     "PyYAML==6.0.3",
     # The eval engine relies on the SQLGlot 30.20 optimizer and scope API.
     "sqlglot==30.20.0",
+    # The metrics engine and eval builder, built from python/analytics-engine in this repository.
+    "atlan-analytics-engine @ https://github.com/atlanai/atlan-plugins/releases/download/analytics-engine-v1.0.0/atlan_analytics_engine-1.0.0-py3-none-any.whl",
 ]
 
 [project.optional-dependencies]

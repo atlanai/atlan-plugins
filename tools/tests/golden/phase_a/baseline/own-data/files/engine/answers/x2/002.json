@@ -1,0 +1,37 @@
+{
+  "metrics": [
+    {
+      "aggregation": "custom",
+      "definition": "Wasted value as a share of delivered material order value.",
+      "dimensions": [],
+      "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+      "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+      "mandatory_filters": [
+        {
+          "filter": "order_status = 'delivered'"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "name": "Delivered Material Waste Share",
+      "optional_filters": [],
+      "sources": [
+        {
+          "name_as_proposed": "Delivered Material Waste Share",
+          "proposal_id": "h-16d936c777e34c6e#0",
+          "vq_id": "h-16d936c777e34c6e"
+        },
+        {
+          "name_as_proposed": "Delivered Material Waste Share",
+          "proposal_id": "h-37bb03f768a9e8a1#0",
+          "vq_id": "h-37bb03f768a9e8a1"
+        },
+        {
+          "name_as_proposed": "Delivered Material Waste Share",
+          "proposal_id": "h-dd59451a5b18e78f#0",
+          "vq_id": "h-dd59451a5b18e78f"
+        }
+      ],
+      "unit": "share"
+    }
+  ]
+}

@@ -5,14 +5,15 @@ or Tableau dashboard projects, including demos and local-only repository/folder 
 The owned metrics-agent module drives source processing, compilation, verification and metric gates.
 
 `ENGINE` means `python3 "<metrics-dir>/scripts/analytics_agent.py" metrics --runtime <runtime>`. Run each command as written, the whole command in the call itself, never kept in a shell variable.
-On Windows, start it with `py -3.12` (or `py -3.11`) instead of `python3`. The runtime runs
-natively there; never ask to install WSL.
+On Windows or when `python3` cannot run the helper, replace `python3` with
+`uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"`.
+The runtime runs natively on Windows. Never ask to install WSL.
 Use `.atlan-analytics/runtime/` inside the authorized project or another permitted durable
 folder outside the plugin and any generated agent package. The folder stores a setup record
-for this plugin version and its selected features, plus a copy of the engine source. Keep it for later runs. Always invoke
+for this plugin version and its selected features, plus a copy of the engine's gate files and guides. Keep it for later runs. Always invoke
 `ENGINE` with the normal Python command above. No interpreter is stored in the folder.
 Setup can add features to an existing record. If its version is incompatible, follow the refusal's `fix` and leave the old record intact.
-The module source lives under `modules/metrics/engine/`. This plugin owns its source changes and tests. Runtime identity hashes the current source.
+The Python source is one package built from `python/analytics-engine/` in the repository, which setup installs from the plugin's lock. Gates and guardrails stay under `modules/metrics/engine/`. Runtime identity hashes the locked package and those engine files.
 
 This procedure requires the complete Analytics plugin, including its `modules/` folder. A
 standalone skill download without those resources cannot initialize the engine; refresh the
@@ -50,8 +51,8 @@ and `pbix` for embedded binary models. The `postgres` reader also needs system `
 
 `ENGINE setup` records the project's features locally. It cannot prepare missing packages.
 The engine uses cached dependencies offline. It can still reach the selected data sources.
-If `uv` or compatible Python is missing, name the prerequisite and stop. If packages are
-missing, ask the person to type `/analytics-agent:setup` without arguments or select setup
+If `uv` is missing, tell the person to make it available on `PATH` and stop. If Python or
+packages are missing, ask the person to type `/analytics-agent:setup` without arguments or select setup
 in their host. Describe the task and source in plain words. Keep engine flags internal.
 Never run package setup for the person. Resume the saved step after preparation.
 

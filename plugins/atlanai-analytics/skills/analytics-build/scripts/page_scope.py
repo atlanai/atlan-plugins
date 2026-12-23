@@ -141,24 +141,24 @@ def list_pages(folder):
         if not pages_dir.is_dir():
             continue
         try:
-            order = json.loads((pages_dir / 'pages.json').read_text()).get('pageOrder') or []
+            order = json.loads((pages_dir / 'pages.json').read_text(encoding='utf-8')).get('pageOrder') or []
         except (OSError, ValueError):
             order = []
         names = order + sorted(p.name for p in pages_dir.iterdir() if p.is_dir() and p.name not in order)
         try:
-            report = json.loads((definition.parent / '.platform').read_text())['metadata']['displayName']
+            report = json.loads((definition.parent / '.platform').read_text(encoding='utf-8'))['metadata']['displayName']
         except (OSError, ValueError, KeyError, TypeError):
             report = definition.parent.name
         for name in names:
             page = pages_dir / name
             try:
-                meta = json.loads((page / 'page.json').read_text())
+                meta = json.loads((page / 'page.json').read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 continue
             tiles = 0
             for v in sorted((page / 'visuals').glob('*/visual.json')):
                 try:
-                    kind = (json.loads(v.read_text()).get('visual') or {}).get('visualType')
+                    kind = (json.loads(v.read_text(encoding='utf-8')).get('visual') or {}).get('visualType')
                 except (OSError, ValueError):
                     kind = None
                 tiles += kind not in DECORATION

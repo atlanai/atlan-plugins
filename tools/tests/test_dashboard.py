@@ -150,48 +150,6 @@ class DashboardPublication(unittest.TestCase):
             self.pub.next("another-plan")
 
 
-class IsolatedQuestionOutputs(unittest.TestCase):
-    def test_hosts_request_only_the_final_answer(self):
-        import analytics_case
-        from unittest.mock import patch
-        with patch("analytics_case.shutil.which", side_effect=lambda host: "/host/" + host):
-            codex = analytics_case.command("codex", Path("/tmp/example"), Path("/tmp/example/answer.json"))
-            claude = analytics_case.command("claude", Path("/tmp/example"), Path("/tmp/example/answer.json"))
-        self.assertIn("--ignore-user-config", codex)
-        self.assertIn("read-only", codex)
-        self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", codex)
-        self.assertIn("--output-last-message", codex)
-        self.assertNotIn("--json", codex)
-        self.assertEqual(claude[claude.index("--output-format") + 1], "json")
-        self.assertNotIn("--verbose", claude)
-        self.assertIn("--no-session-persistence", claude)
-
-    def test_claude_run_saves_the_answer_and_receipt_only(self):
-        import analytics_case
-        import subprocess
-        from unittest.mock import patch
-        answer = {"answer": "Three", "sql": "select 3", "used_context_ids": [], "parameters": []}
-        result = subprocess.CompletedProcess(["claude"], 0, stdout=json.dumps(
-            {"type": "result", "structured_output": answer}), stderr="private diagnostic")
-        with tempfile.TemporaryDirectory() as folder, patch("analytics_case.shutil.which", return_value="/host/claude"), \
-                patch("analytics_case.subprocess.run", return_value=result):
-            output = Path(folder).resolve() / "answers"
-            context = [{"id": "metric_example", "release_id": "release_example", "definition": {}}]
-            record = analytics_case.run_case("claude", context, "How many?", output)
-            self.assertEqual({p.name for p in output.iterdir()}, {"run.json", "answer.json"})
-            self.assertEqual(json.loads((output / "answer.json").read_text())["answer"], "Three")
-            self.assertNotIn("private diagnostic", (output / "run.json").read_text())
-            self.assertNotIn("tools_used", json.loads((output / "run.json").read_text()))
-            self.assertNotIn("transcript", record)
-
-    def test_question_runner_refuses_draft_and_gold_fields(self):
-        import analytics_case
-        for data in ([{"id": "metric_demo", "definition": {}}],
-                     [{"id": "metric_demo", "release_id": "release_demo", "definition": {}, "gold_sql": "SELECT 1"}]):
-            with self.assertRaises(ValueError):
-                analytics_case.run_case("codex", data, "Question", Path("/not-created"))
-
-
 class LivePublicationContracts(unittest.TestCase):
     def planned(self, sessions_only):
         import analytics_eval as ev
@@ -254,13 +212,3 @@ class LivePublicationContracts(unittest.TestCase):
             self.assertEqual(item["input"], {"question": "How many?"})
             self.assertEqual(item["scores"], {"result_match": 1.0})
             self.assertNotIn(marker, (vd / "publish.json").read_text())
-
-class ReleasedContextEvidence(unittest.TestCase):
-    def test_host_citations_are_pinned_to_supplied_releases_and_deduplicated(self):
-        from analytics_case import released_references
-        context = [{"id": "metric_example", "release_id": "rel_reviewed"}]
-        answer = {"used_context_ids": ["metric_example", "metric_example"]}
-        self.assertEqual(released_references(answer, context),
-                         [{"artifact_id": "metric_example", "release_id": "rel_reviewed"}])
-        with self.assertRaises(KeyError):
-            released_references({"used_context_ids": ["metric_other"]}, context)

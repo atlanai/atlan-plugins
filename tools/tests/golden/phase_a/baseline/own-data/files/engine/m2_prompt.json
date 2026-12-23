@@ -1,0 +1,1148 @@
+{
+ "contract_version": "1.0",
+ "stage": "m2_describe",
+ "instruction": "See gates/describe-verified-sql/GATE.md. For EVERY query, return one object keyed by its vq_id. Do not add, merge or drop queries \u2014 the set is fixed. DESCRIBE THE OUTER SELECT, not the CTEs: `outer_select` says what the OUTERMOST select returns and groups by, and `restrictions` lists every filter it applies at any level. Assert only what the statement shows.",
+ "fields": {
+  "required": [
+   "question"
+  ],
+  "optional": [
+   "name",
+   "description"
+  ]
+ },
+ "tasks": [
+  {
+   "domain": "fixit.site",
+   "n": 29,
+   "queries": [
+    {
+     "vq_id": "h-014ce8cf802ed26a",
+     "sql": "SELECT project_name, status, contract_value_gbp FROM site.projects WHERE site_town = 'Buttercup Vale'",
+     "outer_select": {
+      "returns": [
+       "project_name",
+       "status",
+       "contract_value_gbp"
+      ],
+      "group_by": [],
+      "is_aggregate": false,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "site_town = 'Buttercup Vale'"
+     ],
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "14ce8cf802ed26a",
+      "n_exec": 4,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "measure",
+      "description": "measure over projects. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-107d587ae7de2775",
+     "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' AND supplier = 'Hammerton Builders'' Merchant'",
+     "outer_select": {
+      "returns": [
+       "waste_pct"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "order_status = 'delivered'",
+      "supplier = 'Hammerton Builders'' Merchant'"
+     ],
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "aliases_seen": [
+      "waste_pct"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "07d587ae7de2775",
+      "n_exec": 2,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "waste pct",
+      "description": "waste pct over material orders. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-133313c6e5ffac43",
+     "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-08' GROUP BY 1",
+     "outer_select": {
+      "returns": [
+       "crew_name",
+       "billable_utilisation"
+      ],
+      "group_by": [
+       "1"
+      ],
+      "is_aggregate": true,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "SUBSTRING(CAST(w.work_date AS TEXT), 1, 7) = '2026-08'"
+     ],
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [
+      "billable_utilisation"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "33313c6e5ffac43",
+      "n_exec": 5,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "billable utilisation",
+      "description": "billable utilisation over work logs. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-16d936c777e34c6e",
+     "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered'",
+     "outer_select": {
+      "returns": [
+       "waste_pct"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "order_status = 'delivered'"
+     ],
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "aliases_seen": [
+      "waste_pct"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "6d936c777e34c6e",
+      "n_exec": 11,
+      "n_distinct_users": 2,
+      "adoption": "multi-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "waste pct",
+      "description": "waste pct over material orders. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-20935e5b984b282f",
+     "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' AND material = 'timber'",
+     "outer_select": {
+      "returns": [
+       "waste_pct"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "order_status = 'delivered'",
+      "material = 'timber'"
+     ],
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "aliases_seen": [
+      "waste_pct"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "0935e5b984b282f",
+      "n_exec": 3,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "waste pct",
+      "description": "waste pct over material orders. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-37bb03f768a9e8a1",
+     "sql": "SELECT material, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY material ORDER BY waste_pct DESC",
+     "outer_select": {
+      "returns": [
+       "material",
+       "waste_pct"
+      ],
+      "group_by": [
+       "material"
+      ],
+      "is_aggregate": true,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "order_status = 'delivered'"
+     ],
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "aliases_seen": [
+      "waste_pct"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "7bb03f768a9e8a1",
+      "n_exec": 12,
+      "n_distinct_users": 2,
+      "adoption": "multi-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "waste pct",
+      "description": "waste pct over material orders. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-3b117726afdbdb86",
+     "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.task_type = 'rework' AND w.crew_id = 'C02' AND substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-10'",
+     "outer_select": {
+      "returns": [
+       "rework_cost_gbp"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "w.task_type = 'rework'",
+      "w.crew_id = 'C02'",
+      "SUBSTRING(CAST(w.work_date AS TEXT), 1, 7) = '2026-10'"
+     ],
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [
+      "rework_cost_gbp"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "b117726afdbdb86",
+      "n_exec": 3,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "rework cost gbp",
+      "description": "rework cost gbp over work logs. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-3b5b101336627cd6",
+     "sql": "SELECT COUNT(*) FROM site.crew",
+     "outer_select": {
+      "returns": [
+       "COUNT(*)"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [],
+     "tables": [
+      "FIXIT.SITE.CREW"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "b5b101336627cd6",
+      "n_exec": 2,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "count(*)",
+      "description": "count(*) over crew. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-428f80d4b709784e",
+     "sql": "SELECT COUNT(*) FROM site.site_snags",
+     "outer_select": {
+      "returns": [
+       "COUNT(*)"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [],
+     "tables": [
+      "FIXIT.SITE.SITE_SNAGS"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "28f80d4b709784e",
+      "n_exec": 2,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "count(*)",
+      "description": "count(*) over site snags. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-45b7bda8a27a6f74",
+     "sql": "SELECT SUM(CASE WHEN task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN hours ELSE 0 END) / SUM(hours) AS billable_utilisation\nFROM site.work_logs WHERE substr(CAST(work_date AS TEXT), 1, 7) = '2026-08'",
+     "outer_select": {
+      "returns": [
+       "billable_utilisation"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "SUBSTRING(CAST(work_date AS TEXT), 1, 7) = '2026-08'"
+     ],
+     "tables": [
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [
+      "billable_utilisation"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "5b7bda8a27a6f74",
+      "n_exec": 3,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "billable utilisation",
+      "description": "billable utilisation over work logs. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-4ce7d936288e0e56",
+     "sql": "SELECT COUNT(*) FROM site.work_logs",
+     "outer_select": {
+      "returns": [
+       "COUNT(*)"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [],
+     "tables": [
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "ce7d936288e0e56",
+      "n_exec": 2,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "count(*)",
+      "description": "count(*) over work logs. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-5b80fd75a3d71a4c",
+     "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.crew_id = 'C01' GROUP BY 1",
+     "outer_select": {
+      "returns": [
+       "crew_name",
+       "billable_utilisation"
+      ],
+      "group_by": [
+       "1"
+      ],
+      "is_aggregate": true,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "w.crew_id = 'C01'"
+     ],
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [
+      "billable_utilisation"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "b80fd75a3d71a4c",
+      "n_exec": 2,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "billable utilisation",
+      "description": "billable utilisation over work logs. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-6af725c16286208a",
+     "sql": "SELECT COUNT(*) FROM site.projects",
+     "outer_select": {
+      "returns": [
+       "COUNT(*)"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [],
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "af725c16286208a",
+      "n_exec": 2,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "count(*)",
+      "description": "count(*) over projects. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-706e579e24f823d1",
+     "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id GROUP BY 1 ORDER BY 2",
+     "outer_select": {
+      "returns": [
+       "crew_name",
+       "billable_utilisation"
+      ],
+      "group_by": [
+       "1"
+      ],
+      "is_aggregate": true,
+      "is_population_summary": false
+     },
+     "restrictions": [],
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [
+      "billable_utilisation"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "06e579e24f823d1",
+      "n_exec": 20,
+      "n_distinct_users": 3,
+      "adoption": "multi-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "billable utilisation",
+      "description": "billable utilisation over work logs. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-7f510d68c0270382",
+     "sql": "SELECT COUNT(*) FROM site.material_orders",
+     "outer_select": {
+      "returns": [
+       "COUNT(*)"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [],
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "f510d68c0270382",
+      "n_exec": 2,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "count(*)",
+      "description": "count(*) over material orders. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-89eea4bb7f8c54a0",
+     "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete' AND substr(CAST(actual_end_date AS TEXT), 1, 7) = '2026-10'",
+     "outer_select": {
+      "returns": [
+       "on_time_rate"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "status = 'complete'",
+      "SUBSTRING(CAST(actual_end_date AS TEXT), 1, 7) = '2026-10'"
+     ],
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "aliases_seen": [
+      "on_time_rate"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "9eea4bb7f8c54a0",
+      "n_exec": 3,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "on time rate",
+      "description": "on time rate over projects. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-8f3012d7d1249b61",
+     "sql": "SELECT p.project_name, SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id\nWHERE w.task_type = 'rework' GROUP BY 1 ORDER BY 2 DESC",
+     "outer_select": {
+      "returns": [
+       "project_name",
+       "rework_cost_gbp"
+      ],
+      "group_by": [
+       "1"
+      ],
+      "is_aggregate": true,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "w.task_type = 'rework'"
+     ],
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.PROJECTS",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [
+      "rework_cost_gbp"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "f3012d7d1249b61",
+      "n_exec": 20,
+      "n_distinct_users": 4,
+      "adoption": "multi-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "rework cost gbp",
+      "description": "rework cost gbp over work logs. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-91db58a3f64c93a3",
+     "sql": "SELECT reported_date, caused_by, description FROM site.site_snags WHERE project_id = 'P03'",
+     "outer_select": {
+      "returns": [
+       "reported_date",
+       "caused_by",
+       "description"
+      ],
+      "group_by": [],
+      "is_aggregate": false,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "project_id = 'P03'"
+     ],
+     "tables": [
+      "FIXIT.SITE.SITE_SNAGS"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "1db58a3f64c93a3",
+      "n_exec": 3,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "measure",
+      "description": "measure over site snags. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-9637bdfe8ee6aac4",
+     "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete' AND project_type = 'civic'",
+     "outer_select": {
+      "returns": [
+       "on_time_rate"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "status = 'complete'",
+      "project_type = 'civic'"
+     ],
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "aliases_seen": [
+      "on_time_rate"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "637bdfe8ee6aac4",
+      "n_exec": 5,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "on time rate",
+      "description": "on time rate over projects. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-9a9247e976810975",
+     "sql": "SELECT project_name, planned_end_date, actual_end_date, CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) AS days_late\nFROM site.projects WHERE status = 'complete' AND CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) > 7 ORDER BY days_late DESC",
+     "outer_select": {
+      "returns": [
+       "project_name",
+       "planned_end_date",
+       "actual_end_date",
+       "days_late"
+      ],
+      "group_by": [],
+      "is_aggregate": false,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "status = 'complete'",
+      "CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INT) > 7"
+     ],
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "a9247e976810975",
+      "n_exec": 10,
+      "n_distinct_users": 2,
+      "adoption": "multi-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "measure",
+      "description": "measure over projects. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-9c106d2b59dbc327",
+     "sql": "SELECT snag_id, project_id, reported_date, description FROM site.site_snags WHERE severity = 'high' ORDER BY reported_date",
+     "outer_select": {
+      "returns": [
+       "snag_id",
+       "project_id",
+       "reported_date",
+       "description"
+      ],
+      "group_by": [],
+      "is_aggregate": false,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "severity = 'high'"
+     ],
+     "tables": [
+      "FIXIT.SITE.SITE_SNAGS"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "c106d2b59dbc327",
+      "n_exec": 3,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "measure",
+      "description": "measure over site snags. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-ab6e4d33761a385d",
+     "sql": "WITH labour AS (SELECT w.project_id, SUM(w.hours * c.hourly_rate_gbp) AS labour_cost\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\nWHERE w.project_id IS NOT NULL GROUP BY w.project_id), mats AS (SELECT project_id, SUM(quantity * unit_cost_gbp) AS materials_cost\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id)\nSELECT p.project_name, p.contract_value_gbp - COALESCE(l.labour_cost, 0) - COALESCE(m.materials_cost, 0) AS gross_margin_gbp\nFROM site.projects p LEFT JOIN labour l ON l.project_id = p.project_id LEFT JOIN mats m ON m.project_id = p.project_id\nWHERE p.status <> 'cancelled'\nORDER BY gross_margin_gbp",
+     "outer_select": {
+      "returns": [
+       "project_name",
+       "gross_margin_gbp"
+      ],
+      "group_by": [],
+      "is_aggregate": false,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "p.status <> 'cancelled'",
+      "NOT w.project_id IS NULL [in a CTE]",
+      "order_status = 'delivered' [in a CTE]"
+     ],
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.MATERIAL_ORDERS",
+      "FIXIT.SITE.PROJECTS",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "b6e4d33761a385d",
+      "n_exec": 34,
+      "n_distinct_users": 5,
+      "adoption": "multi-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "measure",
+      "description": "measure over crew. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-cf0a7908771f08af",
+     "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id WHERE w.task_type = 'rework' AND w.project_id = 'P01'",
+     "outer_select": {
+      "returns": [
+       "rework_cost_gbp"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "w.task_type = 'rework'",
+      "w.project_id = 'P01'"
+     ],
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [
+      "rework_cost_gbp"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "f0a7908771f08af",
+      "n_exec": 3,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "rework cost gbp",
+      "description": "rework cost gbp over work logs. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-d1f41ae217f1a0b4",
+     "sql": "SELECT project_type, COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete' GROUP BY project_type",
+     "outer_select": {
+      "returns": [
+       "project_type",
+       "on_time_rate"
+      ],
+      "group_by": [
+       "project_type"
+      ],
+      "is_aggregate": true,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "status = 'complete'"
+     ],
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "aliases_seen": [
+      "on_time_rate"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "1f41ae217f1a0b4",
+      "n_exec": 14,
+      "n_distinct_users": 3,
+      "adoption": "multi-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "on time rate",
+      "description": "on time rate over projects. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-dd59451a5b18e78f",
+     "sql": "SELECT project_id, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id",
+     "outer_select": {
+      "returns": [
+       "project_id",
+       "waste_pct"
+      ],
+      "group_by": [
+       "project_id"
+      ],
+      "is_aggregate": true,
+      "is_population_summary": false
+     },
+     "restrictions": [
+      "order_status = 'delivered'"
+     ],
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "aliases_seen": [
+      "waste_pct"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "d59451a5b18e78f",
+      "n_exec": 10,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "waste pct",
+      "description": "waste pct over material orders. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-f1fd804ccecf47e2",
+     "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete'",
+     "outer_select": {
+      "returns": [
+       "on_time_rate"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "status = 'complete'"
+     ],
+     "tables": [
+      "FIXIT.SITE.PROJECTS"
+     ],
+     "aliases_seen": [
+      "on_time_rate"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "1fd804ccecf47e2",
+      "n_exec": 36,
+      "n_distinct_users": 5,
+      "adoption": "multi-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "on time rate",
+      "description": "on time rate over projects. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-f676a8e510200c9d",
+     "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' AND project_id = 'P03'",
+     "outer_select": {
+      "returns": [
+       "waste_pct"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "order_status = 'delivered'",
+      "project_id = 'P03'"
+     ],
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "aliases_seen": [
+      "waste_pct"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "676a8e510200c9d",
+      "n_exec": 3,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "waste pct",
+      "description": "waste pct over material orders. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-f82d9d9e2c5d1198",
+     "sql": "SELECT SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\nWHERE w.task_type = 'rework' AND substr(CAST(w.work_date AS TEXT), 1, 7) = '2026-09'",
+     "outer_select": {
+      "returns": [
+       "rework_cost_gbp"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "w.task_type = 'rework'",
+      "SUBSTRING(CAST(w.work_date AS TEXT), 1, 7) = '2026-09'"
+     ],
+     "tables": [
+      "FIXIT.SITE.CREW",
+      "FIXIT.SITE.WORK_LOGS"
+     ],
+     "aliases_seen": [
+      "rework_cost_gbp"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "82d9d9e2c5d1198",
+      "n_exec": 6,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "rework cost gbp",
+      "description": "rework cost gbp over work logs. No description has been written for this measure yet."
+     }
+    },
+    {
+     "vq_id": "h-fdce88f453d8fe3f",
+     "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' AND substr(CAST(order_date AS TEXT), 1, 7) = '2026-07'",
+     "outer_select": {
+      "returns": [
+       "waste_pct"
+      ],
+      "group_by": [],
+      "is_aggregate": true,
+      "is_population_summary": true
+     },
+     "restrictions": [
+      "order_status = 'delivered'",
+      "SUBSTRING(CAST(order_date AS TEXT), 1, 7) = '2026-07'"
+     ],
+     "tables": [
+      "FIXIT.SITE.MATERIAL_ORDERS"
+     ],
+     "aliases_seen": [
+      "waste_pct"
+     ],
+     "lane": "history",
+     "adoption": {
+      "shape_key": "dce88f453d8fe3f",
+      "n_exec": 3,
+      "n_distinct_users": 1,
+      "adoption": "single-analyst",
+      "query_ids": [],
+      "n_query_ids": 0,
+      "query_ids_digest": null,
+      "first_seen": null,
+      "last_seen": null,
+      "query_ids_truncated": false
+     },
+     "authored": {
+      "question": "waste pct",
+      "description": "waste pct over material orders. No description has been written for this measure yet."
+     }
+    }
+   ]
+  }
+ ]
+}

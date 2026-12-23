@@ -1,0 +1,9 @@
+{
+  "contract_version": "1.0",
+  "rules_sha_before": "sha256:98cd999716397235",
+  "reviewed": 6,
+  "findings": [],
+  "accepted_rules": [],
+  "rejected_rules": [],
+  "needs_recompile": false
+}

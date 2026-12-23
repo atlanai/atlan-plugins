@@ -38,6 +38,17 @@ class RuntimeMismatch(ValueError):
                     'Earlier projects keep their own tools.')
 
 
+class NotSetUp(ValueError):
+    """A command sent before setup. Its `fix` is the exact setup command: a session told only "I'll set them up
+    first" sent `prepare` three more times and gave up (live run, own data from a dashboard, 2026-12-17)."""
+
+    def __init__(self, root):
+        super().__init__("The metric tools aren't set up yet. I'll set them up first.")
+        script = HERE.parents[1] / 'scripts' / 'analytics_agent.py'
+        self.fix = (f'Run `{locked_runtime.python_launcher()} "{script}" metrics --runtime "{root}" setup` (add `--demo` for the bundled '
+                    'samples), then send this command again.')
+
+
 class Busy(ValueError):
     """Another call holds the runtime's lock. Its `fix` is the way on: the call is not broken, so it is not run again
     (Codex final round 13, PR 270 at 1c3b8ac1, turn 3: `source add` sent twice at once, the second refused with "This
@@ -60,7 +71,7 @@ def ordinary(path):
 def write(path, value):
     path = ordinary(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as handle:
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as handle:
         os.chmod(handle.name, 0o600)
         json.dump(value, handle, ensure_ascii=False, indent=1)
         handle.write('\n')
@@ -103,7 +114,7 @@ def operation_lock(root):
     root = ordinary(root)
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = ordinary(root / '.operation.lock')
-    with path.open('a') as handle:
+    with path.open('a', encoding='utf-8') as handle:
         os.chmod(path, 0o600)
         if not try_lock(handle):
             raise Busy('Another metrics build is using these tools. I\'ll carry on once it finishes.')
@@ -114,8 +125,20 @@ def operation_lock(root):
 
 
 def snapshot():
-    """Current owned source, hashed for runtime isolation."""
-    descriptor = json.loads(DESCRIPTOR.read_text())
+    """The locked package and owned engine files, hashed for runtime isolation."""
+    import tomllib
+
+    name = 'atlan-analytics-engine'
+    lock = tomllib.loads((locked_runtime.ROOT / 'uv.lock').read_text(encoding='utf-8'))
+    engines = [item for item in lock.get('package', []) if item['name'] == name]
+    if len(engines) != 1 or len(engines[0].get('wheels', [])) != 1:
+        raise ValueError('Metrics engine source is incomplete.')
+    engine = engines[0]
+    digest = engine['wheels'][0].get('hash', '')
+    if not engine.get('version') or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+        raise ValueError('Metrics engine source is incomplete.')
+    package = {'name': name, 'version': engine['version'], 'sha256': digest.removeprefix('sha256:')}
+    descriptor = json.loads(DESCRIPTOR.read_text(encoding='utf-8'))
     files = {}
     for path in sorted(ENGINE.rglob('*')):
         if not path.is_file():
@@ -130,13 +153,12 @@ def snapshot():
             raise ValueError('Engine source must contain ordinary files.')
         text = path.read_text(encoding='utf-8')
         files[relative.as_posix()] = {'text': text, 'sha256': hashlib.sha256(text.encode()).hexdigest()}
-    if 'src/metrics_agent/cli.py' not in files or 'src/metrics_agent/_bundled.py' not in files:
-        raise ValueError('Metrics engine source is incomplete.')
     identity = {name: item['sha256'] for name, item in files.items()}
     identity['runtime'] = locked_runtime.fingerprint()
+    identity['package'] = package
     sha = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return {'format': 2, 'commit': sha, 'packages': descriptor['packages'],
-            'gate_skills': descriptor['gate_skills'], 'files': files}, sha
+            'gate_skills': descriptor['gate_skills'], 'files': files, 'package': package}, sha
 
 
 def unpack(root):
@@ -178,8 +200,8 @@ def runtime_features(root, commit):
     """Read only validated extras from this project's receipt, never an executable path."""
     path = ordinary(root / 'runtime.json')
     if not path.is_file():
-        raise ValueError("The metric tools aren't set up yet. I'll set them up first.")
-    receipt = json.loads(path.read_text())
+        raise NotSetUp(root)
+    receipt = json.loads(path.read_text(encoding='utf-8'))
     if (not isinstance(receipt, dict) or receipt.get('module') != 'metrics'
             or receipt.get('commit') != commit or receipt.get('source_sha256') != commit):
         raise RuntimeMismatch('This project was built with another version of the plugin.', root, commit)
@@ -237,7 +259,7 @@ def _invoke(root, command, args):
             # The standalone extractor owns its terminal prompts, stdout and exit status.
             return None, subprocess.run(argv, env=locked_runtime.environment()).returncode
         proc = subprocess.run(argv, env=locked_runtime.environment(), stdout=subprocess.PIPE,
-                              stderr=None if interactive else subprocess.PIPE, text=True,
+                              stderr=None if interactive else subprocess.PIPE,
                               timeout=SIGN_IN_TIMEOUT if interactive and command == 'prepare' else None)
     except subprocess.TimeoutExpired:
         return {'status': 'BLOCKED', 'reason': 'Sign-in timed out.',
@@ -246,7 +268,7 @@ def _invoke(root, command, args):
         return {'status': 'BLOCKED', 'reason': locked_runtime.failure()}, 2
     if proc.returncode in (0, 2, 3):
         try:
-            response = json.loads(proc.stdout)
+            response = json.loads(locked_runtime.decode_utf8(proc.stdout))
         except ValueError:
             response = None
         if isinstance(response, dict):
@@ -318,7 +340,7 @@ def fetch_powerbi(root, run, link, dialect, model, features=(), approval_mode='a
     run = ordinary(run)
     config = ordinary(config) if config else ordinary(run.parent / 'private' / 'engine-config.json')
     doc = powerbi_config(target, dialect, sign_in)
-    if config.is_file() and json.loads(config.read_text()) != doc:
+    if config.is_file() and json.loads(config.read_text(encoding='utf-8')) != doc:
         raise ValueError('This build was started with other settings. Start a new build for this report.')
     ready = setup(root, sorted({'powerbi', *features}))
     if ready.get('status') != 'ready':
@@ -344,7 +366,7 @@ def fetch_powerbi(root, run, link, dialect, model, features=(), approval_mode='a
     return result, code
 
 
-PAGE_SCOPE = ENGINE / 'src' / 'metrics_agent' / 'lib' / 'page_scope.py'
+PAGE_SCOPE = HERE / 'host' / 'page_scope.py'
 
 
 def _page_scope():
@@ -379,7 +401,7 @@ def record_pages(run, pages=None, every=False):
 def _a2_scope(run):
     """What the engine's A2 last ran with: (whether it ran, the digest of its pages)."""
     try:
-        stages = json.loads((run / 'manifest.json').read_text()).get('stages') or []
+        stages = json.loads((run / 'manifest.json').read_text(encoding='utf-8')).get('stages') or []
     except (OSError, ValueError):
         return False, None
     entry = next((s for s in reversed(stages) if s.get('stage') == 'a2_question_units'), None)
@@ -390,7 +412,7 @@ def _a2_scope(run):
 
 def _scope_summary(run):
     try:
-        doc = json.loads((run / 'question_units.json').read_text())
+        doc = json.loads((run / 'question_units.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
     scope = doc.get('page_scope')

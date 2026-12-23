@@ -1,0 +1,257 @@
+{
+  "contract_version": "1.0",
+  "stage": "c4_gates",
+  "clean": true,
+  "checks": [
+    {
+      "gate": "shape",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+      "status": "pass",
+      "rule": "candidate carries a statement and at least one table",
+      "path": "sql/tables",
+      "detail": ""
+    },
+    {
+      "gate": "column_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+      "status": "pass",
+      "rule": "every column exists on a declared table",
+      "path": "sql",
+      "detail": ""
+    },
+    {
+      "gate": "literal_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+      "status": "pass",
+      "rule": "every literal grounded",
+      "path": "filters",
+      "detail": ""
+    },
+    {
+      "gate": "faithfulness",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+      "status": "pass",
+      "rule": "every claim the description makes is present in the statement",
+      "path": "description/claims",
+      "detail": ""
+    },
+    {
+      "gate": "variant_accounting",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+      "status": "pass",
+      "rule": "every variant is labelled, scoped and evidenced",
+      "path": "variants",
+      "detail": ""
+    },
+    {
+      "gate": "shape",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+      "status": "pass",
+      "rule": "candidate carries a statement and at least one table",
+      "path": "sql/tables",
+      "detail": ""
+    },
+    {
+      "gate": "column_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+      "status": "pass",
+      "rule": "every column exists on a declared table",
+      "path": "sql",
+      "detail": ""
+    },
+    {
+      "gate": "literal_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+      "status": "pass",
+      "rule": "every literal grounded",
+      "path": "filters",
+      "detail": ""
+    },
+    {
+      "gate": "faithfulness",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+      "status": "pass",
+      "rule": "every claim the description makes is present in the statement",
+      "path": "description/claims",
+      "detail": ""
+    },
+    {
+      "gate": "variant_accounting",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+      "status": "pass",
+      "rule": "every variant is labelled, scoped and evidenced",
+      "path": "variants",
+      "detail": ""
+    },
+    {
+      "gate": "shape",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+      "status": "pass",
+      "rule": "candidate carries a statement and at least one table",
+      "path": "sql/tables",
+      "detail": ""
+    },
+    {
+      "gate": "column_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+      "status": "pass",
+      "rule": "every column exists on a declared table",
+      "path": "sql",
+      "detail": ""
+    },
+    {
+      "gate": "literal_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+      "status": "pass",
+      "rule": "every literal grounded",
+      "path": "filters",
+      "detail": ""
+    },
+    {
+      "gate": "faithfulness",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+      "status": "pass",
+      "rule": "every claim the description makes is present in the statement",
+      "path": "description/claims",
+      "detail": ""
+    },
+    {
+      "gate": "variant_accounting",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+      "status": "pass",
+      "rule": "every variant is labelled, scoped and evidenced",
+      "path": "variants",
+      "detail": ""
+    },
+    {
+      "gate": "shape",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+      "status": "pass",
+      "rule": "candidate carries a statement and at least one table",
+      "path": "sql/tables",
+      "detail": ""
+    },
+    {
+      "gate": "column_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+      "status": "pass",
+      "rule": "every column exists on a declared table",
+      "path": "sql",
+      "detail": ""
+    },
+    {
+      "gate": "literal_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+      "status": "pass",
+      "rule": "every literal grounded",
+      "path": "filters",
+      "detail": ""
+    },
+    {
+      "gate": "faithfulness",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+      "status": "pass",
+      "rule": "every claim the description makes is present in the statement",
+      "path": "description/claims",
+      "detail": ""
+    },
+    {
+      "gate": "variant_accounting",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+      "status": "pass",
+      "rule": "every variant is labelled, scoped and evidenced",
+      "path": "variants",
+      "detail": ""
+    },
+    {
+      "gate": "shape",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+      "status": "pass",
+      "rule": "candidate carries a statement and at least one table",
+      "path": "sql/tables",
+      "detail": ""
+    },
+    {
+      "gate": "column_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+      "status": "pass",
+      "rule": "every column exists on a declared table",
+      "path": "sql",
+      "detail": ""
+    },
+    {
+      "gate": "literal_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+      "status": "pass",
+      "rule": "every literal grounded",
+      "path": "filters",
+      "detail": ""
+    },
+    {
+      "gate": "faithfulness",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+      "status": "pass",
+      "rule": "every claim the description makes is present in the statement",
+      "path": "description/claims",
+      "detail": ""
+    },
+    {
+      "gate": "variant_accounting",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+      "status": "pass",
+      "rule": "every variant is labelled, scoped and evidenced",
+      "path": "variants",
+      "detail": ""
+    },
+    {
+      "gate": "shape",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+      "status": "pass",
+      "rule": "candidate carries a statement and at least one table",
+      "path": "sql/tables",
+      "detail": ""
+    },
+    {
+      "gate": "column_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+      "status": "pass",
+      "rule": "every column exists on a declared table",
+      "path": "sql",
+      "detail": ""
+    },
+    {
+      "gate": "literal_grounding",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+      "status": "pass",
+      "rule": "every literal grounded",
+      "path": "filters",
+      "detail": ""
+    },
+    {
+      "gate": "faithfulness",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+      "status": "pass",
+      "rule": "every claim the description makes is present in the statement",
+      "path": "description/claims",
+      "detail": ""
+    },
+    {
+      "gate": "variant_accounting",
+      "object": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+      "status": "pass",
+      "rule": "every variant is labelled, scoped and evidenced",
+      "path": "variants",
+      "detail": ""
+    }
+  ],
+  "counts": {
+    "objects": 6,
+    "checks": 30,
+    "failed": 0,
+    "unfaithful": 0,
+    "faith_unresolved": 0,
+    "warned": 0,
+    "flagged": 0,
+    "repaired": 0
+  }
+}

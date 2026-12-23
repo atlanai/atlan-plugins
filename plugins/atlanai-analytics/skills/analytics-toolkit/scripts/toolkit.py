@@ -30,7 +30,9 @@ This file is the command line only: each noun's commands live in kit/<noun>.py (
 """
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -150,12 +152,22 @@ EDIT_REQUEST = ('The request file is {"name", "changes": [{"path", "value"}], "b
                 'it, then edit again with {"name", "result"} (the rows, or {"error": ...}).')
 
 
+PYTHON = locked_runtime.python_launcher()
+
 # Every result names the exact command that runs this toolkit: a model starting a new turn rebuilt the path from a
 # variable it did not have and ran "undefined/analytics-toolkit/scripts/toolkit.py" (Codex, PR 270 at 1ba33428, turn 9).
-TOOLKIT = f'python3 "{Path(__file__).resolve()}"'
+TOOLKIT = f'{PYTHON} "{Path(__file__).resolve()}"'
 
 
 def main(argv=None):
+    # A Windows console or pipe writes its code page, which cannot hold the chips' marks or many names.
+    if (sys.stdout.encoding or '').lower().replace('-', '') != 'utf8' and hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
+    # Windows PowerShell puts a byte order mark before the words it pipes in, which then match no option.
+    if hasattr(sys.stdin, 'reconfigure'):
+        sys.stdin.reconfigure(encoding='utf-8-sig')
+    # The helpers it runs inherit this environment, so they read and write UTF-8 as well.
+    os.environ.update(PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser().parse_args(argv)
     f = args.folder
@@ -167,8 +179,8 @@ def main(argv=None):
                 raise FlowError('metrics edit takes --run-dir and a request file, or --evals <eval folder> --fix <n>.')
             return edit(args.run_dir, args.request, f, args.evals, args.misses, args.fix, TOOLKIT)
         if cmd == ('job', 'start'):
-            # Newer interpreters can run the toolkit, but the frozen project needs 3.11 or 3.12.
-            if sys.version_info >= (3, 13):
+            # Newer interpreters can run the toolkit, but the frozen project needs 3.11 to 3.13.
+            if sys.version_info >= (3, 14):
                 try:
                     locked_runtime.installed_python()
                 except ValueError as error:
@@ -206,5 +218,15 @@ def main(argv=None):
     return 0
 
 
+def utf8_restart(name=os.name, utf8=sys.flags.utf8_mode, argv=None):
+    """On Windows, the command that runs this toolkit again in UTF-8 mode, so its own reads of the helpers'
+    output use UTF-8 too; None where it already does."""
+    if name != 'nt' or utf8:
+        return None
+    argv = argv or getattr(sys, 'orig_argv', [sys.executable, *sys.argv])
+    return [sys.executable, '-X', 'utf8', *argv[1:]]
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    restart = utf8_restart()
+    sys.exit(subprocess.call(restart) if restart else main())

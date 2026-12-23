@@ -1,0 +1,67 @@
+{
+  "agent_result_source": {
+    "replay": 8
+  },
+  "all": {
+    "ci95": 0.1622,
+    "ci95_high": 1.0,
+    "ci95_low": 0.6756,
+    "n": 8,
+    "pass_rate": 1.0
+  },
+  "cases": 8,
+  "classes": {
+    "pass": 8
+  },
+  "context_engagement": 0.0,
+  "gold": {
+    "age_days": 0,
+    "oldest_ran_at": "<TIME>",
+    "stale": false
+  },
+  "graded_by": {
+    "script": 8
+  },
+  "isolation_unverified": 8,
+  "judge_passed": 0,
+  "judged": {
+    "ci95": null,
+    "ci95_high": null,
+    "ci95_low": null,
+    "n": 0,
+    "pass_rate": null
+  },
+  "latency_s": {
+    "n": 0,
+    "p50": null,
+    "p95": null
+  },
+  "latency_s_median": null,
+  "models": [],
+  "noise_floor_validation": 0.3536,
+  "reps": 1,
+  "rows": 8,
+  "score_line": "Your agent answered 8 of 8 correctly: 100%.",
+  "status": "ok",
+  "tokens": null,
+  "tokens_per_run": {
+    "n": 0,
+    "p50": null,
+    "p95": null
+  },
+  "train": {
+    "ci95": null,
+    "ci95_high": null,
+    "ci95_low": null,
+    "n": 0,
+    "pass_rate": null
+  },
+  "validation": {
+    "ci95": 0.1622,
+    "ci95_high": 1.0,
+    "ci95_low": 0.6756,
+    "n": 8,
+    "pass_rate": 1.0
+  },
+  "variant": "raw"
+}

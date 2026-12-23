@@ -1,0 +1,34 @@
+{
+  "queries": [
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 1)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 2)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 3)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 4)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 5)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo"
+    }
+  ]
+}

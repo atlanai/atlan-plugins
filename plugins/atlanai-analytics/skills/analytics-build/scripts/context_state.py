@@ -48,7 +48,7 @@ class ContextState:
         path = ordinary(path)
         if not path.is_file() or path.stat().st_size > 4_000_000:
             raise ValueError('Select a bounded JSON artifact.')
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding='utf-8'))
 
     def write(self, path, value):
         self.write_text(path, json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False))
@@ -62,7 +62,9 @@ class ContextState:
         fd, name = tempfile.mkstemp(dir=path.parent, prefix='.pending-')
         try:
             with os.fdopen(fd, 'wb') as out:
-                os.fchmod(out.fileno(), 0o600)
+                if hasattr(os, 'fchmod'):
+                    # Windows has no fchmod: the file keeps the folder's own access.
+                    os.fchmod(out.fileno(), 0o600)
                 out.write(data)
                 out.flush()
                 os.fsync(out.fileno())

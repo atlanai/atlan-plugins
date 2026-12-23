@@ -376,7 +376,7 @@ class Helper(unittest.TestCase):
 
     def test_a_list_of_more_moments_carries_no_choices_for_older_pythons(self):
         # Python 3.10 and 3.11 check a list argument's empty default against its choices, so `visual <kind>` alone was
-        # refused ("invalid choice: []"): no chip, card or side page. The build's Python is 3.11 or 3.12; CI runs 3.13.
+        # refused ("invalid choice: []"): no chip, card or side page. The build's Python can be 3.11.
         import ast
         for call in ast.walk(ast.parse(PROJECT.read_text())):
             if (isinstance(call, ast.Call) and getattr(call.func, 'attr', '') == 'add_argument' and call.args

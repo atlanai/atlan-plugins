@@ -1,4 +1,4 @@
-"""Run synthetic acceptance probes with the plugin's locked wheels and bundled metrics modules."""
+"""Run synthetic acceptance probes with the engine and extras from the plugin lock."""
 from pathlib import Path
 import subprocess
 
@@ -9,7 +9,7 @@ MODULE = PLUGIN / 'skills/metrics-generation/modules/metrics'
 def run_probe(program, *args, features=('duckdb',), conformance=False, **kwargs):
     """Run a test program without retaining or guessing the worker's interpreter path."""
     selected = sorted(set(features))
-    bootstrap = (f"import sys; sys.path.insert(0, {str(MODULE)!r}); "
+    bootstrap = (f"import sys; sys.path[:0] = [{str(MODULE)!r}, {str(PLUGIN)!r}]; "
                  f"from bundled_engine import activate; activate({selected!r})\n")
     extras = [arg for feature in selected if feature != 'tableau' for arg in ('--extra', feature)]
     if conformance:
@@ -23,8 +23,8 @@ def run_probe(program, *args, features=('duckdb',), conformance=False, **kwargs)
 if __name__ == '__main__':
     # Only the opt-in Make target prepares connector and test wheels. Keep the
     # conformance requirements and the developer's run out of plugin setup state.
-    result = run_probe('import duckdb, pytest', features=('duckdb', 'databricks', 'snowflake', 'powerbi'),
+    result = run_probe('import duckdb, metrics_agent, pytest', features=('duckdb', 'databricks', 'snowflake', 'powerbi'),
                        conformance=True)
     if result.returncode:
-        raise SystemExit('Could not prepare the locked metrics test packages. Check uv, Python 3.11 or 3.12 '
+        raise SystemExit('Could not prepare the locked metrics test packages. Check uv, Python 3.11 to 3.13 '
                          'and access to the required wheels.')

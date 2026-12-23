@@ -64,14 +64,13 @@ than choosing silently.
 ## Safety
 
 - Helpers load cached packages offline. Warehouse and Atlan Trident access are separate.
-  If a package is missing, preserve the job and tell the person to run `/analytics-agent:setup`
+  If Python or a package is missing, preserve the job and tell the person to run `/analytics-agent:setup`
   without arguments or select setup in another host. Name the task that needs it. Stop there.
   Never start package setup for them. Resume the saved step after preparation.
-- If `python3` or `uv` is missing from `PATH` or `uv` cannot find a local Python 3.11 or 3.12,
-  report the missing prerequisite and stop. Package setup cannot supply either tool.
-  The helpers run natively on macOS, Linux and Windows. On Windows,
-  run every `python3 …` command in these files as `py -3.12 …` (or `py -3.11`, or `python`
-  when that is 3.11 or 3.12). Never ask to install WSL or change the operating system.
+- On Windows or when `python3` cannot run a helper, replace `python3` with
+  `uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"`.
+  If `uv` is missing, tell the person to make it available on `PATH` and stop.
+  The helpers run natively on macOS, Linux and Windows. Never ask to install WSL or change the operating system.
 - Never read, print or copy `.env` files, key files, keychains or tokens.
 - Send the warehouse only single SELECT, WITH, SHOW or DESCRIBE statements, with a LIMIT on
   anything returning rows except a one-row `SELECT 1` connection check.
@@ -142,9 +141,13 @@ never "my" ("Use your own data").
   what the save left out is **held back**. The run's own page is the **side page**.
 - A BI file is a **dashboard**, or a **report** where the person's tool calls it one (Power BI).
 - How the work is done stays out of shown copy, the one list every flow uses: never engine, gate,
-  helper, subagent, chip, Registry, statement, export, hold, alias, reconciliation, staged copy,
+  subagent, chip, Registry, statement, export, hold, alias, reconciliation, staged copy,
   run directory, draft, so-far, or a count of query patterns or shapes. Say what it means: "the
   build", "a step", "held back", "your report's tiles", "its definition".
+- Helpers are named before they start. The question that starts a build or an accuracy check
+  says that helper agents in this chat can do the work, in the words its card gives. Where a
+  request starts one with no question before it, say that in one chat line first. When the
+  person asks what is running, say so plainly.
 
 **Sentences and labels**, in shown copy. At most 30 words, one idea each. No dashes or semicolons as
 punctuation, no "not X but Y", no exclamation marks and no filler words. Counts are digits with

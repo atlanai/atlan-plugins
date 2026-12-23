@@ -32,6 +32,9 @@ import python_version  # noqa: E402
 
 python_version.require()
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
+
 from eval_runs import Blocked, built_runs, engine_dir, execution, find_run, question_counts, set_key, use_case  # noqa: E402
 import layout  # noqa: E402
 
@@ -45,12 +48,12 @@ _STOP = {"a", "an", "and", "the", "of", "to", "in", "on", "for", "by", "or", "is
 
 
 def load(path: pathlib.Path, default=None):
-    return json.loads(path.read_text()) if path.is_file() else default
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else default
 
 
 def dump(path: pathlib.Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=1))
+    path.write_text(json.dumps(obj, indent=1), encoding="utf-8")
 
 
 def gen_dir(project: pathlib.Path, run: pathlib.Path) -> pathlib.Path:
@@ -107,7 +110,7 @@ def cmd_inputs(a) -> dict:
     rows += hard["rows"]
     src = ev / "src"
     src.mkdir(parents=True)
-    (src / "pool.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (src / "pool.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     for schema in ("database-schema.json", "table-schema.json"):  # a local build, a warehouse build
         if (run / "context" / schema).is_file():
             shutil.copy(run / "context" / schema, src / schema)
@@ -136,7 +139,7 @@ def _history(run: pathlib.Path) -> list:
     texts = []
     own = run / "context" / "querylog.jsonl"
     if own.is_file():
-        texts.append(own.read_text())
+        texts.append(own.read_text(encoding="utf-8"))
     else:
         meta = load(run / "run.json", {}) or {}
         root = pathlib.Path(meta.get("source_root") or "")
@@ -145,7 +148,7 @@ def _history(run: pathlib.Path) -> list:
                 continue
             path = root / source["path"]
             parts = sorted(path.parent.glob(path.name + ".part*"), key=lambda p: int(re.sub(r"\D", "", p.suffix) or 0))
-            texts += [path.read_text()] if path.is_file() else [p.read_text() for p in parts]
+            texts += [path.read_text(encoding="utf-8")] if path.is_file() else [p.read_text(encoding="utf-8") for p in parts]
     out = []
     for line in "".join(texts).splitlines():
         try:
@@ -364,7 +367,7 @@ def cmd_pick(a) -> dict:
     for s in selection:   # the draft names the deciding condition, in the analysts' words
         if s.get("contests") and (work / "prompts" / f"{s['id']}.txt").is_file():
             prompt = work / "prompts" / f"{s['id']}.txt"
-            prompt.write_text(prompt.read_text().rstrip() + "\n\n" + hard_note(why[s["id"]], s["metric"]) + "\n")
+            prompt.write_text(prompt.read_text(encoding="utf-8").rstrip() + "\n\n" + hard_note(why[s["id"]], s["metric"]) + "\n", encoding="utf-8")
     dump(work / "selection.json", selection)
     dump(work / "pick.json", {"limit": a.limit})
     return {"status": "ok", "picked": len(selection), "limit": a.limit, "of": len(cands), "skipped": skipped,
@@ -420,15 +423,17 @@ def cmd_wait(a) -> dict:
             "next": f"Every question is drafted: {evalgen(a.gen)} review --name <slug>, then SCOPE emit (step 5)."}
 
 
+PYTHON = locked_runtime.python_launcher()
+
 # Every result names SCOPE whole, as the toolkit's results name `toolkit`: a Desktop session kept a skill's command in a
 # shell variable and zsh ran "$E" as one program name (PR 270 at 2c94a2a9, 2026-12-04 19:41:57).
-SCOPE = f'python3 "{pathlib.Path(__file__).resolve()}"'
+SCOPE = f'{PYTHON} "{pathlib.Path(__file__).resolve()}"'
 
 
 def evalgen(gen: str) -> str:
     """One command with quoted paths for the current drafting folder."""
     script = pathlib.Path(__file__).resolve().parent / "evalgen.py"
-    return f'python3 "{script}" --work "{pathlib.Path(gen) / "work"}"'
+    return f'{PYTHON} "{script}" --work "{pathlib.Path(gen) / "work"}"'
 
 
 # The demo's 8 (the owner, 2026-12-04): about 3 a reader of the column names alone answers (easy), 3 that need a metric's
@@ -546,7 +551,7 @@ def cmd_emit(a) -> dict:
     name = re.sub(r"[^a-z0-9]+", "-", a.name.lower()).strip("-") or "eval-set"
     out = gen.parents[1] / "sets" / f"{name}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     # The questions in the set, in its order: the chip and the side page list these, not the unused spares
     # (a Codex run, 2026-11-26, said "12 test questions written" for a set of 8).
     dump(gen / "work" / "emitted.json", [r["id"] for r in rows])
@@ -614,8 +619,8 @@ def test_ask(n: int) -> dict:
     one = n == 1
     return {"question": "Test your agent on this question?" if one else f"Test your agent on these {n} questions?",
             "options": [{"label": "Test it (Recommended)" if one else "Test them (Recommended)",
-                         "description": "I test it with metrics and with column names only." if one else
-                         f"I test all {n}, with metrics and with column names only."},
+                         "description": "I test it with helper agents in this chat, with metrics and with column names only." if one else
+                         f"I test all {n} with helper agents in this chat, with metrics and with column names only."},
                         {"label": "Edit the question" if one else "Edit questions",
                          "description": "Reword it before testing." if one else
                          "Reword a question or leave some out before testing."},
@@ -627,7 +632,7 @@ def test_ask(n: int) -> dict:
 def cmd_confirm(a) -> dict:
     """Record the person's yes to a written set, beside it: the check that runs it then asks nothing again."""
     src = pathlib.Path(a.set)
-    rows = [json.loads(l) for l in src.read_text().splitlines() if l.strip()] if src.is_file() else []
+    rows = [json.loads(l) for l in src.read_text(encoding="utf-8").splitlines() if l.strip()] if src.is_file() else []
     if not rows:
         raise Blocked(f"No set at {src}: write it with `emit` first.")
     dump(src.with_suffix(".confirmed.json"), {"set_key": set_key(src, rows)})
@@ -648,7 +653,7 @@ def _questions_chip(gen: pathlib.Path, run) -> dict:
 def cmd_ready(a) -> dict:
     """Prepare a save once. An identical retry keeps its workspace, pending calls and receipts."""
     src = pathlib.Path(a.set).absolute()
-    rows = [json.loads(l) for l in src.read_text().splitlines() if l.strip()]
+    rows = [json.loads(l) for l in src.read_text(encoding="utf-8").splitlines() if l.strip()]
     if not rows or not all(r.get("question") and r.get("sql") for r in rows):
         raise Blocked(f"{src.name} needs a question and its SQL on every line.")
     spec = {"name": src.stem, "source_description": f"eval set {src.name}", "records": [

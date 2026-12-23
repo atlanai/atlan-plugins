@@ -82,10 +82,10 @@ def reviewed_values(ri, run, context):
     person recorded on the project run since (`PROJECT reviewed-values`), whose state sits beside
     its context. Either clears a value here, so clearing one needs a re-export, not a new run."""
     described = Path((ri.get('config') or {}).get('path') or run / 'run.yml')
-    config = json.loads(described.read_text()) if described.is_file() else {}
+    config = json.loads(described.read_text(encoding='utf-8')) if described.is_file() else {}
     values = list((config.get('privacy') or {}).get('reviewed_values') or [])
     state_path = Path(context).parent / 'run.json'
-    state = json.loads(state_path.read_text()) if state_path.is_file() else {}
+    state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.is_file() else {}
     if isinstance(state, dict) and state.get('entrypoint') == 'project':
         values += list(state.get('reviewed_values') or [])
     return values
@@ -293,7 +293,7 @@ def export_context(run, context, receipt, parity=None):
               'validation': checked, 'publication_holds_sha256': publication_holds.identity(hold_document),
               'remote_writes': False}
     if any(context.iterdir()):
-        if not marker.is_file() or json.loads(marker.read_text()) != source:
+        if not marker.is_file() or json.loads(marker.read_text(encoding='utf-8')) != source:
             raise ValueError('Context contains another run or publication state; use a new context directory.')
         if not all((context / name).is_file() for name in ('metrics.json', 'queries.json', 'links.json')):
             raise ValueError('Exported context is incomplete; use a new context directory.')

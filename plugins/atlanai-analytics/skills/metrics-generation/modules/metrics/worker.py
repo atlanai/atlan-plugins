@@ -1,8 +1,10 @@
 """Executed only in the isolated module environment. Engine stages use the maintained common contracts."""
 import argparse
+import base64
 import contextlib
 import dataclasses
 import hashlib
+from importlib import metadata
 import io
 import json
 import os
@@ -19,7 +21,7 @@ from terminal_io import Transcript, relaying, run as run_with_terminal
 
 
 def load(path):
-    return json.loads(ordinary(path).read_text())
+    return json.loads(ordinary(path).read_text(encoding='utf-8'))
 
 
 def digest(path):
@@ -90,15 +92,34 @@ def stage_input(source, destination, source_id=None):
 
 
 def engine_identity():
-    import metrics_agent
-    package = Path(metrics_agent.__file__).parent
     data, sha = snapshot()
-    for name, item in data['files'].items():
-        if name.startswith('src/metrics_agent/'):
-            source = package / name.removeprefix('src/metrics_agent/')
-            # The driver hashes UTF-8 text with normalized newlines, including on Windows.
-            if not source.is_file() or source.read_text(encoding='utf-8') != item['text']:
-                raise ValueError('The metric tools on this machine were changed. I\'ll set up a fresh copy.')
+    changed = ("The metric tools on this machine were changed. Run `uv cache clean atlan-analytics-engine`, then "
+               "/analytics-agent:setup to download them again.")
+    try:
+        dist = metadata.distribution('atlan-analytics-engine')
+        files = dist.files
+        if dist.version != data['package']['version'] or not files:
+            raise ValueError(changed)
+        # Every packaged file, data included, as the source comparison covered; RECORD and
+        # the installer's own files under .dist-info carry no hash.
+        files = [file for file in files if not file.parts[0].endswith('.dist-info')]
+        module_file = 'metrics_agent/__init__.py'
+        if module_file not in {file.as_posix() for file in files}:
+            raise ValueError(changed)
+        for file in files:
+            if file.hash is None or file.hash.mode != 'sha256':
+                raise ValueError(changed)
+            with dist.locate_file(file).open('rb') as handle:
+                hashed = hashlib.file_digest(handle, 'sha256').digest()
+            if base64.urlsafe_b64encode(hashed).rstrip(b'=').decode() != file.hash.value:
+                raise ValueError(changed)
+        import metrics_agent
+
+        installed = dist.locate_file(module_file).resolve()
+        if Path(metrics_agent.__file__).resolve() != installed:
+            raise ValueError(changed)
+    except (ImportError, OSError) as exc:
+        raise ValueError(changed) from exc
     return data['commit'], sha
 
 
@@ -252,11 +273,9 @@ def answer_contract(run, gate):
     if fields:
         contract['answer_fields'] = fields
     if gate in ANSWER_SCHEMAS:
-        try:
-            import metrics_agent
-        except ImportError:
-            return contract
-        schema = Path(metrics_agent.__file__).resolve().parent / 'data' / 'schemas' / ANSWER_SCHEMAS[gate]
+        # The plugin's byte-identical copy: the installed package lives in uv's per-run
+        # environment, which is gone before the subagent reads the path.
+        schema = Path(__file__).resolve().parent / 'host' / ANSWER_SCHEMAS[gate]
         if schema.is_file():
             contract['answer_schema'] = str(schema)
     return contract
@@ -284,13 +303,16 @@ def authored_step(gate):
                     f'big it is.')}
 
 
+PYTHON = locked_runtime.python_launcher()
+
+
 def batch_progress(run, gate):
     """What the person sees while a batched gate is answered: each saved file on the side page as it lands, and
     in the chat, the step's chip when the step ends."""
     project = Path(__file__).resolve().parents[3] / 'analytics-build' / 'scripts' / 'project.py'
     if gate not in BATCHED_GATES or not project.is_file() or not (run.parent / 'run.json').is_file():
         return None
-    wait = f'python3 "{project}" --run-dir "{run.parent}" drafts --engine-dir "{run.name}" --wait'
+    wait = f'{PYTHON} "{project}" --run-dir "{run.parent}" drafts --engine-dir "{run.name}" --wait'
     # Where the Analytics Toolkit drives the build, its `metrics step` hands over each step's chip: a say naming `visual
     # next` sent a Codex run to `toolkit.py visual next`, which no toolkit noun takes (validation of PR 270 at bfa8f098).
     toolkit = os.environ.get('ATLAN_ANALYTICS_DRIVER') == 'toolkit'
@@ -298,7 +320,7 @@ def batch_progress(run, gate):
              'When a step ends, run `visual next` first (it is quick) and show what it gives in the same '
              'message that starts the next step\'s subagent. When something is ready to show, run `visual '
              'next`. ')
-    shares = ({'split': f'python3 "{project}" --run-dir "{run.parent}" split --engine-dir "{run.name}"'}
+    shares = ({'split': f'{PYTHON} "{project}" --run-dir "{run.parent}" split --engine-dir "{run.name}"'}
               if gate == 'x3' else {})
     # Every host waits for the build in one turn (the team, 2026-11-19): a turn that ends without words is sent back for
     # them, in the desktop app and in Claude Code's terminal alike, while a turn that keeps going is not.
@@ -352,7 +374,7 @@ def advance(run, runtime, model):
                               '--config', str(run / 'run.yml')], env=env)
     log = run / 'engine.log'
     ordinary(log)
-    with log.open('a') as handle:
+    with log.open('a', encoding='utf-8') as handle:
         os.chmod(log, 0o600)
         handle.write(proc.stdout + proc.stderr)
     receipt['status'] = 'complete' if proc.returncode == 0 else 'paused' if proc.returncode == 3 else 'blocked'

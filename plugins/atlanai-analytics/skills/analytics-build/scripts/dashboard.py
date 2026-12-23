@@ -21,7 +21,7 @@ def load(path):
     file = Path(path)
     require(file.is_file() and not file.is_symlink() and file.stat().st_size <= 4_000_000,
             "Use an ordinary JSON file smaller than 4 MB.")
-    return clean(json.loads(file.read_text()))
+    return clean(json.loads(file.read_text(encoding='utf-8')))
 
 
 def run(args):

@@ -2,6 +2,7 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 import subprocess
@@ -15,6 +16,7 @@ SCRIPTS = ROOT / 'plugins/atlanai-analytics/skills/analytics-build/scripts'
 sys.path.insert(0, str(SCRIPTS))
 from project import Project
 import local_data
+import local_prepare
 import context_contracts as mine
 from trident.powerbi_file import inspect_file, measure_type
 
@@ -482,6 +484,21 @@ class SQLiteFlow(unittest.TestCase):
             con.execute('CREATE VIEW hidden AS SELECT * FROM other')
         self.run.survey(self.estate)
         self.run.bind(self.database, ['site.work'], 'site')
+
+    def test_a_csv_saved_by_excel_is_read_and_another_encoding_is_named(self):
+        request = self.preparation()
+        path = self.estate / 'work.csv'
+        words = 'kind,cost,day\nOrl\u00e9ans,20.50,2026-01-02\n'
+        path.write_bytes(words.encode('utf-8-sig'))
+        payload = {'database': str(self.root / 'excel.sqlite'), 'tables': [{**request['tables'][0], 'path': str(path)}]}
+        result = local_prepare.sqlite_worker(payload)
+        self.assertEqual(result['tables'][0]['columns'][0]['name'], 'kind')
+        path.write_bytes(words.encode('cp1252'))
+        if os.name == 'nt':
+            self.assertIn('Orl\u00e9ans', local_prepare.csv_text(path))
+        else:
+            with self.assertRaisesRegex(ValueError, 'CSV UTF-8'):
+                local_prepare.csv_text(path)
 
     def preparation(self):
         (self.estate / 'work.csv').write_text('kind,cost,day\nbuild,20.50,2026-01-02\nrework,14.25,2026-01-03\n')

@@ -1,0 +1,243 @@
+name: Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    ${{ ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)) && 'release-main' || format('release-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+      issues: read
+      pull-requests: read
+    outputs:
+      head: ${{ steps.plan.outputs.head }}
+      engine_sha: ${{ steps.engine.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan at the main head that passed CI
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(git rev-parse HEAD)
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&head_sha=$head" --jq '.total_count')
+          [[ "$result" -gt 0 ]] || exit 0
+          plan="$RUNNER_TEMP/plan.json"
+          python3 tools/release.py prune-stages
+          python3 tools/release.py plan --json "$plan"
+          main_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [[ "$main_head" == "$head" ]] || exit 0
+          python3 tools/release.py tag --plan "$plan"
+      - name: Prepare the engine commit
+        id: engine
+        if: steps.plan.outputs.engine != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ steps.plan.outputs.head }}
+        run: |
+          set -euo pipefail
+          main_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [[ "$main_head" == "$HEAD_SHA" ]] || exit 0
+          python3 tools/release.py stage-engine --plan "$RUNNER_TEMP/plan.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.head != ''
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/plan.json
+          if-no-files-found: error
+          overwrite: true
+
+  build-engine:
+    needs: prepare
+    if: needs.prepare.outputs.engine_sha != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.engine_sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/release
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Build the wheel and sdist
+        working-directory: python/analytics-engine
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --require-hashes --no-deps -r build-requirements.txt
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python -m hatchling build -t wheel -t sdist
+      - name: Check the wheel and sdist match the planned source, byte for byte
+        working-directory: python/analytics-engine
+        run: |
+          set -euo pipefail
+          python - <<'EOF'
+          import json, os, pathlib, subprocess, tarfile, zipfile
+
+          ROOT = "python/analytics-engine/"
+
+
+          def committed(path):
+              return subprocess.run(["git", "show", f"HEAD:{path}"], check=True, capture_output=True).stdout
+
+
+          plan = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "release/plan.json").read_text())
+          version, = [r["version"] for r in plan["releases"] if r["name"] == "analytics-engine"]
+          project = committed(ROOT + "pyproject.toml")
+          tracked = {p.removeprefix("src/") for p in subprocess.check_output(["git", "ls-files", "src"], text=True).split()}
+          wheel, = pathlib.Path("dist").glob("*.whl")
+          sdist, = pathlib.Path("dist").glob("*.tar.gz")
+          assert wheel.name == f"atlan_analytics_engine-{version}-py3-none-any.whl"
+          assert sdist.name == f"atlan_analytics_engine-{version}.tar.gz"
+          info = wheel.name.split("-py3")[0] + ".dist-info/"
+          with zipfile.ZipFile(wheel) as z:
+              members = {n for n in z.namelist() if not n.startswith(info)}
+              assert members == tracked, sorted(members ^ tracked)
+              for name in members:
+                  assert z.read(name) == committed(ROOT + "src/" + name), name
+              assert {n.removeprefix(info) for n in z.namelist() if n.startswith(info)} == {"METADATA", "RECORD", "WHEEL", "licenses/LICENSE"}
+              assert z.read(info + "licenses/LICENSE") == committed(ROOT + "LICENSE")
+          top = sdist.name.removesuffix(".tar.gz") + "/"
+          outside = {"LICENSE": ROOT + "LICENSE", "README.md": ROOT + "README.md",
+                     "pyproject.toml": ROOT + "pyproject.toml", ".gitignore": ".gitignore"}
+          expected = {"src/" + n for n in tracked} | set(outside) | {"PKG-INFO"}
+          with tarfile.open(sdist) as t:
+              files = {m.name.removeprefix(top): m for m in t.getmembers() if m.isfile()}
+              assert set(files) == expected, sorted(set(files) ^ expected)
+              for name, member in files.items():
+                  if name == "pyproject.toml":
+                      assert t.extractfile(member).read() == project, name
+                  elif name != "PKG-INFO":
+                      assert t.extractfile(member).read() == committed(outside.get(name, ROOT + name)), name
+          print(f"{wheel.name} and {sdist.name}: {len(members)} source files, match the planned source")
+          EOF
+      - name: Import every package from the built wheel
+        run: |
+          set -euo pipefail
+          python -m venv /tmp/engine
+          /tmp/engine/bin/pip install --disable-pip-version-check --no-deps python/analytics-engine/dist/*.whl
+          cd /tmp && /tmp/engine/bin/python -c "import importlib.util as u; names = ('metrics_agent', 'metrics_agent_databricks', 'metrics_agent_postgres', 'metrics_agent_powerbi', 'metrics_agent_snowflake', 'metrics_agent_tableau', 'eval_builder'); assert all(u.find_spec(n) for n in names), names"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: python/analytics-engine/dist/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [prepare, build-engine]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.head }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: ${{ runner.temp }}/dist
+      - name: Publish the draft with its assets and verify the public downloads
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE_SHA: ${{ needs.prepare.outputs.engine_sha }}
+        run: |
+          set -euo pipefail
+          main_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [[ "$main_head" == "$(git rev-parse HEAD)" ]] || exit 0
+          python3 tools/release.py publish --plan "$RUNNER_TEMP/release/plan.json" --dist "$RUNNER_TEMP/dist" --sha "$ENGINE_SHA"
+
+  release-pr:
+    needs: [prepare, publish]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.head != '' &&
+      (needs.publish.result == 'success' || (needs.prepare.outputs.engine_sha == '' && needs.publish.result == 'skipped'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.head }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/release
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check main before preparing the release pull request
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$main_head" == "$(git rev-parse HEAD)" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Prepare versions and the reviewed lock
+        if: steps.current.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          plan="$RUNNER_TEMP/release/plan.json"
+          if jq -e 'any(.releases[]; .name == "analytics-engine")' "$plan" >/dev/null; then
+            python -m pip install --disable-pip-version-check --require-hashes --no-deps -r tools/release-requirements.txt
+          fi
+          python tools/release.py apply --plan "$plan"
+      - name: Open, update or close the release pull request
+        if: steps.current.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHEEL_SHA256: ${{ needs.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          python tools/release.py prune-stages
+          python tools/release.py pr --plan "$RUNNER_TEMP/release/plan.json"
+      - name: Remove temporary release branches
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py prune-stages

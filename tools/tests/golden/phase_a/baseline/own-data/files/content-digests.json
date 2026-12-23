@@ -1,0 +1,62 @@
+{
+  "context/candidate-checks.json": {
+    "encoding": "masked text",
+    "sha256": "bb4920cd3f2a13e51f4cdde8950a62cf57293b3f266de8932ad689b73eb8805c"
+  },
+  "context/metrics.json": {
+    "encoding": "masked text",
+    "sha256": "161fb218bfa07133c2fdeaec3859fedded918641412e8241a4bef52221a1eb15"
+  },
+  "context/queries.json": {
+    "encoding": "masked text",
+    "sha256": "42c884bebd984f2d0e8cc651f74375990c5ea853565461293994683986db4295"
+  },
+  "context/querylog.clean.jsonl": {
+    "encoding": "masked text",
+    "sha256": "df41df893c197162f9d84b66f9107b030d1477eea520cb5c16aa83e38bc7fd3e"
+  },
+  "context/querylog.jsonl": {
+    "encoding": "masked text",
+    "sha256": "df41df893c197162f9d84b66f9107b030d1477eea520cb5c16aa83e38bc7fd3e"
+  },
+  "engine/.trace_handoffs.jsonl": {
+    "encoding": "masked text",
+    "sha256": "c81717ab22e3dd326865846f9b4fc2b94cbf8ce57479ac37a4f907c2bfe621e8"
+  },
+  "engine/manifest.json": {
+    "encoding": "masked text",
+    "sha256": "6fb1a1a9f49fe8184d7d5a57d8d995df7a83482f2f98af24e5164884122ad7aa"
+  },
+  "engine/metric_candidates.json": {
+    "encoding": "masked text",
+    "sha256": "7b289bfaf3eb047a6e66a2c195b0d457ac50bcf239134cc6eab40884abf91ce6"
+  },
+  "engine/metric_cards.json": {
+    "encoding": "masked text",
+    "sha256": "6d86277a29048cbd483a2ccc2bd7ee60b8235ce547fdc88b23bc7eab534f7e82"
+  },
+  "engine/query_corpus.jsonl": {
+    "encoding": "masked text",
+    "sha256": "419c3b229dbdf580db6dc4f87ae535e66c8c8d1cfac501be22c1baf2d1954ff9"
+  },
+  "engine/query_shapes.json": {
+    "encoding": "masked text",
+    "sha256": "218ca28073570a6f4137714b833ca33ba0438927b91ddac1acb72ea319828a90"
+  },
+  "engine/verified_queries.history.json": {
+    "encoding": "masked text",
+    "sha256": "900895c0fe31cfedc78c94b1e3eeaa5ea2a4ff4455a7d803cc21db95d81b4610"
+  },
+  "engine/verified_queries.json": {
+    "encoding": "masked text",
+    "sha256": "32b37b848a7cda9953b5cc868c97bc2992c863df30ad2e77a85818334924ba37"
+  },
+  "export/metrics.json": {
+    "encoding": "masked text",
+    "sha256": "161fb218bfa07133c2fdeaec3859fedded918641412e8241a4bef52221a1eb15"
+  },
+  "export/queries.json": {
+    "encoding": "masked text",
+    "sha256": "42c884bebd984f2d0e8cc651f74375990c5ea853565461293994683986db4295"
+  }
+}

@@ -1,0 +1,370 @@
+{
+  "answer": {
+    "statements": [
+      {
+        "metrics": [
+          {
+            "aggregation": "sum",
+            "definition": "Contract value less labour and material costs for jobs that were not cancelled.",
+            "dimensions": [],
+            "entity": "site.projects",
+            "expression": "SUM(t.amount_gbp)",
+            "mandatory_filters": [],
+            "name": "Gross Margin",
+            "optional_filters": [],
+            "unit": "GBP",
+            "why_a_metric": "Contract value less labour and material costs for jobs that were not cancelled."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "sum",
+            "definition": "Contract value less labour and material costs for jobs that were not cancelled.",
+            "dimensions": [],
+            "entity": "site.projects",
+            "expression": "SUM(t.amount_gbp)",
+            "mandatory_filters": [],
+            "name": "Gross Margin",
+            "optional_filters": [],
+            "unit": "GBP",
+            "why_a_metric": "Contract value less labour and material costs for jobs that were not cancelled."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "count",
+            "definition": "Completed jobs that finished more than seven days after plan.",
+            "dimensions": [],
+            "entity": "site.projects",
+            "expression": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0))",
+            "mandatory_filters": [
+              "status eq complete"
+            ],
+            "name": "Late Completed Jobs",
+            "optional_filters": [],
+            "unit": "count",
+            "why_a_metric": "Completed jobs that finished more than seven days after plan."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "sum",
+            "definition": "The cost of wasted material on delivered orders.",
+            "dimensions": [],
+            "entity": "site.material_orders",
+            "expression": "SUM(t.wasted_value_gbp)",
+            "mandatory_filters": [
+              "order_status eq delivered"
+            ],
+            "name": "Delivered Material Waste Cost",
+            "optional_filters": [],
+            "unit": "GBP",
+            "why_a_metric": "The cost of wasted material on delivered orders."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "sum",
+            "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+            "dimensions": [],
+            "entity": "site.work_logs",
+            "expression": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+            "mandatory_filters": [
+              "task_type eq rework"
+            ],
+            "name": "Rework Cost",
+            "optional_filters": [],
+            "unit": "GBP",
+            "why_a_metric": "Labour cost of correcting work, using each crew's hourly rate."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "sum",
+            "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+            "dimensions": [],
+            "entity": "site.work_logs",
+            "expression": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+            "mandatory_filters": [
+              "task_type eq rework"
+            ],
+            "name": "Rework Cost",
+            "optional_filters": [],
+            "unit": "GBP",
+            "why_a_metric": "Labour cost of correcting work, using each crew's hourly rate."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-0a48a3a610de13a1"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-0aeadbd12a450cac"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "custom",
+            "definition": "The share of completed jobs that finished within seven days of plan.",
+            "dimensions": [],
+            "entity": "SITE.SITE.PROJECTS",
+            "expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+            "mandatory_filters": [
+              "status eq complete"
+            ],
+            "name": "On Time Completion Rate",
+            "optional_filters": [],
+            "unit": "share",
+            "why_a_metric": "The share of completed jobs that finished within seven days of plan."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "h-15d6fde7c50d356a"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-1615df7b69e02dea"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-2c41e678da90d37f"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "custom",
+            "definition": "Wasted value as a share of delivered material order value.",
+            "dimensions": [],
+            "entity": "SITE.SITE.MATERIAL_ORDERS",
+            "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+            "mandatory_filters": [
+              "order_status eq delivered"
+            ],
+            "name": "Delivered Material Waste Share",
+            "optional_filters": [],
+            "unit": "share",
+            "why_a_metric": "Wasted value as a share of delivered material order value."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "h-37281a2c85de58d7"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-4d633208962222bb"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "count",
+            "definition": "The number of projects Fixit has recorded.",
+            "dimensions": [],
+            "entity": "SITE.SITE.PROJECTS",
+            "expression": "COUNT(*)",
+            "mandatory_filters": [],
+            "name": "Total Jobs",
+            "optional_filters": [],
+            "unit": "count",
+            "why_a_metric": "The number of projects Fixit has recorded."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "h-5107156577d54258"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "custom",
+            "definition": "The share of completed jobs that finished within seven days of plan.",
+            "dimensions": [],
+            "entity": "SITE.SITE.PROJECTS",
+            "expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+            "mandatory_filters": [
+              "status eq complete"
+            ],
+            "name": "On Time Completion Rate",
+            "optional_filters": [],
+            "unit": "share",
+            "why_a_metric": "The share of completed jobs that finished within seven days of plan."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "h-54cb227c7220746a"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-5e0c33b561b6fef7"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-6e9b1bc29c865504"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-7115f24866871dd5"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "custom",
+            "definition": "The share of crew hours spent on billable tasks.",
+            "dimensions": [],
+            "entity": "SITE.SITE.WORK_LOGS",
+            "expression": "SUM(CASE WHEN NOT w.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours)",
+            "mandatory_filters": [],
+            "name": "Billable Crew Utilisation",
+            "optional_filters": [],
+            "unit": "share",
+            "why_a_metric": "The share of crew hours spent on billable tasks."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "h-8ea7a02e0a3ec04b"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-988107f6a0ca60d3"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "count",
+            "definition": "The number of material orders Fixit has recorded.",
+            "dimensions": [],
+            "entity": "SITE.SITE.MATERIAL_ORDERS",
+            "expression": "COUNT(*)",
+            "mandatory_filters": [],
+            "name": "Total Material Orders",
+            "optional_filters": [],
+            "unit": "count",
+            "why_a_metric": "The number of material orders Fixit has recorded."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "h-abd8105f473cf0ec"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-b396fc0b34ad86f7"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "custom",
+            "definition": "Wasted value as a share of delivered material order value.",
+            "dimensions": [],
+            "entity": "SITE.SITE.MATERIAL_ORDERS",
+            "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+            "mandatory_filters": [
+              "order_status eq delivered"
+            ],
+            "name": "Delivered Material Waste Share",
+            "optional_filters": [],
+            "unit": "share",
+            "why_a_metric": "Wasted value as a share of delivered material order value."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "h-b73517d1ad26b2b4"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-bac529f758e53dad"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "custom",
+            "definition": "Wasted value as a share of delivered material order value.",
+            "dimensions": [],
+            "entity": "SITE.SITE.MATERIAL_ORDERS",
+            "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+            "mandatory_filters": [
+              "order_status eq delivered"
+            ],
+            "name": "Delivered Material Waste Share",
+            "optional_filters": [],
+            "unit": "share",
+            "why_a_metric": "Wasted value as a share of delivered material order value."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "h-cdaec82f77996c11"
+      },
+      {
+        "metrics": [
+          {
+            "aggregation": "count",
+            "definition": "The number of work logs Fixit has recorded.",
+            "dimensions": [],
+            "entity": "SITE.SITE.WORK_LOGS",
+            "expression": "COUNT(*)",
+            "mandatory_filters": [],
+            "name": "Total Work Logs",
+            "optional_filters": [],
+            "unit": "count",
+            "why_a_metric": "The number of work logs Fixit has recorded."
+          }
+        ],
+        "verdict": "metrics",
+        "vq_id": "h-d493107e5b0a0424"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-d90e003a24ac335d"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-de102a1a918de687"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-ed04f9e0940f481f"
+      },
+      {
+        "metrics": [],
+        "verdict": "none",
+        "vq_id": "h-f98c9e1f29059edb"
+      }
+    ]
+  },
+  "bundle_sha256": "70eb668d29aa26179b4d600e388291a6202958fbeadb43a39d8c2b8416d0019c"
+}

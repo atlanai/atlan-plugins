@@ -10,13 +10,10 @@ user-invocable: false
 directory. Commands are `<noun> <verb>` on the job in the working folder (`--folder`, default the
 current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives their arguments. Every result names `toolkit`, the exact command to run the next one with: use it as written. Run each command as written, the whole command in the call itself, never kept in a shell variable.
 
-- Start with the command above. If `python3` is incompatible, the toolkit uses `uv` on `PATH`
-  to find an existing Python 3.11 or 3.12 without downloading Python.
-- If the shell or a helper reports missing `uv` or Python, stop immediately, even between
-  cards. Tell the person which prerequisite is missing. Never search other locations,
-  change `PATH`, install anything or retry with a binary outside `PATH`.
-  Resume the saved job with the original command once the prerequisite is available.
-- For missing packages only, say what task needs the tools. Ask the person to type
+- On Windows or when `python3` cannot run the helper, replace `python3` with
+  `uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"`.
+- If `uv` is missing, tell the person to make it available on `PATH` and stop.
+- For missing Python or packages, say what task needs the tools. Ask the person to type
   `/analytics-agent:setup` without arguments or select setup in their host. Stop.
   Never start setup for them.
   Normal commands use cached packages offline. Resume the saved step after preparation.
@@ -26,6 +23,8 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
   `--free-text`.
 - Pass every text you write or copy (`--free-text`, `--typed`, `--question`) as `-` with the text on stdin, in a
   quoted heredoc (`--typed - <<'EOF'`, the text, `EOF`): in double quotes the shell drops a `$` figure.
+  PowerShell has no heredoc: there run `$OutputEncoding = [Text.UTF8Encoding]::new()` and pipe a literal
+  here-string (`@'`, the text, `'@ | <command> --typed -`, each on its own line) in the same call.
 - `next` is the move to make: a `command` to run, a `question` to get, a `skill` to load, a
   `reference` to read and follow, `wait` for their reply, or `stop`. Its `say` adds what to do there, and its `then`
   where the flow goes after it.
@@ -37,7 +36,7 @@ current one). `TOOLKIT --help` lists them; `TOOLKIT <noun> <verb> --help` gives 
 How every Analytics Agent skill speaks to the person:
 
 - Ask the next question; never announce it ("Next I'm asking what to build your agent from").
-- Speak at cards, not between steps. Your own words appear only in a card's one declared sentence and, when the host asks what you're doing, one line: what's done and what's next, in the firm's terms. Between steps say nothing about the work: no file, folder, repair, re-check, route, engine, gate, helper, batch, compiler, subagent, prompt, card, judge or verdict, no note to yourself about a command's output, and never that you'll carry on. Exceptions are an aside's answer and the consent questions below.
+- Speak at cards, not between steps. Your own words appear only in a card's one declared sentence and, when the host asks what you're doing, one line: what's done and what's next, in the firm's terms. Between steps say nothing about the work: no file, folder, repair, re-check, route, engine, gate, helper, batch, compiler, subagent, prompt, card, judge or verdict, no note to yourself about a command's output, and never that you'll carry on. Exceptions are an aside's answer, the one line that says helper agents are starting where no card said so, and the consent questions below.
 - Before new connections, sign-in or sharing, follow the relevant skill's consent rules even
   between cards. Show the destination, audience and data in the approval question itself.
   If the card omits required details, ask directly. Wait for an explicit reply before continuing.

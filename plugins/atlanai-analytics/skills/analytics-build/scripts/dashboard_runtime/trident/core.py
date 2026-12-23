@@ -110,7 +110,9 @@ class Service:
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix='.pending-')
         try:
             with os.fdopen(fd, 'wb') as out:
-                os.fchmod(out.fileno(), 0o600)
+                if hasattr(os, 'fchmod'):
+                    # Windows has no fchmod: the file keeps the folder's own access.
+                    os.fchmod(out.fileno(), 0o600)
                 out.write(data)
             os.replace(tmp, path)
         finally:
@@ -121,7 +123,7 @@ class Service:
     def lock(self):
         path = self.root / '.lock'
         require(not path.is_symlink(), 'Invalid workspace lock.')
-        with open(path, 'a') as out:
+        with open(path, 'a', encoding='utf-8') as out:
             os.chmod(path, 0o600)
             _lock(out)
             try:

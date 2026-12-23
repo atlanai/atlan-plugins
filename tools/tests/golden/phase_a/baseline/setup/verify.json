@@ -1,0 +1,10 @@
+{
+  "excluded_imports": [
+    "postgres (libpq)"
+  ],
+  "result": {
+    "machine": "arm64",
+    "platform": "darwin",
+    "python": "3.12.12"
+  }
+}

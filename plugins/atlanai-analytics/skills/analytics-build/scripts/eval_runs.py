@@ -29,7 +29,7 @@ class Blocked(Exception):
 
 def load(path: pathlib.Path, default=None):
     try:
-        return json.loads(path.read_text()) if path.is_file() else default
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else default
     except (ValueError, OSError):
         return default
 
@@ -110,7 +110,7 @@ def _yaml_value(path: pathlib.Path, key: str):
     """One top-level scalar from the engine's run.yml, without a YAML library."""
     if not path.is_file():
         return None
-    m = re.search(rf"^{re.escape(key)}:\s*['\"]?([A-Za-z0-9_.-]+)", path.read_text(), re.M)
+    m = re.search(rf"^{re.escape(key)}:\s*['\"]?([A-Za-z0-9_.-]+)", path.read_text(encoding="utf-8"), re.M)
     return m.group(1) if m else None
 
 
@@ -317,7 +317,7 @@ def _pass(vd: pathlib.Path, case: str, marks: dict, reasons: dict, known: dict, 
         return None
     answer = load(said)
     if not isinstance(answer, dict):
-        answer = {"answer": said.read_text(errors="replace")[:2000]}
+        answer = {"answer": said.read_text(errors="replace", encoding="utf-8")[:2000]}
     result = load(vd / "agent_results" / f"{case}_rep0.json", {}) or {}
     reason = str(reasons.get(case) or "")
     right = (marks[case] == 1) if case in marks else None
@@ -388,7 +388,7 @@ def _digest(sql: str) -> str:
 def _gold_sql(ev: pathlib.Path) -> dict:
     out = {}
     try:
-        lines = (ev / "eval" / "answers.jsonl").read_text().splitlines()
+        lines = (ev / "eval" / "answers.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError:
         return out
     for line in lines:

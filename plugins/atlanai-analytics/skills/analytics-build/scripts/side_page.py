@@ -896,7 +896,7 @@ def _one_at_a_time(run):
         finally:
             Path(str(lock) + '.held').unlink(missing_ok=True)
         return
-    with open(lock, 'a') as handle:
+    with open(lock, 'a', encoding='utf-8') as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         try:
             yield
@@ -979,8 +979,11 @@ def _ours(pid, run):
     machine has no process list to tell (Windows)."""
     if not isinstance(pid, int) or pid <= 0:
         return False
+    if os.name == 'nt':
+        # Git for Windows puts a `ps` on the path whose lines never name the server, so it cannot tell.
+        return None
     try:
-        line = subprocess.run(['ps', '-p', str(pid), '-o', 'command='], capture_output=True, text=True, timeout=5).stdout
+        line = subprocess.run(['ps', '-p', str(pid), '-o', 'command='], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     # The run's own server: its exact folder, then its port, so run_1 never matches run_10's server.

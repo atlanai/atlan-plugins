@@ -1,0 +1,18 @@
+{
+ "module": "metrics",
+ "commit": "<COMMIT>",
+ "run": "<PROJECT>/.atlan-analytics/<RUN>/engine",
+ "outputs": {
+  "verified_queries.json": "32b37b848a7cda9953b5cc868c97bc2992c863df30ad2e77a85818334924ba37",
+  "metric_cards.json": "6d86277a29048cbd483a2ccc2bd7ee60b8235ce547fdc88b23bc7eab534f7e82",
+  "metric_relationships.json": "8637d5881c0bb4e3d29063da3ffb354d28812eb8664f4e401a0d59e6a7285fea"
+ },
+ "metrics": 7,
+ "queries": 29,
+ "links": 10,
+ "held": [],
+ "held_queries": [],
+ "validation": {},
+ "publication_holds_sha256": "<DERIVED>",
+ "remote_writes": false
+}

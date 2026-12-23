@@ -1,0 +1,16 @@
+{
+  "unit_id": "powerbi::hard-hat-area-site-performance::Site Performance::Rework cost by crew member",
+  "title": "Rework cost by crew member",
+  "visual_type": "clusteredColumnChart",
+  "measures": [
+    "Rework Cost"
+  ],
+  "columns": [
+    "crew_name"
+  ],
+  "filters": [],
+  "top_n": null,
+  "sort": null,
+  "parameters": [],
+  "note": "Verbatim widget-level source. PROSE: it may ground a naming claim at C3 and can never authorise a filter."
+}

@@ -119,6 +119,13 @@ class FileInventory(unittest.TestCase):
             with mock.patch.object(module, 'locked_inventory', side_effect=module.subprocess.TimeoutExpired([], 110)):
                 self.assertEqual(module.inspect(path)['binary_status'], 'binary_decode_timeout')
 
+    def test_a_wrong_package_hash_keeps_its_own_reason(self):
+        runtime = module.locked_runtime
+        for error, code in ((ValueError(runtime.FAILURES['runtime_integrity']), 'runtime_integrity'),
+                            (OSError('private detail'), 'runtime_start_failed')):
+            with self.subTest(code=code), mock.patch.object(runtime, 'command', side_effect=error):
+                self.assertEqual(module.locked_inventory(Path('report.pbix')), (None, code))
+
     def test_pbir_pages_and_filters_are_read_without_external_resources(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'example.pbix'

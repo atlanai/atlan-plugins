@@ -1,0 +1,16 @@
+{
+  ".claude-plugin/plugin.json": "3f75497e093c63f8934edb79b6644f5707a6aa7c6bce9ba0b009179f92a142f7",
+  ".codex-plugin/plugin.json": "35d528756ac35dd2ce15713528b4e9c3098d56046177c45e3e87c9d11ac5b078",
+  ".cortex-plugin/plugin.json": "8d651a76c39e2f9dd32880b6ccd58ec6f6ae86030f98b2a989d6ad6d3fc448ba",
+  ".cursor-plugin/plugin.json": "fb9a3ded7c73dc691408285a188603c7753642d507374a160e3c826156aaad6d",
+  "plugin.json": "35d5c64faeb1c6aba86f7103fcd7155fea0d45825bdcb323f08b7ee0b5f022ba",
+  "skills/accuracy-check/agents/openai.yaml": "29875a46bc5e74f51c16e2d39096aa4b8e621cfc1ad03db39fd534c7b5d80a69",
+  "skills/analytics-ask/agents/openai.yaml": "09428fc3f46e8688923ab4e967cdf4a056f7e0e056288f3e96fb31c87c0b3cb7",
+  "skills/analytics-build/agents/openai.yaml": "4f2c47b8bab9911ae851a72ef50ca151bd7f0c2f83ac0e34fb2a6b0e1da6e242",
+  "skills/analytics-demo/agents/openai.yaml": "3141546ac9634f4315f7e2a0a09a6bc64bd8303fca161cd1e24b1afa412d3a6f",
+  "skills/analytics-toolkit/agents/openai.yaml": "04d80d9986ba98364b768f6c3f498d742accca865f95f0347c61175bf67b298a",
+  "skills/eval-generation/agents/openai.yaml": "31ae9d6a5848f16bd9d716d8ca86e1a53d1f48012cb1e65db083ab1c0ccc79fc",
+  "skills/metrics-generation/agents/openai.yaml": "30fe13fc551a6843d12fbce082c8c4d4d72d3ec10f380990e6b3832810dd3c8f",
+  "skills/setup/agents/openai.yaml": "465cacfa80f1364f3054011a6db4f714ab31ad4b66c2823a8ffe6eabd722c2e2",
+  "skills/source-survey/agents/openai.yaml": "b02e9350f4ab5beac1b68598567edd10910867f550db181954d018ea33460495"
+}

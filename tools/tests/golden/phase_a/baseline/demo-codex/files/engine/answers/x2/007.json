@@ -1,0 +1,32 @@
+{
+  "metrics": [
+    {
+      "aggregation": "sum",
+      "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+      "dimensions": [],
+      "entity": "site.work_logs",
+      "expression": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+      "mandatory_filters": [
+        {
+          "filter": "task_type = 'rework'"
+        }
+      ],
+      "merge_reasoning": "Keep one definition for the Fixit measure across its queries.",
+      "name": "Rework Cost",
+      "optional_filters": [],
+      "sources": [
+        {
+          "name_as_proposed": "Rework Cost",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo"
+        },
+        {
+          "name_as_proposed": "Rework Cost",
+          "proposal_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359#0",
+          "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359"
+        }
+      ],
+      "unit": "GBP"
+    }
+  ]
+}

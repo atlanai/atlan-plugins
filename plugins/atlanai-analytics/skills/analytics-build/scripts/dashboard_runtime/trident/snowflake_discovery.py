@@ -49,7 +49,7 @@ def prefix(home=None):
 
 def run_cli(args, home=None, timeout=30):
     try:
-        result = subprocess.run(prefix(home) + args, capture_output=True, text=True,
+        result = subprocess.run(prefix(home) + args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 timeout=timeout, env=environment(home), stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired):
         raise ConnectionPaused('Snowflake discovery or browser sign-in did not finish. Pause setup; do not restart login for every metric.') from None

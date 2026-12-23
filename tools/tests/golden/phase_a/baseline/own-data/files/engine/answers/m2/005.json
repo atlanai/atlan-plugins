@@ -1,0 +1,34 @@
+{
+  "queries": [
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 21)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "h-9c106d2b59dbc327"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 22)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "h-ab6e4d33761a385d"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 23)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "h-cf0a7908771f08af"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 24)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "h-d1f41ae217f1a0b4"
+    },
+    {
+      "description": "The saved calculation for jobs and their costs.",
+      "name": "jobs and their costs (query 25)",
+      "question": "What does the data show for jobs and their costs?",
+      "vq_id": "h-dd59451a5b18e78f"
+    }
+  ]
+}

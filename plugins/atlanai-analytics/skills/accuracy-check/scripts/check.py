@@ -44,6 +44,9 @@ import python_version  # noqa: E402
 
 python_version.require()
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
+
 from eval_runs import Blocked, execution, find_run, fix_problem, load, questions, questions_chip, questions_folder, run_of, set_key, use_case  # noqa: E402,F401  (fix_problem: ACC fixes)
 import analytics_eval as harness  # noqa: E402
 from run_facts import report_name  # noqa: E402
@@ -53,7 +56,7 @@ from accuracy import CHECK_TASKS, with_tasks  # noqa: E402  (this skill's own ta
 
 def dump(path: pathlib.Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=1, default=str))
+    path.write_text(json.dumps(obj, indent=1, default=str), encoding="utf-8")
 
 
 def _values(node):
@@ -108,7 +111,7 @@ def _written(line: str) -> bool:
 def sets(project: pathlib.Path) -> list:
     found = []
     for f in sorted((layout.evals(project) / "sets").glob("*.jsonl")):
-        rows = [l for l in f.read_text().splitlines() if l.strip()]
+        rows = [l for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
         # eval-generation marks each question it wrote; a set the person brought carries no mark.
         written = bool(rows) and all(_written(l) for l in rows)
         found.append({"file": str(f), "name": f.stem, "questions": len(rows), "written": written})
@@ -185,7 +188,8 @@ def cmd_start(a) -> dict:
         out["ask"] = {
             "question": f"Use the {n} questions {team} already ask, or write new ones?",
             "text": (f"I test your agent on {n} questions {team} already ask, each with a known answer. Each is answered "
-                     "with metrics, and again with column names only."),
+                     "with metrics, and again with column names only. Helper agents in this chat write any new "
+                     "questions and answer each one."),
             "options": [{"label": f"Use the {n} existing questions",
                          "description": "Each with its known answer. I test them straight away."},
                         {"label": f"Write {a.questions} new questions",
@@ -209,8 +213,8 @@ def cmd_start(a) -> dict:
         "question": "Which questions should I test your agent with?",
         "text": ("I test your agent on questions with known answers. "
                  f"This folder has {len(found)} set{'s' if len(found) != 1 else ''}: {names}.\n"
-                 "Each question is answered in a fresh chat with metrics, "
-                 "and in a second with column names only. I compare both answers with the known one. "
+                 "A helper agent in this chat answers each question fresh with metrics, "
+                 "and a second with column names only. I compare both answers with the known one. "
                  "Which questions should I test your agent with?"),
         "options": [{"label": f"{s['name']} ({q(s['questions'])})",
                      "description": "Written earlier from what your team already asks, each with its known answer."
@@ -243,13 +247,16 @@ def gold_local(run: pathlib.Path, ev: pathlib.Path, records: list) -> dict:
     out, failed = [], []
     for r in records:
         rq = req / f"{r['id']}.json"
-        rq.write_text(json.dumps({"sql": r["golden_sql"], "limit": 1000}))
+        rq.write_text(json.dumps({"sql": r["golden_sql"], "limit": 1000}), encoding="utf-8")
         proc = subprocess.run([sys.executable, str(RUNNER), "--run-dir", str(run), "--full", "execute", str(rq)],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, timeout=120)
         try:
-            res = json.loads(proc.stdout)
+            res = json.loads(locked_runtime.decode_utf8(proc.stdout))
+        except UnicodeDecodeError:
+            res = {"status": "error", "message": "The local query runner returned no readable result."}
         except json.JSONDecodeError:
-            res = {"status": "error", "message": (proc.stderr or proc.stdout)[:300]}
+            detail = locked_runtime.decode_utf8(proc.stderr or proc.stdout, errors="replace")
+            res = {"status": "error", "message": detail[:300]}
         if res.get("status") != "ok":
             res = {"error": res.get("message") or res.get("reason") or "didn't work on your data"}
         why = _keep(res)
@@ -302,7 +309,7 @@ def stage(ev: pathlib.Path, slug: str) -> None:
     """Set the questions up for scoring (EVAL init and import-spec). Nothing is stored anywhere new."""
     for step in (["init", "--slug", slug], ["import-spec", "--spec", str(ev / "work" / "spec.json")]):
         proc = subprocess.run([sys.executable, str(HARNESS), step[0], "--dir", str(ev), *step[1:]],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         if proc.returncode:
             raise Blocked(f"Setting the questions up for scoring failed at {step[0]}: {(proc.stdout or proc.stderr)[-300:]}")
 
@@ -310,7 +317,7 @@ def stage(ev: pathlib.Path, slug: str) -> None:
 def read_set(src: pathlib.Path) -> list:
     rows = []
     ids = set()
-    for n, line in enumerate(src.read_text().splitlines(), 1):
+    for n, line in enumerate(src.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
         try:
@@ -419,7 +426,7 @@ def finish(ev: pathlib.Path, plan: dict, ran: dict) -> dict:
     # next native question's text", which a card composed by a tool cannot take (audit #2, 2026-12-03).
     lines = chip_lines(out.get("show_first"))
     if lines:
-        (ev / "work" / CHIP).write_text(lines)
+        (ev / "work" / CHIP).write_text(lines, encoding="utf-8")
         out.pop("show_first", None)
         out.pop("visual", None)
         # Its side view said to show `show_first`, which this result no longer has (walk at 75db274a, 2026-12-04).
@@ -451,9 +458,11 @@ def with_toolkit(result, a):
     return {**result, "toolkit": job["toolkit"]} if job and job.get("toolkit") else result
 
 
+PYTHON = locked_runtime.python_launcher()
+
 # The commands this skill's results name whole: a model that kept one in a shell variable ran it as one program name.
-CHECK = f'python3 "{pathlib.Path(__file__).resolve()}"'
-ACC = f'python3 "{pathlib.Path(__file__).resolve().with_name("accuracy.py")}"'
+CHECK = f'{PYTHON} "{pathlib.Path(__file__).resolve()}"'
+ACC = f'{PYTHON} "{pathlib.Path(__file__).resolve().with_name("accuracy.py")}"'
 
 
 def job_of(ev: pathlib.Path):
@@ -535,7 +544,7 @@ def cmd_load(a) -> dict:
     for r in records:
         sql = ev / "eval" / "requests" / f"{r['id']}.sql"
         sql.parent.mkdir(parents=True, exist_ok=True)
-        sql.write_text(r["golden_sql"].strip() + "\n")
+        sql.write_text(r["golden_sql"].strip() + "\n", encoding="utf-8")
         pending.append({"id": r["id"], "sql_file": str(sql), "result_file": str(ev / "eval" / "gold-in" / f"{r['id']}.json")})
     return {"status": "pending_gold", "run": str(run), "evals": str(ev), "set": src.stem, "execution": how,
             "questions": len(records), "pending": pending,
@@ -583,7 +592,7 @@ def cmd_show(a) -> dict:
     out = {"status": "ok", "questions": asked["total"], "table": table(asked), "confirmed": confirmed(ev)}
     if out["confirmed"]:
         return {**out, "next": "The person said yes to these questions: run them."}
-    chip_text = (ev / "work" / CHIP).read_text() if (ev / "work" / CHIP).is_file() else ""
+    chip_text = (ev / "work" / CHIP).read_text(encoding="utf-8") if (ev / "work" / CHIP).is_file() else ""
     ask = run_ask(asked["total"], "\n\n".join(x for x in (chip_text.strip(), listed(asked)) if x))
     if scored_before(ev):
         # A second check of a set already scored: new questions are on offer beside it, before Skip (audit #10).
@@ -695,8 +704,8 @@ def run_ask(n: int, text: str = "") -> dict:
     one = n == 1
     return {**({"text": text} if text else {}), "question": "Test your agent on this question?" if one else f"Test your agent on these {n} questions?",
             "options": [{"label": "Test it (Recommended)" if one else "Test them (Recommended)",
-                         "description": "I test it with metrics and with column names only." if one else
-                         f"I test all {n}, with metrics and with column names only."},
+                         "description": "I test it with helper agents in this chat, with metrics and with column names only." if one else
+                         f"I test all {n} with helper agents in this chat, with metrics and with column names only."},
                         {"label": "Edit the question" if one else "Edit questions",
                          "description": "Reword it before testing." if one else
                          "Reword a question or leave some out before testing."},
@@ -732,11 +741,11 @@ def cmd_edit(a) -> dict:
          (load(ev / "work" / "edited-by-person.json", []) or []) + [{"id": rec["id"], "from": before, "to": text}])
     set_file = ev.parent / "sets" / f"{spec.get('name')}.jsonl"
     if set_file.is_file():
-        rows = [json.loads(l) for l in set_file.read_text().splitlines() if l.strip()]
+        rows = [json.loads(l) for l in set_file.read_text(encoding="utf-8").splitlines() if l.strip()]
         for n, r in enumerate(rows, 1):
             if str(r.get("id") or f"q{n}") == rec["id"]:
                 r["question"] = text
-        set_file.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        set_file.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     stage(ev, re.sub(r"[^a-z0-9]+", "-", str(spec.get("name") or "eval-set").lower()).strip("-") or "eval-set")
     (ev / "work" / CONFIRMED).unlink(missing_ok=True)   # the yes was to the set as it stood: show it and ask again
     number = next(n for n, r in enumerate(records, 1) if r is rec)
@@ -816,7 +825,7 @@ def run_gaps(run: pathlib.Path) -> dict:
         inputs = yml.get("inputs") if isinstance(yml, dict) else None
     inputs = inputs if isinstance(inputs, dict) else {}
     log = run / "context" / "querylog.jsonl"
-    history_used = bool(inputs.get("history")) or (log.is_file() and any(l.strip() for l in log.read_text().splitlines()))
+    history_used = bool(inputs.get("history")) or (log.is_file() and any(l.strip() for l in log.read_text(encoding="utf-8").splitlines()))
     warehouse = ((load(run / "state.json", {}) or {}).get("warehouse") or {})
     kind = str(warehouse.get("kind") or "").lower() if isinstance(warehouse, dict) else ""
     readiness = inter.get("readiness") if isinstance(inter.get("readiness"), dict) else {}
@@ -885,7 +894,7 @@ def cmd_next(a) -> dict:
 def cmd_workspaces(a) -> dict:
     """One consent card for the whole check. Keep workspace IDs in option order, with no ID for the local choice."""
     try:
-        got = json.loads(sys.stdin.read() if a.source == "-" else pathlib.Path(a.source).read_text())
+        got = json.loads(sys.stdin.read() if a.source == "-" else pathlib.Path(a.source).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise Blocked(f"Pass the workspace list as the tool returned it, as JSON: {e}")
     items = got.get("items") if isinstance(got, dict) else got
@@ -928,6 +937,9 @@ def cmd_link(a) -> dict:
 
 
 def main(argv=None) -> int:
+    # A pipe on Windows is read in its code page, which turns the person's "René" and "£" into other characters.
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8-sig")   # Windows PowerShell also puts a byte order mark first
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     s = p.add_subparsers(dest="cmd", required=True)
     c = s.add_parser("start", help="the built run, where its context lives and the project's eval sets")

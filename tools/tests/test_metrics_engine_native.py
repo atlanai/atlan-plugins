@@ -6,11 +6,11 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
+ENGINE = ROOT / 'python/analytics-engine/src'
 DEPENDENCIES = all(importlib.util.find_spec(name) for name in ('sqlglot', 'yaml', 'jsonschema', 'duckdb'))
 
 if DEPENDENCIES:
-    sys.path.insert(0, str(ENGINE / 'src'))
+    sys.path.insert(0, str(ENGINE))
     import duckdb
     import yaml
     from metrics_agent.lib import evidence
@@ -286,9 +286,6 @@ class EarlierWorkTest(unittest.TestCase):
         self.assertIn('checked by parsing only', ctx.said[-1])
 
 
-POWERBI = ENGINE / 'packages/metrics-agent-powerbi/src'
-
-
 @unittest.skipUnless(DEPENDENCIES, 'needs the metrics engine dependencies (sqlglot, PyYAML, jsonschema, duckdb)')
 class CachedSignInTest(unittest.TestCase):
     """Without a terminal, a person's unexpired cached sign-in is reused, and only that."""
@@ -298,7 +295,6 @@ class CachedSignInTest(unittest.TestCase):
         import os
         import tempfile
         import time
-        sys.path.insert(0, str(POWERBI))
         from metrics_agent_powerbi import pbi_definition_extract as X
         from metrics_agent_powerbi import plug
         self.X, self.plug, self.json, self.time = X, plug, json, time
@@ -377,7 +373,7 @@ class DetailTableTest(unittest.TestCase):
         self.assertEqual(first('n > -5'), ('-5', 'literal'))
 
     def test_a_per_member_variant_over_a_native_query_proves_its_member(self):
-        sys.path.insert(0, str(ENGINE.parents[2]))
+        sys.path.insert(0, str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generation'))
         from modules.metrics.required_filters import required_filter_holds
         native = 'SELECT account_name AS "Account Name", score FROM db.m.snapshot'
         unit = {'unit_id': 'drill::each', 'variant_of': 'drill', 'warehouse_tables': ['db.m.snapshot'],

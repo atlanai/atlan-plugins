@@ -19,6 +19,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
+import locked_runtime  # noqa: E402
+
 HARNESS = pathlib.Path(__file__).resolve().parents[2] / "analytics-build" / "scripts" / "analytics_eval.py"
 BANNER = (" *   .  '   *    .   '  *   .    '   *  .",
           " '   *   .   {n} OUT OF {n} RIGHT   .   *   '",
@@ -74,12 +77,12 @@ class Blocked(Exception):
 
 
 def load(path: pathlib.Path, default=None):
-    return json.loads(path.read_text()) if path.is_file() else default
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else default
 
 
 def dump(path: pathlib.Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=1))
+    path.write_text(json.dumps(obj, indent=1), encoding="utf-8")
 
 
 def cmd_fixes(a) -> dict:
@@ -89,7 +92,7 @@ def cmd_fixes(a) -> dict:
     fixes = load(pathlib.Path(a.file))
     if not isinstance(fixes, list) or not fixes:
         raise Blocked("Give the fixes as a JSON list, the recommended one first.")
-    cases = {json.loads(l)["case_id"] for l in (ev / "eval" / "cases.jsonl").read_text().splitlines() if l.strip()} \
+    cases = {json.loads(l)["case_id"] for l in (ev / "eval" / "cases.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()} \
         if (ev / "eval" / "cases.jsonl").exists() else set()
     for n, f in enumerate(fixes, 1):
         kind = f.setdefault("kind", "metric")
@@ -132,7 +135,7 @@ def cmd_fixes(a) -> dict:
     if (ev / "fixes.json").exists() and load(ev / "fixes.json", []) != fixes:
         # Each round's fixes, kept: a new miss is compared with what earlier fixes already changed. The same fixes
         # written again (a resumed session) are no new round (audit #14, 2026-12-03).
-        with (ev / "fixes-history.jsonl").open("a") as fh:
+        with (ev / "fixes-history.jsonl").open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"fixes": load(ev / "fixes.json", [])}) + "\n")
     dump(ev / "fixes.json", fixes)
     first = fixes[0]
@@ -296,11 +299,14 @@ def _runs(ev: pathlib.Path) -> list:
 
 def _score(ev: pathlib.Path, variant: str) -> dict:
     out = subprocess.run([sys.executable, str(HARNESS), "summary", "--dir", str(ev), "--variant", variant],
-                         capture_output=True, text=True)
+                         capture_output=True)
     try:
-        s = json.loads(out.stdout)
+        s = json.loads(locked_runtime.decode_utf8(out.stdout))
+    except UnicodeDecodeError:
+        raise Blocked(f"No score for {variant}: unreadable result.") from None
     except json.JSONDecodeError:
-        raise Blocked(f"No score for {variant}: {(out.stdout or out.stderr)[-200:]}")
+        detail = locked_runtime.decode_utf8(out.stdout or out.stderr, errors="replace")
+        raise Blocked(f"No score for {variant}: {detail[-200:]}")
     v = s.get("validation") or {}
     n = int(v.get("n") or 0)
     # The score line's own rounding, from the count right rather than the rounded rate: 23 of 40 is 58% in both.
@@ -315,11 +321,12 @@ def _questions(n) -> str:
 def _compare(ev: pathlib.Path, after: str) -> dict:
     """The before-and-after comparison: column names only against the context, on the same questions, with the
     result's numbers (`result`) and a widget (`widget`)."""
-    out = subprocess.run([sys.executable, str(HARNESS), "before-after", "--dir", str(ev),
-                          "--before", "raw", "--after", after], capture_output=True, text=True)
     try:
+        out = subprocess.run([sys.executable, str(HARNESS), "before-after", "--dir", str(ev),
+                              "--before", "raw", "--after", after], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL)
         got = json.loads(out.stdout)
-    except json.JSONDecodeError:
+    except ValueError:
         got = {}
     if not got.get("report"):
         raise Blocked("This check has no raw-source pass to compare with. Run the before-and-after pass, "
@@ -402,10 +409,11 @@ def job_here(ev: pathlib.Path):
 
 def report(ev: pathlib.Path) -> dict:
     """`EVAL report`'s result for the check's last run, or {}."""
-    out = subprocess.run([sys.executable, str(HARNESS), "report", "--dir", str(ev)], capture_output=True, text=True)
     try:
+        out = subprocess.run([sys.executable, str(HARNESS), "report", "--dir", str(ev)],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         got = json.loads(out.stdout)
-    except json.JSONDecodeError:
+    except ValueError:
         return {}
     return got if isinstance(got, dict) else {}
 

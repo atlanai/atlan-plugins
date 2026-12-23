@@ -1,0 +1,36 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "reaggregation": "sum",
+        "type": "sum"
+      },
+      "description": "Labour cost of correcting work, using each crew's hourly rate.",
+      "dimensions": [],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-rewo"
+        },
+        {
+          "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359"
+        }
+      ],
+      "formula": "(SUM(CASE WHEN UPPER(RTRIM(work_cost.task_type)) = 'REWORK' THEN work_cost.cost_gbp END))",
+      "grain": "",
+      "mandatory_filters": [],
+      "name": "Rework Cost",
+      "output": {
+        "alias": "rework_cost",
+        "datatype": "decimal",
+        "unit": "GBP"
+      },
+      "population": "Labour cost of correcting work, using each crew's hourly rate.",
+      "source": {
+        "alias": "Crew Work Logs",
+        "entity": "SITE.WORK_LOGS",
+        "sql": "(\nSELECT\n  w.log_id,\n  w.project_id,\n  w.work_date,\n  w.task_type,\n  c.crew_name,\n  c.crew_type,\n  w.hours,\n  w.hours * c.hourly_rate_gbp AS cost_gbp\nFROM site.work_logs AS w\nJOIN site.crew AS c\n  ON c.crew_id = w.crew_id\n) AS work_cost"
+      }
+    }
+  ]
+}

@@ -302,7 +302,8 @@ destination or a field.
 ## Layout
 
 ```
-src/metrics_agent/ the bundled engine (command `metrics-agent`)
+metrics_agent/     the engine, installed from the pinned `atlan-analytics-engine` package, not a
+                   folder of this plugin; the skills' own commands run it
   data/            the agent's own data files, shipped inside the package (`_paths.DATA`):
                    schemas/ (the contract surface) · agent_policy.yml
   lib/             policy · manifest · pii · redact · slugs · dialect · sqlshape · witness
@@ -329,7 +330,8 @@ src/metrics_agent/ the bundled engine (command `metrics-agent`)
                                         X1-X4 are GATES.
   stages/run.py    the one command      `metrics-agent run`; it runs the steps each output
                                         plug declares and names none of them
-packages/          plug packages that depend on the core, never the reverse:
+packages/          the plug packages' guides; their code is in the same engine package and
+                   depends on the core, never the reverse:
   metrics-agent-atlan/  the `atlan-lakehouse` plug (lakehouse history, metadata-lakehouse columns, Atlan asset
                    scopes, Atlan's query path) and its policy defaults (`atlan.*`,
                    `glossary.*`, `get_context.*`), the `registry-rest` output plug (R1/R1b
@@ -354,9 +356,9 @@ tests/fixtures/    SYNTHETIC ONLY : no customer extract, no customer log, ever
 output/            git-ignored
 ```
 
-The engine and its readers run from the source shipped in this plugin. Never resolve their
-names from a package index. The plugin's root `pyproject.toml` and `uv.lock` define and pin the
-third-party dependencies. Only the wheels needed for the selected features are loaded.
+The engine and its readers run from the package the plugin's root `pyproject.toml` and `uv.lock`
+pin by version and hash, with the third-party dependencies. Never install or import another copy
+of them. Only the wheels needed for the selected features are loaded.
 
 ## CLI convention
 

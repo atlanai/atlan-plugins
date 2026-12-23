@@ -9,7 +9,11 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[5]))
+import locked_runtime  # noqa: E402
 
 
 class CLIError(ValueError):
@@ -143,7 +147,7 @@ def execute(config, sql, parameters):
         from .snowflake_discovery import environment, profile_home
         options['env']=environment(profile_home(config))
     try:
-        run=subprocess.run(command(config), input=script, capture_output=True, text=True, timeout=120, **options)
+        run=subprocess.run(command(config), input=script.encode('utf-8'), capture_output=True, timeout=120, **options)
     except subprocess.TimeoutExpired:
         raise ConnectionPaused('Snowflake operation timed out; the warehouse checks are paused. A timeout does not prove the login expired. Resolve the connection or query timeout, then explicitly reconnect once.') from None
     except OSError:
@@ -154,11 +158,11 @@ def execute(config, sql, parameters):
             raise CLIError('Snowflake rejected the SQL. Check the translation and object permissions; do not reconnect or request another login for this query error.')
         if run.returncode == 2:
             raise CLIError('Snowflake CLI options are unsupported or invalid. Check CLI compatibility; do not retry with credential reuse disabled.')
-        if re.search(r'\b(?:390303|390318)\b|(?:oauth|access|refresh) token (?:expired|invalid)|authentication failed', run.stderr or '', re.I):
+        if re.search(r'\b(?:390303|390318)\b|(?:oauth|access|refresh) token (?:expired|invalid)|authentication failed', locked_runtime.decode_utf8(run.stderr or '', errors='replace'), re.I):
             raise ConnectionPaused('Snowflake authentication needs attention. Warehouse checks are paused; reconnect once after sign-in is resolved, then resume the pending cases.')
         raise ConnectionPaused('Snowflake CLI could not complete the operation. Warehouse checks are paused; inspect connection availability and scope before an explicit reconnect. No authentication failure was confirmed.')
     try:
-        rows=json.loads(run.stdout)
+        rows=json.loads(locked_runtime.decode_utf8(run.stdout))
         if isinstance(rows,list) and len(rows)==1 and isinstance(rows[0],list):rows=rows[0]
         if not isinstance(rows,list) or any(not isinstance(r,dict) for r in rows):raise ValueError()
         return [json.loads(row['__trident_row']) for row in rows]

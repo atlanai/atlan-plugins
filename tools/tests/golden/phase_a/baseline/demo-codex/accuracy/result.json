@@ -1,0 +1,45 @@
+{
+  "acc": "python3 \"<REPO>/plugins/atlanai-analytics/skills/accuracy-check/scripts/accuracy.py\"",
+  "accuracy": 100,
+  "all_right": true,
+  "banner": " *   .  '   *    .   '  *   .    '   *  .\n '   *   .   8 OUT OF 8 RIGHT   .   *   '\n .   *    '   .    *   '    .   *    '  .",
+  "baseline": 100,
+  "check": "python3 \"<REPO>/plugins/atlanai-analytics/skills/accuracy-check/scripts/check.py\"",
+  "file": "<PROJECT>/.atlan-analytics/evals/<RUN>/result.json",
+  "fixed": false,
+  "from": 100,
+  "left_out": 0,
+  "lift": 0,
+  "lines": {
+    "accuracy": "Accuracy: 100%.",
+    "before_after": "",
+    "isolation": "The check compares query results. Each helper's access to context is unverified.",
+    "small_set": ""
+  },
+  "lost": [],
+  "misses": [],
+  "misses_text": "",
+  "next": {
+    "kind": "question",
+    "run": "demo.check.after_score",
+    "say": "write the one sentence its card asks for, then question get demo.check.after_score --options <PROJECT>/.atlan-analytics/evals/<RUN>/result.json --free-text - <<'EOF' with the sentence on the lines before EOF (never in double quotes: the shell drops a $ figure)"
+  },
+  "outcome": "tie",
+  "questions": 8,
+  "relay": "Before anything else, where you keep a task list: it follows this folder's job. Run analytics-toolkit's `job state` and set the list to its tracker, as its `tasks` line says. Never tick an item yourself.",
+  "reply_line": "",
+  "score_lines": "Accuracy: 100%.\nThe check compares query results. Each helper's access to context is unverified.\nThese questions come from what your team already asks. So the score shows your agent can answer those. It doesn't show how it does on new questions.",
+  "score_text": "Accuracy: 100%.\nThe check compares query results. Each helper's access to context is unverified.\nThese questions come from what your team already asks. So the score shows your agent can answer those. It doesn't show how it does on new questions.",
+  "show_first": "Your agent got 8 of 8 right with your metrics.\nFor comparison, an agent with column names only, no metrics, got 8 of 8.\n\n  With column names only ████████  8 of 8  100%\n  With metrics           ████████  8 of 8  100%\n\n  Right with metrics, wrong with column names only: 0.\n  Right both ways: 8. Wrong both ways: 0.\nThe check compares query results. Each helper's access to context is unverified.",
+  "side_view": {
+    "next": "Show `show_first`, unchanged, as this moment's result: start your very next message with it, on its own lines, before any other words or tool call (this command's output is folded away, so only your message shows it), as plain text with no code fence or quote around it."
+  },
+  "small_set": false,
+  "source": "These questions come from what your team already asks. So the score shows your agent can answer those. It doesn't show how it does on new questions.",
+  "status": "ok",
+  "text": "Accuracy: 100%.\nThe check compares query results. Each helper's access to context is unverified.\nThese questions come from what your team already asks. So the score shows your agent can answer those. It doesn't show how it does on new questions.",
+  "to": 100,
+  "toolkit": "python3 \"<REPO>/plugins/atlanai-analytics/skills/analytics-toolkit/scripts/toolkit.py\"",
+  "turned_around": [],
+  "visual": "Show `show_first` now, before any other words or call: it is what the run has reached, as the chat shows it. Pass each widget in it to `show_widget`, or print its lines as they are, and do what `side_view` says (each entry, when it is a list)."
+}

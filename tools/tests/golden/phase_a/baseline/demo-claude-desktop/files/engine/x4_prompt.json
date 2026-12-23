@@ -1,0 +1,318 @@
+{
+ "contract_version": "1.0",
+ "stage": "x4_relate",
+ "instruction": "See gates/relate-metrics/GATE.md. For each metric, say what it is genuinely derived from \u2014 and say nothing where it is derived from none, which is the common case. `candidates` is a shortlist built from STRUCTURE ALONE: a shared query body is evidence, never a verdict, and two metrics can share one and be unrelated. READ THE SQL: a derivation is real only if you can say what the target contributes. THE SHORTLIST DOES NOT BOUND THE ANSWER \u2014 every metric in this layer is listed under `all_metrics`, and a derivation across two tables will not be on any shortlist because nothing structural connects them. Name it anyway. State whether the relationship is EXACT: if the populations do not nest, the edge still holds but `exact` is false and `differs` must say what does not line up, because a consumer who divides one by the other needs exactly that sentence.",
+ "relations": {
+  "derivation": {
+   "means": "this metric is COMPUTED FROM the target",
+   "roles": [
+    "numerator",
+    "denominator",
+    "component"
+   ],
+   "writes": "depends_on"
+  },
+  "restriction": {
+   "means": "this metric is the target with a further restriction \u2014 every row it counts is a row the target counts",
+   "roles": [
+    "base"
+   ],
+   "writes": "depends_on"
+  },
+  "grain_variant": {
+   "means": "the same question as the target, counted at a different grain (accounts rather than contacts). NOT interchangeable \u2014 swapping them changes the number",
+   "roles": [],
+   "writes": "definition.extensions.related on both cards, no edge (symmetric: assert once)"
+  },
+  "alternative": {
+   "means": "two spellings of one measurement a reader may pick between",
+   "roles": [],
+   "writes": "definition.extensions.related on both cards, no edge (symmetric: assert once)"
+  }
+ },
+ "n_metrics": 10,
+ "n_with_candidates": 2,
+ "all_metrics": [
+  {
+   "metric": "Billable Crew Utilisation",
+   "entity": "SITE.SITE.WORK_LOGS",
+   "aggregation": "custom",
+   "description": "The share of crew hours spent on billable tasks."
+  },
+  {
+   "metric": "Delivered Material Waste Cost",
+   "entity": "SITE.MATERIAL_ORDERS",
+   "aggregation": "sum",
+   "description": "The cost of wasted material on delivered orders."
+  },
+  {
+   "metric": "Delivered Material Waste Share",
+   "entity": "SITE.SITE.MATERIAL_ORDERS",
+   "aggregation": "custom",
+   "description": "Wasted value as a share of delivered material order value."
+  },
+  {
+   "metric": "Gross Margin",
+   "entity": "SITE.PROJECTS",
+   "aggregation": "sum",
+   "description": "Contract value less labour and material costs for jobs that were not cancelled."
+  },
+  {
+   "metric": "Late Completed Jobs",
+   "entity": "SITE.PROJECTS",
+   "aggregation": "count",
+   "description": "Completed jobs that finished more than seven days after plan."
+  },
+  {
+   "metric": "On Time Completion Rate",
+   "entity": "SITE.SITE.PROJECTS",
+   "aggregation": "custom",
+   "description": "The share of completed jobs that finished within seven days of plan."
+  },
+  {
+   "metric": "Rework Cost",
+   "entity": "SITE.WORK_LOGS",
+   "aggregation": "sum",
+   "description": "Labour cost of correcting work, using each crew's hourly rate."
+  },
+  {
+   "metric": "Total Jobs",
+   "entity": "SITE.SITE.PROJECTS",
+   "aggregation": "count",
+   "description": "The number of projects Fixit has recorded."
+  },
+  {
+   "metric": "Total Material Orders",
+   "entity": "SITE.SITE.MATERIAL_ORDERS",
+   "aggregation": "count",
+   "description": "The number of material orders Fixit has recorded."
+  },
+  {
+   "metric": "Total Work Logs",
+   "entity": "SITE.SITE.WORK_LOGS",
+   "aggregation": "count",
+   "description": "The number of work logs Fixit has recorded."
+  }
+ ],
+ "tasks": [
+  {
+   "metric": "Billable Crew Utilisation",
+   "metric_ref": "billable-crew-utilisation",
+   "entity": "SITE.SITE.WORK_LOGS",
+   "aggregation": "custom",
+   "description": "The share of crew hours spent on billable tasks.",
+   "formula": "SUM(CASE WHEN NOT SITE.SITE.WORK_LOGS.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN SITE.SITE.WORK_LOGS.hours ELSE 0 END) / SUM(SITE.SITE.WORK_LOGS.hours)",
+   "population": "The share of crew hours spent on billable tasks.",
+   "grain": "SITE.SITE.WORK_LOGS.log_id",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": "SITE.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = SITE.SITE.WORK_LOGS.crew_id",
+   "derived_from": [
+    "h-8ea7a02e0a3ec04b"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "Delivered Material Waste Cost",
+   "metric_ref": "delivered-material-waste-cost",
+   "entity": "SITE.MATERIAL_ORDERS",
+   "aggregation": "sum",
+   "description": "The cost of wasted material on delivered orders.",
+   "formula": "SUM(delivered_materials.wasted_value_gbp)",
+   "population": "The cost of wasted material on delivered orders.",
+   "grain": "",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": "(\nSELECT\n  o.order_id,\n  o.project_id,\n  o.material,\n  o.supplier,\n  o.order_date,\n  o.quantity * o.unit_cost_gbp AS delivered_value_gbp,\n  o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp\nFROM site.material_orders AS o\nWHERE\n  o.order_status = 'delivered'\n) AS delivered_materials",
+   "derived_from": [
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-mate"
+   ],
+   "n_candidates": 1,
+   "candidates": [
+    {
+     "metric": "Delivered Material Waste Share",
+     "metric_ref": "delivered-material-waste-share",
+     "entity": "SITE.SITE.MATERIAL_ORDERS",
+     "aggregation": "custom",
+     "formula": "SUM(SITE.SITE.MATERIAL_ORDERS.wasted_quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp) / SUM(SITE.SITE.MATERIAL_ORDERS.quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp)",
+     "mandatory_filters": [
+      "SITE.SITE.MATERIAL_ORDERS.order_status = 'delivered'"
+     ],
+     "filters": [],
+     "sql": "SELECT SUM(SITE.SITE.MATERIAL_ORDERS.wasted_quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp) / SUM(SITE.SITE.MATERIAL_ORDERS.quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp) AS \"delivered_material_waste_share\"\nFROM   SITE.SITE.MATERIAL_ORDERS\nWHERE  SITE.SITE.MATERIAL_ORDERS.order_status = 'delivered'",
+     "offered_because": [
+      "same sum() over the same table, counting wasted_quantity where this counts wasted_value_gbp \u2014 possibly one question at two grains"
+     ]
+    }
+   ]
+  },
+  {
+   "metric": "Delivered Material Waste Share",
+   "metric_ref": "delivered-material-waste-share",
+   "entity": "SITE.SITE.MATERIAL_ORDERS",
+   "aggregation": "custom",
+   "description": "Wasted value as a share of delivered material order value.",
+   "formula": "SUM(SITE.SITE.MATERIAL_ORDERS.wasted_quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp) / SUM(SITE.SITE.MATERIAL_ORDERS.quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp)",
+   "population": "Wasted value as a share of delivered material order value.",
+   "grain": "SITE.SITE.MATERIAL_ORDERS.order_id",
+   "mandatory_filters": [
+    "SITE.SITE.MATERIAL_ORDERS.order_status = 'delivered'"
+   ],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-37281a2c85de58d7",
+    "h-b73517d1ad26b2b4",
+    "h-cdaec82f77996c11"
+   ],
+   "n_candidates": 1,
+   "candidates": [
+    {
+     "metric": "Delivered Material Waste Cost",
+     "metric_ref": "delivered-material-waste-cost",
+     "entity": "SITE.MATERIAL_ORDERS",
+     "aggregation": "sum",
+     "formula": "SUM(delivered_materials.wasted_value_gbp)",
+     "mandatory_filters": [],
+     "filters": [],
+     "sql": "SELECT SUM(delivered_materials.wasted_value_gbp) AS \"delivered_material_waste_cost\"\nFROM   (\nSELECT\n  o.order_id,\n  o.project_id,\n  o.material,\n  o.supplier,\n  o.order_date,\n  o.quantity * o.unit_cost_gbp AS delivered_value_gbp,\n  o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp\nFROM site.material_orders AS o\nWHERE\n  o.order_status = 'delivered'\n) AS delivered_materials",
+     "offered_because": [
+      "same sum() over the same table, counting wasted_value_gbp where this counts wasted_quantity \u2014 possibly one question at two grains"
+     ]
+    }
+   ]
+  },
+  {
+   "metric": "Gross Margin",
+   "metric_ref": "gross-margin",
+   "entity": "SITE.PROJECTS",
+   "aggregation": "sum",
+   "description": "Contract value less labour and material costs for jobs that were not cancelled.",
+   "formula": "SUM(job_ledger.amount_gbp)",
+   "population": "Contract value less labour and material costs for jobs that were not cancelled.",
+   "grain": "",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": "(\nSELECT\n  p.project_id,\n  p.project_name,\n  'contract' AS entry_type,\n  p.contract_value_gbp AS amount_gbp\nFROM site.projects AS p\nWHERE\n  p.status <> 'cancelled'\nUNION ALL\nSELECT\n  p.project_id,\n  p.project_name,\n  'labour',\n  -SUM(w.hours * c.hourly_rate_gbp)\nFROM site.work_logs AS w\nJOIN site.crew AS c\n  ON c.crew_id = w.crew_id\nJOIN site.projects AS p\n  ON p.project_id = w.project_id\nWHERE\n  p.status <> 'cancelled'\nGROUP BY\n  p.project_id,\n  p.project_name\nUNION ALL\nSELECT\n  p.project_id,\n  p.project_name,\n  'materials',\n  -SUM(o.quantity * o.unit_cost_gbp)\nFROM site.material_orders AS o\nJOIN site.projects AS p\n  ON p.project_id = o.project_id\nWHERE\n  o.order_status = 'delivered' AND p.status <> 'cancelled'\nGROUP BY\n  p.project_id,\n  p.project_name\n) AS job_ledger",
+   "derived_from": [
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "Late Completed Jobs",
+   "metric_ref": "late-completed-jobs",
+   "entity": "SITE.PROJECTS",
+   "aggregation": "count",
+   "description": "Completed jobs that finished more than seven days after plan.",
+   "formula": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(jobs.delivery)) = 'LATE' THEN 1 END), 0))",
+   "population": "Completed jobs that finished more than seven days after plan.",
+   "grain": "",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": "(\nSELECT\n  p.project_id,\n  p.project_name,\n  p.project_type,\n  p.actual_end_date,\n  CASE\n    WHEN CAST(JULIANDAY(p.actual_end_date) - JULIANDAY(p.planned_end_date) AS INTEGER) > 7\n    THEN 'late'\n    ELSE 'on_time'\n  END AS delivery\nFROM site.projects AS p\nWHERE\n  p.status = 'complete'\n) AS jobs",
+   "derived_from": [
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-late"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "On Time Completion Rate",
+   "metric_ref": "on-time-completion-rate",
+   "entity": "SITE.SITE.PROJECTS",
+   "aggregation": "custom",
+   "description": "The share of completed jobs that finished within seven days of plan.",
+   "formula": "COUNT(CASE WHEN CAST(JULIANDAY(SITE.SITE.PROJECTS.actual_end_date) - JULIANDAY(SITE.SITE.PROJECTS.planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+   "population": "The share of completed jobs that finished within seven days of plan.",
+   "grain": "SITE.SITE.PROJECTS.project_id",
+   "mandatory_filters": [
+    "SITE.SITE.PROJECTS.status = 'complete'"
+   ],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-15d6fde7c50d356a",
+    "h-54cb227c7220746a"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "Rework Cost",
+   "metric_ref": "rework-cost",
+   "entity": "SITE.WORK_LOGS",
+   "aggregation": "sum",
+   "description": "Labour cost of correcting work, using each crew's hourly rate.",
+   "formula": "(SUM(CASE WHEN UPPER(RTRIM(work_cost.task_type)) = 'REWORK' THEN work_cost.cost_gbp END))",
+   "population": "Labour cost of correcting work, using each crew's hourly rate.",
+   "grain": "",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": "(\nSELECT\n  w.log_id,\n  w.project_id,\n  w.work_date,\n  w.task_type,\n  c.crew_name,\n  c.crew_type,\n  w.hours,\n  w.hours * c.hourly_rate_gbp AS cost_gbp\nFROM site.work_logs AS w\nJOIN site.crew AS c\n  ON c.crew_id = w.crew_id\n) AS work_cost",
+   "derived_from": [
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+    "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "Total Jobs",
+   "metric_ref": "total-jobs",
+   "entity": "SITE.SITE.PROJECTS",
+   "aggregation": "count",
+   "description": "The number of projects Fixit has recorded.",
+   "formula": "COUNT(*)",
+   "population": "The number of projects Fixit has recorded.",
+   "grain": "SITE.SITE.PROJECTS.project_id",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-5107156577d54258"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "Total Material Orders",
+   "metric_ref": "total-material-orders",
+   "entity": "SITE.SITE.MATERIAL_ORDERS",
+   "aggregation": "count",
+   "description": "The number of material orders Fixit has recorded.",
+   "formula": "COUNT(*)",
+   "population": "The number of material orders Fixit has recorded.",
+   "grain": "SITE.SITE.MATERIAL_ORDERS.order_id",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-abd8105f473cf0ec"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  },
+  {
+   "metric": "Total Work Logs",
+   "metric_ref": "total-work-logs",
+   "entity": "SITE.SITE.WORK_LOGS",
+   "aggregation": "count",
+   "description": "The number of work logs Fixit has recorded.",
+   "formula": "COUNT(*)",
+   "population": "The number of work logs Fixit has recorded.",
+   "grain": "SITE.SITE.WORK_LOGS.log_id",
+   "mandatory_filters": [],
+   "filters": [],
+   "sql": null,
+   "derived_from": [
+    "h-d493107e5b0a0424"
+   ],
+   "n_candidates": 0,
+   "candidates": []
+  }
+ ]
+}

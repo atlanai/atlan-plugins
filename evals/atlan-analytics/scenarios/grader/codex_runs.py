@@ -15,7 +15,7 @@ from pathlib import Path
 
 def host(run: Path) -> dict:
     try:
-        return json.loads((run / 'host.json').read_text())
+        return json.loads((run / 'host.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
 
@@ -27,7 +27,7 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
         if not events.exists():
             break
         t, plans = {'say': sent[n - 1], 'text': [], 'calls': [], 'results': [], 'events': []}, {}
-        for line in events.read_text().splitlines():
+        for line in events.read_text(encoding='utf-8').splitlines():
             try:
                 row = json.loads(line)
             except ValueError:
@@ -56,9 +56,9 @@ def turns(run: Path, sent: list[str]) -> list[dict]:
                 failed = item.get('exit_code') not in (0, None) or item.get('status') == 'failed'
                 t['results'].append({'type': 'tool_result', 'tool_use_id': iid, 'is_error': failed,
                                      'content': (f"Exit code {item.get('exit_code')}\n" if failed else '') + (item.get('aggregated_output') or '')})
-        meta = json.loads((run / f'turn{n}.json').read_text()) if (run / f'turn{n}.json').exists() else {}
+        meta = json.loads((run / f'turn{n}.json').read_text(encoding='utf-8')) if (run / f'turn{n}.json').exists() else {}
         seconds = run / f'turn{n}.seconds'
-        t['wall'] = int(seconds.read_text()) if seconds.exists() else 0
+        t['wall'] = int(seconds.read_text(encoding='utf-8')) if seconds.exists() else 0
         t['seconds'] = round(meta['duration_ms'] / 1000) if meta.get('duration_ms') else t['wall']
         u = meta.get('usage') or {}
         total = sum(u.get(k) or 0 for k in ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'))

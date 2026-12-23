@@ -14,6 +14,8 @@ from kit.flow import FlowError, entry, holds, fill, load_flow
 SKILLS = Path(__file__).resolve().parents[3]
 BUILD = SKILLS / 'analytics-build' / 'scripts'
 sys.path.insert(0, str(BUILD))
+sys.path.insert(0, str(SKILLS.parent))
+import locked_runtime  # noqa: E402
 # A call into metrics-generation: its metrics engine, whose runtime the run is set up with.
 ENGINE = SKILLS / 'metrics-generation' / 'scripts' / 'analytics_agent.py'
 # The file in a sample's folder that names it: the job reads the picked sample's facts from it.
@@ -26,7 +28,7 @@ def call(cmd):
     """Run a helper script, writing no bytecode: its finished process."""
     # ATLAN_ANALYTICS_DRIVER: the engine's steps hand their chips over through `metrics step`, never `visual next`.
     env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'ATLAN_ANALYTICS_DRIVER': 'toolkit'}
-    return subprocess.run([sys.executable] + [str(c) for c in cmd], capture_output=True, text=True, env=env)
+    return subprocess.run([sys.executable] + [str(c) for c in cmd], capture_output=True, text=True, encoding='utf-8', errors='replace', env=env)
 
 
 def child_refusal(result, fallback):
@@ -72,8 +74,10 @@ def setup_runtime(runtime):
 
 # ---------- the job record: the flow, the picks and the run, in the working folder ----------
 
+PYTHON = locked_runtime.python_launcher()
+
 # The exact command that runs this toolkit, for a move that names one (toolkit.py's results carry it as `toolkit`).
-TOOLKIT = f'python3 "{(Path(__file__).resolve().parents[1] / "toolkit.py")}"'
+TOOLKIT = f'{PYTHON} "{(Path(__file__).resolve().parents[1] / "toolkit.py")}"'
 
 
 def jobs_dir(folder):
@@ -90,18 +94,18 @@ def save_job(folder, job):
     job['toolkit'] = TOOLKIT
     p = job_path(folder, job['name'])
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({k: v for k, v in job.items() if not k.startswith('_')}, indent=1))
+    p.write_text(json.dumps({k: v for k, v in job.items() if not k.startswith('_')}, indent=1), encoding='utf-8')
 
 
 def load_job(folder):
     """The one job in this folder, its flow loaded."""
     found = sorted(jobs_dir(folder).glob('*-job.json')) if jobs_dir(folder).is_dir() else []
-    found = [p for p in found if 'flow' in json.loads(p.read_text())]
+    found = [p for p in found if 'flow' in json.loads(p.read_text(encoding='utf-8'))]
     if not found:
         raise FlowError("No job here yet. Start it with your skill's flow: job start --flow <skill-dir>/flow.json.")
     if len(found) > 1:
         raise FlowError(f'More than one job in this folder: {", ".join(p.name for p in found)}. Work in one folder per job.')
-    job = json.loads(found[0].read_text())
+    job = json.loads(found[0].read_text(encoding='utf-8'))
     job['_flow'] = load_flow(job['flow'])
     job['_folder'] = str(Path(folder).expanduser().resolve())
     return job
@@ -110,7 +114,7 @@ def load_job(folder):
 def start(folder, flow_path, samples=None):
     flow = load_flow(flow_path)
     p = job_path(folder, flow['job'])
-    job = json.loads(p.read_text()) if p.exists() else None
+    job = json.loads(p.read_text(encoding='utf-8')) if p.exists() else None
     if job is None:
         job = adopt(folder, flow) or {'picks': {}, 'answers': []}
     job.update(name=flow['job'], flow=str(Path(flow_path).expanduser().resolve()))
@@ -198,7 +202,7 @@ def check_position(job):
 def records_of(ev):
     """How many questions the check's set holds."""
     try:
-        return len((json.loads((ev / 'work' / 'spec.json').read_text()) or {}).get('records') or [])
+        return len((json.loads((ev / 'work' / 'spec.json').read_text(encoding='utf-8')) or {}).get('records') or [])
     except (OSError, ValueError):
         return 0
 
@@ -210,7 +214,7 @@ def scored_runs(ev):
     for d in sorted((d for d in (ev / 'hillclimb').glob('*') if d.name != 'raw' and (d / 'results.jsonl').is_file()),
                     key=lambda d: (d / 'results.jsonl').stat().st_mtime):
         ids = set()
-        for line in (d / 'results.jsonl').read_text().splitlines():
+        for line in (d / 'results.jsonl').read_text(encoding='utf-8').splitlines():
             try:
                 ids.add(json.loads(line).get('prompt_id'))
             except (ValueError, AttributeError):
@@ -262,7 +266,7 @@ def apply_move(job, ev, pos):
     again. Named once for all ("apply 1+2"), a walk applied the same fixes twice and its edit cards named no missed
     question (validation of PR 270 at 4abe142f, 2026-12-04, steps 31-44)."""
     try:
-        fixes = json.loads((ev / 'fixes.json').read_text())
+        fixes = json.loads((ev / 'fixes.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         fixes = []
     fixes = fixes if isinstance(fixes, list) else []
@@ -278,15 +282,15 @@ def apply_move(job, ev, pos):
                 edits.append((n, m['metric']))
     if not edits:
         return {'kind': 'skill', 'run': 'accuracy-check',
-                'say': 'every picked fix is applied: test the same questions again (Test again), and ask nothing until '
-                       'its score'}
+                'say': 'every picked fix is applied: test the same questions again (Test again), and show its score '
+                       'before the next question'}
     n, metric = edits[0]
     left = len({k for k, _ in edits}) - 1
     # The fix is read from fixes.json by the toolkit: the model wrote each request file by hand from it (validation
     # of PR 270 at 89466741, 2026-12-04).
     return {'kind': 'skill', 'run': 'accuracy-check', 'say': (
-        f'apply fix {n} of the picked fixes ({pos["picked"]}), {metric}: {TOOLKIT} metrics edit --run-dir {run} --evals '
-        f'{ev} --fix {n}' + (f'; then {left} more, as job state names each' if left else '; then test the same '
+        f'apply fix {n} of the picked fixes ({pos["picked"]}), {metric}: {TOOLKIT} metrics edit --run-dir "{run}" --evals '
+        f'"{ev}" --fix {n}' + (f'; then {left} more, as job state names each' if left else '; then test the same '
                                                                                          'questions again'))}
 
 
@@ -307,7 +311,7 @@ def edited_since(run_dir, metric, since):
     as <name>-v<n>.json when it saves a new one."""
     run = Path(run_dir or '')
     try:   # a fix may name the metric by its display name; its kept versions go by its name
-        bodies = json.loads((run / 'context' / 'metrics.json').read_text())
+        bodies = json.loads((run / 'context' / 'metrics.json').read_text(encoding='utf-8'))
         metric = next((b['name'] for b in bodies if metric in (b.get('name'), b.get('display_name'))), metric)
     except (OSError, ValueError, TypeError, KeyError):
         pass
@@ -324,7 +328,7 @@ def rescored_move(job, ev, scored_at):
     of PR 270 at 4abe142f, 2026-12-04, steps 50-55)."""
     result = ev / 'result.json'
     try:
-        got = json.loads(result.read_text()) if result.stat().st_mtime >= scored_at else {}
+        got = json.loads(result.read_text(encoding='utf-8')) if result.stat().st_mtime >= scored_at else {}
     except (OSError, ValueError):
         got = {}
     move = got.get('next') if isinstance(got, dict) else None
@@ -342,7 +346,7 @@ def adopt(folder, flow):
     root = jobs_dir(folder)
     for inter in sorted(root.glob('*/interaction.json')):
         try:
-            if json.loads(inter.read_text()).get('flow') != flow['job']:
+            if json.loads(inter.read_text(encoding='utf-8')).get('flow') != flow['job']:
                 continue
         except (OSError, json.JSONDecodeError):
             continue
@@ -368,9 +372,9 @@ def facts_file(folder, job):
         return None
     p = jobs_dir(folder) / f"{job['dataset']}-facts.json"
     facts = sample.get('facts') or {}
-    if not p.exists() or json.loads(p.read_text()) != facts:
+    if not p.exists() or json.loads(p.read_text(encoding='utf-8')) != facts:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(facts, indent=1))
+        p.write_text(json.dumps(facts, indent=1), encoding='utf-8')
     return p
 
 

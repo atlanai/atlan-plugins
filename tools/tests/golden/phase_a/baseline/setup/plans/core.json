@@ -1,0 +1,15 @@
+{
+  "direct_packages": [
+    "jsonschema==4.26.0",
+    "PyYAML==6.0.3",
+    "sqlglot==30.20.0"
+  ],
+  "lock": "uv.lock",
+  "source": "PyPI",
+  "status": "plan",
+  "system_requirements": [],
+  "tools_for": [
+    "demos and local evaluations"
+  ],
+  "wheels_only": true
+}

@@ -1,0 +1,302 @@
+{
+  "entries": {
+    "metrics_agent.artifacts": [
+      {
+        "distribution": [
+          "metrics-agent-databricks",
+          "0.1.0"
+        ],
+        "name": "databricks",
+        "value": "metrics_agent_databricks.artifacts"
+      },
+      {
+        "distribution": [
+          "metrics-agent-snowflake",
+          "0.1.0.dev0"
+        ],
+        "name": "snowflake",
+        "value": "metrics_agent_snowflake.artifacts"
+      },
+      {
+        "distribution": [
+          "metrics-agent-tableau",
+          "0.1.0.dev0"
+        ],
+        "name": "tableau",
+        "value": "metrics_agent_tableau.artifacts"
+      }
+    ],
+    "metrics_agent.plugs": [
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "local-files",
+        "value": "metrics_agent.plugs.local_files:LocalFiles"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "files",
+        "value": "metrics_agent.plugs.files:Files"
+      },
+      {
+        "distribution": [
+          "metrics-agent-postgres-example",
+          "0.1.0.dev0"
+        ],
+        "name": "postgres-direct",
+        "value": "metrics_agent_postgres:Direct"
+      },
+      {
+        "distribution": [
+          "metrics-agent-databricks",
+          "0.1.0"
+        ],
+        "name": "databricks-direct",
+        "value": "metrics_agent_databricks:Direct"
+      },
+      {
+        "distribution": [
+          "metrics-agent-powerbi",
+          "0.1.0.dev0"
+        ],
+        "name": "powerbi-fabric",
+        "value": "metrics_agent_powerbi.plug:PowerBIFabric"
+      },
+      {
+        "distribution": [
+          "metrics-agent-snowflake",
+          "0.1.0.dev0"
+        ],
+        "name": "snowflake-direct",
+        "value": "metrics_agent_snowflake.plug:SnowflakeDirect"
+      },
+      {
+        "distribution": [
+          "metrics-agent-tableau",
+          "0.1.0.dev0"
+        ],
+        "name": "tableau-cloud",
+        "value": "metrics_agent_tableau.plug:TableauCloud"
+      }
+    ],
+    "metrics_agent.readers": [
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "tableau",
+        "value": "metrics_agent.plugs.readers.tableau:TableauReader"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "powerbi",
+        "value": "metrics_agent.plugs.readers.powerbi:PowerBIReader"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "powerbi-scan",
+        "value": "metrics_agent.plugs.readers.powerbi_scan:PowerBIScanReader"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "powerbi-paginated",
+        "value": "metrics_agent.plugs.readers.powerbi_rdl:PowerBIPaginatedReader"
+      },
+      {
+        "distribution": [
+          "metrics-agent",
+          "0.1.0.dev0"
+        ],
+        "name": "powerbi-goals",
+        "value": "metrics_agent.plugs.readers.powerbi_goals:PowerBIGoalsReader"
+      },
+      {
+        "distribution": [
+          "metrics-agent-snowflake",
+          "0.1.0.dev0"
+        ],
+        "name": "snowflake-semantic-view",
+        "value": "metrics_agent_snowflake.semantic_view:SemanticViewReader"
+      }
+    ]
+  },
+  "features": [
+    "databricks",
+    "powerbi",
+    "snowflake",
+    "tableau",
+    "postgres"
+  ],
+  "plugs": [
+    {
+      "capabilities": [
+        "query_history",
+        "table_schema",
+        "sql_runner"
+      ],
+      "custody": "customer",
+      "kind": "input",
+      "name": "databricks-direct",
+      "package": "metrics-agent-databricks",
+      "requires_env": [
+        "DATABRICKS_SERVER_HOSTNAME",
+        "DATABRICKS_HTTP_PATH",
+        "DATABRICKS_TOKEN",
+        "METRICS_AGENT_WAREHOUSE_DSN",
+        "DATABRICKS_DSN",
+        "DATABRICKS_CLIENT_ID",
+        "DATABRICKS_CLIENT_SECRET",
+        "DATABRICKS_HOST",
+        "DATABRICKS_CONFIG_PROFILE",
+        "DATABRICKS_AUTH_TYPE"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "kind": "output",
+      "lane": "files",
+      "name": "files",
+      "package": "metrics-agent",
+      "requires_env": [],
+      "version": "0.1.0.dev0"
+    },
+    {
+      "capabilities": [
+        "query_history",
+        "table_schema",
+        "bi_definitions",
+        "sql_runner"
+      ],
+      "custody": "customer",
+      "kind": "input",
+      "name": "local-files",
+      "package": "metrics-agent",
+      "requires_env": [],
+      "version": "0.1.0.dev0"
+    },
+    {
+      "capabilities": [
+        "sql_runner"
+      ],
+      "custody": "customer",
+      "kind": "input",
+      "name": "postgres-direct",
+      "package": "metrics-agent-postgres-example",
+      "requires_env": [
+        "METRICS_AGENT_WAREHOUSE_DSN"
+      ],
+      "version": "0.1.0.dev0"
+    },
+    {
+      "capabilities": [
+        "bi_definitions"
+      ],
+      "custody": "customer",
+      "kind": "input",
+      "name": "powerbi-fabric",
+      "package": "metrics-agent-powerbi",
+      "requires_env": [
+        "PBI_TENANT_ID",
+        "PBI_CLIENT_ID",
+        "PBI_CLIENT_SECRET",
+        "PBI_ACCESS_TOKEN",
+        "PBI_PUBLIC_CLIENT_ID",
+        "PBI_CLIENT_CERTIFICATE_PATH",
+        "PBI_CLIENT_CERTIFICATE_PASSWORD",
+        "PBI_SIGN_IN"
+      ],
+      "version": "0.1.0.dev0"
+    },
+    {
+      "capabilities": [
+        "query_history",
+        "table_schema",
+        "bi_definitions",
+        "sql_runner"
+      ],
+      "custody": "customer",
+      "kind": "input",
+      "name": "snowflake-direct",
+      "package": "metrics-agent-snowflake",
+      "requires_env": [
+        "METRICS_AGENT_WAREHOUSE_DSN"
+      ],
+      "version": "0.1.0.dev0"
+    },
+    {
+      "capabilities": [
+        "bi_definitions"
+      ],
+      "custody": "customer",
+      "kind": "input",
+      "name": "tableau-cloud",
+      "package": "metrics-agent-tableau",
+      "requires_env": [
+        "TABLEAU_SERVER_URL",
+        "TABLEAU_SITE",
+        "TABLEAU_PAT_NAME",
+        "TABLEAU_PAT_SECRET",
+        "TABLEAU_USERNAME",
+        "TABLEAU_PASSWORD",
+        "TABLEAU_CONNECTED_APP_CLIENT_ID",
+        "TABLEAU_CONNECTED_APP_SECRET_ID",
+        "TABLEAU_CONNECTED_APP_SECRET_VALUE",
+        "TABLEAU_JWT",
+        "TABLEAU_UAT"
+      ],
+      "version": "0.1.0.dev0"
+    }
+  ],
+  "readers": [
+    "powerbi",
+    "powerbi-goals",
+    "powerbi-paginated",
+    "powerbi-scan",
+    "snowflake-semantic-view",
+    "tableau"
+  ],
+  "stages": [
+    "a1_parse_bi",
+    "a2_question_units",
+    "a3_loop",
+    "a3_translate",
+    "a3b_review",
+    "a4_witness_bi",
+    "c1_normalise",
+    "c2_merge",
+    "c3_questions",
+    "c4_gates",
+    "c5_emit",
+    "d1_candidates",
+    "d4b_consistency",
+    "h0_corpus",
+    "h1_shapes",
+    "h2_measures",
+    "h5_verified",
+    "m1_merge",
+    "m2_describe",
+    "run",
+    "s0_inputs",
+    "s_fetch_bi",
+    "x1_propose",
+    "x2_merge",
+    "x3_emit",
+    "x3_loop",
+    "x4_relate"
+  ]
+}

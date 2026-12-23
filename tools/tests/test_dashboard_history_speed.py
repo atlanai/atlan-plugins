@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / 'plugins/atlanai-analytics/skills/analytics-build/scripts'
-SCHEMAS = ROOT / ('plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/src/metrics_agent/data/'
+SCHEMAS = ROOT / ('python/analytics-engine/src/metrics_agent/data/'
                   'schemas')
 sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(SCRIPTS))
@@ -149,7 +149,7 @@ class Walk4Test(unittest.TestCase):
         if not importlib.util.find_spec('sqlglot'):
             self.skipTest('needs sqlglot')
         import sqlglot
-        sys.path.insert(0, str(ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine/src'))
+        sys.path.insert(0, str(ROOT / 'python/analytics-engine/src'))
         from metrics_agent.lib import corpus
         wrap = lambda q: corpus._row_count_wrapper(sqlglot.parse_one(q, read='snowflake'))
         self.assertTrue(wrap('SELECT COUNT(*) FROM (SELECT a, SUM(b) FROM db.s.t GROUP BY a)'))

@@ -68,8 +68,8 @@ def assemble(run_dir, receipt_dir, workspace, finalize=False):
         raise ValueError('Select receipts inside the existing run, without symbolic links.')
     project = Project(run)
     context = project.context
-    plan = json.loads((context / 'plan.json').read_text())
-    bodies = {lane: json.loads((context / (lane + '.json')).read_text()) for lane in ('metrics', 'queries', 'links')}
+    plan = json.loads((context / 'plan.json').read_text(encoding='utf-8'))
+    bodies = {lane: json.loads((context / (lane + '.json')).read_text(encoding='utf-8')) for lane in ('metrics', 'queries', 'links')}
     context_contracts.check_publication_holds(context, bodies['metrics'], bodies['queries'], bodies['links'])
     expected = {}
     for lane, kind in (('metrics', 'metric'), ('queries', 'sql_query')):

@@ -7,7 +7,6 @@ import unittest
 from tools.tests.analytics_runtime import run_probe
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE = ROOT / 'plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/engine'
 RUNTIME = os.environ.get('ANALYTICS_METRICS_RUNTIME')
 PRELUDE = '''
 import os,sys,socket
@@ -28,6 +27,7 @@ class Runner:
     kind='databricks'
     def __init__(self):
         self.db=duckdb.connect()
+        self.db.execute("SET TimeZone='UTC'")
         self.db.execute("ATTACH ':memory:' AS history_test")
         self.db.execute('CREATE SCHEMA history_test.query')
         self.db.execute('CREATE TABLE history_test.query.history(workspace_id VARCHAR,statement_text VARCHAR,executed_by_user_id VARCHAR,statement_id VARCHAR,start_time TIMESTAMP,execution_status VARCHAR,statement_type VARCHAR)')
@@ -50,7 +50,7 @@ SETTINGS={'workspace_id':'123'}
 @unittest.skipUnless(RUNTIME, 'Set ANALYTICS_METRICS_RUNTIME for Databricks contracts.')
 class DatabricksModuleTests(unittest.TestCase):
     def check(self, code, *, features=(), conformance=False):
-        prefix = f'from pathlib import Path\nROOT = Path({str(ROOT)!r})\nENGINE = Path({str(ENGINE)!r})\n'
+        prefix = f'from pathlib import Path\nROOT = Path({str(ROOT)!r})\n'
         proc = run_probe(prefix + PRELUDE + textwrap.dedent(code), text=True,
                          features=('duckdb', 'databricks', *features), conformance=conformance)
         self.assertEqual(proc.returncode,0,proc.stderr)

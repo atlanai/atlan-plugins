@@ -1,7 +1,8 @@
 # Metrics module
 
-Analytics owns the metrics engine as readable source in this repository, inside the
-`metrics-generation` skill so the skill carries its engine.
+Analytics owns the metrics engine source in `python/analytics-engine/src/`. The plugin
+installs it as `atlan-analytics-engine` from its lock. Gates, guardrails and runtime guides
+stay under the `metrics-generation` skill.
 
 ```text
 plugins/atlanai-analytics/skills/metrics-generation/
@@ -16,11 +17,15 @@ plugins/atlanai-analytics/skills/metrics-generation/
       worker.py
       export.py
       validation.py
+      host/                       copies of the helpers and schema the host reads
       engine/
-        src/metrics_agent/
-        packages/
-        examples/plugs/postgres-direct/
-        docs/guides/                the guides the skills and gates read at runtime
+        AGENT_GUARDRAILS.md
+        gates/
+        docs/guides/               the guides the skills and gates read at runtime
+python/analytics-engine/src/
+  metrics_agent/                   engine, schemas, policy and regression corpus
+  metrics_agent_*/                 connectors
+  eval_builder/                     eval engine
 ```
 
 The engine's contributor docs (design, getting started, versioning, CONTRIBUTING) and the
@@ -33,21 +38,24 @@ Claude plugin directory holds a plugin of more than 512 files for review (`make 
 Edit the engine, readers, input plugs, gate instructions, schemas, policy and regression corpus
 in this tree. All source and test changes are reviewed and released with Analytics.
 
-Register each connector, BI reader and artifact in `engine/src/metrics_agent/_bundled.py`.
-Only the source folders selected for this run are added to the worker's import path.
+Register each connector, BI reader and artifact in `python/analytics-engine/src/metrics_agent/_bundled.py`.
+The worker exposes only the selected connector registrations to the engine.
 The worker and its child stages use the same isolated Python interpreter.
 
-The plugin root contains `pyproject.toml` and `uv.lock`. Setup records the selected features
-and hashes the project files, code, schemas, rules and gate instructions. Each invocation
-checks the receipt and uses local Python 3.11 or 3.12 with `uv`. The first invocation may
-download locked wheels. The cache survives invocations, while the interpreter path does not.
+The plugin root contains `pyproject.toml` and `uv.lock`. Setup records the selected features,
+the locked wheel hash and the hashes of the retained engine files. Each invocation checks the
+receipt and uses local Python 3.11, 3.12 or 3.13 with `uv`. The worker checks the installed Python
+files against the wheel's RECORD hashes. After a plugin update, the first
+invocation of a tool the person approved at setup downloads its newly locked wheels, and a
+failed download is tried again at the next one. Every other invocation is offline. The cache survives invocations, while the interpreter path does not.
 An existing run with a different digest requires migration. A new demo can use a separate
 folder and leaves the existing run intact.
 
 After reviewing a dependency change, update the plugin manifest and the CI pins in
 `engine/constraints.txt`. Run `python3 tools/lock_metrics_runtime.py --exclude-newer YYYY-MM-DD`
-using a cutoff at least seven days old. Verify the resulting lock with
-`uv lock --check --offline --no-config --no-python-downloads --directory plugins/atlanai-analytics`.
+using a cutoff at least seven days old. The release pull request pins the engine wheel directly from this
+repository's GitHub release. The cutoff applies to packages from PyPI. To verify a lock,
+run `python3 tools/lock_metrics_runtime.py --keep-recorded-cutoff`: a current one stays unchanged.
 
 ## Customer flow
 
@@ -111,7 +119,7 @@ The ported engine test suite and its generated fixtures are omitted from this re
 Plugin-level regression tests and runtime acceptance remain in tools/tests. Maintain those
 checks with behavior changes; the source plugs and their common socket contracts remain intact.
 
-Python 3.11 and 3.12 on macOS/Linux are supported by the current runtime. Live model behavior
+Python 3.11 to 3.13 on macOS, Linux and Windows are supported by the current runtime. Live model behavior
 evals and external warehouse checks are separate from the offline suite. Never use eval gold
 as metric-generation context.
 

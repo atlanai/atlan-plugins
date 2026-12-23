@@ -1,0 +1,1251 @@
+[
+  {
+    "definition": {
+      "aggregation": {
+        "reaggregation": "str",
+        "type": "str"
+      },
+      "depends_on": [
+        "str"
+      ],
+      "dialect": "str",
+      "dimensions": [],
+      "examples": [
+        {
+          "question": "str",
+          "source": "str",
+          "sql": "str"
+        }
+      ],
+      "exclusions": [],
+      "extensions": {
+        "atlan_analytics": {
+          "dashboard_validation": {
+            "parity": "str",
+            "reasons": [
+              "str"
+            ]
+          }
+        },
+        "metrics_agent": {
+          "card": {
+            "aggregation": {
+              "reaggregation": "str",
+              "type": "str"
+            },
+            "alias": "str",
+            "bi_definitions": [
+              {
+                "derived_from": [],
+                "description": "str",
+                "folder": "NoneType",
+                "format_string": "str",
+                "formula": "str",
+                "measure": "str",
+                "model": "str",
+                "statements": [
+                  "str"
+                ],
+                "style": "str"
+              }
+            ],
+            "depends_on": [
+              "str"
+            ],
+            "derived_from": [
+              "str"
+            ],
+            "description": "str",
+            "dialect": "str",
+            "dimension_report": {
+              "by_role": {},
+              "conflicts": [],
+              "datatype_resolved": "int",
+              "datatype_unknown": "int",
+              "described": "int",
+              "total": "int"
+            },
+            "dimensions": [],
+            "display_name": "str",
+            "domain": "str",
+            "entity": "str",
+            "examples": [
+              {}
+            ],
+            "examples_at": "str",
+            "exclusions": [],
+            "filters": [],
+            "formula": "str",
+            "gotchas": [],
+            "grain": "str",
+            "joins": [],
+            "mandatory_filters": [],
+            "measure_id": "str",
+            "metric_ref": "str",
+            "n_sources": "int",
+            "name": "str",
+            "output": {
+              "alias": "str",
+              "datatype": "str",
+              "unit": "str"
+            },
+            "parameters": [],
+            "population": "str",
+            "provenance": {
+              "derived_from": [
+                "str"
+              ],
+              "source": "str"
+            },
+            "quality": {
+              "counts": {
+                "exact": "int"
+              },
+              "grade": "str",
+              "reason": "str",
+              "statements": {
+                "bi-powerbi-hard-hat-area-site-performance-site-performance-late": "str"
+              }
+            },
+            "source_id": "str",
+            "sql_at": "str",
+            "status": "str",
+            "tier": "str",
+            "tier_basis": "str",
+            "timeframe_column": "NoneType"
+          },
+          "commit": "str",
+          "derived_from": [
+            "str"
+          ]
+        }
+      },
+      "filters": [],
+      "formula": "str",
+      "grain": "str",
+      "joins": [],
+      "mandatory_filters": [],
+      "output": {
+        "alias": "str",
+        "datatype": "str",
+        "unit": "str"
+      },
+      "population": "str",
+      "provenance": {
+        "derived_from": [
+          "str"
+        ],
+        "proposed_by": "str",
+        "source": "str"
+      },
+      "source": {
+        "alias": "str",
+        "entity": "str",
+        "parameters": [],
+        "sql": "str"
+      },
+      "spec_version": "str",
+      "version": "int"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "search_text": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "aggregation": {
+        "reaggregation": "str",
+        "type": "str"
+      },
+      "depends_on": [],
+      "dialect": "str",
+      "dimensions": [],
+      "examples": [
+        {
+          "question": "str",
+          "source": "str",
+          "sql": "str"
+        }
+      ],
+      "exclusions": [],
+      "extensions": {
+        "atlan_analytics": {
+          "dashboard_validation": {
+            "parity": "str",
+            "reasons": [
+              "str"
+            ]
+          }
+        },
+        "metrics_agent": {
+          "card": {
+            "aggregation": {
+              "reaggregation": "str",
+              "type": "str"
+            },
+            "alias": "str",
+            "bi_definitions": [
+              {
+                "derived_from": [],
+                "description": "str",
+                "folder": "NoneType",
+                "format_string": "str",
+                "formula": "str",
+                "measure": "str",
+                "model": "str",
+                "statements": [
+                  "str"
+                ],
+                "style": "str"
+              }
+            ],
+            "depends_on": [],
+            "derived_from": [
+              "str"
+            ],
+            "description": "str",
+            "dialect": "str",
+            "dimension_report": {
+              "by_role": {
+                "grouped": "int"
+              },
+              "conflicts": [],
+              "datatype_resolved": "int",
+              "datatype_unknown": "int",
+              "described": "int",
+              "total": "int"
+            },
+            "dimensions": [],
+            "display_name": "str",
+            "domain": "str",
+            "entity": "str",
+            "examples": [
+              {}
+            ],
+            "examples_at": "str",
+            "exclusions": [],
+            "filters": [],
+            "formula": "str",
+            "gotchas": [],
+            "grain": "str",
+            "joins": [],
+            "mandatory_filters": [],
+            "measure_id": "str",
+            "metric_ref": "str",
+            "n_sources": "int",
+            "name": "str",
+            "output": {
+              "alias": "str",
+              "datatype": "str",
+              "unit": "str"
+            },
+            "parameters": [],
+            "population": "str",
+            "provenance": {
+              "derived_from": [
+                "str"
+              ],
+              "source": "str"
+            },
+            "quality": {
+              "counts": {
+                "exact": "int"
+              },
+              "grade": "str",
+              "reason": "str",
+              "statements": {
+                "bi-powerbi-hard-hat-area-site-performance-site-performance-gros": "str",
+                "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c": "str"
+              }
+            },
+            "source_id": "str",
+            "sql_at": "str",
+            "status": "str",
+            "tier": "str",
+            "tier_basis": "str",
+            "timeframe_column": "NoneType"
+          },
+          "commit": "str",
+          "derived_from": [
+            "str"
+          ]
+        }
+      },
+      "filters": [],
+      "formula": "str",
+      "grain": "str",
+      "joins": [],
+      "mandatory_filters": [],
+      "output": {
+        "alias": "str",
+        "datatype": "str",
+        "unit": "str"
+      },
+      "population": "str",
+      "provenance": {
+        "derived_from": [
+          "str"
+        ],
+        "proposed_by": "str",
+        "source": "str"
+      },
+      "source": {
+        "alias": "str",
+        "entity": "str",
+        "parameters": [],
+        "sql": "str"
+      },
+      "spec_version": "str",
+      "version": "int"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "search_text": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "aggregation": {
+        "reaggregation": "str",
+        "type": "str"
+      },
+      "depends_on": [],
+      "dialect": "str",
+      "dimensions": [],
+      "examples": [
+        {
+          "question": "str",
+          "source": "str",
+          "sql": "str"
+        }
+      ],
+      "exclusions": [],
+      "extensions": {
+        "atlan_analytics": {
+          "dashboard_validation": {
+            "parity": "str",
+            "reasons": [
+              "str"
+            ]
+          }
+        },
+        "metrics_agent": {
+          "card": {
+            "aggregation": {
+              "reaggregation": "str",
+              "type": "str"
+            },
+            "alias": "str",
+            "bi_definitions": [
+              {
+                "derived_from": [],
+                "description": "str",
+                "folder": "NoneType",
+                "format_string": "str",
+                "formula": "str",
+                "measure": "str",
+                "model": "str",
+                "statements": [
+                  "str"
+                ],
+                "style": "str"
+              }
+            ],
+            "depends_on": [],
+            "derived_from": [
+              "str"
+            ],
+            "description": "str",
+            "dialect": "str",
+            "dimension_report": {
+              "by_role": {
+                "grouped": "int"
+              },
+              "conflicts": [],
+              "datatype_resolved": "int",
+              "datatype_unknown": "int",
+              "described": "int",
+              "total": "int"
+            },
+            "dimensions": [],
+            "display_name": "str",
+            "domain": "str",
+            "entity": "str",
+            "examples": [
+              {}
+            ],
+            "examples_at": "str",
+            "exclusions": [],
+            "filters": [],
+            "formula": "str",
+            "gotchas": [],
+            "grain": "str",
+            "joins": [],
+            "mandatory_filters": [],
+            "measure_id": "str",
+            "metric_ref": "str",
+            "n_sources": "int",
+            "name": "str",
+            "output": {
+              "alias": "str",
+              "datatype": "str",
+              "unit": "str"
+            },
+            "parameters": [],
+            "population": "str",
+            "provenance": {
+              "derived_from": [
+                "str"
+              ],
+              "source": "str"
+            },
+            "quality": {
+              "counts": {
+                "exact": "int"
+              },
+              "grade": "str",
+              "reason": "str",
+              "statements": {
+                "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo": "str",
+                "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359": "str"
+              }
+            },
+            "source_id": "str",
+            "sql_at": "str",
+            "status": "str",
+            "tier": "str",
+            "tier_basis": "str",
+            "timeframe_column": "NoneType"
+          },
+          "commit": "str",
+          "derived_from": [
+            "str"
+          ]
+        }
+      },
+      "filters": [],
+      "formula": "str",
+      "grain": "str",
+      "joins": [],
+      "mandatory_filters": [],
+      "output": {
+        "alias": "str",
+        "datatype": "str",
+        "unit": "str"
+      },
+      "population": "str",
+      "provenance": {
+        "derived_from": [
+          "str"
+        ],
+        "proposed_by": "str",
+        "source": "str"
+      },
+      "source": {
+        "alias": "str",
+        "entity": "str",
+        "parameters": [],
+        "sql": "str"
+      },
+      "spec_version": "str",
+      "version": "int"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "search_text": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "aggregation": {
+        "reaggregation": "str",
+        "type": "str"
+      },
+      "depends_on": [],
+      "dialect": "str",
+      "dimensions": [],
+      "examples": [
+        {
+          "question": "str",
+          "source": "str",
+          "sql": "str"
+        }
+      ],
+      "exclusions": [],
+      "extensions": {
+        "atlan_analytics": {
+          "dashboard_validation": {
+            "parity": "str",
+            "reasons": [
+              "str"
+            ]
+          }
+        },
+        "metrics_agent": {
+          "card": {
+            "aggregation": {
+              "reaggregation": "str",
+              "type": "str"
+            },
+            "alias": "str",
+            "bi_definitions": [
+              {
+                "derived_from": [],
+                "description": "str",
+                "folder": "NoneType",
+                "format_string": "str",
+                "formula": "str",
+                "measure": "str",
+                "model": "str",
+                "statements": [
+                  "str"
+                ],
+                "style": "str"
+              }
+            ],
+            "depends_on": [],
+            "derived_from": [
+              "str"
+            ],
+            "description": "str",
+            "dialect": "str",
+            "dimension_report": {
+              "by_role": {},
+              "conflicts": [],
+              "datatype_resolved": "int",
+              "datatype_unknown": "int",
+              "described": "int",
+              "total": "int"
+            },
+            "dimensions": [],
+            "display_name": "str",
+            "domain": "str",
+            "entity": "str",
+            "examples": [
+              {}
+            ],
+            "examples_at": "str",
+            "exclusions": [],
+            "filters": [],
+            "formula": "str",
+            "gotchas": [],
+            "grain": "str",
+            "joins": [],
+            "mandatory_filters": [],
+            "measure_id": "str",
+            "metric_ref": "str",
+            "n_sources": "int",
+            "name": "str",
+            "output": {
+              "alias": "str",
+              "datatype": "str",
+              "unit": "str"
+            },
+            "parameters": [],
+            "population": "str",
+            "provenance": {
+              "derived_from": [
+                "str"
+              ],
+              "source": "str"
+            },
+            "quality": {
+              "counts": {
+                "exact": "int"
+              },
+              "grade": "str",
+              "reason": "str",
+              "statements": {
+                "bi-powerbi-hard-hat-area-site-performance-site-performance-mate": "str"
+              }
+            },
+            "source_id": "str",
+            "sql_at": "str",
+            "status": "str",
+            "tier": "str",
+            "tier_basis": "str",
+            "timeframe_column": "NoneType"
+          },
+          "commit": "str",
+          "derived_from": [
+            "str"
+          ]
+        }
+      },
+      "filters": [],
+      "formula": "str",
+      "grain": "str",
+      "joins": [],
+      "mandatory_filters": [],
+      "output": {
+        "alias": "str",
+        "datatype": "str",
+        "unit": "str"
+      },
+      "population": "str",
+      "provenance": {
+        "derived_from": [
+          "str"
+        ],
+        "proposed_by": "str",
+        "source": "str"
+      },
+      "source": {
+        "alias": "str",
+        "entity": "str",
+        "parameters": [],
+        "sql": "str"
+      },
+      "spec_version": "str",
+      "version": "int"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "search_text": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "aggregation": {
+        "reaggregation": "str",
+        "type": "str"
+      },
+      "depends_on": [],
+      "dialect": "str",
+      "dimensions": [],
+      "examples": [
+        {
+          "question": "str",
+          "source": "str",
+          "sql": "str"
+        }
+      ],
+      "exclusions": [],
+      "extensions": {
+        "metrics_agent": {
+          "card": {
+            "aggregation": {
+              "reaggregation": "str",
+              "type": "str"
+            },
+            "alias": "str",
+            "depends_on": [],
+            "derived_from": [
+              "str"
+            ],
+            "description": "str",
+            "dialect": "str",
+            "dimension_report": {
+              "by_role": {},
+              "conflicts": [],
+              "datatype_resolved": "int",
+              "datatype_unknown": "int",
+              "described": "int",
+              "total": "int"
+            },
+            "dimensions": [],
+            "display_name": "str",
+            "domain": "str",
+            "entity": "str",
+            "examples": [
+              {}
+            ],
+            "examples_at": "str",
+            "exclusions": [],
+            "filters": [],
+            "formula": "str",
+            "gotchas": [],
+            "grain": "str",
+            "joins": [],
+            "mandatory_filters": [],
+            "measure_id": "str",
+            "metric_ref": "str",
+            "n_sources": "int",
+            "name": "str",
+            "output": {
+              "alias": "str",
+              "datatype": "str",
+              "unit": "str"
+            },
+            "parameters": [],
+            "population": "str",
+            "provenance": {
+              "derived_from": [
+                "str"
+              ],
+              "source": "str"
+            },
+            "source_id": "str",
+            "sql": "NoneType",
+            "status": "str",
+            "tier": "str",
+            "tier_basis": "str",
+            "timeframe_column": "NoneType"
+          },
+          "commit": "str",
+          "derived_from": [
+            "str"
+          ]
+        }
+      },
+      "filters": [],
+      "formula": "str",
+      "grain": "str",
+      "joins": [],
+      "mandatory_filters": [],
+      "output": {
+        "alias": "str",
+        "datatype": "str",
+        "unit": "str"
+      },
+      "population": "str",
+      "provenance": {
+        "derived_from": [
+          "str"
+        ],
+        "proposed_by": "str",
+        "source": "str"
+      },
+      "source": {
+        "alias": "str",
+        "entity": "str",
+        "parameters": [],
+        "table": "str"
+      },
+      "spec_version": "str",
+      "version": "int"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "search_text": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "aggregation": {
+        "reaggregation": "str",
+        "type": "str"
+      },
+      "depends_on": [],
+      "dialect": "str",
+      "dimensions": [
+        {
+          "datatype": "str",
+          "kind": "str",
+          "name": "str",
+          "sql": "str"
+        }
+      ],
+      "examples": [
+        {
+          "question": "str",
+          "source": "str",
+          "sql": "str"
+        }
+      ],
+      "exclusions": [],
+      "extensions": {
+        "metrics_agent": {
+          "card": {
+            "aggregation": {
+              "reaggregation": "str",
+              "type": "str"
+            },
+            "alias": "str",
+            "depends_on": [],
+            "derived_from": [
+              "str"
+            ],
+            "description": "str",
+            "dialect": "str",
+            "dimension_report": {
+              "by_role": {},
+              "conflicts": [],
+              "datatype_resolved": "int",
+              "datatype_unknown": "int",
+              "described": "int",
+              "total": "int"
+            },
+            "dimensions": [
+              {
+                "datatype": "str",
+                "kind": "str",
+                "name": "str",
+                "sql": "str"
+              }
+            ],
+            "display_name": "str",
+            "domain": "str",
+            "entity": "str",
+            "examples": [
+              {}
+            ],
+            "examples_at": "str",
+            "exclusions": [],
+            "filters": [],
+            "formula": "str",
+            "gotchas": [],
+            "grain": "str",
+            "joins": [],
+            "mandatory_filters": [],
+            "measure_id": "str",
+            "metric_ref": "str",
+            "n_sources": "int",
+            "name": "str",
+            "output": {
+              "alias": "str",
+              "datatype": "str",
+              "unit": "str"
+            },
+            "parameters": [],
+            "population": "str",
+            "provenance": {
+              "derived_from": [
+                "str"
+              ],
+              "source": "str"
+            },
+            "source_id": "str",
+            "sql": "NoneType",
+            "status": "str",
+            "tier": "str",
+            "tier_basis": "str",
+            "timeframe_column": "NoneType"
+          },
+          "commit": "str",
+          "derived_from": [
+            "str"
+          ]
+        }
+      },
+      "filters": [],
+      "formula": "str",
+      "grain": "str",
+      "joins": [],
+      "mandatory_filters": [],
+      "output": {
+        "alias": "str",
+        "datatype": "str",
+        "unit": "str"
+      },
+      "population": "str",
+      "provenance": {
+        "derived_from": [
+          "str"
+        ],
+        "proposed_by": "str",
+        "source": "str"
+      },
+      "source": {
+        "alias": "str",
+        "entity": "str",
+        "parameters": [],
+        "table": "str"
+      },
+      "spec_version": "str",
+      "version": "int"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "search_text": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "aggregation": {
+        "type": "str"
+      },
+      "depends_on": [],
+      "dialect": "str",
+      "dimensions": [],
+      "examples": [
+        {
+          "question": "str",
+          "source": "str",
+          "sql": "str"
+        }
+      ],
+      "exclusions": [],
+      "extensions": {
+        "metrics_agent": {
+          "card": {
+            "aggregation": {
+              "type": "str"
+            },
+            "alias": "str",
+            "depends_on": [],
+            "derived_from": [
+              "str"
+            ],
+            "description": "str",
+            "dialect": "str",
+            "dimension_report": {
+              "by_role": {
+                "grouped": "int"
+              },
+              "conflicts": [],
+              "datatype_resolved": "int",
+              "datatype_unknown": "int",
+              "described": "int",
+              "total": "int"
+            },
+            "dimensions": [],
+            "display_name": "str",
+            "domain": "str",
+            "entity": "str",
+            "examples": [
+              {}
+            ],
+            "examples_at": "str",
+            "exclusions": [],
+            "filters": [],
+            "formula": "str",
+            "gotchas": [],
+            "grain": "str",
+            "joins": [],
+            "mandatory_filters": [
+              "str"
+            ],
+            "measure_id": "str",
+            "metric_ref": "str",
+            "n_sources": "int",
+            "name": "str",
+            "output": {
+              "alias": "str",
+              "datatype": "str",
+              "unit": "str"
+            },
+            "parameters": [],
+            "population": "str",
+            "provenance": {
+              "derived_from": [
+                "str"
+              ],
+              "source": "str"
+            },
+            "source_id": "str",
+            "sql": "NoneType",
+            "status": "str",
+            "tier": "str",
+            "tier_basis": "str",
+            "timeframe_column": "NoneType"
+          },
+          "commit": "str",
+          "derived_from": [
+            "str"
+          ]
+        }
+      },
+      "filters": [],
+      "formula": "str",
+      "grain": "str",
+      "joins": [],
+      "mandatory_filters": [
+        "str"
+      ],
+      "output": {
+        "alias": "str",
+        "datatype": "str",
+        "unit": "str"
+      },
+      "population": "str",
+      "provenance": {
+        "derived_from": [
+          "str"
+        ],
+        "proposed_by": "str",
+        "source": "str"
+      },
+      "source": {
+        "alias": "str",
+        "entity": "str",
+        "parameters": [],
+        "table": "str"
+      },
+      "spec_version": "str",
+      "version": "int"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "search_text": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "aggregation": {
+        "type": "str"
+      },
+      "depends_on": [],
+      "dialect": "str",
+      "dimensions": [],
+      "examples": [
+        {
+          "question": "str",
+          "source": "str",
+          "sql": "str"
+        }
+      ],
+      "exclusions": [],
+      "extensions": {
+        "metrics_agent": {
+          "card": {
+            "aggregation": {
+              "type": "str"
+            },
+            "alias": "str",
+            "depends_on": [],
+            "derived_from": [
+              "str"
+            ],
+            "description": "str",
+            "dialect": "str",
+            "dimension_report": {
+              "by_role": {
+                "grouped": "int"
+              },
+              "conflicts": [],
+              "datatype_resolved": "int",
+              "datatype_unknown": "int",
+              "described": "int",
+              "total": "int"
+            },
+            "dimensions": [],
+            "display_name": "str",
+            "domain": "str",
+            "entity": "str",
+            "examples": [
+              {}
+            ],
+            "examples_at": "str",
+            "exclusions": [],
+            "filters": [],
+            "formula": "str",
+            "gotchas": [],
+            "grain": "str",
+            "joins": [],
+            "mandatory_filters": [],
+            "measure_id": "str",
+            "metric_ref": "str",
+            "n_sources": "int",
+            "name": "str",
+            "output": {
+              "alias": "str",
+              "datatype": "str",
+              "unit": "str"
+            },
+            "parameters": [],
+            "population": "str",
+            "provenance": {
+              "derived_from": [
+                "str"
+              ],
+              "source": "str"
+            },
+            "source_id": "str",
+            "sql_at": "str",
+            "status": "str",
+            "tier": "str",
+            "tier_basis": "str",
+            "timeframe_column": "NoneType"
+          },
+          "commit": "str",
+          "derived_from": [
+            "str"
+          ]
+        }
+      },
+      "filters": [],
+      "formula": "str",
+      "grain": "str",
+      "joins": [],
+      "mandatory_filters": [],
+      "output": {
+        "alias": "str",
+        "datatype": "str",
+        "unit": "str"
+      },
+      "population": "str",
+      "provenance": {
+        "derived_from": [
+          "str"
+        ],
+        "proposed_by": "str",
+        "source": "str"
+      },
+      "source": {
+        "alias": "str",
+        "entity": "str",
+        "parameters": [],
+        "sql": "str"
+      },
+      "spec_version": "str",
+      "version": "int"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "search_text": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  },
+  {
+    "definition": {
+      "aggregation": {
+        "type": "str"
+      },
+      "depends_on": [],
+      "dialect": "str",
+      "dimensions": [
+        {
+          "datatype": "str",
+          "kind": "str",
+          "name": "str",
+          "sql": "str"
+        }
+      ],
+      "examples": [
+        {
+          "question": "str",
+          "source": "str",
+          "sql": "str"
+        }
+      ],
+      "exclusions": [],
+      "extensions": {
+        "metrics_agent": {
+          "card": {
+            "aggregation": {
+              "type": "str"
+            },
+            "alias": "str",
+            "depends_on": [],
+            "derived_from": [
+              "str"
+            ],
+            "description": "str",
+            "dialect": "str",
+            "dimension_report": {
+              "by_role": {
+                "grouped": "int"
+              },
+              "conflicts": [],
+              "datatype_resolved": "int",
+              "datatype_unknown": "int",
+              "described": "int",
+              "total": "int"
+            },
+            "dimensions": [
+              {
+                "datatype": "str",
+                "kind": "str",
+                "name": "str",
+                "sql": "str"
+              }
+            ],
+            "display_name": "str",
+            "domain": "str",
+            "entity": "str",
+            "examples": [
+              {}
+            ],
+            "examples_at": "str",
+            "exclusions": [],
+            "filters": [],
+            "formula": "str",
+            "gotchas": [],
+            "grain": "str",
+            "joins": [],
+            "mandatory_filters": [
+              "str"
+            ],
+            "measure_id": "str",
+            "metric_ref": "str",
+            "n_sources": "int",
+            "name": "str",
+            "output": {
+              "alias": "str",
+              "datatype": "str",
+              "unit": "str"
+            },
+            "parameters": [],
+            "population": "str",
+            "provenance": {
+              "derived_from": [
+                "str"
+              ],
+              "source": "str"
+            },
+            "source_id": "str",
+            "sql": "NoneType",
+            "status": "str",
+            "tier": "str",
+            "tier_basis": "str",
+            "timeframe_column": "NoneType"
+          },
+          "commit": "str",
+          "derived_from": [
+            "str"
+          ]
+        }
+      },
+      "filters": [],
+      "formula": "str",
+      "grain": "str",
+      "joins": [],
+      "mandatory_filters": [
+        "str"
+      ],
+      "output": {
+        "alias": "str",
+        "datatype": "str",
+        "unit": "str"
+      },
+      "population": "str",
+      "provenance": {
+        "derived_from": [
+          "str"
+        ],
+        "proposed_by": "str",
+        "source": "str"
+      },
+      "source": {
+        "alias": "str",
+        "entity": "str",
+        "parameters": [],
+        "table": "str"
+      },
+      "spec_version": "str",
+      "version": "int"
+    },
+    "description": "str",
+    "display_name": "str",
+    "name": "str",
+    "search_text": "str",
+    "source_id": "str",
+    "source_type": "str",
+    "source_version": "str"
+  }
+]

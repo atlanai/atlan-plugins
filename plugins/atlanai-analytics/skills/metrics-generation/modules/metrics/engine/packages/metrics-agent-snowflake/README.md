@@ -62,7 +62,7 @@ guide, section C, shows a key-pair example.
 | `bi` | a semantic view's DDL or YAML already on disk, instead of `semantic_views` |
 
 The policy defaults this package adds (`semantic_view.*`) are in
-[`policy.yml`](src/metrics_agent_snowflake/policy.yml); a section of the same name in your own
+[`policy.yml`](https://github.com/atlanai/atlan-plugins/blob/main/python/analytics-engine/src/metrics_agent_snowflake/policy.yml); a section of the same name in your own
 policy file wins.
 
 ```yaml

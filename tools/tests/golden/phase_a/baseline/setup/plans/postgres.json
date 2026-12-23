@@ -1,0 +1,21 @@
+{
+  "direct_packages": [
+    "jsonschema==4.26.0",
+    "PyYAML==6.0.3",
+    "sqlglot==30.20.0",
+    "duckdb==1.5.6",
+    "psycopg==3.3.6"
+  ],
+  "lock": "uv.lock",
+  "source": "PyPI",
+  "status": "plan",
+  "system_requirements": [
+    "libpq"
+  ],
+  "tools_for": [
+    "demos and local evaluations",
+    "building metrics on your data",
+    "direct PostgreSQL access"
+  ],
+  "wheels_only": true
+}

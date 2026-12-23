@@ -35,7 +35,7 @@ def split(root, engine_dir, gate):
     prompt = engine / f'{gate}_prompt.json'
     if not prompt.is_file():
         raise SharesError(f'The build has not asked for this step yet: {prompt.name} is missing. Advance the build first.')
-    tasks = json.loads(prompt.read_text()).get('tasks') or []
+    tasks = json.loads(prompt.read_text(encoding='utf-8')).get('tasks') or []
     queries = [q for t in tasks if isinstance(t, dict) for q in (t.get('queries') or [])
                if isinstance(q, dict) and isinstance(q.get('vq_id'), str)]
     # Like with like: statements over the same tables with the same opening go to one helper, so two that would earn
@@ -47,17 +47,17 @@ def split(root, engine_dir, gate):
     folder.mkdir(exist_ok=True, mode=0o700)
     # The names already given, by answers carried from an earlier build: a new statement never repeats one.
     taken = sorted({str(r.get('name')).strip() for f in (engine / 'answers' / gate).glob('carried-*.json')
-                    for r in (json.loads(f.read_text()).get('queries') or []) if isinstance(r, dict) and r.get('name')})
+                    for r in (json.loads(f.read_text(encoding='utf-8')).get('queries') or []) if isinstance(r, dict) and r.get('name')})
     taken_file = None
     if gate == 'm2' and taken:
         taken_file = folder / 'm2-taken-names.txt'
-        taken_file.write_text('\n'.join(taken) + '\n')
+        taken_file.write_text('\n'.join(taken) + '\n', encoding='utf-8')
     out, at = [], 0
     for k, size in enumerate(sizes(len(ids)) if ids else [], start=1):
         part = ids[at:at + size]
         at += size
         path = folder / f'{gate}-{k}.txt'
-        path.write_text('\n'.join(part) + '\n')
+        path.write_text('\n'.join(part) + '\n', encoding='utf-8')
         out.append({'share': k, 'statements': len(part), 'ids': str(path), 'answers_as': f'p{k}-NN.json'})
     names = (' Names are unique across the whole build, counting case and punctuation as the same: give each helper '
              + (f'the names already taken ({taken_file}) and ' if taken_file else '')

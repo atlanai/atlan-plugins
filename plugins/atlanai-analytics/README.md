@@ -10,8 +10,8 @@ your data, before you keep them on this machine or save them to share with your 
 
 ## You need
 
-- **Local tools** are `python3` and `uv` on your `PATH`, with Python 3.11 or 3.12 already available to `uv`. The plugin never downloads Python.
-- **Before first use**, type `/analytics-agent:setup` in Claude Code or select `$setup` in Codex. [Guided setup](#package-setup) explains what your task needs and asks before downloading anything from PyPI. The demo needs no account.
+- **Local tools** require `uv` on your `PATH`. Analytics Agent uses Python 3.11, 3.12 or 3.13 if available. Otherwise, setup asks before letting `uv` download its own copy.
+- **Before first use**, type `/analytics-agent:setup` in Claude Code or select `$setup` in Codex. [Guided setup](#package-setup) explains what your task needs and asks before downloading anything. The demo needs no account.
 - **For your own data** use a dashboard file, a warehouse your coding agent can reach (such as Snowflake or Databricks), or both. For a warehouse, you need read access to its tables and to past queries if you build from them.
 - **To save for your team** sign in to Atlan through the `atlanai` plugin.
 
@@ -88,27 +88,54 @@ select Analytics Agent Setup. No arguments are needed.
    sent to Atlan is a generic search for warehouse connectors. For the demo alone,
    say "Just the demo" to skip the survey. The demo needs no account.
 3. **Prepare missing tools.** Setup explains what is missing and asks before downloading.
-   Only after you approve, `uv` fetches missing packages from PyPI, checks the pinned
+   Only after you approve, `uv` fetches missing packages from PyPI and GitHub, checks the pinned
    versions and hashes, caches them on this computer and verifies they load offline.
-   Setup remembers which tools worked. Run setup again to add a source or repair the cache.
+   Setup remembers which tools worked. After a plugin update, the first use of each tool you
+   approved fetches the version the update pins, from the same sources, under that same approval. If
+   that download fails, your work is unchanged and the next use tries again. Run setup again to
+   add a source or repair the cache.
 
 Listing a connection does not test it. Opening a file, testing a warehouse with
 `SELECT 1` or reading tables each needs your permission.
 
 The first row below is shared by all tasks. Work on your own data also includes DuckDB.
 Power BI workspace support includes the file reader. Direct PostgreSQL access also needs
-system `libpq`. The table lists direct packages from PyPI. See [uv.lock](uv.lock) for
+system `libpq`. The table lists direct packages: the engine comes from
+this repository's GitHub releases, the others from PyPI. See [uv.lock](uv.lock) for
 all versions and hashes.
 
 | Task | Direct packages |
 |---|---|
-| Demos and local evals | `jsonschema==4.26.0`, `PyYAML==6.0.3`, `sqlglot==30.20.0` |
+| Demos and local evals | `jsonschema==4.26.0`, `PyYAML==6.0.3`, `sqlglot==30.20.0`, `atlan-analytics-engine @ https://github.com/atlanai/atlan-plugins/releases/download/analytics-engine-v1.0.0/atlan_analytics_engine-1.0.0-py3-none-any.whl` |
 | Build metrics on your own data or use DuckDB | `duckdb==1.5.6` |
 | Read binary Power BI models | `pbixray==0.15.5` |
 | Connect to Power BI | `azure-identity==1.27.0` |
 | Connect directly to Databricks | `databricks-sdk==0.158.0`, `databricks-sql-connector==4.7.0` |
 | Connect directly to Snowflake | `snowflake-connector-python==4.8.1` |
 | Connect directly to PostgreSQL | `psycopg==3.3.6` |
+
+### Where the engine code lives
+
+The metrics engine and the eval builder ship as one Python package, `atlan-analytics-engine`,
+instead of as files inside this plugin. They moved because the plugin had grown past what the
+Claude directory's automated review can read in one pass. Nothing about how the agent behaves
+changed.
+
+- **Readable source.** The full, unminified source is in this repository at
+  [`python/analytics-engine/`](https://github.com/atlanai/atlan-plugins/tree/main/python/analytics-engine),
+  tagged `analytics-engine-v<version>` for each release. GitHub Actions builds the wheel and sdist from reviewed
+  source and publishes them on that GitHub release with their SHA-256 sums.
+- **Pinned.** `pyproject.toml` pins the exact version and `uv.lock` pins its hash, which `uv`
+  checks when setup downloads the package. The plugin then runs it from `uv`'s cache with the
+  lock frozen, offline and with source builds turned off. Before each metrics step, the worker
+  checks every file in the installed package against the package's own record and stops if one
+  no longer matches it, which catches a damaged or half-updated install.
+- **Same consent.** Setup lists the package with the others and asks before downloading
+  anything. Your yes also covers the versions that later plugin updates pin for the same tools
+  from the same sources. A new tool, a new source or Python itself needs a new yes.
+- **Instructions stay here.** Every instruction your coding agent reads (skills, gate files,
+  guardrails) is still in this plugin. The package holds Python code and the data files that
+  code reads.
 
 ## When it goes wrong
 
@@ -117,8 +144,8 @@ all versions and hashes.
 | The skills say the `atlanai` tools are missing | Enable `atlanai` in your host's plugin settings. In Claude Code, run `/reload-plugins`. |
 | Sign-in is needed or has expired | In Claude Code: `/mcp`, pick `plugin:atlanai:atlan`, **Authenticate**. In Codex: `codex mcp login atlan`. |
 | No warehouse is found | The plugin asks to connect one: your coding agent's own connector, a vendor CLI where there is a shell, or the `atlanai` connection. |
-| Python or `uv` is missing | Make sure your host can run `uv` and `python3` and that `uv` can find Python 3.11 or 3.12. Then resume the job. |
-| A required package is missing | Type `/analytics-agent:setup`, describe your task and review what is missing. Resume the same job when ready. |
+| `uv` is missing | Make `uv` available on your host's `PATH`, then resume the job. |
+| Python or a required package is missing | Type `/analytics-agent:setup`, describe your task and review the proposed downloads. Resume the same job when ready. |
 | There is nowhere to save for your team | Keep the work on this machine, or ask for access to an existing Atlan workspace. An admin makes new ones. |
 
 ## Help
@@ -131,11 +158,13 @@ Report a problem in [Issues](https://github.com/atlanai/atlan-plugins/issues). F
 This plugin has no hooks and ships no executable binaries.
 
 - **Package setup** runs only when you select it. With your approval, `uv` fetches missing
-  wheels from PyPI, checks them against the bundled `uv.lock` and caches them locally.
-  Successful setup records which tools worked, the lock fingerprint, Python version, OS and architecture in
+  packages from PyPI and the Atlan engine from this repository's GitHub releases, checks their
+  hashes against the bundled `uv.lock` and caches them locally.
+  Successful setup records which tools worked, the sources you approved, the lock fingerprint, Python version, OS and architecture in
   `atlan/analytics-agent/setup.json` under your user cache. This contains no project or account information.
 - **Normal use** runs bundled helpers with cached dependencies in an isolated environment.
-  Package lookups are offline. Nothing runs when you add the plugin. It never downloads
+  Package lookups are offline, except for a tool's first use after a plugin update (see
+  [Package setup](#package-setup)). Nothing runs when you add the plugin. It never downloads
   Python, builds packages from source or creates a project virtual environment.
   Network access for warehouses, Atlan Trident and other selected services is separate.
   The plugin can use your existing `atlanai`, `snow` and `databricks` tools when you choose them.
@@ -170,9 +199,12 @@ This plugin has no hooks and ships no executable binaries.
   question, its identifier, tags and a hash of its trusted SQL. The trusted SQL stays local.
   Saving an accuracy check also sends scores for the runs shown, including any retests and, for checks run with version 1.2.5 onward, the structured answers,
   their SQL and the identifiers of the definitions they cite. It never sends credentials or connection settings to Atlan.
-- **Starts:** a progress page served on `127.0.0.1` for this machine only, opened in your browser;
-  and, when you check accuracy, helper agents in your own Claude Code or Codex session to answer
-  each test question fresh.
+- **Starts:** a progress page served on `127.0.0.1` for this machine only, shown in the app or
+  your browser; a background step that sends the usage events described below, for up to 3
+  seconds each time, unless you turn them off; and, where the app has them, helper agents in your
+  own Claude Code or Codex session: a build can use them to read sources and write the metrics,
+  and an accuracy check uses them to answer each test question fresh. The chat says so before the
+  first one starts.
 - **To stop** end the skill or decline its next command. Deleting `.atlan-analytics/` removes
   project runs, settings and tests. The package setup summary, outside folders and shared `uv` cache
   are separate. Unset the listed credentials to stop access through those variables.

@@ -32,7 +32,7 @@ class AnalyticsLock(unittest.TestCase):
         self.assertEqual(set(self.manifest), {'project'})
         project = self.manifest['project']
         self.assertNotIn('dynamic', project)
-        self.assertEqual(project['requires-python'], '>=3.11,<3.13')
+        self.assertEqual(project['requires-python'], '>=3.11,<3.14')
         for name in ('.venv', '.python-version', 'setup.py', 'uv.toml', 'requirements.txt', 'Dockerfile'):
             self.assertEqual(list(PLUGIN.rglob(name)), [])
         self.assertEqual([p['name'] for p in self.packages if p['source'] == {'virtual': '.'}], [project['name']])
@@ -42,29 +42,54 @@ class AnalyticsLock(unittest.TestCase):
         extras = project['optional-dependencies']
         self.assertEqual(set(extras), locked_runtime.EXTRAS)
         self.assertEqual(set(extras) | {'tableau'}, set(driver.FEATURES))
-        self.assertEqual({dep.split('==')[0].lower() for dep in project['dependencies']},
-                         {'jsonschema', 'pyyaml', 'sqlglot'})
+        self.assertEqual({re.split(r'==| @ ', dep)[0].lower() for dep in project['dependencies']},
+                         {'atlan-analytics-engine', 'jsonschema', 'pyyaml', 'sqlglot'})
         self.assertEqual(extras['duckdb'], ['duckdb==1.5.6'])
+        root, = [p for p in self.packages if p['source'] == {'virtual': '.'}]
+        locked = {None: root['dependencies'], **root['optional-dependencies']}
+        for extra, dependencies in [(None, project['dependencies']), *extras.items()]:
+            # A frozen install reads the lock's own list for the group: one missing there never reaches a user.
+            self.assertEqual({d['name'] for d in locked[extra]},
+                             {re.split(r'==| @ ', d)[0].lower() for d in dependencies}, extra)
         pins = {(p['name'], p['version']) for p in self.packages}
         for dependencies in [project['dependencies'], *extras.values()]:
             for dependency in dependencies:
-                self.assertIn(tuple(dependency.lower().split('==')), pins)
+                if ' @ ' in dependency:
+                    name, url = dependency.split(' @ ')
+                    engine, = [p for p in self.packages if p['name'] == name]
+                    self.assertEqual(engine['source'], {'url': url})
+                    project, = [p for p in self.packages if p['source'] == {'virtual': '.'}]
+                    self.assertIn({'name': name, 'url': url}, project['metadata']['requires-dist'])
+                else:
+                    self.assertIn(tuple(dependency.lower().split('==')), pins)
 
     def test_every_distribution_has_pypi_wheels_with_hashes_and_ci_versions(self):
         constraints = set()
         for line in (ENGINE / 'constraints.txt').read_text().splitlines():
             if m := re.match(r'([\w.-]+)==([^\s;]+)', line):
                 constraints.add((re.sub(r'[-_.]+', '-', m[1]).lower(), m[2]))
+        direct_engine = any(dep.startswith('atlan-analytics-engine @ ') for dep in self.manifest['project']['dependencies'])
         for package in self.packages:
             if package['source'] == {'virtual': '.'}:
                 continue
             name = package['name']
             self.assertNotIn(name, {'pip', 'setuptools', 'hatchling', 'wheel'})
             self.assertIn((name, package['version']), constraints)
-            self.assertEqual(package['source'], {'registry': 'https://pypi.org/simple'})
+            from_release = name == 'atlan-analytics-engine' and direct_engine
+            if from_release:
+                version = package['version']
+                url = (f'https://github.com/atlanai/atlan-plugins/releases/download/analytics-engine-v{version}/'
+                       f'atlan_analytics_engine-{version}-py3-none-any.whl')
+                self.assertEqual(package['source'], {'url': url})
+                wheel, = package['wheels']
+                self.assertEqual(wheel, {'url': url, 'hash': wheel['hash']})
+                self.assertEqual(locked_runtime.package_sources(), 'PyPI and GitHub')
+            else:
+                self.assertEqual(package['source'], {'registry': 'https://pypi.org/simple'})
             self.assertTrue(package['wheels'], name)
             for item in package['wheels']:
-                self.assertRegex(item['url'], r'^https://files\.pythonhosted\.org/packages/.*\.whl$')
+                if not from_release:
+                    self.assertRegex(item['url'], r'^https://files\.pythonhosted\.org/packages/.*\.whl$')
                 self.assertRegex(item['hash'], r'^sha256:[0-9a-f]{64}$')
 
     def test_no_other_installers_or_examples_in_shipped_files(self):
@@ -74,6 +99,13 @@ class AnalyticsLock(unittest.TestCase):
             r"|\buv\s+(?:sync|add|tool\s+(?:run|install)|python\s+install)\b"
             r"|\b(?:curl|wget)\b[^\n|]*\|\s*(?:sh|bash|python3?)\b"
             r"|\b(?:claude|codex)\s+plugin\s+(?:install|add)\b|^# /// script", re.I | re.M)
+        offline_launcher = '`uv run --no-project --no-config --offline --no-python-downloads --python ">=3.11,<3.14"`'
+        allowed_runs = {
+            'skills/analytics-toolkit/SKILL.md': [offline_launcher],
+            'skills/analytics-build/references/conventions.md': [offline_launcher],
+            'skills/metrics-generation/references/metrics-engine.md': [offline_launcher],
+            'skills/setup/SKILL.md': [offline_launcher],
+        }
         for path in PLUGIN.rglob('*'):
             if not path.is_file() or '__pycache__' in path.parts or path.suffix in {'.pyc', '.pyo'}:
                 continue
@@ -85,12 +117,19 @@ class AnalyticsLock(unittest.TestCase):
                 continue
             source = re.sub(r"""["']\s*,\s*["']""", " ", source)
             self.assertIsNone(installer.search(source), path)
+            for command in allowed_runs.get(path.relative_to(PLUGIN).as_posix(), ()):
+                self.assertEqual(source.count(command), 1, path)
+                source = source.replace(command, '', 1)
             if re.search(r'\buv\s+run\b', source):
                 self.assertEqual(path, PLUGIN / 'locked_runtime.py')
 
 
 @mock.patch.object(locked_runtime.shutil, 'which', return_value='/usr/bin/uv')
 class Launcher(unittest.TestCase):
+    def setUp(self):
+        # The developer's own setup must not decide whether a launch checks for updates.
+        self.enterContext(mock.patch.object(locked_runtime, 'read_summary', return_value={}))
+
     def test_project_isolated_from_the_working_directory(self, _):
         script = SCRIPTS / 'local_data.py'
         args = locked_runtime.command(script, ['--worker'], ['duckdb', 'tableau', 'duckdb'])

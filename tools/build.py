@@ -334,6 +334,8 @@ def addon_readme(source: dict, addon: dict) -> str:
         for key, task in choices:
             pins = ", ".join(f"`{pin}`" for pin in groups[key])
             view_note += f"| {task} | {pins} |\n"
+    if note := readme.get("package_note"):
+        view_note += "\n" + note.strip() + "\n"
     folders = sorted(p.name for p in (ROOT / addon_dir(addon) / "skills").iterdir() if (p / "SKILL.md").is_file())
     if sorted(readme["skills"]) != folders:
         raise SystemExit(f"[addons.readme] skills must name every skill in {addon_dir(addon)}/skills once: {folders}")
@@ -435,9 +437,7 @@ def plugin_assets(source: dict) -> dict[str, str]:
 
 
 def latest_manifest_url(source: dict) -> str:
-    """The core's Agent Plugins manifest on the repository's main branch: merging to main is the
-    release (AGENTS.md, Releasing), so its `version` is the latest released one. The hooks read it
-    to say when an install is behind."""
+    """The hooks read the core's manifest on main, where the release workflow writes its version."""
     repository = source["plugin"]["repository"].rstrip("/")
     prefix = "https://github.com/"
     if not repository.startswith(prefix):
@@ -805,6 +805,15 @@ def sync(texts: dict[str, str], root: Path, check: bool) -> list[str]:
     return drift
 
 
+def generated_files(source: dict) -> dict[str, str]:
+    texts = {path: render(document) for path, document in outputs(source).items()}
+    texts.update(plugin_assets(source))
+    texts.update(skill_files(source))
+    texts.update(hook_fixtures(source))
+    texts.update(telemetry_files(source))
+    return texts
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="fail on drift instead of writing")
@@ -825,11 +834,7 @@ def main(argv: list[str] | None = None) -> int:
         for gap in directory_gaps(source):
             print(f"the directory listing also asks for {gap}, which plugin.toml does not set", file=sys.stderr)
         return 0
-    texts = {path: render(document) for path, document in outputs(source).items()}
-    texts.update(plugin_assets(source))
-    texts.update(skill_files(source))
-    texts.update(hook_fixtures(source))
-    texts.update(telemetry_files(source))
+    texts = generated_files(source)
     drift = sync(texts, ROOT, args.check)
     target = "python3 tools/build.py"
 

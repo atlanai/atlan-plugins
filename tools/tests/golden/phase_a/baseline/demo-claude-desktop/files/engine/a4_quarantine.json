@@ -1,0 +1,6 @@
+{
+  "contract_version": "1.0",
+  "repair_budget": 2,
+  "note": "Reported, never silently dropped. Re-run a3 --from with the error text, or accept that these units are not published as verified.",
+  "quarantined": []
+}

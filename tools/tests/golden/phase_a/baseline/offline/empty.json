@@ -1,0 +1,10 @@
+{
+  "exit_code": 0,
+  "stderr": "",
+  "stdout": {
+    "reason": "Some local tools are missing. Type /analytics-agent:setup, then resume this task.",
+    "status": "refused",
+    "toolkit": "python3 \"<REPO>/plugins/atlanai-analytics/skills/analytics-toolkit/scripts/toolkit.py\""
+  },
+  "stdout_is_one_json_value": true
+}

@@ -11,43 +11,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import locked_runtime  # noqa: E402
 
 
-def probe(command):
+def probe(command, *, errors='replace'):
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
-        return result.stdout.strip() if result.returncode == 0 else None
-    except (OSError, subprocess.TimeoutExpired):
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+        return locked_runtime.decode_utf8(result.stdout, errors=errors).strip() if result.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
         return None
-
-
-def python_candidates():
-    yield sys.executable
-    yield shutil.which('python3.12')
-    yield shutil.which('python3.11')
-    yield locked_runtime.installed_python()
 
 
 def python_runtime():
     try:
-        return probe_python()
+        candidate = locked_runtime.installed_python()
+        version = probe([candidate, '-I', '-S', '-c',
+                         'import sys,json; print(json.dumps(list(sys.version_info[:3])))'], errors='strict')
+        parts = json.loads(version or 'null')
+        if (isinstance(parts, list) and len(parts) == 3 and all(type(v) is int for v in parts)
+                and parts[0] == 3 and 11 <= parts[1] <= 13):
+            return {'status': 'available', 'executable': candidate, 'version': '.'.join(map(str, parts))}
+    except json.JSONDecodeError:
+        pass
     except ValueError as error:
         return {'status': 'needs_setup', 'action': str(error)}
-
-
-def probe_python():
-    seen = set()
-    for candidate in python_candidates():
-        if not candidate or candidate in seen:
-            continue
-        seen.add(candidate)
-        version = probe([candidate, '-I', '-S', '-c',
-                         'import sys,json; print(json.dumps(list(sys.version_info[:3])))'])
-        try:
-            parts = json.loads(version or 'null')
-            if (isinstance(parts, list) and len(parts) == 3 and all(type(v) is int for v in parts)
-                    and parts[:2] in ([3, 11], [3, 12])):
-                return {'status': 'available', 'executable': candidate, 'version': '.'.join(map(str, parts))}
-        except (ValueError, TypeError):
-            pass
     return {'status': 'needs_setup', 'action': locked_runtime.PYTHON_HELP}
 
 

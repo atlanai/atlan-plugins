@@ -54,7 +54,7 @@ def update(run, stage, status='running', action=None, completed=None, total=None
                         f"{counts['draft']} draft, {counts['checked']} checked, {counts['held']} held, {counts['released']} released.")
     run.write(path, state)
     events = run.root / 'progress-events.jsonl'
-    lines = events.read_text().splitlines()[-199:] if events.exists() and not events.is_symlink() and events.stat().st_size <= 1_000_000 else []
+    lines = events.read_text(encoding='utf-8').splitlines()[-199:] if events.exists() and not events.is_symlink() and events.stat().st_size <= 1_000_000 else []
     import json
     run.write_text(events, '\n'.join(lines + [json.dumps(state, separators=(',', ':'))]) + '\n')
     try:  # A usage event for a new stage or status: counts only, and never able to fail the step.

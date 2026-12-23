@@ -1,0 +1,43 @@
+{
+  "metrics": [
+    {
+      "aggregation": {
+        "type": "custom"
+      },
+      "description": "The share of completed jobs that finished within seven days of plan.",
+      "dimensions": [
+        {
+          "datatype": "string",
+          "kind": "categorical",
+          "name": "Job type",
+          "sql": "SITE.SITE.PROJECTS.project_type"
+        }
+      ],
+      "domain": "Job profitability",
+      "examples": [
+        {
+          "source": "verified_query:h-15d6fde7c50d356a"
+        },
+        {
+          "source": "verified_query:h-54cb227c7220746a"
+        }
+      ],
+      "formula": "COUNT(CASE WHEN CAST(JULIANDAY(SITE.SITE.PROJECTS.actual_end_date) - JULIANDAY(SITE.SITE.PROJECTS.planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+      "grain": "SITE.SITE.PROJECTS.project_id",
+      "mandatory_filters": [
+        "SITE.SITE.PROJECTS.status = 'complete'"
+      ],
+      "name": "On Time Completion Rate",
+      "output": {
+        "alias": "on_time_completion_rate",
+        "datatype": "decimal",
+        "unit": "share"
+      },
+      "population": "The share of completed jobs that finished within seven days of plan.",
+      "source": {
+        "alias": "Recorded Jobs",
+        "entity": "SITE.SITE.PROJECTS"
+      }
+    }
+  ]
+}

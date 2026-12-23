@@ -1,0 +1,16 @@
+{
+  "unit_id": "powerbi::hard-hat-area-site-performance::Site Performance::Gross margin by job",
+  "title": "Gross margin by job",
+  "visual_type": "clusteredBarChart",
+  "measures": [
+    "Gross Margin"
+  ],
+  "columns": [
+    "project_name"
+  ],
+  "filters": [],
+  "top_n": null,
+  "sort": null,
+  "parameters": [],
+  "note": "Verbatim widget-level source. PROSE: it may ground a naming claim at C3 and can never authorise a filter."
+}

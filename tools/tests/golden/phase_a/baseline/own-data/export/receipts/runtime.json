@@ -1,0 +1,8 @@
+{
+  "commit": "<COMMIT>",
+  "features": [
+    "duckdb"
+  ],
+  "module": "metrics",
+  "source_sha256": "<COMMIT>"
+}

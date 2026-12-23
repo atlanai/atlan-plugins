@@ -111,8 +111,8 @@ and retry the small Trident read from step 1. Only after that read succeeds, rec
 
 In the next reply, name the tenant the sign-in or read result shows and the workspaces it
 listed, in one line. Never guess a tenant name; without one, say "the Atlan you signed in to
-in the browser". Then resume the recorded stage immediately, without asking for "done" or "continue" and
-without re-cloning, re-authoring or repeating existing approvals. Sign-in grants access;
+in the browser". Then resume the recorded stage in that reply. The person need not type "done" or "continue".
+Do it without re-cloning, re-authoring or repeating existing approvals. Sign-in grants access;
 publication still follows its concrete plan and existing authorization.
 
 On cancellation, failure or the ten-minute deadline, stop watching and cancel only the

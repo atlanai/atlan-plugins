@@ -38,7 +38,7 @@ from source_inventory import discover, in_credential_folder, source_kind, summar
 from trident.core import digest
 from trident.powerbi_file import inspect_file, measure_type
 import local_data
-from local_data import safe_path, file_hash
+from local_data import safe_path, file_hash, locked_runtime
 import journey
 import local_prepare
 import context_contracts as mine
@@ -46,9 +46,9 @@ from analytics_eval import filter_querylog, set_reviewed_values
 
 # Local engines the helper executes itself; SQLite needs only the standard library.
 def _load_engine_helper(name):
-    engine = Path(__file__).resolve().parents[2] / 'metrics-generation/modules/metrics/engine'
+    host = Path(__file__).resolve().parents[2] / 'metrics-generation/modules/metrics/host'
     spec = importlib.util.spec_from_file_location('analytics_' + name,
-                                                  engine / 'src/metrics_agent/lib' / (name + '.py'))
+                                                  host / (name + '.py'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -674,13 +674,13 @@ class Project(ContextState):
         given = Path(inputs[0]).with_name(Path(inputs[0]).name + '.coverage.json') if pulled else None
         if given and given.is_file():
             try:
-                before = json.loads(given.read_text())
+                before = json.loads(given.read_text(encoding='utf-8'))
                 mine_cov = Path(result['coverage'])
-                cov = json.loads(mine_cov.read_text())
+                cov = json.loads(mine_cov.read_text(encoding='utf-8'))
                 for k in ('over_size_statements', 'over_size_runs'):
                     cov[k] = int(cov.get(k) or 0) + int(before.get(k) or 0)
                 cov['max_statement_chars'] = cov.get('max_statement_chars') or before.get('max_statement_chars')
-                mine_cov.write_text(json.dumps(cov, indent=1))
+                mine_cov.write_text(json.dumps(cov, indent=1), encoding='utf-8')
                 result['over_size'] = {k: cov[k] for k in ('over_size_statements', 'over_size_runs')}
             except (OSError, ValueError, KeyError, TypeError):
                 pass
@@ -1089,7 +1089,7 @@ def main():
     visual = sub.add_parser('visual', help="A moment of the run: its chip or mini card for the chat; connect opens the side page")
     visual.add_argument('kind', choices=visuals.KINDS + ('next',), help='A moment, or `next` for the next one the run has reached')
     # No `choices` on a list: Python 3.10 and 3.11 check its empty default against them and refuse every single moment
-    # ("invalid choice: []"), and the build's Python is 3.11 or 3.12. Each moment named is checked after parsing.
+    # ("invalid choice: []"), and the build's Python can be 3.11. Each moment named is checked after parsing.
     visual.add_argument('also', nargs='*', metavar='kind',
                         help='More moments drawn in the same call, in order (the build card, then the checks chip), each '
                              'printed whole under its own heading, so no script ever has to split them')
@@ -1236,8 +1236,13 @@ def main():
             worst = 0
             for kind in [args.kind] + list(args.also):
                 done = subprocess.run([sys.executable, str(Path(__file__).resolve()), '--run-dir', str(args.run_dir),
-                                       'visual', kind, *flags], capture_output=True, text=True)
-                print((done.stdout or '').rstrip() + ('\n' + done.stderr.rstrip() if done.returncode and done.stderr else ''))
+                                       'visual', kind, *flags], capture_output=True)
+                try:
+                    shown = locked_runtime.decode_utf8(done.stdout).rstrip()
+                except UnicodeDecodeError:
+                    raise ProjectError('A visual returned unreadable output.') from None
+                detail = locked_runtime.decode_utf8(done.stderr, errors='replace').rstrip() if done.returncode else ''
+                print(shown + ('\n' + detail if detail else ''))
                 print()
                 worst = max(worst, done.returncode)
             return worst

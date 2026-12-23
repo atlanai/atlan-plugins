@@ -1,0 +1,29 @@
+{
+ "dialect": "sqlite",
+ "inputs": {
+  "bi": [
+   "local-files"
+  ],
+  "history": [
+   "local-files"
+  ],
+  "schema": [],
+  "sql_check": "local-files"
+ },
+ "mode": "standalone",
+ "observers": [],
+ "publish": [
+  "files"
+ ],
+ "scope": "yard",
+ "settings": {
+  "local-files": {
+   "bi": "<PROJECT>/.atlan-analytics/demo/yard/powerbi/hard-hat-area-site-performance.pbit",
+   "bi_vendor": "powerbi",
+   "database": "<PROJECT>/.atlan-analytics/demo/yard/data/site.sqlite",
+   "history": "<PROJECT>/.atlan-analytics/<RUN>/context/querylog.clean.jsonl"
+  }
+ },
+ "version": 1,
+ "witness_mode": "execute"
+}

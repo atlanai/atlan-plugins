@@ -1,0 +1,8 @@
+{
+  "exit_code": 2,
+  "stdout": {
+    "fix": "I'll set up a fresh copy of the metric tools in <PROJECT>/runtime-<COMMIT>. Earlier projects keep their own tools.",
+    "reason": "This project was built with another version of the plugin.",
+    "status": "BLOCKED"
+  }
+}

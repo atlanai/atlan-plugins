@@ -1,0 +1,88 @@
+{
+  "checks": {
+    "failed": [],
+    "passed": 40,
+    "ran": 40,
+    "side_view": [
+      {
+        "next": "In a terminal the card waits for the save question, with the checks: once every check has run, `PROJECT question save` prints both in it. If you have a `show_widget` tool, run this again with `--widget` and draw it now, and add `--widget` to every later `visual` call. Then more is due: run `PROJECT visual next` again, with the same flags."
+      },
+      {
+        "next": "In a terminal these lines are part of the next question: run `PROJECT question save` now and ask exactly what it prints. Print nothing before it. If you have a `show_widget` tool, run this again with `--widget` and draw it instead."
+      }
+    ],
+    "status": "ok",
+    "visual": "Show `show_first` now, before any other words or call: it is what the run has reached, as the chat shows it. Pass each widget in it to `show_widget`, or print its lines as they are, and do what `side_view` says (each entry, when it is a list)."
+  },
+  "engine_exit": 0,
+  "exported": "<PROJECT>/.atlan-analytics/<RUN>/engine-export",
+  "installed": [
+    "metrics.json",
+    "queries.json",
+    "links.json",
+    "metrics-source.json",
+    "publication-holds.json"
+  ],
+  "next": {
+    "kind": "question",
+    "run": "demo.save.where_to_keep"
+  },
+  "relay": "show_first opens the next question: question get puts it at the start of that question's text. Write nothing of it yourself, and nothing before that question.",
+  "show_first": "❝ **30 saved queries written** · from Fixit's 24 past queries and 6 dashboard…\n  Written beside the metric steps, for their questions.",
+  "state": {
+    "due": [],
+    "facts": "<PROJECT>/.atlan-analytics/yard-facts.json",
+    "next_question": "demo.save.where_to_keep",
+    "open": [
+      "step:save"
+    ],
+    "phase": "build",
+    "run_dir": "<PROJECT>/.atlan-analytics/<RUN>",
+    "sample": "yard",
+    "stage": "save",
+    "tracker": [
+      {
+        "content": "Load the demo data: 5 tables",
+        "id": "sources",
+        "status": "completed"
+      },
+      {
+        "content": "Choose what to build your agent from",
+        "id": "scope",
+        "status": "completed"
+      },
+      {
+        "content": "Build your context: 10 metrics found",
+        "id": "draft",
+        "status": "completed"
+      },
+      {
+        "content": "Merge duplicate metrics: 10 metrics",
+        "id": "merge",
+        "status": "completed"
+      },
+      {
+        "content": "Add detailed information to 10 metrics and 30 saved queries",
+        "id": "write",
+        "status": "completed"
+      },
+      {
+        "content": "Validate the context on your data: 40 of 40 tested",
+        "id": "test",
+        "status": "completed"
+      },
+      {
+        "content": "Choose where to store your context",
+        "id": "save",
+        "status": "in_progress"
+      },
+      {
+        "content": "Ask your agent a question",
+        "id": "ask",
+        "status": "pending"
+      }
+    ]
+  },
+  "status": "complete",
+  "toolkit": "python3 \"<REPO>/plugins/atlanai-analytics/skills/analytics-toolkit/scripts/toolkit.py\""
+}

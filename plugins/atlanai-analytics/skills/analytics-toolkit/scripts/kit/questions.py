@@ -428,7 +428,7 @@ def choose(folder, option_id, evidence=None, typed=None):
         from kit.job import check_folder
         ev = check_folder(job)
         if ev is not None:
-            (ev / 'work' / 'skipped.json').write_text(json.dumps({'skipped_at': time.time()}))
+            (ev / 'work' / 'skipped.json').write_text(json.dumps({'skipped_at': time.time()}), encoding='utf-8')
     if evidence:
         job.setdefault('evidence', {})[qid] = evidence
     if picked.get('sets') == 'sample':

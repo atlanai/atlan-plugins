@@ -1,0 +1,221 @@
+{
+  "contract_version": "1.0",
+  "dialect": "duckdb",
+  "measures": [
+    {
+      "measure_id": "1bf382bfe77b55ca",
+      "formula": "count(case when cast(julianday(actual_end_date)- julianday(planned_end_date)as int)<= 7 then 1 end)* 1.0 / count(*)",
+      "entity": "FIXIT.SITE.PROJECTS",
+      "aggregation_type": "ratio",
+      "slices": [
+        "misc"
+      ],
+      "shape_ids": [
+        "h-misc-17",
+        "h-misc-18",
+        "h-misc-20",
+        "h-misc-22"
+      ],
+      "aliases": [
+        "on_time_rate"
+      ],
+      "users": 5,
+      "exec": 36,
+      "lead_shape_id": "h-misc-17",
+      "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete'",
+      "tables": [
+        "FIXIT.SITE.PROJECTS"
+      ],
+      "n_shapes": 4
+    },
+    {
+      "measure_id": "f48352c5cc8891fe",
+      "formula": "sum(hours * hourly_rate_gbp)",
+      "entity": "FIXIT.SITE.WORK_LOGS",
+      "aggregation_type": "sum",
+      "slices": [
+        "misc"
+      ],
+      "shape_ids": [
+        "h-misc-1",
+        "h-misc-3",
+        "h-misc-5",
+        "h-misc-6"
+      ],
+      "aliases": [
+        "rework_cost_gbp"
+      ],
+      "users": 4,
+      "exec": 20,
+      "lead_shape_id": "h-misc-1",
+      "sql": "SELECT p.project_name, SUM(w.hours * c.hourly_rate_gbp) AS rework_cost_gbp\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id\nWHERE w.task_type = 'rework' GROUP BY 1 ORDER BY 2 DESC",
+      "tables": [
+        "FIXIT.SITE.CREW",
+        "FIXIT.SITE.PROJECTS",
+        "FIXIT.SITE.WORK_LOGS"
+      ],
+      "n_shapes": 4
+    },
+    {
+      "measure_id": "c4f9e95119fb772c",
+      "formula": "sum(case when not task_type in('tea_break','yard_tidy','rework','sprout_helping')then hours else 0 end)/ sum(hours)",
+      "entity": "FIXIT.SITE.WORK_LOGS",
+      "aggregation_type": "ratio",
+      "slices": [
+        "misc"
+      ],
+      "shape_ids": [
+        "h-misc-2",
+        "h-misc-4",
+        "h-misc-7",
+        "h-misc-27"
+      ],
+      "aliases": [
+        "billable_utilisation"
+      ],
+      "users": 3,
+      "exec": 20,
+      "lead_shape_id": "h-misc-2",
+      "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id GROUP BY 1 ORDER BY 2",
+      "tables": [
+        "FIXIT.SITE.CREW",
+        "FIXIT.SITE.WORK_LOGS"
+      ],
+      "n_shapes": 4
+    },
+    {
+      "measure_id": "39dbd98c51df5f1a",
+      "formula": "sum(wasted_quantity * unit_cost_gbp)/ sum(quantity * unit_cost_gbp)",
+      "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+      "aggregation_type": "ratio",
+      "slices": [
+        "misc"
+      ],
+      "shape_ids": [
+        "h-misc-9",
+        "h-misc-10",
+        "h-misc-11",
+        "h-misc-12",
+        "h-misc-13",
+        "h-misc-14",
+        "h-misc-15"
+      ],
+      "aliases": [
+        "waste_pct"
+      ],
+      "users": 2,
+      "exec": 12,
+      "lead_shape_id": "h-misc-9",
+      "sql": "SELECT material, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY material ORDER BY waste_pct DESC",
+      "tables": [
+        "FIXIT.SITE.MATERIAL_ORDERS"
+      ],
+      "n_shapes": 7
+    },
+    {
+      "measure_id": "8cb664cd8d15fa04",
+      "formula": "count(*)",
+      "entity": "FIXIT.SITE.SITE_SNAGS",
+      "aggregation_type": "count",
+      "slices": [
+        "misc"
+      ],
+      "shape_ids": [
+        "h-misc-26"
+      ],
+      "aliases": [],
+      "users": 1,
+      "exec": 2,
+      "lead_shape_id": "h-misc-26",
+      "sql": "SELECT COUNT(*) FROM site.site_snags",
+      "tables": [
+        "FIXIT.SITE.SITE_SNAGS"
+      ],
+      "n_shapes": 1
+    },
+    {
+      "measure_id": "9bc0273617a875de",
+      "formula": "count(*)",
+      "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+      "aggregation_type": "count",
+      "slices": [
+        "misc"
+      ],
+      "shape_ids": [
+        "h-misc-16"
+      ],
+      "aliases": [],
+      "users": 1,
+      "exec": 2,
+      "lead_shape_id": "h-misc-16",
+      "sql": "SELECT COUNT(*) FROM site.material_orders",
+      "tables": [
+        "FIXIT.SITE.MATERIAL_ORDERS"
+      ],
+      "n_shapes": 1
+    },
+    {
+      "measure_id": "a3752bb977eef66b",
+      "formula": "count(*)",
+      "entity": "FIXIT.SITE.CREW",
+      "aggregation_type": "count",
+      "slices": [
+        "misc"
+      ],
+      "shape_ids": [
+        "h-misc-8"
+      ],
+      "aliases": [],
+      "users": 1,
+      "exec": 2,
+      "lead_shape_id": "h-misc-8",
+      "sql": "SELECT COUNT(*) FROM site.crew",
+      "tables": [
+        "FIXIT.SITE.CREW"
+      ],
+      "n_shapes": 1
+    },
+    {
+      "measure_id": "be45197b88890df5",
+      "formula": "count(*)",
+      "entity": "FIXIT.SITE.WORK_LOGS",
+      "aggregation_type": "count",
+      "slices": [
+        "misc"
+      ],
+      "shape_ids": [
+        "h-misc-28"
+      ],
+      "aliases": [],
+      "users": 1,
+      "exec": 2,
+      "lead_shape_id": "h-misc-28",
+      "sql": "SELECT COUNT(*) FROM site.work_logs",
+      "tables": [
+        "FIXIT.SITE.WORK_LOGS"
+      ],
+      "n_shapes": 1
+    },
+    {
+      "measure_id": "c00caa088103314d",
+      "formula": "count(*)",
+      "entity": "FIXIT.SITE.PROJECTS",
+      "aggregation_type": "count",
+      "slices": [
+        "misc"
+      ],
+      "shape_ids": [
+        "h-misc-23"
+      ],
+      "aliases": [],
+      "users": 1,
+      "exec": 2,
+      "lead_shape_id": "h-misc-23",
+      "sql": "SELECT COUNT(*) FROM site.projects",
+      "tables": [
+        "FIXIT.SITE.PROJECTS"
+      ],
+      "n_shapes": 1
+    }
+  ]
+}

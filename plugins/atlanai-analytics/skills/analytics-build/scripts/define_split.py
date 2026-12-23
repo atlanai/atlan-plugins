@@ -17,7 +17,7 @@ AT_LEAST = 12
 AT_ONCE = 5
 INSTRUCTIONS = (Path(__file__).resolve().parents[2] / 'metrics-generation' / 'modules' / 'metrics' / 'engine' / 'gates'
                 / 'author-metric-card' / 'GATE.md')
-SCHEMA = INSTRUCTIONS.parents[2] / 'src' / 'metrics_agent' / 'data' / 'schemas' / 'authored_metric_cards.schema.json'
+SCHEMA = INSTRUCTIONS.parents[3] / 'host' / 'authored_metric_cards.schema.json'
 MAX_BYTES = 40_000_000
 
 
@@ -98,7 +98,7 @@ def split(root, engine_dir=None):
     the run's `split` folder, and removes shares a larger plan left behind."""
     root = ordinary(root)
     try:
-        state = json.loads((root / 'run.json').read_text())
+        state = json.loads((root / 'run.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         state = {}
     chosen = Path(engine_dir or state.get('engine_run') or 'engine')
@@ -107,7 +107,7 @@ def split(root, engine_dir=None):
     try:
         if work.stat().st_size > MAX_BYTES:
             raise SplitError('The metric work list is too large to share out.')
-        prompt = json.loads(work.read_text())
+        prompt = json.loads(work.read_text(encoding='utf-8'))
     except (OSError, ValueError) as e:
         raise SplitError('No metric work list yet: run this once the build waits at the card gate.') from e
     tasks = [t for t in prompt.get('tasks') or [] if isinstance(t, dict)]
@@ -127,13 +127,13 @@ def split(root, engine_dir=None):
     roster.write_text(json.dumps({'tables': _tables(tasks), 'metrics': [
         {'task': n, 'name': name, 'table': (t.get('merged') or {}).get('entity'),
          'definition': _first_sentence((t.get('merged') or {}).get('definition')), 'output': alias}
-        for n, (t, name, alias) in enumerate(zip(tasks, names, _outputs(names)), 1)]}, indent=1))
+        for n, (t, name, alias) in enumerate(zip(tasks, names, _outputs(names)), 1)]}, indent=1), encoding='utf-8')
     head = {k: v for k, v in prompt.items() if k != 'tasks'}
     plan, at = [], 0
     for k, size in enumerate(sizes, 1):
         numbers = list(range(at + 1, at + size + 1))
         share = folder / ('share_%d.json' % k)
-        share.write_text(json.dumps(dict(head, task_numbers=numbers, tasks=tasks[at:at + size]), indent=1))
+        share.write_text(json.dumps(dict(head, task_numbers=numbers, tasks=tasks[at:at + size]), indent=1), encoding='utf-8')
         plan.append({'share': str(share), 'tasks': numbers, 'brief': _brief(share, answers, roster, numbers)})
         at += size
     return {'metrics': len(tasks), 'helpers': len(sizes), 'roster': str(roster), 'then': then, 'shares': plan}

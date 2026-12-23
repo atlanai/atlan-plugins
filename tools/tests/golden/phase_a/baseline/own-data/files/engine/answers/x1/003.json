@@ -1,0 +1,81 @@
+{
+  "statements": [
+    {
+      "metrics": [
+        {
+          "aggregation": "count",
+          "definition": "The number of work logs Fixit has recorded.",
+          "dimensions": [],
+          "entity": "FIXIT.SITE.WORK_LOGS",
+          "expression": "COUNT(*)",
+          "mandatory_filters": [],
+          "name": "Total Work Logs",
+          "optional_filters": [],
+          "unit": "count",
+          "why_a_metric": "The number of work logs Fixit has recorded."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-4ce7d936288e0e56"
+    },
+    {
+      "metrics": [],
+      "verdict": "none",
+      "vq_id": "h-5b80fd75a3d71a4c"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "count",
+          "definition": "The number of projects Fixit has recorded.",
+          "dimensions": [],
+          "entity": "FIXIT.SITE.PROJECTS",
+          "expression": "COUNT(*)",
+          "mandatory_filters": [],
+          "name": "Total Jobs",
+          "optional_filters": [],
+          "unit": "count",
+          "why_a_metric": "The number of projects Fixit has recorded."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-6af725c16286208a"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "custom",
+          "definition": "The share of crew hours spent on billable tasks.",
+          "dimensions": [],
+          "entity": "FIXIT.SITE.WORK_LOGS",
+          "expression": "SUM(CASE WHEN NOT w.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours)",
+          "mandatory_filters": [],
+          "name": "Billable Crew Utilisation",
+          "optional_filters": [],
+          "unit": "share",
+          "why_a_metric": "The share of crew hours spent on billable tasks."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-706e579e24f823d1"
+    },
+    {
+      "metrics": [
+        {
+          "aggregation": "count",
+          "definition": "The number of material orders Fixit has recorded.",
+          "dimensions": [],
+          "entity": "FIXIT.SITE.MATERIAL_ORDERS",
+          "expression": "COUNT(*)",
+          "mandatory_filters": [],
+          "name": "Total Material Orders",
+          "optional_filters": [],
+          "unit": "count",
+          "why_a_metric": "The number of material orders Fixit has recorded."
+        }
+      ],
+      "verdict": "metrics",
+      "vq_id": "h-7f510d68c0270382"
+    }
+  ]
+}

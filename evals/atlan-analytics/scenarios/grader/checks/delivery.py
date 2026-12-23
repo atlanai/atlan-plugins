@@ -582,7 +582,7 @@ def tool_lines(r, upto, key='text'):
                 if not isinstance(card, str):
                     path = r.path / 'project' / file if not file.startswith('/') else Path(file)
                     try:
-                        res = json.loads(path.read_text())
+                        res = json.loads(path.read_text(encoding='utf-8'))
                     except (OSError, ValueError):
                         continue
                     card = res.get(key) or res.get('text') if isinstance(res, dict) else None

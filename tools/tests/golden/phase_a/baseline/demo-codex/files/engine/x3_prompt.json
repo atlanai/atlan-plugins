@@ -1,0 +1,1413 @@
+{
+ "contract_version": "1.0",
+ "stage": "x3_emit",
+ "instruction": "Statement prose is written LAST in this run. `question` and `description` are null where nobody has written them yet: work out what each statement answers from `facts.outer_select` (what the outermost select returns and groups by), `facts.restrictions` (every filter, CTEs included), `facts.columns` (each output column the SQL hides behind a subquery or CTE, resolved), `facts.aliases_seen` and, where present, `facts.dashboard_context` (the dashboard's own titles, tooltips and measure descriptions), before reading the SQL. See gates/author-metric-card/GATE.md. Author one card per metric. READ THE SQL \u2014 every field is a reading of what the query does, not a restatement of the merge. Outside `examples`, every column reference is fully qualified against its real table: `DB.SCHEMA.TABLE.COLUMN`, never a query alias. `examples` keep the verified SQL exactly as it ran. A statement's SQL that shows <shared_sources.Sn> reads the query held under that key in `shared_sources`, in that place.",
+ "fields": {
+  "required": [
+   "name",
+   "description",
+   "domain",
+   "formula",
+   "population",
+   "aggregation",
+   "output",
+   "source"
+  ],
+  "optional": [
+   "grain",
+   "exclusions",
+   "filters",
+   "mandatory_filters",
+   "joins",
+   "dimensions",
+   "examples",
+   "depends_on",
+   "unit",
+   "notes"
+  ]
+ },
+ "n_metrics": 10,
+ "tasks": [
+  {
+   "metric_id": "billable-crew-utilisation",
+   "name": "Billable Crew Utilisation",
+   "merged": {
+    "definition": "The share of crew hours spent on billable tasks.",
+    "expression": "SUM(CASE WHEN NOT w.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours)",
+    "entity": "SITE.SITE.WORK_LOGS",
+    "aggregation": "custom",
+    "grain": null,
+    "unit": "share",
+    "mandatory_filters": [],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "h-8ea7a02e0a3ec04b",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT c.crew_name, SUM(CASE WHEN w.task_type NOT IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours) AS billable_utilisation\nFROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id GROUP BY 1 ORDER BY 2",
+     "tables": [
+      "SITE.CREW",
+      "SITE.SITE.WORK_LOGS"
+     ],
+     "group_by": [
+      "crew_name"
+     ],
+     "proposed_as": "Billable Crew Utilisation",
+     "why_a_metric": "The share of crew hours spent on billable tasks.",
+     "proposed_definition": "The share of crew hours spent on billable tasks.",
+     "proposed_expression": "SUM(CASE WHEN NOT w.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN w.hours ELSE 0 END) / SUM(w.hours)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [
+     "join crew",
+     "dimension crew_name (its join could not be qualified)"
+    ],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "delivered-material-waste-cost",
+   "name": "Delivered Material Waste Cost",
+   "derived_source": {
+    "sql": "(\nSELECT\n  o.order_id,\n  o.project_id,\n  o.material,\n  o.supplier,\n  o.order_date,\n  o.quantity * o.unit_cost_gbp AS delivered_value_gbp,\n  o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp\nFROM site.material_orders AS o\nWHERE\n  o.order_status = 'delivered'\n) AS delivered_materials",
+    "alias": "delivered_materials",
+    "entity": "SITE.MATERIAL_ORDERS",
+    "columns": [
+     "delivered_value_gbp",
+     "material",
+     "order_date",
+     "order_id",
+     "project_id",
+     "supplier",
+     "wasted_value_gbp"
+    ],
+    "how_to_use": "The source statements read this query, not the table it names. Use it as source.sql exactly as written, set source.entity to SITE.MATERIAL_ORDERS, and refer to its columns as delivered_materials.<column> in formula, mandatory_filters and dimensions."
+   },
+   "merged": {
+    "definition": "The cost of wasted material on delivered orders.",
+    "expression": "SUM(t.wasted_value_gbp)",
+    "entity": "site.material_orders",
+    "aggregation": "sum",
+    "grain": null,
+    "unit": "GBP",
+    "mandatory_filters": [
+     {
+      "filter": "order_status = 'delivered'"
+     }
+    ],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-mate",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {
+      "columns": [
+       {
+        "column": "material_waste",
+        "computes": "SUM(t.wasted_value_gbp)",
+        "inputs": [
+         {
+          "column": "t.wasted_value_gbp",
+          "computes": "o.wasted_quantity * o.unit_cost_gbp",
+          "where": "o.order_status = 'delivered'"
+         }
+        ]
+       }
+      ],
+      "dashboard_context": {
+       "workbook": "Hard Hat Area",
+       "dashboard": {
+        "name": "Site Performance",
+        "title": "Site Performance",
+        "position": 2
+       },
+       "also_on_dashboards": [],
+       "n_dashboards": 1,
+       "widget": {
+        "title": "Material waste",
+        "subtitle": "Delivered, then skipped",
+        "visual_type": "card",
+        "description": null,
+        "number_format": null,
+        "tooltip": null,
+        "sort": null,
+        "top_n": null,
+        "axis_titles": {},
+        "reference_lines": [],
+        "conditional_formatting": []
+       },
+       "measures": [
+        {
+         "name": "Material Waste",
+         "caption": null,
+         "aggregation": null,
+         "folder": null,
+         "format_string": "\u00a3#,##0",
+         "description": "Value of delivered material that ended up in a skip. Cancelled orders were never delivered, so never wasted.",
+         "formula": "SUM(DELIVERED_MATERIALS[wasted_value_gbp])",
+         "style": "explicit",
+         "derived_from": []
+        }
+       ],
+       "siblings": [
+        {
+         "title": "Gross margin",
+         "measures": [
+          "Gross Margin"
+         ]
+        },
+        {
+         "title": "Rework cost",
+         "measures": [
+          "Rework Cost"
+         ]
+        },
+        {
+         "title": "Late jobs",
+         "measures": [
+          "Late Jobs"
+         ]
+        },
+        {
+         "title": "Gross margin by job",
+         "measures": [
+          "Gross Margin"
+         ]
+        },
+        {
+         "title": "Rework cost by crew member",
+         "measures": [
+          "Rework Cost"
+         ]
+        }
+       ],
+       "dimensions": [],
+       "annotations": [
+        "Site Performance",
+        "hard-hat-area-site-performance"
+       ],
+       "scoped_filters": []
+      }
+     },
+     "sql": "SELECT SUM(t.wasted_value_gbp) AS material_waste\nFROM   (\nSELECT o.order_id, o.project_id, o.material, o.supplier, o.order_date,        o.quantity * o.unit_cost_gbp AS delivered_value_gbp, o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp FROM site.material_orders o WHERE o.order_status = 'delivered'\n) t",
+     "tables": [
+      "site.material_orders"
+     ],
+     "group_by": [],
+     "proposed_as": "Delivered Material Waste Cost",
+     "why_a_metric": "The cost of wasted material on delivered orders.",
+     "proposed_definition": "The cost of wasted material on delivered orders.",
+     "proposed_expression": "SUM(t.wasted_value_gbp)",
+     "proposed_mandatory_filters": [
+      "order_status eq delivered"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": [],
+     "bi_definitions": [
+      {
+       "model": "Hard Hat Area",
+       "measure": "Material Waste",
+       "style": "explicit",
+       "formula": "SUM(DELIVERED_MATERIALS[wasted_value_gbp])",
+       "folder": null,
+       "description": "Value of delivered material that ended up in a skip. Cancelled orders were never delivered, so never wasted.",
+       "format_string": "\u00a3#,##0",
+       "derived_from": [],
+       "statements": [
+        "bi-powerbi-hard-hat-area-site-performance-site-performance-mate"
+       ]
+      }
+     ],
+     "conversion_quality": {
+      "grade": "exact",
+      "reason": "The SQL is a complete translation that names no difference from the BI tool's formula, and it ran on the data. Checked: witness:execute."
+     }
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "delivered-material-waste-share",
+   "name": "Delivered Material Waste Share",
+   "merged": {
+    "definition": "Wasted value as a share of delivered material order value.",
+    "expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+    "entity": "SITE.SITE.MATERIAL_ORDERS",
+    "aggregation": "custom",
+    "grain": null,
+    "unit": "share",
+    "mandatory_filters": [
+     {
+      "filter": "order_status = 'delivered'"
+     }
+    ],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 3,
+   "sources": [
+    {
+     "vq_id": "h-37281a2c85de58d7",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT material, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY material ORDER BY waste_pct DESC",
+     "tables": [
+      "SITE.SITE.MATERIAL_ORDERS"
+     ],
+     "group_by": [
+      "material"
+     ],
+     "proposed_as": "Delivered Material Waste Share",
+     "why_a_metric": "Wasted value as a share of delivered material order value.",
+     "proposed_definition": "Wasted value as a share of delivered material order value.",
+     "proposed_expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+     "proposed_mandatory_filters": [
+      "order_status eq delivered"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    },
+    {
+     "vq_id": "h-b73517d1ad26b2b4",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered'",
+     "tables": [
+      "SITE.SITE.MATERIAL_ORDERS"
+     ],
+     "group_by": [],
+     "proposed_as": "Delivered Material Waste Share",
+     "why_a_metric": "Wasted value as a share of delivered material order value.",
+     "proposed_definition": "Wasted value as a share of delivered material order value.",
+     "proposed_expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+     "proposed_mandatory_filters": [
+      "order_status eq delivered"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    },
+    {
+     "vq_id": "h-cdaec82f77996c11",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT project_id, SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp) AS waste_pct\nFROM site.material_orders WHERE order_status = 'delivered' GROUP BY project_id",
+     "tables": [
+      "SITE.SITE.MATERIAL_ORDERS"
+     ],
+     "group_by": [
+      "project_id"
+     ],
+     "proposed_as": "Delivered Material Waste Share",
+     "why_a_metric": "Wasted value as a share of delivered material order value.",
+     "proposed_definition": "Wasted value as a share of delivered material order value.",
+     "proposed_expression": "SUM(wasted_quantity * unit_cost_gbp) / SUM(quantity * unit_cost_gbp)",
+     "proposed_mandatory_filters": [
+      "order_status eq delivered"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [
+     {
+      "name": "material",
+      "kind": "categorical",
+      "sql": "material",
+      "datatype": "unknown",
+      "filter_form": null,
+      "values": [],
+      "values_truncated": null,
+      "value_map": null,
+      "required_join": null,
+      "description": null,
+      "_roles": [
+       "grouped"
+      ]
+     },
+     {
+      "name": "project_id",
+      "kind": "categorical",
+      "sql": "project_id",
+      "datatype": "unknown",
+      "filter_form": null,
+      "values": [],
+      "values_truncated": null,
+      "value_map": null,
+      "required_join": null,
+      "description": null,
+      "_roles": [
+       "grouped"
+      ]
+     }
+    ],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "gross-margin",
+   "name": "Gross Margin",
+   "derived_source": {
+    "sql": "(\nSELECT\n  p.project_id,\n  p.project_name,\n  'contract' AS entry_type,\n  p.contract_value_gbp AS amount_gbp\nFROM site.projects AS p\nWHERE\n  p.status <> 'cancelled'\nUNION ALL\nSELECT\n  p.project_id,\n  p.project_name,\n  'labour',\n  -SUM(w.hours * c.hourly_rate_gbp)\nFROM site.work_logs AS w\nJOIN site.crew AS c\n  ON c.crew_id = w.crew_id\nJOIN site.projects AS p\n  ON p.project_id = w.project_id\nWHERE\n  p.status <> 'cancelled'\nGROUP BY\n  p.project_id,\n  p.project_name\nUNION ALL\nSELECT\n  p.project_id,\n  p.project_name,\n  'materials',\n  -SUM(o.quantity * o.unit_cost_gbp)\nFROM site.material_orders AS o\nJOIN site.projects AS p\n  ON p.project_id = o.project_id\nWHERE\n  o.order_status = 'delivered' AND p.status <> 'cancelled'\nGROUP BY\n  p.project_id,\n  p.project_name\n) AS job_ledger",
+    "alias": "job_ledger",
+    "entity": "SITE.PROJECTS",
+    "columns": [
+     "amount_gbp",
+     "entry_type",
+     "project_id",
+     "project_name"
+    ],
+    "how_to_use": "The source statements read this query, not the table it names. Use it as source.sql exactly as written, set source.entity to SITE.PROJECTS, and refer to its columns as job_ledger.<column> in formula, mandatory_filters and dimensions."
+   },
+   "merged": {
+    "definition": "Contract value less labour and material costs for jobs that were not cancelled.",
+    "expression": "SUM(t.amount_gbp)",
+    "entity": "site.projects",
+    "aggregation": "sum",
+    "grain": null,
+    "unit": "GBP",
+    "mandatory_filters": [],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 2,
+   "sources": [
+    {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {
+      "dashboard_context": {
+       "workbook": "Hard Hat Area",
+       "dashboard": {
+        "name": "Site Performance",
+        "title": "Site Performance",
+        "position": 0
+       },
+       "also_on_dashboards": [],
+       "n_dashboards": 1,
+       "widget": {
+        "title": "Gross margin",
+        "subtitle": "Contract less labour and delivered materials",
+        "visual_type": "card",
+        "description": null,
+        "number_format": null,
+        "tooltip": null,
+        "sort": null,
+        "top_n": null,
+        "axis_titles": {},
+        "reference_lines": [],
+        "conditional_formatting": []
+       },
+       "measures": [
+        {
+         "name": "Gross Margin",
+         "caption": null,
+         "aggregation": null,
+         "folder": null,
+         "format_string": "\u00a3#,##0",
+         "description": "Contract value less labour (rework included) and delivered materials, cancelled jobs excluded.",
+         "formula": "SUM(JOB_LEDGER[amount_gbp])",
+         "style": "explicit",
+         "derived_from": []
+        }
+       ],
+       "siblings": [
+        {
+         "title": "Rework cost",
+         "measures": [
+          "Rework Cost"
+         ]
+        },
+        {
+         "title": "Material waste",
+         "measures": [
+          "Material Waste"
+         ]
+        },
+        {
+         "title": "Late jobs",
+         "measures": [
+          "Late Jobs"
+         ]
+        },
+        {
+         "title": "Gross margin by job",
+         "measures": [
+          "Gross Margin"
+         ]
+        },
+        {
+         "title": "Rework cost by crew member",
+         "measures": [
+          "Rework Cost"
+         ]
+        }
+       ],
+       "dimensions": [],
+       "annotations": [
+        "Site Performance",
+        "hard-hat-area-site-performance"
+       ],
+       "scoped_filters": []
+      }
+     },
+     "sql": "SELECT SUM(t.amount_gbp) AS gross_margin\nFROM   (\n<shared_sources.S1>\n) t",
+     "tables": [
+      "site.crew",
+      "site.material_orders",
+      "site.projects",
+      "site.work_logs"
+     ],
+     "group_by": [
+      "project_id",
+      "project_name"
+     ],
+     "proposed_as": "Gross Margin",
+     "why_a_metric": "Contract value less labour and material costs for jobs that were not cancelled.",
+     "proposed_definition": "Contract value less labour and material costs for jobs that were not cancelled.",
+     "proposed_expression": "SUM(t.amount_gbp)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": [],
+     "bi_definitions": [
+      {
+       "model": "Hard Hat Area",
+       "measure": "Gross Margin",
+       "style": "explicit",
+       "formula": "SUM(JOB_LEDGER[amount_gbp])",
+       "folder": null,
+       "description": "Contract value less labour (rework included) and delivered materials, cancelled jobs excluded.",
+       "format_string": "\u00a3#,##0",
+       "derived_from": [],
+       "statements": [
+        "bi-powerbi-hard-hat-area-site-performance-site-performance-gros"
+       ]
+      }
+     ],
+     "conversion_quality": {
+      "grade": "exact",
+      "reason": "The SQL is a complete translation that names no difference from the BI tool's formula, and it ran on the data. Checked: witness:execute."
+     }
+    },
+    {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {
+      "dashboard_context": {
+       "workbook": "Hard Hat Area",
+       "dashboard": {
+        "name": "Site Performance",
+        "title": "Site Performance",
+        "position": 4
+       },
+       "also_on_dashboards": [],
+       "n_dashboards": 1,
+       "widget": {
+        "title": "Gross margin by job",
+        "subtitle": null,
+        "visual_type": "clusteredBarChart",
+        "description": null,
+        "number_format": null,
+        "tooltip": null,
+        "sort": null,
+        "top_n": null,
+        "axis_titles": {},
+        "reference_lines": [],
+        "conditional_formatting": []
+       },
+       "measures": [
+        {
+         "name": "Gross Margin",
+         "caption": null,
+         "aggregation": null,
+         "folder": null,
+         "format_string": "\u00a3#,##0",
+         "description": "Contract value less labour (rework included) and delivered materials, cancelled jobs excluded.",
+         "formula": "SUM(JOB_LEDGER[amount_gbp])",
+         "style": "explicit",
+         "derived_from": []
+        }
+       ],
+       "siblings": [
+        {
+         "title": "Gross margin",
+         "measures": [
+          "Gross Margin"
+         ]
+        },
+        {
+         "title": "Rework cost",
+         "measures": [
+          "Rework Cost"
+         ]
+        },
+        {
+         "title": "Material waste",
+         "measures": [
+          "Material Waste"
+         ]
+        },
+        {
+         "title": "Late jobs",
+         "measures": [
+          "Late Jobs"
+         ]
+        },
+        {
+         "title": "Rework cost by crew member",
+         "measures": [
+          "Rework Cost"
+         ]
+        }
+       ],
+       "dimensions": [],
+       "annotations": [
+        "Site Performance",
+        "hard-hat-area-site-performance"
+       ],
+       "scoped_filters": []
+      }
+     },
+     "sql": "SELECT t.project_name,\n       SUM(t.amount_gbp) AS gross_margin\nFROM   (\n<shared_sources.S1>\n) t\nGROUP BY t.project_name\nHAVING (SUM(t.amount_gbp) IS NOT NULL)",
+     "tables": [
+      "site.crew",
+      "site.material_orders",
+      "site.projects",
+      "site.work_logs"
+     ],
+     "group_by": [
+      "project_name"
+     ],
+     "proposed_as": "Gross Margin",
+     "why_a_metric": "Contract value less labour and material costs for jobs that were not cancelled.",
+     "proposed_definition": "Contract value less labour and material costs for jobs that were not cancelled.",
+     "proposed_expression": "SUM(t.amount_gbp)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": [],
+     "bi_definitions": [
+      {
+       "model": "Hard Hat Area",
+       "measure": "Gross Margin",
+       "style": "explicit",
+       "formula": "SUM(JOB_LEDGER[amount_gbp])",
+       "folder": null,
+       "description": "Contract value less labour (rework included) and delivered materials, cancelled jobs excluded.",
+       "format_string": "\u00a3#,##0",
+       "derived_from": [],
+       "statements": [
+        "bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c"
+       ]
+      }
+     ],
+     "conversion_quality": {
+      "grade": "exact",
+      "reason": "The SQL is a complete translation that names no difference from the BI tool's formula, and it ran on the data. Checked: witness:execute."
+     }
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [
+     {
+      "name": "project_id",
+      "kind": "categorical",
+      "sql": "site.projects.project_id",
+      "datatype": "unknown",
+      "filter_form": null,
+      "values": [],
+      "values_truncated": null,
+      "value_map": null,
+      "required_join": null,
+      "description": null,
+      "_roles": [
+       "grouped"
+      ]
+     },
+     {
+      "name": "project_name",
+      "kind": "categorical",
+      "sql": "site.projects.project_name",
+      "datatype": "unknown",
+      "filter_form": null,
+      "values": [],
+      "values_truncated": null,
+      "value_map": null,
+      "required_join": null,
+      "description": null,
+      "_roles": [
+       "grouped"
+      ]
+     }
+    ],
+    "not_qualifiable": [
+     "join crew",
+     "join projects",
+     "dimension project_name_2"
+    ],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "late-completed-jobs",
+   "name": "Late Completed Jobs",
+   "derived_source": {
+    "sql": "(\nSELECT\n  p.project_id,\n  p.project_name,\n  p.project_type,\n  p.actual_end_date,\n  CASE\n    WHEN CAST(JULIANDAY(p.actual_end_date) - JULIANDAY(p.planned_end_date) AS INTEGER) > 7\n    THEN 'late'\n    ELSE 'on_time'\n  END AS delivery\nFROM site.projects AS p\nWHERE\n  p.status = 'complete'\n) AS jobs",
+    "alias": "jobs",
+    "entity": "SITE.PROJECTS",
+    "columns": [
+     "actual_end_date",
+     "delivery",
+     "project_id",
+     "project_name",
+     "project_type"
+    ],
+    "how_to_use": "The source statements read this query, not the table it names. Use it as source.sql exactly as written, set source.entity to SITE.PROJECTS, and refer to its columns as jobs.<column> in formula, mandatory_filters and dimensions."
+   },
+   "merged": {
+    "definition": "Completed jobs that finished more than seven days after plan.",
+    "expression": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0))",
+    "entity": "site.projects",
+    "aggregation": "count",
+    "grain": null,
+    "unit": "count",
+    "mandatory_filters": [
+     {
+      "filter": "status = 'complete'"
+     }
+    ],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-late",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {
+      "columns": [
+       {
+        "column": "late_jobs",
+        "computes": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0))",
+        "inputs": [
+         {
+          "column": "t.delivery",
+          "computes": "CASE WHEN CAST(JULIANDAY(p.actual_end_date) - JULIANDAY(p.planned_end_date) AS INTEGER) > 7 THEN 'late' ELSE 'on_time' END",
+          "where": "p.status = 'complete'"
+         }
+        ]
+       }
+      ],
+      "dashboard_context": {
+       "workbook": "Hard Hat Area",
+       "dashboard": {
+        "name": "Site Performance",
+        "title": "Site Performance",
+        "position": 3
+       },
+       "also_on_dashboards": [],
+       "n_dashboards": 1,
+       "widget": {
+        "title": "Late jobs",
+        "subtitle": "Completed after the planned end date",
+        "visual_type": "card",
+        "description": null,
+        "number_format": null,
+        "tooltip": null,
+        "sort": null,
+        "top_n": null,
+        "axis_titles": {},
+        "reference_lines": [],
+        "conditional_formatting": []
+       },
+       "measures": [
+        {
+         "name": "Late Jobs",
+         "caption": null,
+         "aggregation": null,
+         "folder": null,
+         "format_string": "0",
+         "description": "Completed jobs handed over more than 7 days after their planned end date. Fixit's contracts give the client a week's grace before the late-completion discount applies, so a job handed over within that week counts as on time. Jobs still open are not late yet.",
+         "formula": "CALCULATE(COUNTROWS(JOBS), JOBS[delivery] = \"late\")",
+         "style": "explicit",
+         "derived_from": []
+        }
+       ],
+       "siblings": [
+        {
+         "title": "Gross margin",
+         "measures": [
+          "Gross Margin"
+         ]
+        },
+        {
+         "title": "Rework cost",
+         "measures": [
+          "Rework Cost"
+         ]
+        },
+        {
+         "title": "Material waste",
+         "measures": [
+          "Material Waste"
+         ]
+        },
+        {
+         "title": "Gross margin by job",
+         "measures": [
+          "Gross Margin"
+         ]
+        },
+        {
+         "title": "Rework cost by crew member",
+         "measures": [
+          "Rework Cost"
+         ]
+        }
+       ],
+       "dimensions": [],
+       "annotations": [
+        "Site Performance",
+        "hard-hat-area-site-performance"
+       ],
+       "scoped_filters": []
+      }
+     },
+     "sql": "SELECT (NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0)) AS late_jobs\nFROM   (\nSELECT p.project_id, p.project_name, p.project_type, p.actual_end_date,        CASE WHEN CAST(julianday(p.actual_end_date) - julianday(p.planned_end_date) AS INTEGER) > 7 THEN 'late' ELSE 'on_time' END AS delivery FROM site.projects p WHERE p.status = 'complete'\n) t",
+     "tables": [
+      "site.projects"
+     ],
+     "group_by": [],
+     "proposed_as": "Late Completed Jobs",
+     "why_a_metric": "Completed jobs that finished more than seven days after plan.",
+     "proposed_definition": "Completed jobs that finished more than seven days after plan.",
+     "proposed_expression": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(t.delivery)) = 'LATE' THEN 1 END), 0))",
+     "proposed_mandatory_filters": [
+      "status eq complete"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": [],
+     "bi_definitions": [
+      {
+       "model": "Hard Hat Area",
+       "measure": "Late Jobs",
+       "style": "explicit",
+       "formula": "CALCULATE(COUNTROWS(JOBS), JOBS[delivery] = \"late\")",
+       "folder": null,
+       "description": "Completed jobs handed over more than 7 days after their planned end date. Fixit's contracts give the client a week's grace before the late-completion discount applies, so a job handed over within that week counts as on time. Jobs still open are not late yet.",
+       "format_string": "0",
+       "derived_from": [],
+       "statements": [
+        "bi-powerbi-hard-hat-area-site-performance-site-performance-late"
+       ]
+      }
+     ],
+     "conversion_quality": {
+      "grade": "exact",
+      "reason": "The SQL is a complete translation that names no difference from the BI tool's formula, and it ran on the data. Checked: witness:execute."
+     }
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "on-time-completion-rate",
+   "name": "On Time Completion Rate",
+   "merged": {
+    "definition": "The share of completed jobs that finished within seven days of plan.",
+    "expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+    "entity": "SITE.SITE.PROJECTS",
+    "aggregation": "custom",
+    "grain": null,
+    "unit": "share",
+    "mandatory_filters": [
+     {
+      "filter": "status = 'complete'"
+     }
+    ],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 2,
+   "sources": [
+    {
+     "vq_id": "h-15d6fde7c50d356a",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete'",
+     "tables": [
+      "SITE.SITE.PROJECTS"
+     ],
+     "group_by": [],
+     "proposed_as": "On Time Completion Rate",
+     "why_a_metric": "The share of completed jobs that finished within seven days of plan.",
+     "proposed_definition": "The share of completed jobs that finished within seven days of plan.",
+     "proposed_expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+     "proposed_mandatory_filters": [
+      "status eq complete"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    },
+    {
+     "vq_id": "h-54cb227c7220746a",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT project_type, COUNT(CASE WHEN CAST(julianday(actual_end_date) - julianday(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*) AS on_time_rate\nFROM site.projects WHERE status = 'complete' GROUP BY project_type",
+     "tables": [
+      "SITE.SITE.PROJECTS"
+     ],
+     "group_by": [
+      "project_type"
+     ],
+     "proposed_as": "On Time Completion Rate",
+     "why_a_metric": "The share of completed jobs that finished within seven days of plan.",
+     "proposed_definition": "The share of completed jobs that finished within seven days of plan.",
+     "proposed_expression": "COUNT(CASE WHEN CAST(JULIANDAY(actual_end_date) - JULIANDAY(planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+     "proposed_mandatory_filters": [
+      "status eq complete"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [
+     {
+      "name": "project_type",
+      "kind": "categorical",
+      "sql": "project_type",
+      "datatype": "unknown",
+      "filter_form": null,
+      "values": [],
+      "values_truncated": null,
+      "value_map": null,
+      "required_join": null,
+      "description": null,
+      "_roles": [
+       "grouped"
+      ]
+     }
+    ],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "rework-cost",
+   "name": "Rework Cost",
+   "derived_source": {
+    "sql": "(\nSELECT\n  w.log_id,\n  w.project_id,\n  w.work_date,\n  w.task_type,\n  c.crew_name,\n  c.crew_type,\n  w.hours,\n  w.hours * c.hourly_rate_gbp AS cost_gbp\nFROM site.work_logs AS w\nJOIN site.crew AS c\n  ON c.crew_id = w.crew_id\n) AS work_cost",
+    "alias": "work_cost",
+    "entity": "SITE.WORK_LOGS",
+    "columns": [
+     "cost_gbp",
+     "crew_name",
+     "crew_type",
+     "hours",
+     "log_id",
+     "project_id",
+     "task_type",
+     "work_date"
+    ],
+    "how_to_use": "The source statements read this query, not the table it names. Use it as source.sql exactly as written, set source.entity to SITE.WORK_LOGS, and refer to its columns as work_cost.<column> in formula, mandatory_filters and dimensions."
+   },
+   "merged": {
+    "definition": "Labour cost of correcting work, using each crew's hourly rate.",
+    "expression": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+    "entity": "site.work_logs",
+    "aggregation": "sum",
+    "grain": null,
+    "unit": "GBP",
+    "mandatory_filters": [
+     {
+      "filter": "task_type = 'rework'"
+     }
+    ],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 2,
+   "sources": [
+    {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {
+      "columns": [
+       {
+        "column": "rework_cost",
+        "computes": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+        "inputs": [
+         {
+          "column": "t.cost_gbp",
+          "computes": "w.hours * c.hourly_rate_gbp"
+         },
+         {
+          "column": "t.task_type",
+          "computes": "w.task_type"
+         }
+        ]
+       }
+      ],
+      "dashboard_context": {
+       "workbook": "Hard Hat Area",
+       "dashboard": {
+        "name": "Site Performance",
+        "title": "Site Performance",
+        "position": 1
+       },
+       "also_on_dashboards": [],
+       "n_dashboards": 1,
+       "widget": {
+        "title": "Rework cost",
+        "subtitle": "Hours spent fixing what we already fixed",
+        "visual_type": "card",
+        "description": null,
+        "number_format": null,
+        "tooltip": null,
+        "sort": null,
+        "top_n": null,
+        "axis_titles": {},
+        "reference_lines": [],
+        "conditional_formatting": []
+       },
+       "measures": [
+        {
+         "name": "Rework Cost",
+         "caption": null,
+         "aggregation": null,
+         "folder": null,
+         "format_string": "\u00a3#,##0",
+         "description": "Labour spent putting things right after a snag, at each crew member's or machine's hourly rate. Never billed.",
+         "formula": "CALCULATE(SUM(WORK_COST[cost_gbp]), WORK_COST[task_type] = \"rework\")",
+         "style": "explicit",
+         "derived_from": []
+        }
+       ],
+       "siblings": [
+        {
+         "title": "Gross margin",
+         "measures": [
+          "Gross Margin"
+         ]
+        },
+        {
+         "title": "Material waste",
+         "measures": [
+          "Material Waste"
+         ]
+        },
+        {
+         "title": "Late jobs",
+         "measures": [
+          "Late Jobs"
+         ]
+        },
+        {
+         "title": "Gross margin by job",
+         "measures": [
+          "Gross Margin"
+         ]
+        },
+        {
+         "title": "Rework cost by crew member",
+         "measures": [
+          "Rework Cost"
+         ]
+        }
+       ],
+       "dimensions": [],
+       "annotations": [
+        "Site Performance",
+        "hard-hat-area-site-performance"
+       ],
+       "scoped_filters": []
+      }
+     },
+     "sql": "SELECT (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost\nFROM   (\nSELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours,        w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\n) t",
+     "tables": [
+      "site.crew",
+      "site.work_logs"
+     ],
+     "group_by": [],
+     "proposed_as": "Rework Cost",
+     "why_a_metric": "Labour cost of correcting work, using each crew's hourly rate.",
+     "proposed_definition": "Labour cost of correcting work, using each crew's hourly rate.",
+     "proposed_expression": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+     "proposed_mandatory_filters": [
+      "task_type eq rework"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": [],
+     "bi_definitions": [
+      {
+       "model": "Hard Hat Area",
+       "measure": "Rework Cost",
+       "style": "explicit",
+       "formula": "CALCULATE(SUM(WORK_COST[cost_gbp]), WORK_COST[task_type] = \"rework\")",
+       "folder": null,
+       "description": "Labour spent putting things right after a snag, at each crew member's or machine's hourly rate. Never billed.",
+       "format_string": "\u00a3#,##0",
+       "derived_from": [],
+       "statements": [
+        "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo"
+       ]
+      }
+     ],
+     "conversion_quality": {
+      "grade": "exact",
+      "reason": "The SQL is a complete translation that names no difference from the BI tool's formula, and it ran on the data. Checked: witness:execute."
+     }
+    },
+    {
+     "vq_id": "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {
+      "columns": [
+       {
+        "column": "crew_name",
+        "computes": "c.crew_name",
+        "via": "t.crew_name"
+       },
+       {
+        "column": "rework_cost",
+        "computes": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+        "inputs": [
+         {
+          "column": "t.cost_gbp",
+          "computes": "w.hours * c.hourly_rate_gbp"
+         },
+         {
+          "column": "t.task_type",
+          "computes": "w.task_type"
+         }
+        ]
+       }
+      ],
+      "dashboard_context": {
+       "workbook": "Hard Hat Area",
+       "dashboard": {
+        "name": "Site Performance",
+        "title": "Site Performance",
+        "position": 5
+       },
+       "also_on_dashboards": [],
+       "n_dashboards": 1,
+       "widget": {
+        "title": "Rework cost by crew member",
+        "subtitle": null,
+        "visual_type": "clusteredColumnChart",
+        "description": null,
+        "number_format": null,
+        "tooltip": null,
+        "sort": null,
+        "top_n": null,
+        "axis_titles": {},
+        "reference_lines": [],
+        "conditional_formatting": []
+       },
+       "measures": [
+        {
+         "name": "Rework Cost",
+         "caption": null,
+         "aggregation": null,
+         "folder": null,
+         "format_string": "\u00a3#,##0",
+         "description": "Labour spent putting things right after a snag, at each crew member's or machine's hourly rate. Never billed.",
+         "formula": "CALCULATE(SUM(WORK_COST[cost_gbp]), WORK_COST[task_type] = \"rework\")",
+         "style": "explicit",
+         "derived_from": []
+        }
+       ],
+       "siblings": [
+        {
+         "title": "Gross margin",
+         "measures": [
+          "Gross Margin"
+         ]
+        },
+        {
+         "title": "Rework cost",
+         "measures": [
+          "Rework Cost"
+         ]
+        },
+        {
+         "title": "Material waste",
+         "measures": [
+          "Material Waste"
+         ]
+        },
+        {
+         "title": "Late jobs",
+         "measures": [
+          "Late Jobs"
+         ]
+        },
+        {
+         "title": "Gross margin by job",
+         "measures": [
+          "Gross Margin"
+         ]
+        }
+       ],
+       "dimensions": [],
+       "annotations": [
+        "Site Performance",
+        "hard-hat-area-site-performance"
+       ],
+       "scoped_filters": []
+      }
+     },
+     "sql": "SELECT t.crew_name,\n       (SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) AS rework_cost\nFROM   (\nSELECT w.log_id, w.project_id, w.work_date, w.task_type, c.crew_name, c.crew_type, w.hours,        w.hours * c.hourly_rate_gbp AS cost_gbp FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id\n) t\nGROUP BY t.crew_name\nHAVING ((SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END)) IS NOT NULL)",
+     "tables": [
+      "site.crew",
+      "site.work_logs"
+     ],
+     "group_by": [
+      "crew_name"
+     ],
+     "proposed_as": "Rework Cost",
+     "why_a_metric": "Labour cost of correcting work, using each crew's hourly rate.",
+     "proposed_definition": "Labour cost of correcting work, using each crew's hourly rate.",
+     "proposed_expression": "(SUM(CASE WHEN UPPER(RTRIM(t.task_type)) = 'REWORK' THEN t.cost_gbp END))",
+     "proposed_mandatory_filters": [
+      "task_type eq rework"
+     ],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": [],
+     "bi_definitions": [
+      {
+       "model": "Hard Hat Area",
+       "measure": "Rework Cost",
+       "style": "explicit",
+       "formula": "CALCULATE(SUM(WORK_COST[cost_gbp]), WORK_COST[task_type] = \"rework\")",
+       "folder": null,
+       "description": "Labour spent putting things right after a snag, at each crew member's or machine's hourly rate. Never billed.",
+       "format_string": "\u00a3#,##0",
+       "derived_from": [],
+       "statements": [
+        "bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359"
+       ]
+      }
+     ],
+     "conversion_quality": {
+      "grade": "exact",
+      "reason": "The SQL is a complete translation that names no difference from the BI tool's formula, and it ran on the data. Checked: witness:execute."
+     }
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [
+     "join crew",
+     "dimension crew_name"
+    ],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "total-jobs",
+   "name": "Total Jobs",
+   "merged": {
+    "definition": "The number of projects Fixit has recorded.",
+    "expression": "COUNT(*)",
+    "entity": "SITE.SITE.PROJECTS",
+    "aggregation": "count",
+    "grain": null,
+    "unit": "count",
+    "mandatory_filters": [],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "h-5107156577d54258",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT COUNT(*) FROM site.projects",
+     "tables": [
+      "SITE.SITE.PROJECTS"
+     ],
+     "group_by": [],
+     "proposed_as": "Total Jobs",
+     "why_a_metric": "The number of projects Fixit has recorded.",
+     "proposed_definition": "The number of projects Fixit has recorded.",
+     "proposed_expression": "COUNT(*)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "total-material-orders",
+   "name": "Total Material Orders",
+   "merged": {
+    "definition": "The number of material orders Fixit has recorded.",
+    "expression": "COUNT(*)",
+    "entity": "SITE.SITE.MATERIAL_ORDERS",
+    "aggregation": "count",
+    "grain": null,
+    "unit": "count",
+    "mandatory_filters": [],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "h-abd8105f473cf0ec",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT COUNT(*) FROM site.material_orders",
+     "tables": [
+      "SITE.SITE.MATERIAL_ORDERS"
+     ],
+     "group_by": [],
+     "proposed_as": "Total Material Orders",
+     "why_a_metric": "The number of material orders Fixit has recorded.",
+     "proposed_definition": "The number of material orders Fixit has recorded.",
+     "proposed_expression": "COUNT(*)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  },
+  {
+   "metric_id": "total-work-logs",
+   "name": "Total Work Logs",
+   "merged": {
+    "definition": "The number of work logs Fixit has recorded.",
+    "expression": "COUNT(*)",
+    "entity": "SITE.SITE.WORK_LOGS",
+    "aggregation": "count",
+    "grain": null,
+    "unit": "count",
+    "mandatory_filters": [],
+    "optional_filters": [],
+    "dimensions": [],
+    "merge_reasoning": "Keep one definition for the Fixit measure across its queries."
+   },
+   "n_sources": 1,
+   "sources": [
+    {
+     "vq_id": "h-d493107e5b0a0424",
+     "statement_name": null,
+     "question": null,
+     "description": null,
+     "facts": {},
+     "sql": "SELECT COUNT(*) FROM site.work_logs",
+     "tables": [
+      "SITE.SITE.WORK_LOGS"
+     ],
+     "group_by": [],
+     "proposed_as": "Total Work Logs",
+     "why_a_metric": "The number of work logs Fixit has recorded.",
+     "proposed_definition": "The number of work logs Fixit has recorded.",
+     "proposed_expression": "COUNT(*)",
+     "proposed_mandatory_filters": [],
+     "proposed_optional_filters": [],
+     "proposed_dimensions": []
+    }
+   ],
+   "evidence": {
+    "joins": [],
+    "dimensions": [],
+    "not_qualifiable": [],
+    "note": "",
+    "how_to_read": "Evidence, not a draft. A column in the GROUP BY only to print a name beside the number is not a dimension; decide from what the query is FOR."
+   }
+  }
+ ],
+ "shared_sources": {
+  "S1": "SELECT p.project_id, p.project_name, 'contract' AS entry_type, p.contract_value_gbp AS amount_gbp FROM site.projects p WHERE p.status <> 'cancelled' UNION ALL SELECT p.project_id, p.project_name, 'labour', -SUM(w.hours * c.hourly_rate_gbp) FROM site.work_logs w JOIN site.crew c ON c.crew_id = w.crew_id JOIN site.projects p ON p.project_id = w.project_id WHERE p.status <> 'cancelled' GROUP BY p.project_id, p.project_name UNION ALL SELECT p.project_id, p.project_name, 'materials', -SUM(o.quantity * o.unit_cost_gbp) FROM site.material_orders o JOIN site.projects p ON p.project_id = o.project_id WHERE o.order_status = 'delivered' AND p.status <> 'cancelled' GROUP BY p.project_id, p.project_name"
+ }
+}

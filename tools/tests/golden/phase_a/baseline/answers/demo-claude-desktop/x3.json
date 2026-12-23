@@ -1,0 +1,322 @@
+{
+  "answer": {
+    "metrics": [
+      {
+        "aggregation": {
+          "type": "custom"
+        },
+        "description": "The share of crew hours spent on billable tasks.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-8ea7a02e0a3ec04b"
+          }
+        ],
+        "formula": "SUM(CASE WHEN NOT SITE.SITE.WORK_LOGS.task_type IN ('tea_break', 'yard_tidy', 'rework', 'sprout_helping') THEN SITE.SITE.WORK_LOGS.hours ELSE 0 END) / SUM(SITE.SITE.WORK_LOGS.hours)",
+        "grain": "SITE.SITE.WORK_LOGS.log_id",
+        "mandatory_filters": [],
+        "name": "Billable Crew Utilisation",
+        "output": {
+          "alias": "billable_crew_utilisation",
+          "datatype": "decimal",
+          "unit": "share"
+        },
+        "population": "The share of crew hours spent on billable tasks.",
+        "source": {
+          "alias": "Crew Work Logs",
+          "entity": "SITE.SITE.WORK_LOGS",
+          "sql": "SITE.SITE.WORK_LOGS JOIN site.crew ON site.crew.crew_id = SITE.SITE.WORK_LOGS.crew_id"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "sum"
+        },
+        "description": "The cost of wasted material on delivered orders.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-mate"
+          }
+        ],
+        "formula": "SUM(delivered_materials.wasted_value_gbp)",
+        "grain": "",
+        "mandatory_filters": [],
+        "name": "Delivered Material Waste Cost",
+        "output": {
+          "alias": "delivered_material_waste_cost",
+          "datatype": "decimal",
+          "unit": "GBP"
+        },
+        "population": "The cost of wasted material on delivered orders.",
+        "source": {
+          "alias": "Material Orders",
+          "entity": "SITE.MATERIAL_ORDERS",
+          "sql": "(\nSELECT\n  o.order_id,\n  o.project_id,\n  o.material,\n  o.supplier,\n  o.order_date,\n  o.quantity * o.unit_cost_gbp AS delivered_value_gbp,\n  o.wasted_quantity * o.unit_cost_gbp AS wasted_value_gbp\nFROM site.material_orders AS o\nWHERE\n  o.order_status = 'delivered'\n) AS delivered_materials"
+        }
+      },
+      {
+        "aggregation": {
+          "type": "custom"
+        },
+        "description": "Wasted value as a share of delivered material order value.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-37281a2c85de58d7"
+          },
+          {
+            "source": "verified_query:h-b73517d1ad26b2b4"
+          },
+          {
+            "source": "verified_query:h-cdaec82f77996c11"
+          }
+        ],
+        "formula": "SUM(SITE.SITE.MATERIAL_ORDERS.wasted_quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp) / SUM(SITE.SITE.MATERIAL_ORDERS.quantity * SITE.SITE.MATERIAL_ORDERS.unit_cost_gbp)",
+        "grain": "SITE.SITE.MATERIAL_ORDERS.order_id",
+        "mandatory_filters": [
+          "SITE.SITE.MATERIAL_ORDERS.order_status = 'delivered'"
+        ],
+        "name": "Delivered Material Waste Share",
+        "output": {
+          "alias": "delivered_material_waste_share",
+          "datatype": "decimal",
+          "unit": "share"
+        },
+        "population": "Wasted value as a share of delivered material order value.",
+        "source": {
+          "alias": "Material Orders",
+          "entity": "SITE.SITE.MATERIAL_ORDERS"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "sum"
+        },
+        "description": "Contract value less labour and material costs for jobs that were not cancelled.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-gros"
+          },
+          {
+            "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-gros-4b7d686c"
+          }
+        ],
+        "formula": "SUM(job_ledger.amount_gbp)",
+        "grain": "",
+        "mandatory_filters": [],
+        "name": "Gross Margin",
+        "output": {
+          "alias": "gross_margin",
+          "datatype": "decimal",
+          "unit": "GBP"
+        },
+        "population": "Contract value less labour and material costs for jobs that were not cancelled.",
+        "source": {
+          "alias": "Recorded Jobs",
+          "entity": "SITE.PROJECTS",
+          "sql": "(\nSELECT\n  p.project_id,\n  p.project_name,\n  'contract' AS entry_type,\n  p.contract_value_gbp AS amount_gbp\nFROM site.projects AS p\nWHERE\n  p.status <> 'cancelled'\nUNION ALL\nSELECT\n  p.project_id,\n  p.project_name,\n  'labour',\n  -SUM(w.hours * c.hourly_rate_gbp)\nFROM site.work_logs AS w\nJOIN site.crew AS c\n  ON c.crew_id = w.crew_id\nJOIN site.projects AS p\n  ON p.project_id = w.project_id\nWHERE\n  p.status <> 'cancelled'\nGROUP BY\n  p.project_id,\n  p.project_name\nUNION ALL\nSELECT\n  p.project_id,\n  p.project_name,\n  'materials',\n  -SUM(o.quantity * o.unit_cost_gbp)\nFROM site.material_orders AS o\nJOIN site.projects AS p\n  ON p.project_id = o.project_id\nWHERE\n  o.order_status = 'delivered' AND p.status <> 'cancelled'\nGROUP BY\n  p.project_id,\n  p.project_name\n) AS job_ledger"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "count"
+        },
+        "description": "Completed jobs that finished more than seven days after plan.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-late"
+          }
+        ],
+        "formula": "(NULLIF(COUNT(CASE WHEN UPPER(RTRIM(jobs.delivery)) = 'LATE' THEN 1 END), 0))",
+        "grain": "",
+        "mandatory_filters": [],
+        "name": "Late Completed Jobs",
+        "output": {
+          "alias": "late_completed_jobs",
+          "datatype": "integer",
+          "unit": "count"
+        },
+        "population": "Completed jobs that finished more than seven days after plan.",
+        "source": {
+          "alias": "Recorded Jobs",
+          "entity": "SITE.PROJECTS",
+          "sql": "(\nSELECT\n  p.project_id,\n  p.project_name,\n  p.project_type,\n  p.actual_end_date,\n  CASE\n    WHEN CAST(JULIANDAY(p.actual_end_date) - JULIANDAY(p.planned_end_date) AS INTEGER) > 7\n    THEN 'late'\n    ELSE 'on_time'\n  END AS delivery\nFROM site.projects AS p\nWHERE\n  p.status = 'complete'\n) AS jobs"
+        }
+      },
+      {
+        "aggregation": {
+          "type": "custom"
+        },
+        "description": "The share of completed jobs that finished within seven days of plan.",
+        "dimensions": [
+          {
+            "datatype": "string",
+            "kind": "categorical",
+            "name": "Job type",
+            "sql": "SITE.SITE.PROJECTS.project_type"
+          }
+        ],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-15d6fde7c50d356a"
+          },
+          {
+            "source": "verified_query:h-54cb227c7220746a"
+          }
+        ],
+        "formula": "COUNT(CASE WHEN CAST(JULIANDAY(SITE.SITE.PROJECTS.actual_end_date) - JULIANDAY(SITE.SITE.PROJECTS.planned_end_date) AS INTEGER) <= 7 THEN 1 END) * 1.0 / COUNT(*)",
+        "grain": "SITE.SITE.PROJECTS.project_id",
+        "mandatory_filters": [
+          "SITE.SITE.PROJECTS.status = 'complete'"
+        ],
+        "name": "On Time Completion Rate",
+        "output": {
+          "alias": "on_time_completion_rate",
+          "datatype": "decimal",
+          "unit": "share"
+        },
+        "population": "The share of completed jobs that finished within seven days of plan.",
+        "source": {
+          "alias": "Recorded Jobs",
+          "entity": "SITE.SITE.PROJECTS"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "sum"
+        },
+        "description": "Labour cost of correcting work, using each crew's hourly rate.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-rewo"
+          },
+          {
+            "source": "verified_query:bi-powerbi-hard-hat-area-site-performance-site-performance-rewo-e86e7359"
+          }
+        ],
+        "formula": "(SUM(CASE WHEN UPPER(RTRIM(work_cost.task_type)) = 'REWORK' THEN work_cost.cost_gbp END))",
+        "grain": "",
+        "mandatory_filters": [],
+        "name": "Rework Cost",
+        "output": {
+          "alias": "rework_cost",
+          "datatype": "decimal",
+          "unit": "GBP"
+        },
+        "population": "Labour cost of correcting work, using each crew's hourly rate.",
+        "source": {
+          "alias": "Crew Work Logs",
+          "entity": "SITE.WORK_LOGS",
+          "sql": "(\nSELECT\n  w.log_id,\n  w.project_id,\n  w.work_date,\n  w.task_type,\n  c.crew_name,\n  c.crew_type,\n  w.hours,\n  w.hours * c.hourly_rate_gbp AS cost_gbp\nFROM site.work_logs AS w\nJOIN site.crew AS c\n  ON c.crew_id = w.crew_id\n) AS work_cost"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "count"
+        },
+        "description": "The number of projects Fixit has recorded.",
+        "dimensions": [
+          {
+            "datatype": "string",
+            "kind": "categorical",
+            "name": "Job type",
+            "sql": "SITE.SITE.PROJECTS.project_type"
+          }
+        ],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-5107156577d54258"
+          }
+        ],
+        "formula": "COUNT(*)",
+        "grain": "SITE.SITE.PROJECTS.project_id",
+        "mandatory_filters": [],
+        "name": "Total Jobs",
+        "output": {
+          "alias": "total_jobs",
+          "datatype": "integer",
+          "unit": "count"
+        },
+        "population": "The number of projects Fixit has recorded.",
+        "source": {
+          "alias": "Recorded Jobs",
+          "entity": "SITE.SITE.PROJECTS"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "count"
+        },
+        "description": "The number of material orders Fixit has recorded.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-abd8105f473cf0ec"
+          }
+        ],
+        "formula": "COUNT(*)",
+        "grain": "SITE.SITE.MATERIAL_ORDERS.order_id",
+        "mandatory_filters": [],
+        "name": "Total Material Orders",
+        "output": {
+          "alias": "total_material_orders",
+          "datatype": "integer",
+          "unit": "count"
+        },
+        "population": "The number of material orders Fixit has recorded.",
+        "source": {
+          "alias": "Material Orders",
+          "entity": "SITE.SITE.MATERIAL_ORDERS"
+        }
+      },
+      {
+        "aggregation": {
+          "reaggregation": "sum",
+          "type": "count"
+        },
+        "description": "The number of work logs Fixit has recorded.",
+        "dimensions": [],
+        "domain": "Job profitability",
+        "examples": [
+          {
+            "source": "verified_query:h-d493107e5b0a0424"
+          }
+        ],
+        "formula": "COUNT(*)",
+        "grain": "SITE.SITE.WORK_LOGS.log_id",
+        "mandatory_filters": [],
+        "name": "Total Work Logs",
+        "output": {
+          "alias": "total_work_logs",
+          "datatype": "integer",
+          "unit": "count"
+        },
+        "population": "The number of work logs Fixit has recorded.",
+        "source": {
+          "alias": "Crew Work Logs",
+          "entity": "SITE.SITE.WORK_LOGS"
+        }
+      }
+    ]
+  },
+  "bundle_sha256": "77e0c0e56a13505b93ff30500ea00f78c86bdd8d848f8ee9695c8a10074c1161"
+}

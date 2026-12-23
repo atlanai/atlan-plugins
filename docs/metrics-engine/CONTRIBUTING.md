@@ -1,6 +1,7 @@
 # Contributing to the metrics engine
 
-Edit this source in the Analytics plugin. Keep core formats neutral and add a new source or
+Edit the Python source in `python/analytics-engine/src/` and the gates and guardrails in
+the Analytics plugin's `modules/metrics/engine/` directory. Keep core formats neutral and add a new source or
 destination as a plug. Schemas precede artifacts, authored gates validate every answer, SQL
 is read-only, and credentials remain in the environment.
 

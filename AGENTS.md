@@ -37,6 +37,10 @@ plugins/atlanai-analytics/skills/analytics-build/scripts/
   usage_sender.py, telemetry_events.json, telemetry_config.json
                                   the core's sender and list, and this add-on's config (generated)
   README.md                       written by hand
+python/analytics-engine/src/     metrics engine, connectors and eval builder installed from the plugin lock
+plugins/atlanai-analytics/skills/metrics-generation/modules/metrics/
+  engine/                         gates, guardrails and runtime guides stay in the plugin
+  host/                           standard-library helpers and a schema copied from the package
 plugins/atlanai-<workload>/       add-ons: skills, commands and agents written here; manifests and
                                   README generated (a `claude_only` add-on's README by hand)
 plugins/atlanai-mods/             the Claude Code mod: hooks module, tests and README written
@@ -306,18 +310,55 @@ so it installs beside production's. So:
 
 ## Releasing
 
-1. Bump `[plugin] version` in `plugin.toml` (SemVer; Claude Code keeps users on the version they
-   installed until it changes) and run `make build`. An add-on has its own `version` under
-   `[[addons]]`, and a mod under `[[mods]]`; bump it when its content or manifest changes.
-2. Say what changes for users in the pull request's description; there is no changelog file.
-3. Merge to `main`. The `Release tags` workflow tags each released plugin
-   `<name>--v<version>` (`atlanai--v0.3.0`, `analytics-agent--v1.2.0`) from its
-   `.claude-plugin/plugin.json`, so a dependency with a version range resolves in Claude Code.
-   gateway's `release sync` workflow opens the pull request that moves its vendored
-   copy of `atlanai` within the hour.
-   The repository is its own marketplace for every tool, so users get the new version on their
-   tool's next marketplace refresh. Directory listings (Claude, Codex, Cursor)
-   are pinned to a commit and move only when the listing is updated.
+1. Pull requests merge to `main` as usual, without editing versions.
+2. Once CI passes on `main`, a bot opens one pull request titled "Release ...", or updates the
+   one already open. It holds only versions, the manifests generated from them and the engine's
+   pin. A plugin gets one new version however many changes the pull request covers.
+3. Someone with write access clicks **Approve workflows to run** on it. A code owner reviews
+   and merges it, after checking that it lists the latest merges to `main`: a later one is tagged
+   in the same release, but its `release: minor` label no longer counts.
+4. Once CI passes on that merge, the workflow tags each new version as `<name>--v<version>`.
+
+Until the release pull request merges, people already on a version stay on it, and new installs
+get the latest `main` under the old version. So merge it promptly.
+
+### Choosing patch, minor or major
+
+| Level | When | What to do | Examples |
+|---|---|---|---|
+| Patch | Anything else a user can get: a fix, wording, a prompt or skill text change, an internal refactor, a dependency pin | Nothing. The next release gives each changed plugin and the engine one. To show that you chose it, add the label `release: patch`; it changes nothing, and `release: minor` wins if both are set. | A clearer setup message; a fixed metric query; a skill description that routes better |
+| Minor | Something new a user can notice and use, while everything that worked keeps working | Add the label `release: minor` before merge. A label added after merge does not count. | A new skill or command; a new connector; a new setup option; a new engine function the plugin starts using |
+| Major | A change that breaks what an existing user or caller relies on | Edit the version to the next major (`1.4.2` to `2.0.0`) in the pull request, run `make build`, and say what breaks in the description. CI refuses any other hand-edited version. | A skill, command or plugin removed or renamed; a project that needs setup run again; a host or Python version dropped; an engine function the released plugin calls removed or changed |
+
+A change to tests, evals, tools, docs or CI alone touches no plugin and releases nothing. When
+a pull request is between two levels, take the lower one: a minor can follow, a wrongly
+claimed major cannot be taken back. A label applies to every plugin the pull request touches;
+split the pull request if only one of them should get the minor.
+
+### What the workflow does
+
+For an engine change, a read-only job builds the wheel and source archive and compares both
+with git. It builds from main if the version is already set, otherwise from a temporary
+branch for that attempt. The publisher uploads both archives and `SHA256SUMS` to
+`analytics-engine-v<version>` and checks the downloads. A fresh run removes leftover
+staging branches, replaces a bot draft and reuses a published engine.
+
+The bot updates `release/next`. If someone else owns its head or GitHub refuses the move,
+the bot opens a replacement on `release/next-<short sha>` and links it before closing the
+old pull request. With nothing to release, it closes the bot's open release pull request.
+The pull request lists versions, reasons, included changes and the engine wheel hash when
+the pin changes. Every run plans again from `main`, the tags, the published releases and the
+open pull request, so a failed one can simply be started again.
+
+Before enabling the workflow, publish the initially pinned engine and verify the wheel
+hash in the lock. Allow GitHub Actions to create pull requests, enable immutable releases
+and require `check`, `validate` and `runtime (pinned engine)`. Keep code-owner review and
+squash merges. Plugin changes must work with the engine pinned on main until the release
+pull request merges.
+
+The gateway's `release sync` workflow opens the pull request that moves its vendored copy of
+`atlanai` within the hour. Marketplace installs get the release at their next refresh.
+Directory listings move when their pinned commit is updated.
 
 Before a release that changes install or sign-in, install from a clean profile in each tool
 and run the first prompt in the README.

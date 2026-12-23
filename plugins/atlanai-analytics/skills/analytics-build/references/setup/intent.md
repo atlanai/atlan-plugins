@@ -14,7 +14,9 @@ extra build confirmation: [the dashboard branch](dashboard-flow.md) has them.
 
 Honor the choices already made. A named warehouse skips the first question. A dashboard
 file or link starts branch B at step 2. A use case with tables starts branch C at step 2. These shortcuts never skip
-approval for a source check or read. Nothing is preselected, and free text
+approval for a source check or read, and the first question the branch asks carries card 1's two
+sentences on helper agents and the page in its own text, unless a card in this chat already said
+them, as the demo's does. Nothing is preselected, and free text
 is always accepted.
 
 ## Contents
@@ -44,8 +46,9 @@ Code's does), and both in one message, in this order, where the host has no ques
 only a question tool that takes one question at a time asks them one per turn. The card's own visible text is the
 opening, because a block printed before a question is lost:
 
-"I'll ask before testing a connection or looking for files. Where does your data live,
-and what should I build your agent from?"
+"I'll ask before testing a connection or looking for files. The build can start helper agents
+in this chat. A page on this machine shows progress. Where does your data live, and what should
+I build your agent from?"
 
 **A card holds its own text and nothing else.** Never put the step tracker, a progress
 summary or a recap of earlier answers in any question's text, here or later: the tracker

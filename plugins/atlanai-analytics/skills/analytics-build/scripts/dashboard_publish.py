@@ -23,7 +23,7 @@ class Publisher:
     def read(self, path):
         require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 4_000_000,
                 "A required publication file is unavailable.")
-        return clean(json.loads(path.read_text()))
+        return clean(json.loads(path.read_text(encoding="utf-8")))
 
     def save(self, state):
         self.store.write(self.path, state)

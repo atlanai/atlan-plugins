@@ -1,0 +1,233 @@
+[
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-19"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Billable Crew Utilisation"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-4"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Delivered Material Waste Cost"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-12"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Delivered Material Waste Share"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-23"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Delivered Material Waste Share"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-25"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Delivered Material Waste Share"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-1"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Gross Margin"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-2"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Gross Margin"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-3"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Late Completed Jobs"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-9"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "On Time Completion Rate"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-15"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "On Time Completion Rate"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-5"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Rework Cost"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-6"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Rework Cost"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-14"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Total Jobs"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-21"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Total Material Orders"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "sql_query",
+   "name": "jobs-and-their-costs-query-26"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Total Work Logs"
+  },
+  "rel_type": "source_of",
+  "attributes": {
+   "origin": "metrics-agent"
+  }
+ },
+ {
+  "from": {
+   "kind": "metric",
+   "name": "Late Completed Jobs"
+  },
+  "to": {
+   "kind": "metric",
+   "name": "Total Jobs"
+  },
+  "rel_type": "depends_on",
+  "attributes": {
+   "relation": "restriction",
+   "why": "Late jobs count the subset of recorded jobs that were completed more than seven days after plan.",
+   "exact": true,
+   "differs": null,
+   "asserted_by": "x4_relate",
+   "role": "base",
+   "label": "this metric narrows it",
+   "confidence": null
+  }
+ }
+]

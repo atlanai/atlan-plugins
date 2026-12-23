@@ -39,10 +39,8 @@ the intent: never ask what to build.
 ## How to work
 
 Load `analytics-toolkit` once and run its commands as it says.
-If a command reports missing `uv` or Python, pause the demo and name the missing prerequisite.
-Do not search for binaries, change `PATH`, install anything or try another executable.
-Resume the same job once the prerequisite is available.
-For missing packages, including a reported refusal, stop before any further calls.
+If a command reports missing `uv`, pause the demo and ask the person to make it available on
+`PATH`. For missing Python or packages, including a reported refusal, stop before any further calls.
 In Claude Code, reply only "The demo needs a few local tools. Type `/analytics-agent:setup`
 and reply 'Just the demo' to the plan. Then come back here and say 'resume' to continue
 the same demo."
