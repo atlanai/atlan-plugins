@@ -107,7 +107,7 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   an update notice when main's `plugin.json` (`claude-hooks/release.ts`, written by the build)
   names a later version, and, in Claude Code, an offer to draft feedback after a failed Atlan
   call or one turn in fifty after Atlan work (`claude-hooks/notices.ts`). It also starts a
-  conversation with the person's saved notes: `claude-hooks/memory.ts` reads `mcp__get_memory` over
+  conversation with the person's saved notes: `claude-hooks/memory.ts` calls `mcp__memory_read` over
   the plugin's own connection and adds the answer to the first real prompt, waiting 2.5 seconds at
   most; the command hook prints one fixed text that names the tools. State facts in both: a model
   ignores or reports a hook that gives it commands. Feedback is drafted by

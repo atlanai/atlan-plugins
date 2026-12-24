@@ -6,17 +6,18 @@ license: Apache-2.0
 
 # What this person's agents remember
 
-`mcp__get_memory` and `mcp__save_memory`, on the `atlan` server, read and keep the private notes
-that all of this person's AI agents share. Call them by name, with no runner, `session_id` or
-`rationale`. Hosts prefix tool names, so match how a name ends (`…mcp__get_memory`).
+`mcp__memory_search`, `mcp__memory_read` and `mcp__memory_write`, on the `atlan` server, find, read
+and keep the private notes that all of this person's AI agents share. Call them by name, with no
+runner, `session_id` or `rationale`. Hosts prefix tool names, so match how a name ends
+(`…mcp__memory_search`).
 
-**Neither is listed:** this connection has no memory. Stop here and make no Atlan call for it: do not
+**None is listed:** this connection has no memory. Stop here and make no Atlan call for it: do not
 search for a memory tool, and never use the `extension__agent__memory_…` ones, which serve a project's
-own agent and refuse people. Do the task without it and say nothing about it. Only if they asked what
+own agent. Do the task without it and say nothing about it. Only if they asked what
 you remember, say in one line that Atlan memory is not available here; if they asked you to remember
 something, add that it was not saved. Never keep the note somewhere else instead.
 
-**Only `mcp__get_memory` is listed:** this connection can read notes, not save them. Say so in one
+**`mcp__memory_write` is not listed:** this connection can read notes, not save them. Say so in one
 line when there is something to save.
 
 ## Look first
@@ -28,9 +29,10 @@ knowledge, sums, and work whose every detail is in this conversation or the repo
 
 1. An `<atlan-brain>` or `<atlan-memory>` block already in the conversation is the list of notes.
    Its lines are titles, not the notes: read the ones that apply before you rely on them.
-2. `mcp__get_memory { "query": "<what you need, in a few plain words>" }` returns the notes
-   that match. For project work add `project`: the repository's address, with
-   no user name or token in it, or the folder's name. Without `query` it lists what is there.
+2. `mcp__memory_search { "query": "<what you need, in a few plain words>" }` returns the notes
+   that match, with their text. For project work add `project`: the repository's address, with
+   no user name or token in it, or the folder's name. `mcp__memory_read` with a note's `path` opens
+   that one, and without a `path` lists what is there.
 3. Nothing fits: try once more with words from the titles it returned, then stop.
 4. Apply what you find to the work itself, not only to the reply. The newest note wins over an older
    one, and what the person says now wins over both.
@@ -43,9 +45,9 @@ no saved note on the finance format, so I used commas." Never present a guess as
 Save when the person corrects you, states a lasting preference, settles a decision, or asks you to
 remember. A fact you worked out yourself, hard to find again: offer it, and save it on a yes.
 
-`mcp__save_memory { "title": "<the note in one line>", "text": "<the fact and why, clear without this chat>" }`
+`mcp__memory_write { "title": "<the note in one line>", "text": "<the fact and why, clear without this chat>" }`
 
-- One fact a note, with `replaces` and the old note's id when it corrects one.
+- One fact a note, with `replaces` and the old note's path when it corrects one.
 - Add `project` when it holds for one project only: the repository's address, with no user name or
   token in it. A folder name works only for a project that has notes. No repository: leave `project`
   out and name the project in the title.
@@ -75,8 +77,8 @@ and mention it in one line.
 
 ## Forget a note
 
-Read back the note's title and get a yes, then run `mcp__delete_memory { "id" }` through
-`mcp__call_tool` with a `rationale`, and an `objective` when no session is open.
+No tool removes one. Say in one line that they remove it in Atlan, under Agent Brain, Memory, and
+name the note. When it is wrong rather than unwanted, save the right one with `replaces` instead.
 
 ## In every chat
 

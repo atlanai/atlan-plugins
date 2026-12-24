@@ -1035,16 +1035,16 @@ class PublishHookTest(unittest.TestCase):
         events = ({}, {"cwd": "/work/private-project", "prompt": "my private words"})
         lines = {self.started(self.run_hook("session-start", host, event), host).split("\n")[-1] for host in ("codex", "cursor", "copilot") for event in events}
         self.assertEqual(len(lines), 1, lines)
-        self.assertIn("`mcp__get_memory`", next(iter(lines)))
+        self.assertIn("`mcp__memory_search`", next(iter(lines)))
         self.assertIn("where the `atlan` server lists it", next(iter(lines)), "it promises nothing on a server without memory")
-        self.assertIn("neither tool, this connection has no notes", next(iter(lines)))
-        self.assertIn("`mcp__save_memory`, where it is listed", next(iter(lines)), "a read-only connection lists no save")
+        self.assertIn("no memory tool, this connection has no notes", next(iter(lines)))
+        self.assertIn("`mcp__memory_write`, where it is listed", next(iter(lines)), "a read-only connection lists no save")
 
     def test_the_memory_line_has_a_switch(self) -> None:
         # Guards the ATLAN_PLUGIN_MEMORY read in memory_line(); Copilot, which has no other line, then gets nothing.
         for off in ("0", "false"):
             with mock.patch.dict(os.environ, {"ATLAN_PLUGIN_MEMORY": off}):
-                self.assertNotIn("mcp__get_memory", self.started(self.run_hook("session-start", "codex", {}), "codex"))
+                self.assertNotIn("mcp__memory_", self.started(self.run_hook("session-start", "codex", {}), "codex"))
                 self.assertIsNone(self.run_hook("session-start", "copilot", {}))
 
     def test_session_start_says_how_to_update_when_main_is_ahead(self) -> None:
@@ -1423,7 +1423,7 @@ class AgentInstructionsTest(unittest.TestCase):
         text = (folder / "references" / "agent-instructions.md").read_text(encoding="utf-8")
         paragraph = text.split("```text\n", 1)[1].split("\n```", 1)[0]
         self.assertLess(len(paragraph), 1000)
-        for name in ("get_memory", "save_memory", folder.name):
+        for name in ("memory_search", "memory_write", folder.name):
             self.assertIn(name, paragraph)
         self.assertNotIn("\n", paragraph)
 
@@ -1452,7 +1452,7 @@ class AgentInstructionsTest(unittest.TestCase):
         text = (CORE / "skills" / "atlan-find-artifacts" / "SKILL.md").read_text(encoding="utf-8")
         description, table = text.split("\n---\n", 1)[0], text.split("## Pick the read", 1)[1].split("\n\n## ", 1)[0]
         self.assertIn("(atlan-memory)", description)
-        self.assertIn("`mcp__get_memory` first, when listed: by name, no runner (`atlan-memory`)", table.split("\n")[4])
+        self.assertIn("`mcp__memory_search` first, when listed: by name, no runner (`atlan-memory`)", table.split("\n")[4])
 
 
 class EvalCasesTest(unittest.TestCase):

@@ -11,7 +11,7 @@ import type { EngineInterface } from 'claude-code'
 type Dollar = EngineInterface
 
 /** The memory read's name on the server. The skill, publish_hook.py and the emulator name it too. */
-export const GET_MEMORY = 'mcp__get_memory'
+export const MEMORY_READ = 'mcp__memory_read'
 /** The server's key in this plugin's .mcp.json. */
 const SERVER = 'atlan'
 /** How long a prompt waits for the index before going on; a late one joins the next prompt. */
@@ -33,7 +33,7 @@ export const signedOut = (plugin: string) =>
   `\`/mcp\`: \`plugin:${plugin}:${SERVER}\`, then **Authenticate**.`
 export const NOT_LOADED =
   "This person's saved notes from Atlan have not loaded into this conversation, which does not mean there are none. " +
-  `\`${GET_MEMORY}\` on the \`${SERVER}\` server returns them.`
+  `\`${MEMORY_READ}\` on the \`${SERVER}\` server returns them.`
 
 type Loaded = { state: 'ready'; text: string } | { state: 'none' | 'signed-out' | 'failed' }
 
@@ -113,11 +113,11 @@ async function load($: Dollar, memory: Memory): Promise<Loaded> {
   const at = await $.mcp.connect(SERVER).catch(() => undefined)
   if (!at?.isConnected) return { state: at?.reason === 'auth' ? 'signed-out' : 'none' }
   // A server older than the tool does not list it, and is never asked.
-  if (!(await $.tool.list()).some(tool => tool.name === listedName(at.server, GET_MEMORY))) return { state: 'none' }
+  if (!(await $.tool.list()).some(tool => tool.name === listedName(at.server, MEMORY_READ))) return { state: 'none' }
   memory.isListed = true
   const project = await projectOf($)
   const args = { ...(project ? { project } : {}), max_chars: INDEX_CHARS, session_start: true }
-  const result = await $.mcp.call(at.server, GET_MEMORY, args).catch(() => undefined)
+  const result = await $.mcp.call(at.server, MEMORY_READ, args).catch(() => undefined)
   const text = (result?.content ?? []).map(block => (block.type === 'text' ? (block.text ?? '') : '')).join('\n').trim()
   // Only the whole block goes beside a prompt: nothing after it, and no more than was asked for.
   const isIndex = text.startsWith(INDEX_OPEN) && text.endsWith(INDEX_CLOSE) && text.indexOf(INDEX_CLOSE) === text.lastIndexOf(INDEX_CLOSE) && [...text].length <= INDEX_CHARS

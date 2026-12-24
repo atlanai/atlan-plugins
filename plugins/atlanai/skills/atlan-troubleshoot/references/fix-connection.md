@@ -38,10 +38,10 @@ Only when they mention memory or what you should remember, or everything above p
 
 | What you see | Cause | The one step |
 |---|---|---|
-| No `…mcp__get_memory`, though the checks above passed | Their Atlan does not offer memory yet | None. Say so; the rest of Atlan works. |
+| No `…mcp__memory_read`, though the checks above passed | Their Atlan does not offer memory yet | None. Say so; the rest of Atlan works. |
 | The same, and `signed_in_as` names an `agent` | The connection acts as an agent, and memory belongs to a person | Connect again without a custom client ID. |
-| `mcp__get_memory` says "Nothing saved yet" | It works, and holds no note yet | None. Say so, and that they can tell you something to remember. |
-| It says "Memory is turned off" | The person turned it off | Ask once: "May Atlan keep private notes that the AI agents you connect can read?" On a yes, send `turn_on: true` with their next `mcp__save_memory`. On a no, leave it and do not ask again. |
+| `mcp__memory_read` says "Nothing saved yet" | It works, and holds no note yet | None. Say so, and that they can tell you something to remember. |
+| It says "Memory is turned off" | The person turned it off | Ask once: "May Atlan keep private notes that the AI agents you connect can read?" On a yes, send `turn_on: true` with their next `mcp__memory_write`. On a no, leave it and do not ask again. |
 | Any other sentence in place of notes | It names the cause, such as no personal workspace | The step it names. |
 | It works when asked, but a new chat does not start with it: Codex | Codex runs a plugin's hooks only after the person trusts them | Type `/hooks` in the Codex CLI and trust the Atlan ones. None listed: this copy came from Codex's plugin directory, which takes no hooks. Install it from the `atlanai/atlan-plugins` marketplace (`atlan-get-started/references/install-and-sign-in.md`). |
 | The same, in Claude Code or Cursor | `ATLAN_PLUGIN_MEMORY=0` is set, or the plugin is older | Take the setting out of their environment. Not set: update the plugin, section 5. |

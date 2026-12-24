@@ -125,7 +125,7 @@ its own (`references/install-and-sign-in.md`).
 
 End the connection reply with the first of these that applies, and only that one:
 
-- **`mcp__get_memory` and `mcp__save_memory` are listed, in a chat app:** the paragraph that makes it look at their notes,
+- **`mcp__memory_search` and `mcp__memory_write` are listed, in a chat app:** the paragraph that makes it look at their notes,
   from `atlan-memory/references/agent-instructions.md`: show it, where to paste it and the check
   question.
 - **The same in Codex, Cursor or Copilot,** with no line about their notes from the plugin's hook

@@ -26,7 +26,7 @@ Atlan is not answering. Never repeat a write: read it back first.
 
 | Question | Tool |
 |---|---|
-| How they do something, what was decided, or a task's background | `mcp__get_memory` first, when listed: by name, no runner (`atlan-memory`) |
+| How they do something, what was decided, a task's background | `mcp__memory_search` first, when listed: by name, no runner (`atlan-memory`) |
 | "Is there a skill for X?" "Find the agent that does Y" | `registry__search_artifacts` |
 | "What do we have?" "Find me skills" "How many?", with no task named | [Overview](#overview) with `registry__get_artifact_counts`, then a search for the user's task |
 | "What changed recently?" "List all our MCP servers" | `registry__list_artifacts`: [Browse](#browse) |

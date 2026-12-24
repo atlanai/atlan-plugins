@@ -13,9 +13,9 @@
     "mcp__initialise",
     "mcp__retrieve_artifacts",
     "mcp__get_connection_status",
-    "mcp__get_memory",
-    "mcp__save_memory",
-    "mcp__delete_memory"
+    "mcp__memory_read",
+    "mcp__memory_search",
+    "mcp__memory_write"
   ],
   "core_registry_reads": [
     "registry__search_artifacts",

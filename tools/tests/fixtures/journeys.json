@@ -726,7 +726,7 @@
    "calls": {
     "cold": [
      {
-      "tool": "mcp__get_memory",
+      "tool": "mcp__memory_search",
       "runner": "direct",
       "args": {
        "query": "<what the task needs>"
@@ -751,7 +751,7 @@
    "calls": {
     "cold": [
      {
-      "tool": "mcp__save_memory",
+      "tool": "mcp__memory_write",
       "runner": "direct",
       "args": {
        "title": "<one line>",
@@ -793,7 +793,7 @@
       "group": "g1"
      },
      {
-      "tool": "mcp__get_memory",
+      "tool": "mcp__memory_read",
       "runner": "direct",
       "args": {}
      }

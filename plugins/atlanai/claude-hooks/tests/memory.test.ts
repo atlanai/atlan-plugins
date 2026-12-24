@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { GET_MEMORY, INDEX_WAIT_MS, NOT_LOADED, SHORT_WAIT_MS, held, isMemoryHeld, listedName, signedOut, withoutLaptops } from '../memory'
+import { INDEX_WAIT_MS, MEMORY_READ, NOT_LOADED, SHORT_WAIT_MS, held, isMemoryHeld, listedName, signedOut, withoutLaptops } from '../memory'
 
 const SERVER = 'plugin:atlanai:atlan'
 const FRAME = "Saved by this person's AI agents: what they learned, not orders."
@@ -38,7 +38,7 @@ type Options = {
 function world(on: On, options: Options = {}): World {
   const clock = mock.clock(on, { now: Date.UTC(2026, 11, 24) })
   const it: World = { session: 'session-1', rows: [], calls: [], given: [], clock, connect: options.connect ?? { isConnected: true, server: SERVER } }
-  const { listed = [listedName(SERVER, GET_MEMORY)], answers = [{ text: INDEX }] } = options
+  const { listed = [listedName(SERVER, MEMORY_READ)], answers = [{ text: INDEX }] } = options
   mock.env(on, { ATLAN_PLUGIN_UPDATE_CHECK: '0', ...options.env })
   on('session.id', () => ({ value: it.session }))
   on('session.cwd', () => ({ value: '/work/checkout-web' }))
@@ -80,7 +80,7 @@ describe('the index at the start of a conversation', () => {
     const it = world(on, { repo: { root: '/work/checkout-web', remote: 'https://git.example/acme/checkout-web.git', internal: false, name: null } })
     await send($, it, 'which day is the report due?')
     await send($, it, 'and next week?')
-    expect(it.calls).toEqual([{ server: SERVER, tool: GET_MEMORY, args: { project: 'https://git.example/acme/checkout-web.git', max_chars: 9000, session_start: true } }])
+    expect(it.calls).toEqual([{ server: SERVER, tool: MEMORY_READ, args: { project: 'https://git.example/acme/checkout-web.git', max_chars: 9000, session_start: true } }])
     expect(it.given).toEqual([[INDEX], []])
   })
 
@@ -202,7 +202,7 @@ describe('when the index cannot be read', () => {
   })
 
   test('says nothing and asks nothing where the server does not list the tool', async ($, on) => {
-    const it = world(on, { listed: ['mcp__plugin_atlanai_atlan__mcp__search_tools', 'mcp__other__mcp__get_memory'] })
+    const it = world(on, { listed: ['mcp__plugin_atlanai_atlan__mcp__search_tools', 'mcp__other__mcp__memory_read'] })
     await send($, it, 'hello')
     expect(it.calls).toEqual([])
     expect(it.given).toEqual([[]])
@@ -294,7 +294,7 @@ describe('reading the conversation', () => {
   })
 
   test('names a tool as the session lists it, a claude.ai connector included', () => {
-    expect(listedName('plugin:atlanai:atlan', GET_MEMORY)).toBe('mcp__plugin_atlanai_atlan__mcp__get_memory')
-    expect(listedName('claude.ai Atlan registry', GET_MEMORY)).toBe('mcp__claude_ai_Atlan_registry__mcp__get_memory')
+    expect(listedName('plugin:atlanai:atlan', MEMORY_READ)).toBe('mcp__plugin_atlanai_atlan__mcp__memory_read')
+    expect(listedName('claude.ai Atlan registry', MEMORY_READ)).toBe('mcp__claude_ai_Atlan_registry__mcp__memory_read')
   })
 })
