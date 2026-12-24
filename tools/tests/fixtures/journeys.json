@@ -769,45 +769,6 @@
    "measured": null
   },
   {
-   "id": "registry-fix-connection",
-   "plugin": "atlanai",
-   "skill": "atlan-troubleshoot",
-   "title": "Fix my Atlan connection",
-   "route": "Who is signed in, for which organization, and whether memory answers; stop at the first check that fails",
-   "calls": {
-    "cold": [
-     {
-      "tool": "mcp__get_connection_status",
-      "runner": "direct",
-      "args": {
-       "rationale": "<why>"
-      },
-      "group": "g1"
-     },
-     {
-      "tool": "registry__list_workspaces",
-      "runner": "call_read_tool",
-      "args": {
-       "kind": "org_default"
-      },
-      "group": "g1"
-     },
-     {
-      "tool": "mcp__memory_read",
-      "runner": "direct",
-      "args": {}
-     }
-    ],
-    "warm": null
-   },
-   "budget": {
-    "cold": 3,
-    "warm": null
-   },
-   "targets": null,
-   "measured": null
-  },
-  {
    "id": "registry-troubleshoot-session",
    "plugin": "atlanai",
    "skill": "atlan-troubleshoot",

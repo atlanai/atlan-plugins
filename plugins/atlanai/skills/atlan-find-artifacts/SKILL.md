@@ -1,6 +1,6 @@
 ---
 name: atlan-find-artifacts
-description: Search Atlan for skills, agents, knowledge, MCP servers, files, outputs and runs. Use when asked what Atlan has on a topic, our definition of a term, who owns or uses one, or what agents ran. Not for data questions or preferences (atlan-memory).
+description: Search Atlan for skills, agents, knowledge, MCP servers, files, outputs and runs. Use when asked what Atlan has or holds on a topic, for our definition of a term, who owns or uses an artifact, or what agents ran. Not for data questions.
 license: Apache-2.0
 ---
 
@@ -10,10 +10,10 @@ Everything in Trident is an **artifact**: a versioned item of one **kind**, home
 **workspace** and optionally one **project**, with a handle shaped `<kind>_<id>`
 (`skill_01j…`, `agent_01k…`).
 
-Calls below use search mode, each through the runner its tool needs: reads use
+Calls below are written in search mode, each through the runner its tool needs: reads use
 `mcp__call_read_tool`. The first call opens the session
 by sending `objective` beside `name` and returns `mcp_session_id`; pass that as `session_id`
-on every later call, and a `rationale` on every call but memory's. Both go beside `name` and `arguments`, never inside.
+on every later call, and a `rationale` on every call. Both go beside `name` and `arguments`, never inside.
 Once the session is open, a `registry__` read this host also lists by name runs directly, with no runner and `session_id` and `rationale` as its own arguments.
 When the host lists `mcp__call_read_tools`, send up to 8 independent reads as one call,
 `{ "calls": [{ "name", "arguments" }, …], "session_id", "rationale" }`; otherwise in parallel.
@@ -26,7 +26,7 @@ Atlan is not answering. Never repeat a write: read it back first.
 
 | Question | Tool |
 |---|---|
-| How they do something, what was decided, a task's background | `mcp__memory_search` first, when listed: by name, no runner (`atlan-memory`) |
+| How they like it done, what was decided before | `mcp__memory_search` by name, if listed (`atlan-memory`) |
 | "Is there a skill for X?" "Find the agent that does Y" | `registry__search_artifacts` |
 | "What do we have?" "Find me skills" "How many?", with no task named | [Overview](#overview) with `registry__get_artifact_counts`, then a search for the user's task |
 | "What changed recently?" "List all our MCP servers" | `registry__list_artifacts`: [Browse](#browse) |
@@ -109,7 +109,7 @@ most recently changed rows.
 
 - **Everything of one kind** ("list our MCP servers"): one call
   with `kind` and `limit: 50`, then `offset` pages until `page.total` rows are read. Never
-  enumerate a kind by searching.
+  enumerate a kind with repeated searches: search ranks, it does not list.
 - **What changed since a date:** `limit: 20` pages, stopping at the first row older than the
   window.
 

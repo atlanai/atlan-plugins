@@ -7,7 +7,7 @@ connection reply:
 > Want me to check Atlan for a fitting skill at the start of each task? Say yes and I will add
 > a short rule to this project in `.cursor/rules/atlan-skill-checks.mdc`.
 
-Do not offer it in other tools. Codex gets no offer (`codex-skill-checks.md`), and in Claude
+Do not offer it in other tools. Codex has its own note (`codex-skill-checks.md`), and in Claude
 Code the Trident Mods plugin (`atlanai-mods`) does this on its own.
 
 **On a yes**, with a workspace open:

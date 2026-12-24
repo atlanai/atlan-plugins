@@ -41,8 +41,8 @@ unconfirmed. There is no service code and no stored credential here; sign-in is 
   `bundle.ts`.
 - **A shared output is scanned too.** `extension__agent__publish_output` (and Trident's copy
   on a gateway that predates the move) with inline `file.content` is held to the same `SECRETS`: a match denies the call and names the kind, line and column, never
-  the value. The scan reads only the call's own text: `outputRefusal` in `register.ts`,
-  `output_refusal` in `publish_hook.py`.
+  the value. The scan reads only the call's own text, and a fault sends the call as it was:
+  `outputRefusal` in `register.ts`, `output_refusal` in `publish_hook.py`.
 - **Telemetry is a closed list.** Usage events are built only from
   `plugins/atlanai/command-hooks/telemetry_events.json`: `compose` in `command-hooks/telemetry.py`
   and `claude-hooks/telemetry.ts` drops an event that is not listed and any value that is not a
@@ -65,12 +65,8 @@ unconfirmed. There is no service code and no stored credential here; sign-in is 
 - **Bounded, no-follow reads.** 128 files, 256 KiB and depth 8 (`MAX_FILES`, `MAX_BYTES`,
   `MAX_DEPTH` in `check_bundle.py` and `bundle.ts`), checked before anything is read (`walk` in
   `publish_hook.py`); files open with `O_NOFOLLOW`, so a file swapped for a link fails.
-- **A check that fails holds the call.** A skill create, a bulk create or a shared output is
-  refused when the hook cannot check it, arguments it cannot read included, and the refusal
-  repeats nothing from the call: `check_failed` in `publish_hook.py`, the `catch` after `prepare`
-  in `register.ts`. In the script, so is any gateway call whose event is not JSON. Where no hook
-  runs (no `python3`, or the host's timeout), nothing is checked.
-- **Any other hook fault fails open to the unchanged call, never to a wider one:** `main` in
+- **Hooks fail open to the unchanged call, never to a wider one.** On any fault the call passes
+  through as sent, and the server refuses an unexpanded `files_from` by name: `main` in
   `publish_hook.py` exits 0 with no output, and each handler in `register.ts` ends in `.catch`.
 - **Hook commands never fall back to the current folder.** They run the script from their
   plugin root and nothing when it is unset; never `${ROOT:-.}`, and never `${ROOT:?}`, whose exit 2

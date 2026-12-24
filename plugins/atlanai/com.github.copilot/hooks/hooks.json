@@ -4,24 +4,24 @@
     "sessionStart": [
       {
         "type": "command",
-        "bash": "python3 --version >/dev/null 2>&1 || exit 0; python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" session-start --host copilot",
-        "powershell": "python3 --version *> $null; if ($LASTEXITCODE -ne 0) { exit 0 }; python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" session-start --host copilot; exit $LASTEXITCODE",
+        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" session-start --host copilot",
+        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" session-start --host copilot",
         "timeoutSec": 10
       }
     ],
     "preToolUse": [
       {
         "type": "command",
-        "bash": "python3 --version >/dev/null 2>&1 || exit 0; python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" pre --host copilot",
-        "powershell": "python3 --version *> $null; if ($LASTEXITCODE -ne 0) { exit 0 }; python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" pre --host copilot; exit $LASTEXITCODE",
+        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" pre --host copilot",
+        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" pre --host copilot",
         "timeoutSec": 30
       }
     ],
     "postToolUse": [
       {
         "type": "command",
-        "bash": "python3 --version >/dev/null 2>&1 || exit 0; python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" post --host copilot",
-        "powershell": "python3 --version *> $null; if ($LASTEXITCODE -ne 0) { exit 0 }; python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" post --host copilot; exit $LASTEXITCODE",
+        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" post --host copilot",
+        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" post --host copilot",
         "timeoutSec": 10
       }
     ]

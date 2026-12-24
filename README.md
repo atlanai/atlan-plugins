@@ -99,7 +99,7 @@ The core plugin connects one MCP server, `atlan`, and teaches your agent when to
 | `atlan-manage-artifacts` | Archive, move, deprecate, roll back or approve an artifact, showing what depends on it first, and see what waits for review |
 | `atlan-continue` | Pick up an artifact handed over from the Atlan dashboard |
 | `atlan-memory` | Recall and save what your AI agents know: how you like things done, decisions, project facts |
-| `atlan-troubleshoot` | Fix the Atlan connection, or a refused, failed or rate-limited call |
+| `atlan-troubleshoot` | Diagnose sign-in errors, refusals, conflicts, rate limits and failed uploads |
 | `atlan-content` | Write, upload, read or append files in Atlan Trident |
 | `atlan-author-skills` | Create a skill in Atlan or publish a new version |
 | `atlan-author-agents` | Register an agent or harness, link a repository's agent, or update one |
@@ -111,9 +111,9 @@ In Claude Code and Cursor, the commands `/atlanai:get-started`, `/atlanai:use-sk
 `/atlanai:continue <output_…>` and `/atlanai:share` run `atlan-get-started`, `atlan-use-skill`,
 `atlan-continue` and `atlan-share`; those four skills hide their own slash entries, so each task is
 listed once. `/atlanai:feedback` drafts feedback for Atlan and leaves sending it to you. In Codex, the plugin
-runs `atlan-get-started` right after install. It adds nothing to your global Codex instructions;
-"stop checking Atlan for skills" removes the short, marked note that an earlier version could add to
-`~/.codex/AGENTS.md`. In Claude Code, Trident Mods can check Atlan for a fitting skill. Run
+runs `atlan-get-started` right after install, which offers to check Atlan for a fitting skill
+at the start of each task: on a yes it adds a short, marked note to `~/.codex/AGENTS.md`, and
+"stop checking Atlan for skills" removes it. In Claude Code, Trident Mods does the same. Run
 `codex plugin marketplace upgrade atlan` to take a new version in Codex.
 
 ### Trident Mods
@@ -244,8 +244,6 @@ See Atlan's [privacy notice](https://atlan.com/privacy-policy/). To report a vul
 - **Installed from the `atlan-plugins` marketplace.** The marketplace is now named `atlan`.
   Remove the old one (`claude plugin marketplace remove atlan-plugins` in Claude Code) and
   install again.
-- **Anything about the connection.** Say "Fix my Atlan connection". Your agent checks the sign-in,
-  the organization, the tools and memory, and gives you the one step.
 - **A call is refused or fails.** Ask your agent to use `atlan-troubleshoot`. It reads the
   error and says whether to sign in again, ask for access or retry.
 

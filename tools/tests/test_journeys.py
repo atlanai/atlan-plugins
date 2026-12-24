@@ -22,7 +22,7 @@ FIXTURE = Path(__file__).resolve().parent / "fixtures" / "journeys.json"
 SHARED = ROOT / "plugins" / "atlanai" / "skills" / "atlan-get-started" / "references" / "calling-tools.md"
 PLUGINS = ("atlanai", "atlanai-analytics")
 RUNNERS = {"call_read_tool", "call_write_tool", "call_tool", "direct", "warehouse", "local"}
-DIRECT = {"mcp__search_tools", "mcp__describe_tools", "mcp__memory_read", "mcp__memory_search", "mcp__memory_write", "mcp__get_connection_status"}
+DIRECT = {"mcp__search_tools", "mcp__describe_tools", "mcp__memory_read", "mcp__memory_search", "mcp__memory_write"}
 # A read never goes through call_tool, so it skips the Codex and Cursor publish hook; a
 # destructive call goes only through call_tool, so the host can ask first.
 READ = re.compile(r"(?:^mcp__retrieve_artifacts$|__(?:get|list|search|read|retrieve)(?:_|$))")

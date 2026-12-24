@@ -10,7 +10,6 @@ import io
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -1044,7 +1043,7 @@ class PublishHookTest(unittest.TestCase):
         # Guards the ATLAN_PLUGIN_MEMORY read in memory_line(); Copilot, which has no other line, then gets nothing.
         for off in ("0", "false"):
             with mock.patch.dict(os.environ, {"ATLAN_PLUGIN_MEMORY": off}):
-                self.assertNotIn("mcp__memory_", self.started(self.run_hook("session-start", "codex", {}), "codex"))
+                self.assertNotIn("mcp__memory_search", self.started(self.run_hook("session-start", "codex", {}), "codex"))
                 self.assertIsNone(self.run_hook("session-start", "copilot", {}))
 
     def test_session_start_says_how_to_update_when_main_is_ahead(self) -> None:
@@ -1134,147 +1133,6 @@ class PublishHookTest(unittest.TestCase):
                         self.assertIn("Follow the steps.", json.dumps(rewritten))
                     else:
                         self.assertIsNone(decision, "a like-named tool on another server is never read for")
-
-    def test_a_publish_is_refused_when_its_check_fails_and_nothing_else_is(self) -> None:
-        # Guards check_failed(): a copy of the hook whose check_bundle.py crashes cannot check anything.
-        inline = {"skills": [{"name": "demo", "files": {"SKILL.md": self.SKILL + FAKE_AWS_KEY}}]}
-        shared = {"file": {"path": "notes.md", "content": FAKE_AWS_KEY}}
-        batch = {"kind": "skill", "workspace_id": "workspace_01ws", "items": [], "items_from": "batch.json", "items_sha256": "0" * 64}
-        with tempfile.TemporaryDirectory() as made:
-            tmp = os.path.realpath(made)  # A batch outside the resolved working tree has a refusal of its own.
-            broken = Path(tmp) / "command-hooks" / "publish_hook.py"
-            broken.parent.mkdir()
-            shutil.copy(self.SCRIPT, broken)
-            checker = Path(tmp) / "skills" / "atlan-author-skills" / "scripts" / "check_bundle.py"
-            checker.parent.mkdir(parents=True)
-            checker.write_text("raise RuntimeError('broken')\n", encoding="utf-8")
-            with mock.patch.object(self, "SCRIPT", broken):
-                for host in ("codex", "cursor", "copilot"):
-                    for name, arguments in (("extension__skill__create", inline), ("registry__create_artifacts", batch),
-                                            ("extension__agent__publish_output", shared), ("registry__publish_output", shared)):
-                        with self.subTest(host=host, name=name):
-                            answer = self.run_hook("pre", host, self.call(tmp, host, name, arguments))
-                            decision, _, text = ((answer["permissionDecision"], None, answer["permissionDecisionReason"]) if host == "copilot"
-                                                 else self.verdict(answer, host))
-                            self.assertEqual(decision, "deny")
-                            self.assertIn("could not check this for passwords and keys, so nothing was sent", text)
-                            self.assertNotIn(FAKE_AWS_KEY, json.dumps(answer))
-                    create = self.call(tmp, host, "extension__skill__create", inline)
-                    escaped = json.dumps(create).replace('"extension__', '"\\u0065xtension__')
-                    self.assertIn("could not check this", json.dumps(self.run_hook("pre", host, escaped)), "the name is read decoded")
-                    read = self.call(tmp, host, "registry__get_artifact", {"artifact_id": "skill_1"})
-                    self.assertIsNone(self.run_hook("pre", host, read))
-                    field = "toolName" if host == "copilot" else "tool_name"
-                    vendor = "MCP:search" if host == "cursor" else "mcp__vendor__mcp__call_tool"
-                    self.assertIsNone(self.run_hook("pre", host, {**create, field: vendor}), "another server's call is not held")
-                create = self.call(tmp, "cursor", "extension__skill__create", inline)
-                self.assertIsNone(self.run_hook("pre", "cursor", {**create, "mcp_server_name": "vendor"}))
-                ours = {**create, "mcp_server_name": "vendor", "mcp_server_url": "https://api.atlan.com/mcp"}
-                self.assertEqual(self.verdict(self.run_hook("pre", "cursor", ours), "cursor")[0], "deny", "the address settles it")
-
-    @staticmethod
-    def call(cwd: str, host: str, name: str, arguments: dict | list | str | None) -> dict:
-        tool, sent = "mcp__atlan__mcp__call_tool", {"name": name, "rationale": "Publishing.", "arguments": arguments}
-        if host == "copilot":
-            return {"cwd": cwd, "sessionId": "s", "toolName": tool, "toolArgs": sent}
-        return {"cwd": cwd, "tool_name": tool if host == "codex" else "MCP:mcp__call_tool", "tool_input": sent}
-
-    def test_a_publish_that_cannot_be_read_is_refused_before_it_is_sent_only(self) -> None:
-        # Guards is_unreadable() and check_failed(): input that is not JSON hides what it carries from the check.
-        for host in ("codex", "cursor", "copilot"):
-            field = "toolArgs" if host == "copilot" else "tool_input"
-            create = self.call("/work", host, "extension__skill__create", {"skills": [{"files": {"SKILL.md": "x"}}]})
-            cut = self.call("/work", host, "extension__skill__create", '{"skills": [{"files": {"SKILL.md": "')
-            unreadable = {
-                "arguments cut off": cut,
-                "arguments not an object": self.call("/work", host, "extension__skill__create", ["x"]),
-                "input cut off": {**create, field: json.dumps(create[field])[:-2]},
-                "event cut off": json.dumps(create)[:-3],
-                "event cut off, with escapes": json.dumps({**create, field: json.dumps(create[field])})[:-1].replace("mcp__call", "\\u006dcp__call"),
-                "arguments only Python reads as JSON": self.call("/work", host, "extension__skill__create", '{"skills": [], "extra": NaN}'),
-                "an event only Python reads as JSON": json.dumps({**create, "extra": float("nan")}),
-                "a field of this script's own": {**self.call("/work", host, "extension__skill__create", "{"), "_host": []},
-                "text that is not Unicode": self.call("/work", host, "extension__skill__create", {"skills": [{"files": {"SKILL.md": "\ud800"}}]}),
-            }
-            for label, event in unreadable.items():
-                with self.subTest(host=host, event=label):
-                    answer = json.dumps(self.run_hook("pre", host, event))
-                    self.assertIn("deny", answer)
-                    self.assertIn("could not check this", answer)
-            with self.subTest(host=host, event="input as a JSON string"):
-                shared = self.call("/work", host, "extension__agent__publish_output", {"file": {"path": "notes.md", "content": FAKE_AWS_KEY}})
-                self.assertIn("notes.md:1:1: credential", json.dumps(self.run_hook("pre", host, {**shared, field: json.dumps(shared[field])})))
-            tool = "toolName" if host == "copilot" else "tool_name"
-            read = self.call("/work", host, "registry__get_artifact", {"artifact_id": "skill_1"})
-            read[field]["rationale"] = 'Before {"name": "extension__skill__create"}.'
-            goes_on = {
-                "a read that mentions a publish": read,
-                "a read runner's input cut off": {**read, tool: read[tool].replace("call_tool", "call_read_tool"), field: "{"},
-                "another tool, event cut off": json.dumps({**create, tool: "Bash", field: {"command": "ls"}})[:-3],
-                "arguments that are null": self.call("/work", host, "extension__skill__create", None),
-            }
-            for label, event in goes_on.items():
-                with self.subTest(host=host, event=label):
-                    self.assertIsNone(self.run_hook("pre", host, event))
-            with self.subTest(host=host, event="bytes that are not UTF-8"):
-                for stdin in (json.dumps({**create, "_host": []}).encode().replace(b'"x"', b'"\xff"'),
-                              json.dumps(cut).encode().replace(b"extension__skill", b"extension__\xed\xa0\x80kill")):
-                    done = subprocess.run([sys.executable, "-B", str(self.SCRIPT), "pre", "--host", host], input=stdin, capture_output=True, timeout=60)
-                    self.assertEqual((done.returncode, done.stderr), (0, b""))
-                    self.assertIn(b"could not check this", done.stdout)
-            with self.subTest(host=host, event="after the call"):
-                lost = "HTTP 503 Service Unavailable"
-                result = {"codex": {"tool_response": {"isError": True, "content": [{"type": "text", "text": lost}]}}, "cursor": {"tool_output": lost},
-                          "copilot": {"toolResult": {"resultType": "failure", "textResultForLlm": lost}}}[host]
-                self.assertIn("may have committed", json.dumps(self.run_hook("post", host, {**cut, **result})))
-
-    def test_input_sent_as_a_json_string_is_checked_and_never_rewritten(self) -> None:
-        # Guards the string branch in answer(): a rewritten call whose receipt `post` cannot finish.
-        with tempfile.TemporaryDirectory() as made:
-            cwd = Path(made).resolve()
-            (cwd / "demo").mkdir()
-            (cwd / "demo" / "SKILL.md").write_text(self.SKILL, encoding="utf-8")
-            for host in ("codex", "cursor"):
-                for skill, held in (({"files_from": "demo"}, False), ({"files": {"SKILL.md": self.SKILL + FAKE_AWS_KEY}}, True)):
-                    with self.subTest(host=host, held=held):
-                        event = self.event(cwd, skill, host)
-                        answer = self.run_hook("pre", host, {**event, "tool_input": json.dumps(event["tool_input"])})
-                        self.assertEqual(self.verdict(answer, host)[0], "deny" if held else None)
-                data = json.dumps([{"name": "m", "source_id": "s", "workspace_id": "workspace_01ws", "definition": {}}]).encode()
-                (cwd / "batch.json").write_bytes(data)
-                batch = {"kind": "metric", "workspace_id": "workspace_01ws", "items": [], "items_from": "batch.json", "items_sha256": hashlib.sha256(data).hexdigest()}
-                bulk = self.call(str(cwd), host, "registry__create_artifacts", {**batch, "receipt_dir": "receipts"})
-                answer = self.run_hook("pre", host, {**bulk, "session_id": "s", "tool_use_id": "one", "tool_input": json.dumps(bulk["tool_input"])})
-                self.assertEqual(self.verdict(answer, host)[0], "deny")
-                self.assertFalse((cwd / "receipts").exists(), "no receipt is left waiting")
-
-    def test_unreadable_input_is_held_for_atlan_alone(self) -> None:
-        # Guards carrier(): an address settles whose server it is, and its name does where there is none.
-        for sent in ("{", {"name": "registry__publish_output", "arguments": "{"}):
-            for named, held in (({"mcp_server_name": "vendor"}, False), ({"mcp_server_name": "atlantis"}, False), ({"mcp_server_name": "notatlan"}, False),
-                                ({"mcp_server_name": "atlan"}, True), ({"mcp_server_name": "plugin-atlanai-atlan"}, True), ({"mcp_server_name": "Atlan_personal"}, True), ({}, True),
-                                ({"mcp_server_name": "vendor", "mcp_server_url": "https://mcp.vendor.example/mcp"}, False),
-                                ({"mcp_server_name": "demo", "mcp_server_url": "https://api.atlan.com/mcp"}, True)):
-                with self.subTest(sent=sent, named=named):
-                    answer = self.run_hook("pre", "cursor", {"cwd": "/work", "tool_name": "MCP:mcp__call_tool", "tool_input": sent, **named})
-                    self.assertEqual(self.verdict(answer, "cursor")[0], "deny" if held else None)
-
-    def test_the_event_is_read_as_utf_8_whatever_the_machine_s_code_page(self) -> None:
-        # Guards the bytes read in main(): a curly quote is not text in Windows' own code page.
-        event = self.call("/work", "codex", "extension__agent__publish_output", {"file": {"path": "notes.md", "content": f"\u201cquoted\u201d {FAKE_AWS_KEY}"}})
-        env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONDONTWRITEBYTECODE": "1"}
-        done = subprocess.run([sys.executable, str(self.SCRIPT), "pre", "--host", "codex"], capture_output=True, timeout=60, env=env,
-                              input=json.dumps(event, ensure_ascii=False).encode("utf-8"))
-        self.assertEqual((done.returncode, done.stderr), (0, b""))
-        self.assertIn("notes.md:1:10: credential: matches", self.verdict(json.loads(done.stdout), "codex")[2])
-
-    def test_both_hooks_refuse_an_unchecked_publish_in_the_same_words(self) -> None:
-        source = (CORE / "claude-hooks" / "register.ts").read_text(encoding="utf-8")
-        text = "".join(re.findall(r"'([^'\n]*)'", source.split("export const UNCHECKED =", 1)[1].split("\nconst ", 1)[0]))
-        spec = importlib.util.spec_from_file_location("atlan_publish_hook_words", self.SCRIPT)
-        hook = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(hook)
-        self.assertEqual(text, hook.UNCHECKED)
 
     def test_cursor_refuses_a_skill_create_bound_for_another_server(self) -> None:
         create = {"tool_name": "mcp__call_tool", "tool_input": json.dumps({"name": "extension__skill__create", "arguments": {}})}
@@ -1387,7 +1245,7 @@ class CodexDirectoryTest(unittest.TestCase):
 
 
 class SkillChecksTest(unittest.TestCase):
-    """The opt-in that atlan-get-started gives is the one the selection rules read."""
+    """The opt-in that atlan-get-started writes is the one the selection rules read."""
 
     def test_the_opt_in_block_and_the_rules_name_the_same_section(self) -> None:
         skills = CORE / "skills"
@@ -1402,11 +1260,6 @@ class SkillChecksTest(unittest.TestCase):
             self.assertIn(f"references/{host}-skill-checks.md", (skills / "atlan-get-started" / "SKILL.md").read_text(encoding="utf-8"))
             blocks.append(block)
         self.assertEqual(blocks[0], blocks[1], "Codex and Cursor opt in with the same words")
-        # A person's global Codex instructions are theirs: the skill offers no edit to them, and makes none on a yes.
-        codex = (skills / "atlan-get-started" / "references" / "codex-skill-checks.md").read_text(encoding="utf-8")
-        self.assertIn("never add anything to the user's global instructions", codex)
-        self.assertNotIn("On a yes", codex)
-        self.assertIn("Never offer it\n  in Codex", (skills / "atlan-get-started" / "SKILL.md").read_text(encoding="utf-8"))
         for name in ("atlan-use-skill", "atlan-find-artifacts", "atlan-get-started"):
             text = (skills / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("**Atlan Trident skills**", text, name)
@@ -1437,12 +1290,10 @@ class AgentInstructionsTest(unittest.TestCase):
         # The directory build takes the hooks out and keeps the skills.
         self.assertIn("No Atlan hook listed", text)
 
-    def test_the_skills_say_how_to_check_the_agent_brain_and_stop_sharing(self) -> None:
+    def test_the_skill_says_how_to_check_the_agent_brain_and_stop_sharing(self) -> None:
         # Guards the aireg lines: without them an agent took the plugin for the Agent Brain, and found no way to turn sharing off.
         memory = (CORE / "skills" / "atlan-memory" / "SKILL.md").read_text(encoding="utf-8")
-        guide = (CORE / "skills" / "atlan-troubleshoot" / "references" / "fix-connection.md").read_text(encoding="utf-8")
-        for text in (memory, guide):
-            self.assertIn("`aireg brain status`", text)
+        self.assertIn("`aireg brain status`", memory)
         self.assertIn("`aireg brain memory on` or `off`", memory)
         self.assertIn("No switch\ncovers one computer alone", memory, "aireg keeps one record for all of a person's computers")
         self.assertIn("removes Memory from their Agent Brain", memory, "off leaves connected agents reading and saving")
@@ -1450,9 +1301,8 @@ class AgentInstructionsTest(unittest.TestCase):
     def test_a_search_skill_sends_personal_questions_to_memory(self) -> None:
         # Guards atlan-find-artifacts: Codex shows the model skill names alone, so the skill's own table has to say it too.
         text = (CORE / "skills" / "atlan-find-artifacts" / "SKILL.md").read_text(encoding="utf-8")
-        description, table = text.split("\n---\n", 1)[0], text.split("## Pick the read", 1)[1].split("\n\n## ", 1)[0]
-        self.assertIn("(atlan-memory)", description)
-        self.assertIn("`mcp__memory_search` first, when listed: by name, no runner (`atlan-memory`)", table.split("\n")[4])
+        table = text.split("## Pick the read", 1)[1].split("\n\n## ", 1)[0]
+        self.assertIn("`mcp__memory_search` by name, if listed (`atlan-memory`)", table.split("\n")[4])
 
 
 class EvalCasesTest(unittest.TestCase):

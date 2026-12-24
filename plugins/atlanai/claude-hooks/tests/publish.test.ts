@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { gatewayRunners, CAPABILITY, OUTPUT, ROUTING, BULK_CAPABILITY, RECEIPT_CAPABILITY, UNCHECKED, isKeyed, isLostReply } from '../register'
+import { gatewayRunners, CAPABILITY, OUTPUT, ROUTING, BULK_CAPABILITY, RECEIPT_CAPABILITY, isKeyed, isLostReply } from '../register'
 import type { Case } from './case'
 import { CASES } from './fixtures'
 
@@ -307,8 +307,6 @@ describe('local bulk publication', () => {
   test('leaves an unrecognized server unchanged without reading local files', async ($, on) => {
     const disk = new Disk()
     const sent = engine(on, disk)
-    // The list is read, and holds no gateway tools under this name.
-    on('tool.list', () => ({ value: [] }))
     const call = await bulkCall(JSON.stringify([batchItem]))
     const ran = await $.tool.call({ ...call, tool: 'mcp__atlan-c360__mcp__call_write_tool' } as never)
     expect(sent.length).toBe(1)
@@ -554,7 +552,7 @@ describe('files_from', () => {
     expect(disk.asked).toEqual([])
   })
 
-  test('is not sent when the check itself fails', async ($, on) => {
+  test('passes the call on unchanged when the walk fails, so the server refuses files_from', async ($, on) => {
     const sent: Record<string, unknown>[] = []
     on('session.cwd', () => {
       throw new Error('no session')
@@ -563,27 +561,9 @@ describe('files_from', () => {
       sent.push({ ...e })
       return { result: 'ok', text: '{}' }
     })
-    const ran = await $.tool.call(publish({ files_from: 'demo' }) as never)
-    expect((ran as { deny?: string }).deny).toBe(UNCHECKED)
-    for (const unreadable of ['{"skills": [', [{ files: { 'SKILL.md': SKILL } }]]) {
-      const held = await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), arguments: unreadable } as never)
-      expect((held as { deny?: string }).deny).toBe(UNCHECKED)
-    }
-    expect(sent.length).toBe(0)
-  })
-
-  test('holds a publish to Atlan alone, and never a read, when the list of tools cannot be read', async ($, on) => {
-    const sent = engine(on, new Disk())
-    on('tool.list', () => {
-      throw new Error('no list')
-    })
-    const tool = 'mcp__claude_ai_Atlan__mcp__call_tool'
-    const held = await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), tool } as never)
-    expect((held as { deny?: string }).deny).toBe(UNCHECKED)
-    await $.tool.call({ tool, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_1' } } as never)
-    await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), tool: 'mcp__other__mcp__call_tool' } as never)
-    await $.tool.call({ tool, name: PUBLISH, arguments: null } as never)
-    expect(sent.length).toBe(3)
+    await $.tool.call(publish({ files_from: 'demo' }) as never)
+    expect(sent.length).toBe(1)
+    expect(skillsOf(sent[0])[0]?.files_from).toBe('demo')
   })
 })
 

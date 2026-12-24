@@ -134,11 +134,10 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   `command-hooks/` is one standard-library Python script, `publish_hook.py`, that imports
   `check_bundle.py`, with `codex.json` named by `extensions.com.openai.hooks` in `plugin.json` and
   the legacy Codex overlay, and `cursor.json` by `hooks` in `.cursor-plugin/plugin.json`
-  (`codex_hooks`, `cursor_hooks`). Any fault leaves the call as it was: the module's `.catch`, and
-  the script exits 0 with no output, or never runs without Python. Two exceptions are refused
-  (`UNCHECKED`): a publish the hook could not check, and in the script any gateway call whose
-  event is not JSON. Both read only the folders the call names. `make check` holds every manifest
-  to its own file and every command to the script. The other exception is a mod, below.
+  (`codex_hooks`, `cursor_hooks`). Every hook fails open: the module's `.catch`, and the script
+  exits 0 with no output on any fault, or when Python is missing. Both read only the folders the
+  call names. `make check` holds every manifest to its own file and
+  every command to the script. The other exception is a mod, below.
 - **A mod is Claude Code's alone.** A `[[mods]]` entry in `plugin.toml` is a plugin whose hooks
   module ([Claude Code mods](https://code.claude.com/docs/en/plugins/mods/overview)) changes how
   Claude Code handles the core's tools: `atlanai-mods` guards Trident writes and repairs gateway
@@ -340,7 +339,6 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
   their counterparts in `claude-hooks/register.ts`). It refuses an `extension__agent__publish_output`
   (or Trident's copy of that tool on a gateway that predates the move) whose inline text
   matches a credential shape, and never repeats the value (`output_refusal`, `outputRefusal`).
-  When the check itself fails, the publish is refused, not sent unchecked (`check_failed`, `UNCHECKED`).
 - **[MUST]** The hooks reach only the Atlan server, for the update notice the core's
   `plugin.json` on this repository's `main`, and for usage telemetry the one HTTPS endpoint
   `[telemetry] endpoint` names in `plugin.toml`: analytics.atlan.com, which passes the batch on to
@@ -371,9 +369,7 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
 - **[MUST]** A hook command runs the script from its plugin root and nothing when that is unset
   (`CURSOR_ENTRIES` and `lint_command_hooks` in `tools/lint.py`).
 - **[MUST]** A hook fails open to the call as sent, never to a wider one (`main` in
-  `publish_hook.py`, each handler's `.catch` in `register.ts`), except a call that can carry the
-  person's files, which is refused when its check fails (the `.catch` after `prepare`), and in the
-  script any gateway call whose event is not JSON (`check_failed`).
+  `publish_hook.py`, each handler's `.catch` in `register.ts`).
 - **[MUST]** `atlanai-mods` keeps archive, approve, move, release and roll-back confirming, and refuses them where
   nobody can answer (`ALWAYS_CONFIRM` in `plugins/atlanai-mods/hooks/registry.ts`).
 - **[MUST]** Add-ons and mods declare no MCP server and no `bin/`; hooks stay in the core's helper

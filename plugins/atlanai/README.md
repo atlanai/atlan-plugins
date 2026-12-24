@@ -43,7 +43,7 @@ call in a session you can review.
 | `atlan-manage-artifacts` | Archive, move, deprecate, roll back or approve an artifact, showing what depends on it first, and see what waits for review |
 | `atlan-continue` | Pick up an artifact handed over from the Atlan dashboard |
 | `atlan-memory` | Recall and save what your AI agents know about how you work |
-| `atlan-troubleshoot` | Fix the Atlan connection, or a refused, failed or rate-limited call |
+| `atlan-troubleshoot` | Diagnose sign-in errors, refusals, conflicts, rate limits and failed uploads |
 | `atlan-content` | Upload, read and version files in Atlan Trident, including a skill's files |
 | `atlan-author-skills` | Publish a skill, or a new version of one |
 | `atlan-author-agents` | Register an agent or harness, or link a repository's agent and its skills |
