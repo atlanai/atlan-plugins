@@ -134,8 +134,9 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   `command-hooks/` is one standard-library Python script, `publish_hook.py`, that imports
   `check_bundle.py`, with `codex.json` named by `extensions.com.openai.hooks` in `plugin.json` and
   the legacy Codex overlay, and `cursor.json` by `hooks` in `.cursor-plugin/plugin.json`
-  (`codex_hooks`, `cursor_hooks`). Every hook fails open: the module's `.catch`, and the script
-  exits 0 with no output on any fault, or when Python is missing. Both read only the folders the
+  (`codex_hooks`, `cursor_hooks`). Any fault leaves the call as it was: the module's `.catch`, and
+  the script exits 0 with no output, or never runs without Python. The one exception is a publish the
+  hook could not check, which is refused (`UNCHECKED`). Both read only the folders the
   call names. `make check` holds every manifest to its own file and
   every command to the script. The other exception is a mod, below.
 - **A mod is Claude Code's alone.** A `[[mods]]` entry in `plugin.toml` is a plugin whose hooks
@@ -370,7 +371,8 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
 - **[MUST]** A hook command runs the script from its plugin root and nothing when that is unset
   (`CURSOR_ENTRIES` and `lint_command_hooks` in `tools/lint.py`).
 - **[MUST]** A hook fails open to the call as sent, never to a wider one (`main` in
-  `publish_hook.py`, each handler's `.catch` in `register.ts`).
+  `publish_hook.py`, each handler's `.catch` in `register.ts`), except a call that can carry the
+  person's files: when its check fails it is refused (`check_failed`, and the `.catch` after `prepare`).
 - **[MUST]** `atlanai-mods` keeps archive, approve, move, release and roll-back confirming, and refuses them where
   nobody can answer (`ALWAYS_CONFIRM` in `plugins/atlanai-mods/hooks/registry.ts`).
 - **[MUST]** Add-ons and mods declare no MCP server and no `bin/`; hooks stay in the core's helper

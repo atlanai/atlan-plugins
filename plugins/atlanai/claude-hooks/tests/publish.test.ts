@@ -565,8 +565,10 @@ describe('files_from', () => {
     })
     const ran = await $.tool.call(publish({ files_from: 'demo' }) as never)
     expect((ran as { deny?: string }).deny).toBe(UNCHECKED)
-    const unreadable = await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), arguments: '{"skills": [' } as never)
-    expect((unreadable as { deny?: string }).deny).toBe(UNCHECKED)
+    for (const unreadable of ['{"skills": [', [{ files: { 'SKILL.md': SKILL } }]]) {
+      const held = await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), arguments: unreadable } as never)
+      expect((held as { deny?: string }).deny).toBe(UNCHECKED)
+    }
     expect(sent.length).toBe(0)
   })
 

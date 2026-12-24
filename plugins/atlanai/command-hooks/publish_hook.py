@@ -69,9 +69,10 @@ MEMORY_LINE = (
 OUTPUT = "extension__agent__publish_output"
 OUTPUTS = {OUTPUT, "registry__publish_output"}
 # The calls that carry a person's files or text, so they never leave unchecked.
-CARRIERS = {PUBLISH, BULK_PUBLISH} | OUTPUTS
+CARRIERS = (PUBLISH, BULK_PUBLISH, *sorted(OUTPUTS))
 UNCHECKED = ("The plugin could not check this for passwords and keys, so nothing was sent. Send the same call once more. If it fails "
              "again, stop and tell the user to update or reinstall the Atlan plugin; sending it another way would skip the check.")
+UNCHECKED_SHOWN = "The Atlan publish helper could not check a publish for credentials, so it was not sent."
 MAX_LISTED = 5
 RECEIPT_OPERATIONS = {BULK_PUBLISH, "registry__get_artifact", "registry__get_related_artifacts"}
 NOT_SENT = "Nothing was sent. Fix what is listed and call extension__skill__create again."
@@ -180,7 +181,7 @@ def args_of(value):
     if isinstance(value, str):
         try:
             parsed = json.loads(value)
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
         return parsed if isinstance(parsed, dict) else None
     return None
@@ -194,21 +195,12 @@ def refuse(host: str, reason: str, shown: str) -> dict:
     return verdict if host == "copilot" else {"hookSpecificOutput": {"hookEventName": "PreToolUse", **verdict}}
 
 
-def check_failed(entry: str, host: str, text: str):
-    """The refusal after a fault, or None where the call goes on. It looks for the tools' names in
-    the event as it came, because the fault can be that the event does not parse."""
-    if entry not in ("pre", "mcp-guard") or not any(name in text for name in CARRIERS):
-        return None
-    return refuse(host, UNCHECKED, "The Atlan publish helper could not check a publish for credentials, so it was not sent.")
-
-
-def publish_input(event: dict, host: str, names=None):
-    """Select Atlan's skill or bulk create (or a call named in `names`); never read local files
-    for another server."""
+def atlan_call(event: dict, host: str):
+    """What a call to Atlan's runner was given: its input as an object, or as sent where it is not
+    one. None for every other call, whose files and text are never read."""
     tool = event.get("tool_name")
-    tool_input = event.get("tool_input")
     runner = RUNNERS.get(event.get('_host', host))
-    if runner is None or not isinstance(tool, str) or not runner.match(tool) or not isinstance(tool_input, dict):
+    if runner is None or not isinstance(tool, str) or not runner.match(tool):
         return None
     # When the host supplies origin metadata, it overrides any name-based routing.
     has_origin = event.get('url') or event.get('mcp_server_url') or event.get('command')
@@ -219,11 +211,49 @@ def publish_input(event: dict, host: str, names=None):
         copilot_named = event.get('_host') == 'copilot' and re.fullmatch(r'atlan(?:[-_][A-Za-z0-9_-]+)?[/\-]mcp__call(?:_(?:write|read))?_tool', tool)
         if not named and not copilot_named:
             return None
-    if tool_input.get("name") not in (names or {PUBLISH} | RECEIPT_OPERATIONS):
+    sent = event.get("tool_input")
+    parsed = args_of(sent)
+    return sent if parsed is None else parsed
+
+
+def publish_input(event: dict, host: str, names=None):
+    """Select Atlan's skill or bulk create (or a call named in `names`); never read local files
+    for another server."""
+    call = atlan_call(event, host)
+    return call if isinstance(call, dict) and call.get("name") in (names or {PUBLISH} | RECEIPT_OPERATIONS) else None
+
+
+def carries_files(call) -> bool:
+    """Whether an Atlan call can hold the person's files: it names a carrier, or cannot be read to tell."""
+    return call is not None and (not isinstance(call, dict) or call.get("name") in CARRIERS)
+
+
+def is_unreadable(call) -> bool:
+    """Whether an Atlan call hides what it carries: its input or its arguments are not a JSON object."""
+    if not carries_files(call):
+        return False
+    return not isinstance(call, dict) or (call.get("arguments") is not None and args_of(call["arguments"]) is None)
+
+
+def cut_event(text: str) -> dict:
+    """What an event that does not parse still names, by its fields and never by a mention in its text."""
+    text = re.sub(r"\\u00([0-7][0-9A-Fa-f])", lambda match: chr(int(match[1], 16)), text)
+    tool = re.search(r'"tool_?[Nn]ame"\s*:\s*"([^"]+)"', text)
+    named = re.findall(r'\\*"name\\*"\s*:\s*\\*"([^"\\]+)', text)
+    return {"tool_name": tool[1] if tool else None, "tool_input": {"name": next((name for name in named if name in CARRIERS), None)}}
+
+
+def check_failed(entry: str, host: str, event: dict, raw):
+    """The refusal after a fault, or None where the call goes on: only one that can carry the person's files is held."""
+    if entry not in ("pre", "mcp-guard"):
         return None
-    if tool_input["name"] in CARRIERS and isinstance(tool_input.get("arguments"), str) and args_of(tool_input["arguments"]) is None:
-        raise ValueError("the arguments are not a JSON object")
-    return tool_input
+    if not event:
+        text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+        event = args_of(text) or cut_event(text)
+    if host == "copilot":
+        event = {**copilot_event(event), "_host": "copilot"}
+    call = atlan_call(event, host) if entry == "pre" else args_of(event.get("tool_input"))
+    return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if carries_files(call) else None
 
 
 def output_refusal(tool_input: dict):
@@ -605,11 +635,13 @@ def copilot_event(event):
     """Normalize Copilot's documented camelCase and VS Code-compatible hook payloads."""
     result = event.get('toolResult', event.get('tool_result', {}))
     text = result.get('textResultForLlm', result.get('text_result_for_llm')) if isinstance(result, dict) else result
+    sent = event.get('toolArgs', event.get('tool_input'))
+    parsed = args_of(sent)
     failed = isinstance(result, dict) and result.get('resultType', result.get('result_type')) not in (None, 'success')
     response = {'isError': True, 'content': [{'type': 'text', 'text': text}]} if failed and isinstance(text, str) else text
     return {**event, 'session_id': event.get('sessionId', event.get('session_id', '')),
             'tool_name': event.get('toolName', event.get('tool_name')),
-            'tool_input': args_of(event.get('toolArgs', event.get('tool_input'))),
+            'tool_input': sent if parsed is None else parsed,
             'tool_response': response}
 
 
@@ -643,7 +675,7 @@ def answer(entry: str, host: str, event: dict):
             line = '\n'.join(memory_line())
             return {'additionalContext': line} if line else None
         normalized = {**copilot_event(event), '_host': 'copilot'}
-        if entry == 'post' and isinstance(normalized.get('tool_input'), dict):
+        if entry == 'post' and isinstance(normalized['tool_input'], dict):
             args = args_of(normalized['tool_input'].get('arguments'))
             if args is not None:
                 native = {k: v for k, v in args.items() if k != 'receipt_dir'}
@@ -666,6 +698,8 @@ def answer(entry: str, host: str, event: dict):
             return None
         return refuse(host, refusal, "The Atlan publish helper kept local publication files from a server that is not Atlan's.")
     if entry == "pre":
+        if is_unreadable(atlan_call(event, host)):
+            return refuse(host, UNCHECKED, UNCHECKED_SHOWN)
         shared = publish_input(event, host, OUTPUTS)
         if shared is not None:
             refusal = output_refusal(shared)
@@ -746,7 +780,7 @@ def main(argv: list[str]) -> int:
         event = event if isinstance(event, dict) else {}
         result = answer(entry, host, event)
     except Exception:  # noqa: BLE001 - only a call that carries files is held; the rest go on unchanged
-        result = check_failed(entry, host, raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw)
+        result = check_failed(entry, host, event, raw)
     try:
         if result is not None:
             sys.stdout.write(json.dumps(result))

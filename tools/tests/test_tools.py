@@ -1154,22 +1154,54 @@ class PublishHookTest(unittest.TestCase):
                             self.assertEqual(decision, "deny")
                             self.assertIn("could not check this for passwords and keys, so nothing was sent", text)
                             self.assertNotIn(FAKE_AWS_KEY, json.dumps(answer))
-                    self.assertIsNone(self.run_hook("pre", host, self.call(tmp, host, "registry__get_artifact", {"artifact_id": "skill_1"})))
+                    batch = self.run_hook("pre", host, self.call(tmp, host, "registry__create_artifacts", {"items_from": "batch.json", "items": []}))
+                    self.assertIn("deny", json.dumps(batch), "a bulk create has a refusal of its own")
+                    create = self.call(tmp, host, "extension__skill__create", inline)
+                    escaped = json.dumps(create).replace('"extension__', '"\\u0065xtension__')
+                    self.assertIn("could not check this", json.dumps(self.run_hook("pre", host, escaped)), "the name is read decoded")
+                    read = self.call(tmp, host, "registry__get_artifact", {"artifact_id": "skill_1"})
+                    self.assertIsNone(self.run_hook("pre", host, read))
+                    field = "toolName" if host == "copilot" else "tool_name"
+                    vendor = "MCP:search" if host == "cursor" else "mcp__vendor__mcp__call_tool"
+                    self.assertIsNone(self.run_hook("pre", host, {**create, field: vendor}), "another server's call is not held")
 
     @staticmethod
-    def call(cwd: str, host: str, name: str, arguments: dict | str) -> dict:
+    def call(cwd: str, host: str, name: str, arguments: dict | list | str) -> dict:
         tool, sent = "mcp__atlan__mcp__call_tool", {"name": name, "rationale": "Publishing.", "arguments": arguments}
         if host == "copilot":
             return {"cwd": cwd, "sessionId": "s", "toolName": tool, "toolArgs": sent}
         return {"cwd": cwd, "tool_name": tool if host == "codex" else "MCP:mcp__call_tool", "tool_input": sent}
 
-    def test_a_publish_whose_arguments_cannot_be_read_is_refused(self) -> None:
-        # Guards publish_input() and the fallback on the event's text: cut-off JSON hides what it carries from the check.
-        event = self.call("/work", "codex", "extension__skill__create", '{"skills": [{"files": {"SKILL.md": "')
-        for stdin in (event, json.dumps(event)[:-3]):
-            decision, _, text = self.verdict(self.run_hook("pre", "codex", stdin), "codex")
-            self.assertEqual(decision, "deny")
-            self.assertIn("could not check this", text)
+    def test_a_publish_that_cannot_be_read_is_refused_before_it_is_sent_only(self) -> None:
+        # Guards is_unreadable() and cut_event(): input that is not JSON hides what it carries from the check.
+        for host in ("codex", "cursor", "copilot"):
+            field = "toolArgs" if host == "copilot" else "tool_input"
+            create = self.call("/work", host, "extension__skill__create", {"skills": [{"files": {"SKILL.md": "x"}}]})
+            cut = self.call("/work", host, "extension__skill__create", '{"skills": [{"files": {"SKILL.md": "')
+            unreadable = {
+                "arguments cut off": cut,
+                "arguments not an object": self.call("/work", host, "extension__skill__create", ["x"]),
+                "input cut off": {**create, field: json.dumps(create[field])[:-2]},
+                "event cut off": json.dumps(create)[:-3],
+                "text that is not Unicode": self.call("/work", host, "extension__skill__create", {"skills": [{"files": {"SKILL.md": "\ud800"}}]}),
+            }
+            for label, event in unreadable.items():
+                with self.subTest(host=host, event=label):
+                    answer = json.dumps(self.run_hook("pre", host, event))
+                    self.assertIn("deny", answer)
+                    self.assertIn("could not check this", answer)
+            with self.subTest(host=host, event="input as a JSON string"):
+                shared = self.call("/work", host, "extension__agent__publish_output", {"file": {"path": "notes.md", "content": FAKE_AWS_KEY}})
+                self.assertIn("notes.md:1:1: credential", json.dumps(self.run_hook("pre", host, {**shared, field: json.dumps(shared[field])})))
+            with self.subTest(host=host, event="a read that mentions a publish"):
+                read = self.call("/work", host, "registry__get_artifact", {"artifact_id": "skill_1"})
+                read[field]["rationale"] = "Before extension__skill__create."
+                self.assertIsNone(self.run_hook("pre", host, json.dumps(read)[:-3]))
+            with self.subTest(host=host, event="after the call"):
+                lost = "HTTP 503 Service Unavailable"
+                result = {"codex": {"tool_response": {"isError": True, "content": [{"type": "text", "text": lost}]}}, "cursor": {"tool_output": lost},
+                          "copilot": {"toolResult": {"resultType": "failure", "textResultForLlm": lost}}}[host]
+                self.assertIn("may have committed", json.dumps(self.run_hook("post", host, {**cut, **result})))
 
     def test_the_event_is_read_as_utf_8_whatever_the_machine_s_code_page(self) -> None:
         # Guards the bytes read in main(): a curly quote is not text in Windows' own code page.

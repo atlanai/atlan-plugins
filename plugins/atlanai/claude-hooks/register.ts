@@ -457,7 +457,7 @@ async function prepare($: Dollar, tool: string, call: { name?: unknown; argument
   if (!PLUGIN_CALL_TOOL.test(tool) && (!ATLAN_ALIAS_CALL_TOOL.test(tool) || !gatewayRunners(await $.tool.list()).includes(tool))) return undefined
   const args = argsOf(call.arguments)
   if (!args) {
-    if (typeof call.arguments === 'string') throw new Error('the arguments are not a JSON object')
+    if (call.arguments !== undefined && call.arguments !== null) throw new Error('the arguments are not a JSON object')
     return undefined
   }
   if (isOutput(call.name)) {
