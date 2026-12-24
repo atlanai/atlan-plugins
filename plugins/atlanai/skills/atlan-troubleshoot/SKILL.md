@@ -16,7 +16,7 @@ step that fixes it, under 80 words, with no apology or tour of how the tools wor
 | Symptom | Cause and fix |
 |---|---|
 | No `atlan` tools at all | The server is not installed or not started. Follow `atlan-get-started/references/install-and-sign-in.md` for the user's tool. |
-| `401`, "authentication required", "needs login" | The user has not signed in, or the sign-in expired. They re-authenticate from their tool (`/mcp` in Claude Code, `codex mcp login atlan` in Codex, Tools & MCP in Cursor). Never ask for a token. |
+| `401`, "authentication required", "needs login" | Not signed in, or the sign-in expired. A tool of this server named `…authenticate` gives you a link for them; without one they use `/mcp` in Claude Code, `codex mcp login atlan` in Codex. Never ask for a token. |
 | The wrong account or organization | The sign-in decides both. "Switching account or organization" in `atlan-get-started/references/install-and-sign-in.md` has the step for the user's tool. |
 | Their notes, skills or apps did not load in a new chat | With `mcp__memory_read` listed, call it without a `path` and go on from its answer. Not listed: this connection has no Agent Brain. Every time in Codex or Copilot: the plugin's hooks are not trusted (`/hooks` in Codex). |
 | Signed in but no organization, or sign-in refused | The account has no Atlan organization to join. They need an invitation from their organization's Atlan admin, or support@atlan.com. |

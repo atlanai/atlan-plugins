@@ -33,19 +33,20 @@ cloud gets the same as one on your laptop.
 
 | Agent | Install | Sign in |
 |---|---|---|
-| [Claude Code](https://code.claude.com) | `claude plugin install atlanai --marketplace atlanai/atlan-plugins` | `claude mcp login plugin:atlanai:atlan`, or `/mcp` in a session |
+| [Claude Code](https://code.claude.com) | `claude plugin install atlanai --marketplace atlanai/atlan-plugins` | `claude mcp login plugin:atlanai:atlan` in a terminal, or ask for it in a chat, as below |
 | [OpenAI Codex](https://openai.com/codex/) | `codex plugin marketplace add atlanai/atlan-plugins`, then `codex plugin add atlanai@atlan` | `codex mcp login atlan`, then trust Atlan's hooks in `/hooks` |
 | [Claude](https://claude.ai) chat and Cowork | **Customize**, **Plugins**, **Add marketplace**: `atlanai/atlan-plugins`; add **Atlan Trident** | **Connect** on its **Connectors** tab |
-| [Cursor](https://cursor.com), now Grok Build | **Customize**, **From GitHub Repository**: `atlanai/atlan-plugins`; install **Atlan Trident** | Connect `atlan` there |
+| [Cursor](https://cursor.com), now Grok Build | **Customize**, **From GitHub Repository**: `https://github.com/atlanai/atlan-plugins`; install **Atlan Trident** | Connect `atlan` there |
 | Grok Build CLI | `grok plugin marketplace add atlanai/atlan-plugins`, then `grok plugin install atlanai` | `/mcps`, choose `atlan`, press `i` |
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot) | `copilot plugin marketplace add atlanai/atlan-plugins`, then `copilot plugin install atlanai@atlan` | `/mcp` in a session |
 | [VS Code with GitHub Copilot](https://code.visualstudio.com/docs/copilot/overview) | [Open the install link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Datlanai%252Fatlan-plugins%26plugin%3Datlanai) and confirm | When VS Code starts `atlan` |
-| [Antigravity](https://antigravity.google) | `agy plugin install https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | `/plugin`, `atlanai`, **Sign in** |
+| [Antigravity](https://antigravity.google) | `agy plugin install https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | On the first Atlan call, or `/plugin`, `atlanai`, **Sign in** |
 | Droid, Devin, OpenClaw, Hermes, Kiro, Cortex Code | One or two commands each, in the [install guide](plugins/atlanai/skills/atlan-get-started/references/install-and-sign-in.md) | In the guide |
 | Any other MCP client | Add the server `https://api.atlan.com/mcp` (Streamable HTTP with OAuth). Skills on their own: `npx skills add atlanai/atlan-plugins` | In the browser |
 
 Then open a new chat and type: *"Connect me to Atlan."* It answers with who is signed in and what
-is yours. In Claude Code, `/atlanai:get-started` does the same.
+is yours, and helps with the sign-in where one is missing: in Claude Code it hands you the link. There,
+`/atlanai:get-started` does the same.
 
 The [install guide](plugins/atlanai/skills/atlan-get-started/references/install-and-sign-in.md) also
 covers switching organization, updating, and a Claude Team or Enterprise plan, where an Owner first

@@ -6,6 +6,7 @@ The sign-in happens in their browser: never ask for a token, a password or a cod
 **When you run the sign-in command yourself,** it waits for the browser. Say which tool the page is
 for, keep the command running while they sign in, up to 10 minutes, and do one tool at a time. Then
 run that tool's own list command: it, not the install message, says whether the sign-in worked.
+Claude Code is the exception: its sign-in command refuses to run without a terminal of its own.
 
 ## Before anything: an Atlan account
 
@@ -20,18 +21,24 @@ support@atlan.com. The web dashboard is https://app.atlan.com.
 One install per tool brings everything: the server, the skills and, where the tool runs them, the
 hooks that bring the person's Agent Brain into each new chat.
 
-**Claude Code** (terminal and IDE extensions)
+**Claude Code** (terminal, desktop app and IDE extensions)
+
+The person, in their own terminal:
 
 ```
 claude plugin install atlanai --marketplace atlanai/atlan-plugins
 claude mcp login plugin:atlanai:atlan
-claude mcp list
 ```
 
-Inside a running session, type the first as `/plugin install atlanai --marketplace atlanai/atlan-plugins`,
-then `/reload-plugins`, then `/mcp`: pick `plugin:atlanai:atlan` and choose **Authenticate**. Claude
-Code before 2.1.275 needs the two-step form, `/plugin marketplace add atlanai/atlan-plugins` then
-`/plugin install atlanai@atlan`, and one without `claude mcp login` signs in from `/mcp`.
+You, in a Claude Code session: run only the first line, ask whether they are ready to sign in, and end
+your turn, which is when an open session loads a new plugin. Then call
+`mcp__plugin_atlanai_atlan__authenticate` and give them its link. The tools arrive by themselves once
+they approve. No such tool: ask them to type `/reload-plugins`, or to sign in from `/mcp`,
+`plugin:atlanai:atlan`, **Authenticate**. `claude mcp list` shows the state.
+
+They can also type the install in the session, as
+`/plugin install atlanai --marketplace atlanai/atlan-plugins`. Claude Code before 2.1.275 needs the
+two-step form, `/plugin marketplace add atlanai/atlan-plugins` then `/plugin install atlanai@atlan`.
 
 **OpenAI Codex** (CLI and app)
 
@@ -80,8 +87,8 @@ VS Code asks, and sign in in the browser.
 
 **Cursor, now called Grok Build** (the app)
 
-Open **Customize**, choose **From GitHub Repository**, enter `atlanai/atlan-plugins` and install
-**Atlan Trident**. Then connect its `atlan` server there to start the browser sign-in. On a team plan
+Open **Customize**, choose **From GitHub Repository**, enter `https://github.com/atlanai/atlan-plugins`
+and install **Atlan Trident**. Then connect its `atlan` server there to start the browser sign-in. On a team plan
 an admin can add the repository as a team marketplace for everyone. The **Atlan** in its own
 Marketplace is the data catalog, a different product.
 
@@ -102,8 +109,8 @@ server; `grok mcp list` does not.
 agy plugin install https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai
 ```
 
-Then type `/plugin`, open `atlanai` and choose **Sign in**. An `atlan` server added by hand would stay
-as a second one: `agy mcp remove atlan` first.
+The first Atlan call in a new chat opens the sign-in; or type `/plugin`, open `atlanai` and choose
+**Sign in**. An `atlan` server added by hand would stay as a second one: `agy mcp remove atlan` first.
 
 **More tools that take the plugin**
 
@@ -111,7 +118,7 @@ as a second one: `agy mcp remove atlan` first.
 |---|---|---|
 | Droid | `droid plugin marketplace add atlanai/atlan-plugins`, then `droid plugin install atlanai@atlan-plugins --scope user` | `droid mcp auth` |
 | Devin | `devin plugins install atlanai/atlan-plugins#plugins/atlanai`, for its cloud sessions and desktop app too | `devin mcp login atlan`; in the cloud, Customize, MCPs |
-| OpenClaw | `openclaw plugins install atlanai --marketplace atlanai/atlan-plugins`, then `openclaw mcp set atlan '{"url":"https://api.atlan.com/mcp","transport":"streamable-http","auth":"oauth"}'` | `openclaw mcp login atlan` |
+| OpenClaw | `openclaw plugins install atlanai --marketplace atlanai/atlan-plugins`, then `openclaw mcp add atlan --url https://api.atlan.com/mcp --transport streamable-http --auth oauth --no-probe` | `openclaw mcp login atlan` |
 | Hermes | `hermes plugins install atlanai/atlan-plugins/plugins/atlanai --enable` | `hermes mcp add atlan --url https://api.atlan.com/mcp --auth oauth` |
 | Kiro | Powers, **Add Custom Power**, **Import power from a repository URL**: `https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | When Kiro asks |
 | Cortex Code Desktop | `/github-plugin-installer https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | Customize, MCP, **Connect** on `atlan` |
@@ -174,6 +181,7 @@ plugin is added later.
 | Codex | `codex mcp add atlan --url https://api.atlan.com/mcp`, then `codex mcp login atlan` |
 | OpenCode | `opencode mcp add atlan --global --url https://api.atlan.com/mcp` (version 1 has no `--global`), then `opencode mcp auth atlan` |
 | Gemini CLI | `gemini mcp add --transport http --scope user atlan https://api.atlan.com/mcp`, then `/mcp auth atlan` |
+| Pi | `pi mcp add atlan --url https://api.atlan.com/mcp`, then `pi mcp login atlan` |
 | Any other | A remote server at `https://api.atlan.com/mcp` with a browser (OAuth) sign-in and no key |
 
 Append `?tools=full` to the URL to list every tool directly instead of the search-mode

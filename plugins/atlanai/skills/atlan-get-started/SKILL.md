@@ -25,15 +25,15 @@ ends (`…mcp__call_tool`).
   data-catalog plugin named `atlan` (`https://mcp.atlan.com/mcp`), a different product that can
   stay installed. This plugin's tools carry `atlanai`; if they are missing, treat it as the next
   case.
-- **No `atlan` tools at all**, or a sign-in error: the server is not connected or not signed
-  in. Give the user the one step for their tool, then stop until they say they have signed in.
-  Take it from below or `references/install-and-sign-in.md`, never from the web or another
-  vendor's documentation, and never ask for a token.
+- **No `atlan` tools at all**, or a sign-in error: it is not connected or not signed in.
+  A tool of its own named `…authenticate`, listed or found by tool search, starts the sign-in:
+  call it and give the user its link. Without one, give the one step for their tool, from below or
+  `references/install-and-sign-in.md`, never from the web. Then stop until they say they
+  signed in. Never ask for a token.
   - Claude chat or Cowork: the Atlan plugin's **Connectors** tab, **Connect**. On a Team or
     Enterprise plan an Owner may have to add it first; the reference has the note for them.
   - Claude Code: `/mcp`, choose `plugin:atlanai:atlan`, then **Authenticate**.
   - Codex: `codex mcp login atlan` in a terminal, or `/mcp login atlan` in the Codex CLI.
-  - Cursor, VS Code and the rest: the reference has each one.
 
   Reply in three lines at most: the state, the step, and "say done and I will show what is
   there". When the user says done, look for the tools again and go on to the check below. Still
