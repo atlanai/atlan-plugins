@@ -53,7 +53,7 @@ and trusts the Atlan ones; nobody can do that for them.
 
 One install covers chat, Cowork and Claude Code on the same account. In Claude, open
 **Customize**, then **Plugins**, **Add**, **Add marketplace**; enter `atlanai/atlan-plugins` and add
-**Atlan**. Adding the plugin does not sign anyone in: open the Atlan plugin's **Connectors** tab
+**Atlan Trident**. Adding the plugin does not sign anyone in: open its **Connectors** tab
 and click **Connect**, which opens Atlan's sign-in page.
 
 On a Team or Enterprise plan, an Owner adds connectors for the organization, so **Connect** may
@@ -72,17 +72,49 @@ copilot plugin install atlanai@atlan
 
 Then sign in from `/mcp` in a Copilot session.
 
-**VS Code with GitHub Copilot, and other Agent Plugins hosts**
+**VS Code with GitHub Copilot**
 
-Add `atlanai/atlan-plugins` to the `chat.plugins.marketplaces` setting, then install **Atlan**
-from the Chat Plugins section of the Extensions view. Start the `atlan` MCP server when
-prompted and sign in in the browser.
+Open `vscode://chat-plugin/install?source=atlanai%2Fatlan-plugins&plugin=atlanai` and confirm, or run
+**Chat: Install Plugin from Source** and enter `atlanai/atlan-plugins`. Start the `atlan` server when
+VS Code asks, and sign in in the browser.
 
-**Cursor**
+**Cursor, now called Grok Build** (the app)
 
-Install **Atlan** from the Cursor Marketplace, or have a team admin import
-`atlanai/atlan-plugins` as a team marketplace. Then open Cursor Settings, **Tools & MCP**, and
-connect the `atlan` server to start the browser sign-in.
+Open **Customize**, choose **From GitHub Repository**, enter `atlanai/atlan-plugins` and install
+**Atlan Trident**. Then connect its `atlan` server there to start the browser sign-in. On a team plan
+an admin can add the repository as a team marketplace for everyone. The **Atlan** in its own
+Marketplace is the data catalog, a different product.
+
+**Grok Build CLI**
+
+```
+grok plugin marketplace add atlanai/atlan-plugins
+grok plugin install atlanai
+```
+
+It asks to confirm the plugin; `--trust` answers that when you run it for someone who asked for it.
+Then in Grok type `/mcps`, choose `atlan` and press `i` to sign in. `grok inspect` shows a plugin's
+server; `grok mcp list` does not.
+
+**Antigravity**
+
+```
+agy plugin install https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai
+```
+
+Then type `/plugin`, open `atlanai` and choose **Sign in**. An `atlan` server added by hand would stay
+as a second one: `agy mcp remove atlan` first.
+
+**More tools that take the plugin**
+
+| Tool | Install | Sign in |
+|---|---|---|
+| Droid | `droid plugin marketplace add atlanai/atlan-plugins`, then `droid plugin install atlanai@atlan-plugins --scope user` | `droid mcp auth` |
+| Devin | `devin plugins install atlanai/atlan-plugins#plugins/atlanai`, for its cloud sessions and desktop app too | `devin mcp login atlan`; in the cloud, Customize, MCPs |
+| OpenClaw | `openclaw plugins install atlanai --marketplace atlanai/atlan-plugins`, then `openclaw mcp set atlan '{"url":"https://api.atlan.com/mcp","transport":"streamable-http","auth":"oauth"}'` | `openclaw mcp login atlan` |
+| Hermes | `hermes plugins install atlanai/atlan-plugins/plugins/atlanai --enable` | `hermes mcp add atlan --url https://api.atlan.com/mcp --auth oauth` |
+| Kiro | Powers, **Add Custom Power**, **Import power from a repository URL**: `https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | When Kiro asks |
+| Cortex Code Desktop | `/github-plugin-installer https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | Customize, MCP, **Connect** on `atlan` |
 
 **Any other tool**
 
@@ -131,16 +163,18 @@ above again. Signing in again is not needed.
 
 ## The MCP server on its own
 
-The server does the work, and the skills teach the tool to use it. Any MCP client that speaks
-Streamable HTTP with OAuth can use it:
+The server does the work, and the plugin's skills teach the tool to use it. Any MCP client that speaks
+Streamable HTTP with OAuth can use it. Name it `atlan`: most tools then keep one server when the
+plugin is added later.
 
 | Client | Configuration |
 |---|---|
-| Claude Code | `claude mcp add --transport http atlan https://api.atlan.com/mcp` |
+| Claude Code | `claude mcp add --transport http --scope user atlan https://api.atlan.com/mcp` |
 | Claude desktop and claude.ai | Settings, Connectors, add a custom connector with URL `https://api.atlan.com/mcp` |
-| Codex | In `~/.codex/config.toml`: `[mcp_servers.atlan]` then `url = "https://api.atlan.com/mcp"`; then `codex mcp login atlan` |
-| Cursor | In `~/.cursor/mcp.json`: `{ "mcpServers": { "atlan": { "url": "https://api.atlan.com/mcp" } } }` |
-| VS Code | In `.vscode/mcp.json`: `{ "servers": { "atlan": { "type": "http", "url": "https://api.atlan.com/mcp" } } }` |
+| Codex | `codex mcp add atlan --url https://api.atlan.com/mcp`, then `codex mcp login atlan` |
+| OpenCode | `opencode mcp add atlan --global --url https://api.atlan.com/mcp` (version 1 has no `--global`), then `opencode mcp auth atlan` |
+| Gemini CLI | `gemini mcp add --transport http --scope user atlan https://api.atlan.com/mcp`, then `/mcp auth atlan` |
+| Any other | A remote server at `https://api.atlan.com/mcp` with a browser (OAuth) sign-in and no key |
 
 Append `?tools=full` to the URL to list every tool directly instead of the search-mode
 helpers (see `full-mode.md`). Atlan's own setup guide is
@@ -151,12 +185,12 @@ https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client, with pages for
 ## Listed twice, or another Atlan plugin
 
 - **The `atlan` server added by hand** (`claude mcp add … atlan https://api.atlan.com/mcp`)
-  duplicates this plugin's server. Remove it once the plugin is installed.
+  can duplicate this plugin's server, with a sign-in of its own. Remove it once the plugin is installed.
 - **A second `atlanai` from `https://api.atlan.com/public/marketplace.git`.** That marketplace is
   closed, so its copy gets no updates. Remove that copy and the marketplace, and keep this one.
 - **Plugins named after a workspace** come from `aireg`, Atlan's CLI, which keeps copies of that
   workspace's skills on this computer. They are not duplicates of this plugin.
-- **The `atlan` plugin in Anthropic's directory** (atlanhq/agent-toolkit) is Atlan's data
-  catalog, a different product on a different server (`https://mcp.atlan.com/mcp`). It can stay
-  installed beside `atlanai`: the different names keep their tools and skills apart. Its
-  `/plugin install atlan` is not this plugin.
+- **The `atlan` plugin in Anthropic's directory, and the Atlan in Cursor's Marketplace**
+  (atlanhq/agent-toolkit), are Atlan's data catalog, a different product on a different server
+  (`https://mcp.atlan.com/mcp`). It can stay installed beside `atlanai`: the different names keep
+  their tools and skills apart. `/plugin install atlan` is not this plugin.

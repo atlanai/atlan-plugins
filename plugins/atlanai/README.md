@@ -1,32 +1,42 @@
 # Atlan Trident
 
-Connects your coding agent to Atlan Trident: your organization's skills, agents,
-knowledge, MCP servers and agent runs. It adds Atlan's MCP server, with one OAuth sign-in, and
-skills that teach the agent to find what the organization already has, use it in the current
-project, and publish new work back. Atlan's documentation is at
+Gives your AI agent your Agent Brain in Atlan Trident, the notes, skills and apps that are yours,
+and your organization's skills, agents, knowledge, MCP servers and agent runs. It adds Atlan's MCP
+server, with one browser sign-in, what an agent needs to know when a chat starts, and skills that
+teach it to use what is there and publish new work back. Atlan's documentation is at
 [platform.atlan.com](https://platform.atlan.com/).
 
 ## Install
 
-```
-npx plugins add atlanai/atlan-plugins
-```
-
-That installs it into every coding agent on this machine. For Claude Code alone:
+In Claude Code:
 
 ```
 claude plugin install atlanai --marketplace atlanai/atlan-plugins
+claude mcp login plugin:atlanai:atlan
 ```
 
-Then run `/mcp`, pick `plugin:atlanai:atlan` and choose **Authenticate**. For Claude chat, Codex,
-Cursor, VS Code and Cortex Code, see the [repository README](https://github.com/atlanai/atlan-plugins#install).
+For every other agent, see the [repository README](https://github.com/atlanai/atlan-plugins#install).
 
 The first thing to type: *"Connect me to Atlan."*
 
+## What an agent gets when a chat starts
+
+| Agent | How | What |
+|---|---|---|
+| Claude Code | A hooks module | The live index of the person's notes, skills and apps |
+| Codex, GitHub Copilot CLI | A command hook, once the person trusts it | One fixed text: what the Agent Brain is and which tools read it |
+| Cowork, Claude chats that run hooks, Droid | An `echo` in `claude-hooks/hooks.json` | The same text |
+| Cursor, Antigravity, Devin | `rules/atlan-agent-brain.md` | The same text |
+| Any other | Nothing | The tools and the skills; `atlan-memory` has a paragraph to paste into a chat app |
+
+The text is written once, in the repository's `plugin.toml`. It states facts, holds nothing about the
+person and says that none of it applies where the server lists no memory tool.
+
 ## MCP server
 
-`atlan`, at `https://api.atlan.com/mcp` (Streamable HTTP, OAuth). This is Atlan's MCP gateway in
-search mode. A few helpers (`mcp__search_tools`, `mcp__describe_tools`, the runners
+`atlan`, at `https://api.atlan.com/mcp` (Streamable HTTP, OAuth). `mcp__memory_read`,
+`mcp__memory_search` and `mcp__memory_write` hold the person's Agent Brain, where their organization
+has it. The rest is Atlan's MCP gateway in search mode. A few helpers (`mcp__search_tools`, `mcp__describe_tools`, the runners
 `mcp__call_read_tool`, `mcp__call_write_tool` and `mcp__call_tool`, and the batch runner
 `mcp__call_read_tools`) reach Atlan Trident's own tools, every Atlan app's tools, and every MCP
 server your organization registered. Atlan checks the permissions on each call and records each
@@ -38,7 +48,7 @@ call in a session you can review.
 |---|---|
 | `atlan-get-started` | Check the connection, learn how calls work, and find the right skill |
 | `atlan-find-artifacts` | Search skills, agents, knowledge, MCP servers, files and outputs |
-| `atlan-use-skill` | Run an Atlan Trident skill now, or install it in this project |
+| `atlan-use-skill` | Run a skill from your Agent Brain or your organization now, or install it in this project |
 | `atlan-use-mcp-servers` | Call Slack, Linear or any other server registered in Atlan, or register a new one |
 | `atlan-manage-artifacts` | Archive, move, deprecate, roll back or approve an artifact, showing what depends on it first, and see what waits for review |
 | `atlan-continue` | Pick up an artifact handed over from the Atlan dashboard |
@@ -50,9 +60,6 @@ call in a session you can review.
 | `atlan-author-knowledge` | Create, read or edit a knowledge bundle |
 | `atlan-connect-repo` | Register a repository, or publish its skills and agents to Atlan from GitHub CI |
 | `atlan-share` | Share, save or record a deliverable as an Atlan output, and post the hand-off to Slack |
-
-The five from `atlan-content` to `atlan-connect-repo`, and `atlan-share`'s recording of a run's
-output, began as Atlan Trident's own apps' recipes, and the gateway also serves them as MCP resources.
 
 ## Commands
 
@@ -66,13 +73,13 @@ conversation with `atlan-troubleshoot`, shows it, and leaves sending it to you. 
 
 ## Alongside other Atlan plugins
 
-- Atlan Trident's own marketplace, `https://api.atlan.com/public/marketplace.git`, serves this
-  same plugin under the same name, with the same `atlan` server. A machine that added it by
-  hand, or kept it from an older Atlan desktop app, lists the skills twice: keep one of the two.
-  The desktop app itself installs no plugin; its `aireg` CLI installs each workspace as its own
-  plugin, named after the workspace.
-- The `atlan` plugin in Anthropic's directory (atlanhq/agent-toolkit) is Atlan's data catalog,
-  on a different server. It can stay installed beside this one.
+- `https://api.atlan.com/public/marketplace.git` served this same plugin until December 2026 and is
+  closed. A machine that still has that copy lists the skills twice: remove that one.
+- Plugins named after a workspace come from `aireg`, Atlan's CLI, which keeps copies of that
+  workspace's skills on a computer. Nothing here needs it.
+- The `atlan` plugin in Anthropic's directory and the Atlan in Cursor's Marketplace
+  (atlanhq/agent-toolkit) are Atlan's data catalog, on a different server. It can stay installed
+  beside this one.
 
 ## Privacy
 
@@ -85,7 +92,8 @@ shared output whose text matches a credential shape, naming the line and never t
 `atlan-personal` need no plugin setting. In Claude Code, capability notes follow the available
 gateway tool inventory; command hosts report installation without promising input rewriting
 or complete result access. Copilot discovers its adapter in `com.github.copilot/hooks/`.
-Other tools run no code from it.
+In Cowork, Droid and Claude chats that run hooks, the plugin's one command is an `echo` of a fixed
+text when a chat starts. Other tools run no code from it.
 
 The same helper loads metrics and saved-query create batches with `items_from`, when the
 Analytics plugin prepares them from a checked publication plan. It reads one digest-bound
@@ -99,7 +107,7 @@ items list refuses the call before writing. Revisions and release checks remain 
 | Codex | Command hooks recognize Atlan aliases and use the shared receipt writer. Codex applies a rewritten input only with `allow`, so a rewritten publish may run without its approval prompt; the publishing skills show the plan and ask first. |
 | Cursor desktop | Command hooks use the server URL when provided and retain the existing MCP guard. A hook's `allow` does not override Cursor's MCP approval. |
 | GitHub Copilot CLI | Plugin hooks normalize native payloads, rewrite inputs without granting permission and record results. |
-| Claude on the web, desktop or mobile, and cloud Cowork sessions | No plugin hook runs, so the server refuses `files_from` and the skills send files inline. No local guard checks a write either: each publishing skill shows its plan and asks first, and `atlan-share` holds back a credential-shaped line before sharing. The mods plugin does not run there. |
+| Claude on the web, desktop or mobile, and cloud Cowork sessions | The publish helper does not run, so the server refuses `files_from` and the skills send files inline. No local guard checks a write either: each publishing skill shows its plan and asks first, and `atlan-share` holds back a credential-shaped line before sharing. The mods plugin does not run there. |
 | Other or restricted hosts | Try one guarded batch, then use native MCP arguments if local fields are explicitly refused. |
 
 A host must support input rewriting and expose complete tool results for automatic receipts.
@@ -124,13 +132,14 @@ The same hook adds three notes for the agent:
   request), and when a later version is released, the agent tells you once how to update.
   `ATLAN_PLUGIN_UPDATE_CHECK=0` turns it off, as does `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
   in Claude Code.
-- **Your saved notes.** Once you turn on Atlan memory, your agents share the notes you save. In
-  Claude Code the plugin asks Atlan for the list of them, with the names of your skills and apps and
-  your Brain's instructions, when a conversation starts, and again after it is compacted or cleared,
-  over your own Atlan sign-in. It asks whether or not memory is on, because only Atlan knows. It
-  sends the project's repository address, without any user name or token in it, or the folder's name
-  when there is no repository. In Codex, Cursor and Copilot it reads and sends nothing: one fixed
-  text tells the agent the notes exist and when to use them. `ATLAN_PLUGIN_MEMORY=0` turns both off.
+- **Your Agent Brain.** In Claude Code the plugin asks Atlan for the index of your notes, skills and
+  apps, with your Brain's instructions, when a conversation starts, and again after it is compacted
+  or cleared, over your own Atlan sign-in. It asks whether or not you keep notes, because only Atlan
+  knows. It sends the project's repository address, without any user name or token in it, or the
+  folder's name when there is no repository. Everywhere else it reads and sends nothing: one fixed
+  text says what the Agent Brain is and which tools read it. `ATLAN_PLUGIN_MEMORY=0` turns off the
+  read, and the text in Codex and Copilot. Cursor, Antigravity and Devin load the text as a rule and
+  Claude's `echo` has no switch: turn the plugin off there to be rid of it.
 - **Feedback offer** (Claude Code). After an Atlan call fails in a way a retry or sign-in will
   not fix, or after one in fifty turns that used Atlan, the agent may offer once to draft
   feedback. You see the draft and send it yourself from your mail app, to ask@atlan.com;

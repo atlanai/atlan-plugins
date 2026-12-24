@@ -566,8 +566,7 @@ class GatewayToolNamesTest(unittest.TestCase):
     TIERS = {0: "read", 1: "write", 2: "destructive"}
 
     def test_every_quoted_registry_tool_is_one_the_gateway_serves(self):
-        # The gateway holds the same check on its vendored copy, but only after its pin moves:
-        # a renamed or invented tool is caught here, in the pull request that writes it.
+        # A renamed or invented tool is caught here, in the pull request that writes it.
         known = set(self.TOOLS["registry_tools"])
         self.assertLessEqual(set(self.TOOLS["core_registry_reads"]), known)
         unknown = {

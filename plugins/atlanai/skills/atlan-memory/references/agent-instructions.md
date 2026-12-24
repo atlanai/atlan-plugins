@@ -10,22 +10,23 @@ I keep notes in Atlan that all my AI assistants share: how I like things done, p
 
 ## Chat apps: a required step
 
-Nothing else makes a chat app look by itself. Show the paragraph in a code block with the one place
-it goes, and the person pastes it. Never change their settings for them.
+Nothing else makes a chat app without the plugin look by itself. Show the paragraph in a code block
+with the one place it goes, and the person pastes it. Never change their settings for them.
 
 | App | Where it goes |
 |---|---|
 | ChatGPT | Settings, Personalization, Custom instructions |
-| Claude chat and Cowork | Settings, "Instructions for Claude" |
+| Claude chat, where the plugin's start line does not run | Settings, "Instructions for Claude" |
 | Gemini | Settings, "Instructions for Gemini" |
 | A Dot or a Grok Bot | Send it as a message, and ask it to keep this as a lasting instruction |
 
 Then the check, last: "In a new chat, ask: How do I like things done?" A right answer names a saved
 note, or says nothing is saved yet. Anything else means the paragraph is not in place.
 
-## Codex, Cursor and Copilot: trust the hooks
+## With the plugin: nothing to paste
 
-The plugin's session-start hook does this there, once the person trusts it. In Codex they type
+Claude Code, Cowork, Cursor, Antigravity, Devin and Droid start each chat with it by themselves.
+Codex and Copilot do once the person trusts the plugin's hooks: in Codex they type
 `/hooks` and trust the Atlan ones; Codex asks again after an update that changes them. Never trust a
 hook for them, and never add the paragraph to their global instructions file.
 

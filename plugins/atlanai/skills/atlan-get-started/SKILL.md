@@ -121,11 +121,11 @@ its own (`references/install-and-sign-in.md`).
 
 ## 4. The Agent Brain in every new chat
 
-Claude Code loads it by itself. Codex, Cursor and GitHub Copilot do their part once the person
-trusts this plugin's hooks, and a chat app needs one pasted paragraph:
+Where the plugin is installed, most tools start each chat with it. Codex and GitHub Copilot do once
+the person trusts this plugin's hooks, and a chat app without the plugin needs one pasted paragraph:
 `atlan-memory/references/agent-instructions.md` has each step. After a first connection in one of
 those, end the reply with that step instead of the last line above, unless a line about their Agent
-Brain opened this conversation (the hook works) or `mcp__memory_read` is not listed. Never add
+Brain opened this conversation (it works) or `mcp__memory_read` is not listed. Never add
 anything to their instruction files for this.
 
 ## Rules that always hold

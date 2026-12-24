@@ -84,9 +84,10 @@ name the note. When it is wrong rather than unwanted, save the right one with `r
 
 ## In every chat
 
-Asked to do this by itself in every chat, or an agent that never looks: Codex, Cursor and Copilot do
-it once the person trusts the plugin's hooks (`/hooks` in Codex). A chat app needs a paragraph the
-person pastes. `references/agent-instructions.md` has both, and what to do where no hook is listed.
+Asked to do this by itself in every chat, or an agent that never looks: the plugin starts each chat
+with it, in Codex and Copilot once the person trusts its hooks (`/hooks` in Codex). A chat app without
+the plugin needs a paragraph the person pastes. `references/agent-instructions.md` has both, and what
+to do where no hook is listed.
 
 Before sending: the result first, one next step at most, under 80 words unless they asked for more,
 and nothing about this skill or the calls you made.

@@ -65,9 +65,8 @@ NOT_SKILLS = {
     "atlan-plugins",  # this repository's marketplace name
     "analytics-agent",  # the Analytics add-on's plugin name, not a skill
 }
-# This repository is public and production's: another environment's hosts and plugin names are
-# written on top by that environment's gateway when it serves the pinned plugin (AGENTS.md,
-# Environments), so none of them appears in a tracked file. Examples use `dev.example`.
+# This repository is public and production's, so no tracked file names another environment's hosts or
+# plugin names (AGENTS.md, Environments). Examples use `dev.example`.
 NON_PRODUCTION = re.compile(r"\batlan\.(?:dev|engineering)\b|\batlanai?-dev\b")
 # A value that opens like a placeholder, a lookup or a stand-in is not a secret: `<…>`, `${…}`,
 # `{{…}}`, `$VAR`, `***`, `%s`, or a word such as `example` or `changeme`.
@@ -237,7 +236,7 @@ CLAUDE_MANIFEST_KEYS = frozenset({
     "displayName", "dependencies", "mcpServers", "userConfig", "hooks",
 })
 # The core's hooks module, named only from its Claude manifest: Codex and Cursor read hooks/ by
-# default, and only Claude Code runs a module (AGENTS.md, "Portable, except one hooks module").
+# default, and only Claude Code runs a module (AGENTS.md, "Portable, except the hooks").
 CORE_HOOKS = "./claude-hooks/hooks.json"
 # The one hook beside that module, for the Claude surfaces that run no module: a fixed line, with nothing a shell acts on.
 START_ECHO = re.compile(r'echo "[^`$"\\!%\n]+"')

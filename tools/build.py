@@ -22,9 +22,8 @@ because a plugin cannot point outside its own folder.
 Cortex Code (CoCo) gets its own manifest, `.cortex-plugin/plugin.json`, which it reads before the
 Claude one: it names the core's `.mcp.json` server and no hooks, since CoCo runs neither hooks form.
 
-Every file here names production (`https://api.atlan.com`, `https://app.atlan.com`). Another
-environment is served by that environment's gateway, which vendors the core at a pinned commit and
-writes its own name, server URL and hosts on top; nothing here is built per environment.
+Every file here names production (`https://api.atlan.com`, `https://app.atlan.com`); nothing is
+built per environment.
 
 `--codex-directory` writes the core as the package OpenAI's plugin directory accepts: the portable
 manifest, `mcp.json`, the skills and the assets, with no hooks, since the directory refuses a plugin
