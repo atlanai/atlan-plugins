@@ -1287,6 +1287,8 @@ class AgentInstructionsTest(unittest.TestCase):
         for name in ("AGENTS.md", "AGENTS.override.md", "copilot-instructions.md", "atlanai:memory:start"):
             self.assertNotIn(name, text)
         self.assertIn("`/hooks`", text)
+        # The directory build takes the hooks out and keeps the skills.
+        self.assertIn("No Atlan hook listed", text)
 
     def test_the_skills_say_how_to_check_the_agent_brain_and_stop_sharing(self) -> None:
         # Guards the aireg lines: without them an agent took the plugin for the Agent Brain, and found no way to turn sharing off.
@@ -1295,6 +1297,7 @@ class AgentInstructionsTest(unittest.TestCase):
         for text in (memory, guide):
             self.assertIn("`aireg brain status`", text)
         self.assertIn("`aireg brain memory on` or `off`", memory)
+        self.assertIn("removes Memory from their Agent Brain", memory, "off is for one computer, and connected agents go on")
 
     def test_a_search_skill_sends_personal_questions_to_memory(self) -> None:
         # Guards atlan-find-artifacts: Codex shows the model skill names alone, so the skill's own table has to say it too.

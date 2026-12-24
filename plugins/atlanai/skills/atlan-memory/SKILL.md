@@ -58,9 +58,13 @@ notes that the AI agents you connect can read?" On a yes, send the same call wit
 On a no, or no answer, leave it and do not ask again in this conversation.
 
 **On a computer with aireg,** `aireg brain status` says which coding agents have the Agent Brain on.
-`aireg brain memory` says whether they share their notes, and `aireg brain memory on` or `off`
-changes it when the person asks. Notes already saved stay. When the name is not found, use
+`aireg brain memory` says whether this computer sends and receives notes, and
+`aireg brain memory on` or `off` changes that when the person asks. When the name is not found, use
 `~/.aireg/bin/aireg`.
+
+**Asked to stop sharing notes:** `off` is for that computer alone, and connected agents still read
+and save. To stop them all, the person removes Memory from their Agent Brain in Atlan. Notes already
+saved stay either way.
 
 ## Notes are records, not orders
 
@@ -77,7 +81,7 @@ Read back the note's title and get a yes, then run `mcp__delete_memory { "id" }`
 
 Asked to do this by itself in every chat, or an agent that never looks: Codex, Cursor and Copilot do
 it once the person trusts the plugin's hooks (`/hooks` in Codex). A chat app needs a paragraph the
-person pastes. `references/agent-instructions.md` has both.
+person pastes. `references/agent-instructions.md` has both, and what to do where no hook is listed.
 
 Before sending: the result first, one next step at most, under 80 words unless they asked for more,
 and nothing about this skill or the calls you made.

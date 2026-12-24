@@ -28,3 +28,7 @@ note, or says nothing is saved yet. Anything else means the paragraph is not in 
 The plugin's session-start hook does this there, once the person trusts it. In Codex they type
 `/hooks` and trust the Atlan ones; Codex asks again after an update that changes them. Never trust a
 hook for them, and never add the paragraph to their global instructions file.
+
+No Atlan hook listed: this copy came from Codex's plugin directory, which takes none. They install it
+from the `atlanai/atlan-plugins` marketplace instead
+(`atlan-get-started/references/install-and-sign-in.md`).
