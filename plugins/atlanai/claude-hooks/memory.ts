@@ -88,7 +88,7 @@ export function held(rows: unknown, opening: string): string | undefined {
  */
 export function isSameMemory(laptop: string, index: string): boolean {
   const memory = index.slice(index.lastIndexOf('\n## Memory\n'), index.lastIndexOf('\n## Skills\n'))
-  const files = [...memory.matchAll(/\/([^\s/()]+\.md)\b/g)].map(([, file]) => file)
+  const files = [...memory.matchAll(/\/([^\s/()]+\.md)\b/g)].flatMap(([, file]) => file ?? [])
   return files.length === 0 || files.some(file => laptop.includes(file))
 }
 
