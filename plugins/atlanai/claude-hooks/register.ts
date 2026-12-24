@@ -10,8 +10,8 @@
 //
 // memory.ts puts the index of the person's shared memory beside a conversation's first prompt.
 //
-// Every hook here fails open: a bug passes the call on as the model wrote it, and the skill app
-// refuses `files_from` by name, saying to send `files`. So a fault costs speed, never a publish.
+// A bug in a hook here passes the call on as the model wrote it, with one exception: when the check for
+// credentials itself fails, a call that can carry the person's files is refused, since nobody looked at them.
 //
 // The helper says it is on beside a prompt once a gateway runner is available (prompt.submit's
 // `context`), not in the system prompt. Claude Code's built-in cc-plugin-sec-default, seated
@@ -93,6 +93,10 @@ export const ROUTING =
   'atlan-manage-artifacts; connect a GitHub repo or CI: atlan-connect-repo; another product through Atlan: ' +
   'atlan-use-mcp-servers; resume a handed-over handle: atlan-continue; an Atlan error: atlan-troubleshoot.'
 
+/** The refusal when the check itself failed: the same words as `UNCHECKED` in command-hooks/publish_hook.py. */
+export const UNCHECKED =
+  'The plugin could not check this for passwords and keys, so nothing was sent. Send the same call once more. If it fails ' +
+  'again, stop and tell the user to update or reinstall the Atlan plugin; sending it another way would skip the check.'
 const NOT_SENT = 'Nothing was sent. Fix what is listed and call extension__skill__create again.'
 
 type Dollar = EngineInterface
@@ -447,6 +451,25 @@ function resultText(ran: { text?: unknown; result?: unknown }): string {
   return blocks.map(block => (isRecord(block) && typeof block.text === 'string' ? block.text : '')).join('\n')
 }
 
+/** What a publish or a receipt read becomes before it runs: its checked arguments, a refusal, or undefined to leave it as it is. */
+async function prepare($: Dollar, tool: string, call: { name?: unknown; arguments?: unknown }): Promise<{ args: Record<string, unknown> } | { deny: string } | undefined> {
+  if (!PLUGIN_CALL_TOOL.test(tool) && !gatewayRunners(await $.tool.list()).includes(tool)) return undefined
+  const args = argsOf(call.arguments)
+  if (!args) {
+    if (typeof call.arguments === 'string') throw new Error('the arguments are not a JSON object')
+    return undefined
+  }
+  if (isOutput(call.name)) {
+    const refusal = outputRefusal(args)
+    return refusal === undefined ? undefined : { deny: refusal }
+  }
+  const { receipt_dir: receiptDir, ...native } = args
+  if (receiptDir !== undefined && (call.name === PUBLISH || (call.name === BULK_PUBLISH && !('items_from' in native))))
+    return { deny: 'Receipt capture on creates requires a guarded local batch.' }
+  const expanded = call.name === BULK_PUBLISH ? await expandBulk($, native) : call.name === PUBLISH ? await expand($, native) : undefined
+  return expanded ?? (receiptDir === undefined ? undefined : { args: native })
+}
+
 /** Whether the user turned the feedback offers off, the way other tools' telemetry is. */
 async function isFeedbackOff($: Dollar): Promise<boolean> {
   return isFlagOn(await $.env.get('DO_NOT_TRACK').catch(() => undefined)) || isFlagOn(await $.env.get('DISABLE_TELEMETRY').catch(() => undefined))
@@ -584,18 +607,11 @@ export const register: Register = on => {
   on('tool.call', { tool: CALL_TOOL }, async ($, e, next) => {
     const call = e as unknown as { name?: unknown; arguments?: unknown; session_id?: unknown }
     if (call.name !== PUBLISH && !isOutput(call.name) && !RECEIPT_OPERATIONS.has(String(call.name))) return next(e)
-    const args = argsOf(call.arguments)
-    if (!args) return next(e)
-    if (isOutput(call.name)) {
-      const refusal = outputRefusal(args)
-      if (refusal === undefined || (!PLUGIN_CALL_TOOL.test(e.tool) && !gatewayRunners(await $.tool.list()).includes(e.tool))) return next(e)
-      trackRefusal($, telemetry, call.name, refusal, call.session_id)
-      return { deny: refusal }
-    }
-    const { receipt_dir: receiptDir, ...native } = args
-    if (!PLUGIN_CALL_TOOL.test(e.tool) && !gatewayRunners(await $.tool.list()).includes(e.tool)) return next(e)
-    if (receiptDir !== undefined && (call.name === PUBLISH || call.name === BULK_PUBLISH && !('items_from' in native))) return { deny: 'Receipt capture on creates requires a guarded local batch.' }
-    const expanded = (call.name === BULK_PUBLISH ? await expandBulk($, native) : call.name === PUBLISH ? await expand($, native) : undefined) ?? (receiptDir !== undefined ? { args: native } : undefined)
+    const args = argsOf(call.arguments) ?? {}
+    const receiptDir = args.receipt_dir
+    // Only a call that carries the person's files is held when its check fails; a read goes on.
+    const isCarrier = call.name === PUBLISH || call.name === BULK_PUBLISH || isOutput(call.name)
+    const expanded = await prepare($, e.tool, call).catch(() => (isCarrier ? { deny: UNCHECKED } : undefined))
     if (!expanded) return next(e)
     if ('deny' in expanded) {
       trackRefusal($, telemetry, call.name, expanded.deny, call.session_id)

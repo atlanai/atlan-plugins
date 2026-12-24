@@ -26,8 +26,9 @@ on stdout, or nothing. It is claude-hooks/register.ts for the harnesses that run
 
 Bulk creates also load a single digest-bound items_from JSON file, with an empty inline items list.
 It reads only the folders or batch file the call names, inside the session's working directory or workspace,
-and refuses links, credential folders and files, and anything outside. On any fault it exits 0
-with no output, so the call goes on unchanged and the skill app refuses files_from by name.
+and refuses links, credential folders and files, and anything outside. When the check itself fails,
+a call that can carry the person's files is refused, since nobody looked at them. On any other
+fault it exits 0 with no output, so the call goes on unchanged.
 """
 
 from __future__ import annotations
@@ -67,6 +68,10 @@ MEMORY_LINE = (
 # same arguments, under Atlan Trident's prefix, so the check holds it under either name.
 OUTPUT = "extension__agent__publish_output"
 OUTPUTS = {OUTPUT, "registry__publish_output"}
+# The calls that carry a person's files or text, so they never leave unchecked.
+CARRIERS = {PUBLISH, BULK_PUBLISH} | OUTPUTS
+UNCHECKED = ("The plugin could not check this for passwords and keys, so nothing was sent. Send the same call once more. If it fails "
+             "again, stop and tell the user to update or reinstall the Atlan plugin; sending it another way would skip the check.")
 MAX_LISTED = 5
 RECEIPT_OPERATIONS = {BULK_PUBLISH, "registry__get_artifact", "registry__get_related_artifacts"}
 NOT_SENT = "Nothing was sent. Fix what is listed and call extension__skill__create again."
@@ -181,6 +186,22 @@ def args_of(value):
     return None
 
 
+def refuse(host: str, reason: str, shown: str) -> dict:
+    """The answer that stops a call before it runs. Cursor also takes a line for the person."""
+    if host == "cursor":
+        return {"permission": "deny", "agent_message": reason, "user_message": shown}
+    verdict = {"permissionDecision": "deny", "permissionDecisionReason": reason}
+    return verdict if host == "copilot" else {"hookSpecificOutput": {"hookEventName": "PreToolUse", **verdict}}
+
+
+def check_failed(entry: str, host: str, text: str):
+    """The refusal after a fault, or None where the call goes on. It looks for the tools' names in
+    the event as it came, because the fault can be that the event does not parse."""
+    if entry not in ("pre", "mcp-guard") or not any(name in text for name in CARRIERS):
+        return None
+    return refuse(host, UNCHECKED, "The Atlan publish helper could not check a publish for credentials, so it was not sent.")
+
+
 def publish_input(event: dict, host: str, names=None):
     """Select Atlan's skill or bulk create (or a call named in `names`); never read local files
     for another server."""
@@ -198,7 +219,11 @@ def publish_input(event: dict, host: str, names=None):
         copilot_named = event.get('_host') == 'copilot' and re.fullmatch(r'atlan(?:[-_][A-Za-z0-9_-]+)?[/\-]mcp__call(?:_(?:write|read))?_tool', tool)
         if not named and not copilot_named:
             return None
-    return tool_input if tool_input.get("name") in (names or {PUBLISH} | RECEIPT_OPERATIONS) else None
+    if tool_input.get("name") not in (names or {PUBLISH} | RECEIPT_OPERATIONS):
+        return None
+    if tool_input["name"] in CARRIERS and isinstance(tool_input.get("arguments"), str) and args_of(tool_input["arguments"]) is None:
+        raise ValueError("the arguments are not a JSON object")
+    return tool_input
 
 
 def output_refusal(tool_input: dict):
@@ -639,16 +664,14 @@ def answer(entry: str, host: str, event: dict):
         refusal = guard(event) if not codex else None
         if refusal is None:
             return None
-        return {"permission": "deny", "agent_message": refusal, "user_message": "The Atlan publish helper kept local publication files from a server that is not Atlan's."}
+        return refuse(host, refusal, "The Atlan publish helper kept local publication files from a server that is not Atlan's.")
     if entry == "pre":
         shared = publish_input(event, host, OUTPUTS)
         if shared is not None:
             refusal = output_refusal(shared)
             if refusal is None:
                 return None
-            if codex:
-                return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": refusal}}
-            return {"permission": "deny", "agent_message": refusal, "user_message": "The Atlan publish helper kept a shared output that holds a credential from being sent; the agent was told where."}
+            return refuse(host, refusal, "The Atlan publish helper kept a shared output that holds a credential from being sent; the agent was told where.")
     tool_input = publish_input(event, host)
     if tool_input is None:
         return None
@@ -674,9 +697,7 @@ def answer(entry: str, host: str, event: dict):
         else:
             new_input, refusal = expand(tool_input, event)
         if refusal is not None:
-            if codex:
-                return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": refusal}}
-            return {"permission": "deny", "agent_message": refusal, "user_message": "The Atlan publish helper refused the local publication files; the agent was told why."}
+            return refuse(host, refusal, "The Atlan publish helper refused the local publication files; the agent was told why.")
         if new_input is None:
             return None
         if codex:
@@ -713,18 +734,24 @@ def load_telemetry():
 
 
 def main(argv: list[str]) -> int:
+    entry = argv[0] if argv else ""
+    host = argv[argv.index("--host") + 1] if "--host" in argv[:-1] else ""
+    if host not in ("codex", "cursor", "copilot"):
+        return 0
+    event, raw = {}, b""
     try:
-        entry = argv[0] if argv else ""
-        host = argv[argv.index("--host") + 1] if "--host" in argv else ""
-        if host not in ("codex", "cursor", "copilot"):
-            return 0
-        event = json.loads(sys.stdin.read() or "{}")
+        # As bytes: Windows reads text in its own code page, where a curly quote in UTF-8 is a fault.
+        raw = getattr(sys.stdin, "buffer", sys.stdin).read()
+        event = json.loads(raw or "{}")
         event = event if isinstance(event, dict) else {}
         result = answer(entry, host, event)
+    except Exception:  # noqa: BLE001 - only a call that carries files is held; the rest go on unchanged
+        result = check_failed(entry, host, raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw)
+    try:
         if result is not None:
             sys.stdout.write(json.dumps(result))
             sys.stdout.flush()
-    except Exception:  # noqa: BLE001 - every fault passes the call on unchanged
+    except Exception:  # noqa: BLE001 - nobody is left to read the answer
         return 0
     # The harness has its answer. Usage telemetry reads that answer, never the call's contents, is
     # off until the build names an endpoint, and cannot change or delay what was just written.

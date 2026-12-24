@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { gatewayRunners, CAPABILITY, OUTPUT, ROUTING, BULK_CAPABILITY, RECEIPT_CAPABILITY, isKeyed, isLostReply } from '../register'
+import { gatewayRunners, CAPABILITY, OUTPUT, ROUTING, BULK_CAPABILITY, RECEIPT_CAPABILITY, UNCHECKED, isKeyed, isLostReply } from '../register'
 import type { Case } from './case'
 import { CASES } from './fixtures'
 
@@ -552,7 +552,7 @@ describe('files_from', () => {
     expect(disk.asked).toEqual([])
   })
 
-  test('passes the call on unchanged when the walk fails, so the server refuses files_from', async ($, on) => {
+  test('is not sent when the check itself fails', async ($, on) => {
     const sent: Record<string, unknown>[] = []
     on('session.cwd', () => {
       throw new Error('no session')
@@ -561,9 +561,23 @@ describe('files_from', () => {
       sent.push({ ...e })
       return { result: 'ok', text: '{}' }
     })
-    await $.tool.call(publish({ files_from: 'demo' }) as never)
+    const ran = await $.tool.call(publish({ files_from: 'demo' }) as never)
+    expect((ran as { deny?: string }).deny).toBe(UNCHECKED)
+    const unreadable = await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), arguments: '{"skills": [' } as never)
+    expect((unreadable as { deny?: string }).deny).toBe(UNCHECKED)
+    expect(sent.length).toBe(0)
+  })
+
+  test('holds a publish, and never a read, when the list of tools cannot be read', async ($, on) => {
+    const sent = engine(on, new Disk())
+    on('tool.list', () => {
+      throw new Error('no list')
+    })
+    const tool = 'mcp__claude_ai_Atlan__mcp__call_tool'
+    const held = await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), tool } as never)
+    expect((held as { deny?: string }).deny).toBe(UNCHECKED)
+    await $.tool.call({ tool, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_1' } } as never)
     expect(sent.length).toBe(1)
-    expect(skillsOf(sent[0])[0]?.files_from).toBe('demo')
   })
 })
 

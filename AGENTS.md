@@ -339,6 +339,7 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
   their counterparts in `claude-hooks/register.ts`). It refuses an `extension__agent__publish_output`
   (or Trident's copy of that tool on a gateway that predates the move) whose inline text
   matches a credential shape, and never repeats the value (`output_refusal`, `outputRefusal`).
+  When the check itself fails, the publish is refused, not sent unchecked (`check_failed`, `UNCHECKED`).
 - **[MUST]** The hooks reach only the Atlan server, for the update notice the core's
   `plugin.json` on this repository's `main`, and for usage telemetry the one HTTPS endpoint
   `[telemetry] endpoint` names in `plugin.toml`: analytics.atlan.com, which passes the batch on to

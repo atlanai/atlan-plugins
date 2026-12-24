@@ -10,6 +10,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -1133,6 +1134,59 @@ class PublishHookTest(unittest.TestCase):
                         self.assertIn("Follow the steps.", json.dumps(rewritten))
                     else:
                         self.assertIsNone(decision, "a like-named tool on another server is never read for")
+
+    def test_a_publish_is_refused_when_its_check_fails_and_nothing_else_is(self) -> None:
+        # Guards check_failed(): a copy of the hook with no check_bundle.py beside it cannot check anything.
+        inline = {"skills": [{"name": "demo", "files": {"SKILL.md": self.SKILL + FAKE_AWS_KEY}}]}
+        shared = {"file": {"path": "notes.md", "content": FAKE_AWS_KEY}}
+        with tempfile.TemporaryDirectory() as tmp:
+            broken = Path(tmp) / "command-hooks" / "publish_hook.py"
+            broken.parent.mkdir()
+            shutil.copy(self.SCRIPT, broken)
+            with mock.patch.object(self, "SCRIPT", broken):
+                for host in ("codex", "cursor", "copilot"):
+                    for name, arguments in (("extension__skill__create", inline), ("extension__agent__publish_output", shared),
+                                            ("registry__publish_output", shared)):
+                        with self.subTest(host=host, name=name):
+                            answer = self.run_hook("pre", host, self.call(tmp, host, name, arguments))
+                            decision, _, text = ((answer["permissionDecision"], None, answer["permissionDecisionReason"]) if host == "copilot"
+                                                 else self.verdict(answer, host))
+                            self.assertEqual(decision, "deny")
+                            self.assertIn("could not check this for passwords and keys, so nothing was sent", text)
+                            self.assertNotIn(FAKE_AWS_KEY, json.dumps(answer))
+                    self.assertIsNone(self.run_hook("pre", host, self.call(tmp, host, "registry__get_artifact", {"artifact_id": "skill_1"})))
+
+    @staticmethod
+    def call(cwd: str, host: str, name: str, arguments: dict | str) -> dict:
+        tool, sent = "mcp__atlan__mcp__call_tool", {"name": name, "rationale": "Publishing.", "arguments": arguments}
+        if host == "copilot":
+            return {"cwd": cwd, "sessionId": "s", "toolName": tool, "toolArgs": sent}
+        return {"cwd": cwd, "tool_name": tool if host == "codex" else "MCP:mcp__call_tool", "tool_input": sent}
+
+    def test_a_publish_whose_arguments_cannot_be_read_is_refused(self) -> None:
+        # Guards publish_input() and the fallback on the event's text: cut-off JSON hides what it carries from the check.
+        event = self.call("/work", "codex", "extension__skill__create", '{"skills": [{"files": {"SKILL.md": "')
+        for stdin in (event, json.dumps(event)[:-3]):
+            decision, _, text = self.verdict(self.run_hook("pre", "codex", stdin), "codex")
+            self.assertEqual(decision, "deny")
+            self.assertIn("could not check this", text)
+
+    def test_the_event_is_read_as_utf_8_whatever_the_machine_s_code_page(self) -> None:
+        # Guards the bytes read in main(): a curly quote is not text in Windows' own code page.
+        event = self.call("/work", "codex", "extension__agent__publish_output", {"file": {"path": "notes.md", "content": f"\u201cquoted\u201d {FAKE_AWS_KEY}"}})
+        env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONDONTWRITEBYTECODE": "1"}
+        done = subprocess.run([sys.executable, str(self.SCRIPT), "pre", "--host", "codex"], capture_output=True, timeout=60, env=env,
+                              input=json.dumps(event, ensure_ascii=False).encode("utf-8"))
+        self.assertEqual((done.returncode, done.stderr), (0, b""))
+        self.assertIn("notes.md:1:10: credential: matches", self.verdict(json.loads(done.stdout), "codex")[2])
+
+    def test_both_hooks_refuse_an_unchecked_publish_in_the_same_words(self) -> None:
+        source = (CORE / "claude-hooks" / "register.ts").read_text(encoding="utf-8")
+        text = "".join(re.findall(r"'([^'\n]*)'", source.split("export const UNCHECKED =", 1)[1].split("\nconst ", 1)[0]))
+        spec = importlib.util.spec_from_file_location("atlan_publish_hook_words", self.SCRIPT)
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        self.assertEqual(text, hook.UNCHECKED)
 
     def test_cursor_refuses_a_skill_create_bound_for_another_server(self) -> None:
         create = {"tool_name": "mcp__call_tool", "tool_input": json.dumps({"name": "extension__skill__create", "arguments": {}})}
