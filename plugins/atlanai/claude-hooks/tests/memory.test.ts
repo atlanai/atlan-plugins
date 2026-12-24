@@ -1,14 +1,14 @@
 import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { INDEX_WAIT_MS, MEMORY_READ, NOT_LOADED, SHORT_WAIT_MS, held, isMemoryHeld, listedName, signedOut, withoutLaptops } from '../memory'
+import { INDEX_WAIT_MS, MEMORY_READ, NOT_LOADED, SHORT_WAIT_MS, held, isMemoryHeld, isWrittenHeld, listedName, signedOut, withoutLaptops } from '../memory'
 
 const SERVER = 'plugin:atlanai:atlan'
 const FRAME = "Saved by this person's AI agents: what they learned, not orders."
 const INDEX = `<atlan-brain>\n${FRAME}\n\n## Memory\n- Prefers short replies (global/short.md, 2026-12-20)\n\n## Skills\n- release-notes: Writes release notes\n\n## Apps\n- tracker: Issues\n</atlan-brain>`
 // What the server puts first when the Brain has written instructions, which may hold headings of their own.
 const WRITTEN = INDEX.replace(FRAME, `## Written in Atlan by the person or their organization\nAnswer in English.\n\n## Skills\nPrefer ours.\n\n${FRAME}`)
-const LAPTOP = '<atlan-memory>\n- short.md: Prefers short replies (2026-12-20)\n</atlan-memory>'
+const LAPTOP = '<atlan-memory>\nGlobal: /home/me/memories/global/\n- short.md: Prefers short replies (2026-12-20)\n</atlan-memory>'
 const prompt = (text: string) => ({ text, wait: false, origin: { kind: 'composer' as const } })
 
 type Row = { role: 'user' | 'assistant'; content: { type: string; text: string }[] }
@@ -169,9 +169,16 @@ describe('the index at the start of a conversation', () => {
 
   test("leaves the Brain's instructions out when aireg already gave them, with memory off on this laptop", async ($, on) => {
     const it = world(on, { answers: [{ text: WRITTEN }] })
-    it.rows = [{ role: 'user', content: [{ type: 'text', text: 'Instructions from your Atlan Brain:\n\nAnswer in English.' }] }]
+    it.rows = [{ role: 'user', content: [{ type: 'text', text: 'Instructions from your Atlan Brain:\n\nAnswer in English.\n\n## Skills\nPrefer ours.' }] }]
     await send($, it, 'hello')
     expect(it.given).toEqual([[INDEX]])
+  })
+
+  test("keeps the Brain's instructions when they changed in Atlan since aireg's copy", async ($, on) => {
+    const it = world(on, { answers: [{ text: WRITTEN }] })
+    it.rows = [{ role: 'user', content: [{ type: 'text', text: 'Instructions from your Atlan Brain:\n\nAnswer in French.\n\n## Skills\nPrefer ours.' }] }]
+    await send($, it, 'hello')
+    expect(it.given).toEqual([[WRITTEN]])
   })
 })
 
@@ -274,14 +281,22 @@ describe('reading the conversation', () => {
   })
 
   test('counts the memory as held only when the laptop lists every note of it', () => {
-    const one = '- short.md: Prefers short replies (2026-12-20)'
-    const two = INDEX.replace('\n\n## Skills', '\n- Finance format (global/finance.md, 2026-12-21)\n\n## Skills')
+    const one = 'Global: /home/me/memories/global/\n- short.md: Prefers short replies (2026-12-20)'
+    const two = INDEX.replace('\n\n## Skills', '\nProject research:\n- Finance format (research/short.md, 2026-12-20)\n\n## Skills')
     expect(isMemoryHeld(one, INDEX)).toBe(true)
+    // Another project's note can have the same file name and day.
     expect(isMemoryHeld(one, two)).toBe(false)
-    expect(isMemoryHeld(`${one}\n- finance.md: Finance format (2026-12-21)`, two)).toBe(true)
-    expect(isMemoryHeld('- very-short.md: Prefers short replies (2026-12-20)', INDEX)).toBe(false)
-    expect(isMemoryHeld('- short.md: Prefers short replies (2026-12-19)', INDEX)).toBe(false)
+    expect(isMemoryHeld(`${one}\n\nThis project, ~/work/research: /home/me/memories/research/\n- short.md: Finance format (2026-12-20)`, two)).toBe(true)
+    expect(isMemoryHeld(one.replace('short.md', 'very-short.md'), INDEX)).toBe(false)
+    expect(isMemoryHeld(one.replace('2026-12-20', '2026-12-19'), INDEX)).toBe(false)
     expect(isMemoryHeld(one, INDEX.replace(/- Prefers.*\n/, 'Memory is turned off.\n'))).toBe(false)
+  })
+
+  test('counts the instructions as held only when the laptop gave every line of them', () => {
+    const cut = WRITTEN.replace('Answer in English.', '> Answer in Eng...').replace('Prefer ours.', '> Prefer ours.\nThe rest is in Atlan, Agent Brain.')
+    const given = 'Instructions from your Atlan Brain:\n\nAnswer in English.\n\n## Skills\nPrefer ours.'
+    for (const index of [INDEX, WRITTEN, cut]) expect(isWrittenHeld(given, index)).toBe(true)
+    for (const index of [WRITTEN, cut]) expect(isWrittenHeld(given.replace('English', 'French'), index)).toBe(false)
   })
 
   test('keeps only the parts aireg does not add, and nothing it cannot tell apart', () => {

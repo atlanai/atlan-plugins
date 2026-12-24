@@ -26,6 +26,9 @@ const INDEX_CLOSE = '</atlan-brain>'
 /** How `aireg brain hook` opens the notes, and the Brain's instructions, it adds from this laptop's own copy. */
 const LAPTOP_OPEN = '<atlan-memory>'
 const LAPTOP_WRITTEN = 'Instructions from your Atlan Brain:'
+/** The index's own lines around the Brain's instructions. */
+const WRITTEN_HEADING = '## Written in Atlan by the person or their organization'
+const WRITTEN_MORE = 'The rest is in Atlan, Agent Brain.'
 
 /** Facts, never orders: a hook's text that commands reads as an injection. Each is said once a conversation. */
 export const signedOut = (plugin: string) =>
@@ -88,17 +91,37 @@ export function held(rows: unknown, opening: string): string | undefined {
 }
 
 /**
- * Whether the laptop's list already holds every note of the index's memory, each by its file name and day. The two can
- * be other copies, or other organizations' memories, and neither names its own: in any doubt the index's stays.
+ * Whether the laptop's list already holds every note of the index's memory, each by its folder, file name and day. The
+ * two can be other copies, or other organizations' memories, and neither names its own: in any doubt the index's stays.
  */
 export function isMemoryHeld(laptop: string, index: string): boolean {
   const from = index.lastIndexOf('\n## Memory\n')
   const notes = index.slice(from, index.lastIndexOf('\n## Skills\n')).split('\n').filter(line => line.startsWith('- '))
-  const lines = laptop.split('\n')
-  return notes.length > 0 && notes.every(note => {
-    const [, file, day] = /\/([^\s/()]+\.md), (\d{4}-\d{2}-\d{2})\)$/.exec(note) ?? []
-    return file !== undefined && lines.some(line => line.startsWith(`- ${file}:`) && line.endsWith(`(${day})`))
-  })
+  const listed = new Set<string>()
+  let folder: string | undefined
+  for (const line of laptop.split('\n')) {
+    // A section opens with the folder its notes are in: `Global: /home/me/memories/global/`.
+    if (/^(?:Global|This project, .+): .+[\\/]$/.test(line)) folder = lastPart(line)
+    const [, file, day] = /^- (\S+\.md): .*\((\d{4}-\d{2}-\d{2})\)$/.exec(line) ?? []
+    if (folder && file) listed.add(`${folder}/${file}, ${day}`)
+  }
+  return notes.length > 0 && notes.every(note => listed.has(/\(([^()]+\.md, \d{4}-\d{2}-\d{2})\)$/.exec(note)?.[1] ?? ''))
+}
+
+/**
+ * Whether the laptop gave every line of the Brain's instructions that the index holds. Its copy can be older than an
+ * edit made in Atlan, and a line the server cut or cleaned is at worst said twice.
+ */
+export function isWrittenHeld(laptop: string, index: string): boolean {
+  const opening = index.slice(0, Math.max(index.lastIndexOf('\n## Memory\n'), 0)).trimEnd().split('\n')
+  const from = opening.indexOf(WRITTEN_HEADING)
+  if (from < 0) return true
+  const given = laptop.split('\n').map(line => line.trim())
+  return opening
+    .slice(from + 1, -1)
+    .map(line => line.replace(/^> ?/, '').trim())
+    .filter(line => line && line !== WRITTEN_MORE)
+    .every(line => (line.endsWith('...') ? given.some(one => one.startsWith(line.slice(0, -3))) : given.includes(line)))
 }
 
 const lastPart = (path: string) => path.split(/[\\/]+/).filter(Boolean).pop()
@@ -161,7 +184,8 @@ export async function indexFor($: Dollar, memory: Memory): Promise<string | unde
   if (!loaded) return memory.isListed ? miss(NOT_LOADED) : undefined
   memory.load = undefined
   if (loaded.state === 'ready') {
-    const isWritten = held(rows, LAPTOP_WRITTEN) !== undefined
+    const written = held(rows, LAPTOP_WRITTEN)
+    const isWritten = written !== undefined && isWrittenHeld(written, loaded.text)
     const isMemory = laptop !== undefined && isMemoryHeld(laptop, loaded.text)
     return withoutLaptops(loaded.text, { isWritten, isMemory })
   }
