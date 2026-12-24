@@ -68,6 +68,10 @@ DIRECTORY_TREES = ("skills", "assets")
 DIRECTORY_FILES = ("LICENSE", "NOTICE")
 # A fixed timestamp for the directory package's zip entries, so one source gives one archive.
 ZIP_TIME = (2026, 1, 1, 0, 0, 0)
+# The session text as a rule, plugin-relative; command-hooks/publish_hook.py prints it from here too.
+SESSION_RULE = "rules/atlan-agent-brain.md"
+# What sh, PowerShell or cmd would act on inside the double quotes of the echo that prints the session text.
+SHELL_ACTIVE = re.compile(r'[`$"\\!%\n]')
 # Codex's per-skill metadata, inside each skill folder: written from [skills] in plugin.toml.
 SKILL_METADATA = "agents/openai.yaml"
 # The longest starter prompt Codex shows in full.
@@ -97,6 +101,8 @@ def check_name(name: str, label: str) -> None:
 def validate(source: dict) -> None:
     plugin = source["plugin"]
     check_name(plugin["name"], "plugin.name")
+    if SHELL_ACTIVE.search(plugin["session_text"]):
+        raise SystemExit("plugin.session_text holds a character a shell would act on, and a hook echoes it")
     if not NAME.match(source["marketplace"]["name"]):
         raise SystemExit("marketplace.name is not a valid name")
     if not SEMVER.match(plugin["version"]):
@@ -557,6 +563,13 @@ def skill_files(source: dict) -> dict[str, str]:
     return files
 
 
+def session_rule(source: dict) -> dict[str, str]:
+    """The session text as a rule every chat carries: `alwaysApply` is Cursor's key for that, `trigger`
+    Antigravity's and Devin's."""
+    head = "description: What this person's Agent Brain in Atlan holds\nalwaysApply: true\ntrigger: always_on"
+    return {f"{core_dir(source)}/{SESSION_RULE}": f"---\n{head}\n---\n\n{source['plugin']['session_text']}\n"}
+
+
 def client_headers(source: dict) -> dict[str, str]:
     """The header that names this install to the gateway, which records it on each session."""
     return {"X-Atlan-Client": f"{source['mcp']['client']}/{source['plugin']['version']}"}
@@ -648,6 +661,8 @@ def outputs(source: dict) -> dict[str, dict]:
         # median task from 13.3 s to 11.8 s with no score loss, for about 1k tokens. Search mode
         # lists only the helpers and a few core reads, so this is not the whole catalogue.
         f"{base}/.mcp.json": {"mcpServers": {mcp["server"]: {"type": "http", "url": mcp["url"], "headers": dict(headers), "alwaysLoad": True}}},
+        # Antigravity reads its servers from this file, not from mcp.json.
+        f"{base}/mcp_config.json": {"mcpServers": {mcp["server"]: {"serverUrl": mcp["url"], "headers": dict(headers)}}},
         # No privacyPolicyUrl: claude.ai's organization sync strips it as unknown. The plugin
         # directory reads the privacy link from the README instead.
         f"{base}/.claude-plugin/plugin.json": {
@@ -714,6 +729,13 @@ def outputs(source: dict) -> dict[str, dict]:
             ],
         },
     }
+    if plugin.get("claude_hooks"):
+        # Claude Code runs the module. Cowork, merged Claude chats and Droid run only the echo, which reads and sends nothing.
+        documents[f"{base}/{plugin['claude_hooks'].removeprefix('./')}"] = {
+            "description": "Atlan Trident in Claude: a module for Claude Code that loads the person's Agent Brain and sends a skill's checked files, and one fixed line about the Agent Brain for every other surface.",
+            "modules": ["./register.ts"],
+            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f'echo "{plugin["session_text"]}"', "timeout": 5}]}]},
+        }
     for addon in addons:
         documents.update(addon_outputs(source, addon))
     for mod in source.get("mods", []):
@@ -817,6 +839,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.check:
             parser.error("--codex-directory takes no other option")
         texts = {path: render(document) for path, document in outputs(source).items()}
+        texts.update(session_rule(source))
         texts.update(plugin_assets(source))
         texts.update(skill_files(source))
         if sync(texts, ROOT, check=True):
@@ -826,6 +849,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"the directory listing also asks for {gap}, which plugin.toml does not set", file=sys.stderr)
         return 0
     texts = {path: render(document) for path, document in outputs(source).items()}
+    texts.update(session_rule(source))
     texts.update(plugin_assets(source))
     texts.update(skill_files(source))
     texts.update(hook_fixtures(source))

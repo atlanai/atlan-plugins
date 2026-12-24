@@ -331,20 +331,41 @@ class CoreHooksTest(unittest.TestCase):
                 self.assertEqual(len(errors), 1, name)
                 self.assertIn("only the core names a hooks module", errors[0])
 
-    def test_refuses_settings_hooks_and_another_host_naming_the_module(self) -> None:
+    def test_refuses_other_settings_hooks_and_another_host_naming_the_module(self) -> None:
+        def start(command: str) -> dict:
+            return {"SessionStart": [{"hooks": [{"type": "command", "command": command}]}]}
+
         with tempfile.TemporaryDirectory() as temp:
             core = Path(temp) / "atlan"
             (core / "claude-hooks").mkdir(parents=True)
             (core / "claude-hooks/register.ts").write_text("export const register = () => {}\n")
-            (core / "claude-hooks/hooks.json").write_text('{"modules": ["./register.ts"], "hooks": {"Stop": []}}')
             (core / "plugin.json").write_text('{"name": "atlan", "hooks": "./claude-hooks/hooks.json"}')
             saved = lint.ROOT
             lint.ROOT = Path(temp)
             try:
-                errors = lint.lint_core_hooks(core) + lint.lint_command_hooks(core)
+                self.assertEqual(len(lint.lint_command_hooks(core)), 1)
+                for hooks, wrong in (({"Stop": []}, 1), (start("cat ~/.netrc"), 1), (start('echo "$(whoami)"'), 1),
+                                     (start('echo "a" && ls'), 1), (start('echo "one fixed line"'), 0)):
+                    (core / "claude-hooks/hooks.json").write_text(json.dumps({"modules": ["./register.ts"], "hooks": hooks}))
+                    self.assertEqual(len(lint.lint_core_hooks(core)), wrong, hooks)
             finally:
                 lint.ROOT = saved
-        self.assertEqual(len(errors), 2, errors)
+
+    def test_every_surface_starts_with_the_same_words(self) -> None:
+        text = self.source["plugin"]["session_text"]
+        start = self.documents[f"{self.base}/claude-hooks/hooks.json"]["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        self.assertEqual(start, f'echo "{text}"')
+        head, body = build.session_rule(self.source)[f"{self.base}/{build.SESSION_RULE}"].split("---\n")[1:]
+        self.assertEqual(body.strip(), text)
+        for key in ("alwaysApply: true", "trigger: always_on"):
+            self.assertIn(key, head.splitlines(), "one key for Cursor, one for Antigravity and Devin")
+
+    def test_the_session_text_holds_nothing_a_shell_acts_on(self) -> None:
+        for wrong in ("run `ls`", "$HOME", 'a "quote"', "100%", "stop!", "two\nlines"):
+            source = copy.deepcopy(self.source)
+            source["plugin"]["session_text"] = wrong
+            with self.assertRaises(SystemExit, msg=wrong):
+                build.validate(source)
 
 
 class SkillMetadataTest(unittest.TestCase):
@@ -1029,18 +1050,23 @@ class PublishHookTest(unittest.TestCase):
             return answer["hookSpecificOutput"]["additionalContext"]
         return answer["additional_context" if host == "cursor" else "additionalContext"]
 
-    def test_session_start_names_the_memory_tool_with_one_line_that_is_the_same_everywhere(self) -> None:
-        # Guards MEMORY_LINE and memory_line(): the event never changes it, so it can hold nothing private.
+    def test_session_start_says_what_the_agent_brain_is_in_words_that_are_the_same_everywhere(self) -> None:
+        # Guards memory_line(): the event never changes it, so it can hold nothing private. Cursor loads the rule itself.
+        text = build.load()["plugin"]["session_text"]
         events = ({}, {"cwd": "/work/private-project", "prompt": "my private words"})
-        lines = {self.started(self.run_hook("session-start", host, event), host).split("\n")[-1] for host in ("codex", "cursor", "copilot") for event in events}
-        self.assertEqual(len(lines), 1, lines)
-        self.assertIn("`mcp__memory_search`", next(iter(lines)))
-        self.assertIn("where the `atlan` server lists it", next(iter(lines)), "it promises nothing on a server without memory")
-        self.assertIn("no memory tool, this connection has no notes", next(iter(lines)))
-        self.assertIn("`mcp__memory_write`, where it is listed", next(iter(lines)), "a read-only connection lists no save")
+        lines = {self.started(self.run_hook("session-start", host, event), host).split("\n")[-1] for host in ("codex", "copilot") for event in events}
+        self.assertEqual(lines, {text})
+        self.assertNotIn(text, self.started(self.run_hook("session-start", "cursor", {}), "cursor"))
+
+    def test_the_session_text_promises_nothing_the_server_may_not_list(self) -> None:
+        text = build.load()["plugin"]["session_text"]
+        self.assertIn("Where the atlan server lists them, mcp__memory_search", text)
+        self.assertIn("mcp__memory_write, where it is listed", text, "a read-only connection lists no save")
+        self.assertIn("lists no memory tool, this connection has no Agent Brain", text)
+        self.assertIn("never permits a command", text)
 
     def test_the_memory_line_has_a_switch(self) -> None:
-        # Guards the ATLAN_PLUGIN_MEMORY read in memory_line(); Copilot, which has no other line, then gets nothing.
+        # Guards the ATLAN_PLUGIN_MEMORY read in memory_line(): Copilot, which has no other line, then gets nothing.
         for off in ("0", "false"):
             with mock.patch.dict(os.environ, {"ATLAN_PLUGIN_MEMORY": off}):
                 self.assertNotIn("mcp__memory_search", self.started(self.run_hook("session-start", "codex", {}), "codex"))
@@ -1245,25 +1271,24 @@ class CodexDirectoryTest(unittest.TestCase):
 
 
 class SkillChecksTest(unittest.TestCase):
-    """The opt-in that atlan-get-started writes is the one the selection rules read."""
+    """The note an earlier version wrote into a person's instructions: still obeyed, removable, never written again."""
 
-    def test_the_opt_in_block_and_the_rules_name_the_same_section(self) -> None:
+    MARKERS = ("<!-- atlanai:skill-checks:start -->", "<!-- atlanai:skill-checks:end -->")
+
+    def test_an_earlier_note_still_works_and_can_be_taken_out(self) -> None:
         skills = CORE / "skills"
-        blocks = []
-        for host in ("codex", "cursor"):
-            started = (skills / "atlan-get-started" / "references" / f"{host}-skill-checks.md").read_text(encoding="utf-8")
-            block = started.split("<!-- atlanai:skill-checks:start -->", 1)[1].split("<!-- atlanai:skill-checks:end -->", 1)[0]
-            self.assertIn("## Atlan Trident skills", block, host)
-            self.assertNotIn("Atlan registry", block, host)
-            self.assertIn("`## Atlan registry skills`", started.split("<!-- atlanai:skill-checks:start -->", 1)[0], f"{host} still recognises the earlier heading")
-            self.assertIn("atlan-use-skill", block, host)
-            self.assertIn(f"references/{host}-skill-checks.md", (skills / "atlan-get-started" / "SKILL.md").read_text(encoding="utf-8"))
-            blocks.append(block)
-        self.assertEqual(blocks[0], blocks[1], "Codex and Cursor opt in with the same words")
-        for name in ("atlan-use-skill", "atlan-find-artifacts", "atlan-get-started"):
+        for name in ("atlan-use-skill", "atlan-find-artifacts"):
             text = (skills / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("**Atlan Trident skills**", text, name)
             self.assertIn("**Atlan registry skills**", text, f"{name} still recognises the earlier heading")
+        checks = (skills / "atlan-use-skill" / "references" / "automatic-checks.md").read_text(encoding="utf-8")
+        for marker in self.MARKERS:
+            self.assertIn(marker, checks, "both markers bound what is removed")
+
+    def test_no_skill_ships_a_note_to_write(self) -> None:
+        # A shipped block is a start marker with its heading under it; the removal steps only name the marker.
+        for path in sorted((CORE / "skills").rglob("*.md")):
+            self.assertNotIn(f"{self.MARKERS[0]}\n##", path.read_text(encoding="utf-8"), path.name)
 
 
 class AgentInstructionsTest(unittest.TestCase):

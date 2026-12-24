@@ -28,6 +28,7 @@
         "registry",
         "skills",
         "agents",
+        "memory",
         "mcp",
         "knowledge",
         "catalog",

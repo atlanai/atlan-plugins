@@ -1,6 +1,6 @@
 {
   "name": "atlanai",
-  "version": "0.5.72",
+  "version": "0.5.73",
   "description": "Your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key.",
   "author": {
     "name": "Atlan",
@@ -15,6 +15,7 @@
     "registry",
     "skills",
     "agents",
+    "memory",
     "mcp",
     "knowledge",
     "catalog",

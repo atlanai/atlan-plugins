@@ -239,6 +239,8 @@ CLAUDE_MANIFEST_KEYS = frozenset({
 # The core's hooks module, named only from its Claude manifest: Codex and Cursor read hooks/ by
 # default, and only Claude Code runs a module (AGENTS.md, "Portable, except one hooks module").
 CORE_HOOKS = "./claude-hooks/hooks.json"
+# The one hook beside that module, for the Claude surfaces that run no module: a fixed line, with nothing a shell acts on.
+START_ECHO = re.compile(r'echo "[^`$"\\!%\n]+"')
 # The command hook each other harness may name, by manifest, and where in it: Codex reads plugin
 # hooks from `extensions.com.openai` in plugin.json (or the legacy overlay), Cursor from its own.
 COMMAND_HOOKS = {
@@ -333,7 +335,7 @@ def lint_claude_manifest(root: Path, is_core: bool = False) -> list[str]:
 
 
 def lint_core_hooks(root: Path) -> list[str]:
-    """The core's claude-hooks/: one hooks module, no settings hooks, named by no other host's manifest."""
+    """The core's claude-hooks/: one hooks module and one start hook that only echoes, named by no other host's manifest."""
     folder = root / "claude-hooks"
     if not folder.exists():
         return []
@@ -344,8 +346,11 @@ def lint_core_hooks(root: Path) -> list[str]:
     errors = []
     document = json.loads(hooks.read_text(encoding="utf-8"))
     modules = document.get("modules")
-    if set(document) - {"description", "modules"}:
-        errors.append(f"{relative}/hooks.json: the core has no settings hooks, only `modules`")
+    events = document.get("hooks", {})
+    handlers = [handler for groups in events.values() for group in groups for handler in group.get("hooks", [])]
+    if set(document) - {"description", "modules", "hooks"} or set(events) - {"SessionStart"} or any(
+            handler.get("type") != "command" or not START_ECHO.fullmatch(str(handler.get("command"))) for handler in handlers):
+        errors.append(f"{relative}/hooks.json: beside `modules`, the core only echoes a fixed line when a session starts")
     if not (isinstance(modules, list) and len(modules) == 1 and (folder / str(modules[0])).is_file()):
         errors.append(f"{relative}/hooks.json: `modules` names exactly one file in claude-hooks/")
     return errors
