@@ -17,7 +17,7 @@ const SERVER = 'atlan'
 /** How long a prompt waits for the index before going on; a late one joins the next prompt. */
 export const INDEX_WAIT_MS = 2500
 const INDEX_CHARS = 9000
-/** Reads that may fail before the session stops asking. */
+/** Reads that may fail before the session stops asking, and lost connections before a prompt stops waiting for one. */
 const MAX_FAILURES = 2
 const INDEX_OPEN = '<atlan-brain>'
 const INDEX_CLOSE = '</atlan-brain>'
@@ -35,8 +35,17 @@ export const NOT_LOADED =
 
 type Loaded = { state: 'ready'; text: string } | { state: 'none' | 'signed-out' | 'failed' }
 
-export type Memory = { load?: Promise<Loaded>; hasWaited: boolean; failures: number; told: Set<string> }
-export const newMemory = (): Memory => ({ hasWaited: false, failures: 0, told: new Set() })
+export type Memory = {
+  load?: Promise<Loaded>
+  hasWaited: boolean
+  /** Whether the server lists the tool: until it is known to, nothing names the tool. */
+  isListed: boolean
+  failures: number
+  /** Prompts that found no server or no tool. */
+  misses: number
+  told: Set<string>
+}
+export const newMemory = (): Memory => ({ hasWaited: false, isListed: false, failures: 0, misses: 0, told: new Set() })
 
 /** `line` the first time, then nothing. */
 function once(memory: Memory, line: string): string | undefined {
@@ -61,13 +70,26 @@ export function withoutLaptops(text: string, isMemoryTold: boolean): string | un
 }
 
 /**
- * Whether the conversation holds the block now. The tag must end its line, so a summary or a question that only
+ * The conversation's text that holds the block now. The tag must end its line, so a summary or a question that only
  * names it does not count, and neither does a tool's result.
  */
-export function holds(rows: unknown, opening: string): boolean {
-  if (!Array.isArray(rows)) return false
-  const isIn = (text: unknown) => typeof text === 'string' && text.includes(`${opening}\n`)
-  return rows.some(row => row?.role === 'user' && (isIn(row.content) || (Array.isArray(row.content) && row.content.some((block: { type?: unknown; text?: unknown }) => block?.type === 'text' && isIn(block.text)))))
+export function held(rows: unknown, opening: string): string | undefined {
+  if (!Array.isArray(rows)) return undefined
+  const texts = rows.flatMap(row => {
+    if (row?.role !== 'user') return []
+    return Array.isArray(row.content) ? row.content.map((block: { type?: unknown; text?: unknown }) => (block?.type === 'text' ? block.text : undefined)) : [row.content]
+  })
+  return texts.find((text): text is string => typeof text === 'string' && text.includes(`${opening}\n`))
+}
+
+/**
+ * Whether the laptop's notes and the index's are the same memory: aireg can be signed in to one organization and this
+ * plugin to another, and neither names its own. Both list a note by its file name.
+ */
+export function isSameMemory(laptop: string, index: string): boolean {
+  const memory = index.slice(index.lastIndexOf('\n## Memory\n'), index.lastIndexOf('\n## Skills\n'))
+  const files = [...memory.matchAll(/\/([^\s/()]+\.md)\b/g)].map(([, file]) => file)
+  return files.length === 0 || files.some(file => laptop.includes(file))
 }
 
 const lastPart = (path: string) => path.split(/[\\/]+/).filter(Boolean).pop()
@@ -78,11 +100,12 @@ async function projectOf($: Dollar): Promise<string | undefined> {
   return repo?.remote ?? lastPart(repo?.root ?? (await $.session.cwd()))
 }
 
-async function load($: Dollar): Promise<Loaded> {
+async function load($: Dollar, memory: Memory): Promise<Loaded> {
   const at = await $.mcp.connect(SERVER).catch(() => undefined)
   if (!at?.isConnected) return { state: at?.reason === 'auth' ? 'signed-out' : 'none' }
   // A server older than the tool does not list it, and is never asked.
   if (!(await $.tool.list()).some(tool => tool.name === listedName(at.server, GET_MEMORY))) return { state: 'none' }
+  memory.isListed = true
   const project = await projectOf($)
   const args = { ...(project ? { project } : {}), max_chars: INDEX_CHARS, session_start: true }
   const result = await $.mcp.call(at.server, GET_MEMORY, args).catch(() => undefined)
@@ -101,12 +124,12 @@ async function startLoad($: Dollar, memory: Memory): Promise<void> {
   // The read-ahead and the first prompt can both be past that await.
   if (memory.load) return
   memory.hasWaited = false
-  memory.load = load($).catch((): Loaded => ({ state: 'none' }))
+  memory.load = load($, memory).catch((): Loaded => ({ state: 'none' }))
 }
 
 /** Reads ahead at session start, so the first prompt seldom waits. A server not connected yet is left to that prompt. */
 export async function readAhead($: Dollar, memory: Memory): Promise<void> {
-  if (holds(await $.session.messages({ as: 'api' }), INDEX_OPEN)) return
+  if (held(await $.session.messages({ as: 'api' }), INDEX_OPEN)) return
   await startLoad($, memory)
   const ahead = memory.load
   const loaded = await ahead
@@ -116,18 +139,25 @@ export async function readAhead($: Dollar, memory: Memory): Promise<void> {
 /** What to put beside this prompt: the index when the conversation does not hold it, one line once when it could not load, or nothing. */
 export async function indexFor($: Dollar, memory: Memory): Promise<string | undefined> {
   const rows = await $.session.messages({ as: 'api' })
-  if (holds(rows, INDEX_OPEN)) return undefined
+  if (held(rows, INDEX_OPEN)) return undefined
   await startLoad($, memory)
   if (!memory.load) return undefined
-  const isLaptopTold = holds(rows, LAPTOP_OPEN)
-  const miss = (line: string) => (isLaptopTold ? undefined : once(memory, line))
+  const laptop = held(rows, LAPTOP_OPEN)
+  const miss = (line: string) => (laptop ? undefined : once(memory, line))
   // One wait a read: a read still out after it is only picked up, never waited on again.
-  const loaded = await Promise.race([memory.load, $.clock.sleep(memory.hasWaited ? 0 : INDEX_WAIT_MS).then(() => undefined)])
+  const isWaitOver = memory.hasWaited || memory.misses >= MAX_FAILURES
+  const loaded = await Promise.race([memory.load, $.clock.sleep(isWaitOver ? 0 : INDEX_WAIT_MS).then(() => undefined)])
   memory.hasWaited = true
-  if (!loaded) return miss(NOT_LOADED)
+  if (!loaded) return memory.isListed ? miss(NOT_LOADED) : undefined
   memory.load = undefined
-  if (loaded.state === 'ready') return isLaptopTold || holds(rows, LAPTOP_WRITTEN) ? withoutLaptops(loaded.text, isLaptopTold) : loaded.text
-  if (loaded.state === 'none') return undefined
+  if (loaded.state === 'ready') {
+    const isMemoryTold = laptop !== undefined && isSameMemory(laptop, loaded.text)
+    return isMemoryTold || held(rows, LAPTOP_WRITTEN) ? withoutLaptops(loaded.text, isMemoryTold) : loaded.text
+  }
+  if (loaded.state === 'none') {
+    memory.misses += 1
+    return undefined
+  }
   if (loaded.state === 'signed-out') return miss(signedOut($.plugin.name))
   memory.failures += 1
   return miss(NOT_LOADED)

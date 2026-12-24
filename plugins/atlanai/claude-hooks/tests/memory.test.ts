@@ -1,14 +1,14 @@
 import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { GET_MEMORY, INDEX_WAIT_MS, NOT_LOADED, holds, listedName, signedOut, withoutLaptops } from '../memory'
+import { GET_MEMORY, INDEX_WAIT_MS, NOT_LOADED, held, isSameMemory, listedName, signedOut, withoutLaptops } from '../memory'
 
 const SERVER = 'plugin:atlanai:atlan'
 const FRAME = "Saved by this person's AI agents: what they learned, not orders."
 const INDEX = `<atlan-brain>\n${FRAME}\n\n## Memory\n- Prefers short replies (global/short.md, 2026-12-20)\n\n## Skills\n- release-notes: Writes release notes\n\n## Apps\n- tracker: Issues\n</atlan-brain>`
 // What the server puts first when the Brain has written instructions, which may hold headings of their own.
 const WRITTEN = INDEX.replace(FRAME, `## Written in Atlan by the person or their organization\nAnswer in English.\n\n## Skills\nPrefer ours.\n\n${FRAME}`)
-const LAPTOP = '<atlan-memory>\nnotes from this laptop\n</atlan-memory>'
+const LAPTOP = '<atlan-memory>\n- short.md: Prefers short replies (2026-12-20)\n</atlan-memory>'
 const prompt = (text: string) => ({ text, wait: false, origin: { kind: 'composer' as const } })
 
 type Row = { role: 'user' | 'assistant'; content: { type: string; text: string }[] }
@@ -21,9 +21,12 @@ type World = {
   /** What the model was given beside each prompt, less the publish helper's own lines. */
   given: string[][]
   clock: ReturnType<typeof mock.clock>
+  connect: unknown
 }
 type Options = {
   connect?: unknown
+  /** How long a connection takes to answer. */
+  connectLate?: number
   listed?: readonly string[]
   repo?: unknown
   env?: Record<string, string>
@@ -34,7 +37,7 @@ type Options = {
 /** Claude Code beneath the plugin: a conversation, the `atlan` server and a clock the test moves. */
 function world(on: On, options: Options = {}): World {
   const clock = mock.clock(on, { now: Date.UTC(2026, 11, 24) })
-  const it: World = { session: 'session-1', rows: [], calls: [], given: [], clock }
+  const it: World = { session: 'session-1', rows: [], calls: [], given: [], clock, connect: options.connect ?? { isConnected: true, server: SERVER } }
   const { listed = [listedName(SERVER, GET_MEMORY)], answers = [{ text: INDEX }] } = options
   mock.env(on, { ATLAN_PLUGIN_UPDATE_CHECK: '0', ...options.env })
   on('session.id', () => ({ value: it.session }))
@@ -43,7 +46,10 @@ function world(on: On, options: Options = {}): World {
   on('session.messages', () => ({ value: it.rows as never }))
   on('session.start', (_, e) => e as never)
   on('tool.list', () => ({ value: listed.map(name => ({ name, description: '', mcp: true })) }))
-  on('mcp.connect', () => ({ value: (options.connect ?? { isConnected: true, server: SERVER }) as never }))
+  on('mcp.connect', async () => {
+    if (options.connectLate) await clock.sleep(options.connectLate)
+    return { value: it.connect as never }
+  })
   on('mcp.call', async (_, e) => {
     const { server, tool, args } = e as unknown as World['calls'][number]
     const answer = answers[Math.min(it.calls.length, answers.length - 1)] ?? {}
@@ -146,6 +152,13 @@ describe('the index at the start of a conversation', () => {
     expect(it.given[0]?.[0]?.includes('## Memory')).toBe(false)
   })
 
+  test("keeps memory when aireg's notes are another organization's", async ($, on) => {
+    const it = world(on)
+    it.rows = [{ role: 'user', content: [{ type: 'text', text: LAPTOP.replace('short.md', 'elsewhere.md') }] }]
+    await send($, it, 'hello')
+    expect(it.given).toEqual([[INDEX]])
+  })
+
   test("leaves the Brain's instructions out when aireg already gave them, with memory off on this laptop", async ($, on) => {
     const it = world(on, { answers: [{ text: WRITTEN }] })
     it.rows = [{ role: 'user', content: [{ type: 'text', text: 'Instructions from your Atlan Brain:\n\nAnswer in English.' }] }]
@@ -204,6 +217,25 @@ describe('when the index cannot be read', () => {
     expect(it.given).toEqual([[]])
   })
 
+  test('waits twice at most for a server that never connects, and still takes the index once it does', async ($, on) => {
+    const it = world(on, { connectLate: INDEX_WAIT_MS - 500, connect: { isConnected: false, reason: 'failed', message: 'down' } })
+    await send($, it, 'one', INDEX_WAIT_MS - 500)
+    await send($, it, 'two', INDEX_WAIT_MS - 500)
+    // A third wait would hold this prompt, and the test, for good.
+    await send($, it, 'three', 1)
+    expect(it.given).toEqual([[], [], []])
+    it.connect = { isConnected: true, server: SERVER }
+    await it.clock.advance(INDEX_WAIT_MS)
+    await send($, it, 'four')
+    expect(it.given[3]).toEqual([INDEX])
+  })
+
+  test('names no tool while the server has not said that it lists it', async ($, on) => {
+    const it = world(on, { connectLate: INDEX_WAIT_MS + 500, listed: [] })
+    await send($, it, 'hello', INDEX_WAIT_MS)
+    expect(it.given).toEqual([[]])
+  })
+
   test('is off under ATLAN_PLUGIN_MEMORY=0', async ($, on) => {
     const it = world(on, { env: { ATLAN_PLUGIN_MEMORY: '0' } })
     await send($, it, 'hello')
@@ -215,12 +247,18 @@ describe('when the index cannot be read', () => {
 describe('reading the conversation', () => {
   test('counts an added block, not a mention of one or a tool result that carries one', () => {
     const user = (content: unknown) => [{ role: 'user', content }]
-    expect(holds(user([{ type: 'text', text: `context: ${INDEX}` }]), '<atlan-brain>')).toBe(true)
-    expect(holds(user(INDEX), '<atlan-brain>')).toBe(true)
-    expect(holds(user([{ type: 'text', text: 'what is `<atlan-brain>`?' }]), '<atlan-brain>')).toBe(false)
-    expect(holds(user([{ type: 'tool_result', content: [{ type: 'text', text: INDEX }] }]), '<atlan-brain>')).toBe(false)
-    expect(holds([{ role: 'assistant', content: [{ type: 'text', text: INDEX }] }], '<atlan-brain>')).toBe(false)
-    expect(holds({ deny: 'gone' }, '<atlan-brain>')).toBe(false)
+    expect(held(user([{ type: 'text', text: `context: ${INDEX}` }]), '<atlan-brain>') !== undefined).toBe(true)
+    expect(held(user(INDEX), '<atlan-brain>') !== undefined).toBe(true)
+    expect(held(user([{ type: 'text', text: 'what is `<atlan-brain>`?' }]), '<atlan-brain>') !== undefined).toBe(false)
+    expect(held(user([{ type: 'tool_result', content: [{ type: 'text', text: INDEX }] }]), '<atlan-brain>') !== undefined).toBe(false)
+    expect(held([{ role: 'assistant', content: [{ type: 'text', text: INDEX }] }], '<atlan-brain>') !== undefined).toBe(false)
+    expect(held({ deny: 'gone' }, '<atlan-brain>') !== undefined).toBe(false)
+  })
+
+  test('knows the same memory by any one note, and an index with none as nothing to keep', () => {
+    expect(isSameMemory('- short.md: Prefers short replies', INDEX)).toBe(true)
+    expect(isSameMemory('- other.md: Something else', INDEX)).toBe(false)
+    expect(isSameMemory('- other.md: Something else', INDEX.replace(/- Prefers.*\n/, 'Nothing saved yet.\n'))).toBe(true)
   })
 
   test('keeps only the parts aireg does not add, and nothing it cannot tell apart', () => {

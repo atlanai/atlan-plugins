@@ -10,7 +10,7 @@ user-invocable: false
 Atlan Trident is the organization's catalogue of what agents use: skills, agents,
 knowledge, MCP servers, files, outputs and run traces, each a versioned *artifact* of one *kind*
 in one *workspace*. This plugin reaches it through one remote MCP server, `atlan`, at
-`https://api.atlan.com/mcp`, with one OAuth sign-in and no API key. Read live state with the
+`https://api.atlan.com/mcp`, with one OAuth sign-in. Read live state with the
 tools, not from memory or these files.
 
 ## 1. Check the connection
@@ -20,15 +20,16 @@ Look for the `atlan` server's search-mode helpers, `mcp__search_tools`, `mcp__de
 beside `registry__` reads; never count them. Hosts prefix names differently, so match how a
 name ends (`…mcp__call_tool`).
 
-- **`atlan` tools, but none of these helpers:** that is the data-catalog plugin named `atlan`
-  (`https://mcp.atlan.com/mcp`), a different product that can stay installed. This plugin's tools
-  carry `atlanai`; if they are missing, treat it as the next case.
+- **`atlan` tools, but none of these helpers:** with `mcp__initialise`, full mode
+  (`references/full-mode.md`). Without it, the data-catalog plugin named `atlan`
+  (`https://mcp.atlan.com/mcp`), another product that can stay. This plugin's tools carry
+  `atlanai`; missing means the next case.
 - **No `atlan` tools at all**, or a sign-in error: the server is not connected or not signed
   in. Give the user the one step for their tool, then stop until they say they have signed in.
   Take it from below or `references/install-and-sign-in.md`, never from the web or another
-  vendor's documentation, and never ask for a token.
+  vendor, and never ask for a token.
   - Claude chat or Cowork: the Atlan plugin's **Connectors** tab, **Connect**. On a Team or
-    Enterprise plan an Owner may have to add it first; the reference has the note for them.
+    Enterprise plan an Owner may have to add it first; the reference has a note.
   - Claude Code: `/mcp`, choose `plugin:atlanai:atlan`, then **Authenticate**.
   - Codex: `codex mcp login atlan` in a terminal, or `/mcp login atlan` in the Codex CLI.
   - Cursor, VS Code and the rest: the reference has each one.
@@ -62,8 +63,8 @@ name ends (`…mcp__call_tool`).
   They name the organization's workspace, count each kind (fold the `ontology_…` sub-kinds into
   one ontology count, and leave out the platform's own `app`, `app_action`, `harness_vendor`,
   `model` and `agent_framework` rows) and name the busiest workspaces (`workspace_display_name`).
-  Report what the user can use, not raw lists: their workspace and the organization's first,
-  then the few busiest. Ask which workspace to use only when a write is coming.
+  Report what the user can use: their workspace and the organization's first,
+  then the busiest. Ask which workspace to use only when a write is coming.
 
   When the counts include skills, offer to find the ones that fit their work
   (`atlan-find-artifacts`); when there are none, offer to publish a skill from this project
@@ -124,7 +125,7 @@ its own (`references/install-and-sign-in.md`).
 
 End the connection reply with the first of these that applies, and only that one:
 
-- **`mcp__get_memory` is listed, in a chat app:** the paragraph that makes it look at their notes,
+- **`mcp__get_memory` and `mcp__save_memory` are listed, in a chat app:** the paragraph that makes it look at their notes,
   from `atlan-memory/references/agent-instructions.md`: show it, where to paste it and the check
   question.
 - **The same in Codex, Cursor or Copilot,** with no line about their notes from the plugin's hook

@@ -28,8 +28,8 @@ knowledge, sums, and work whose every detail is in this conversation or the repo
 
 1. An `<atlan-brain>` or `<atlan-memory>` block already in the conversation is the list of notes.
    Its lines are titles, not the notes: read the ones that apply before you rely on them.
-2. `mcp__get_memory { "query": "<what you need, in a few plain words>" }` returns matching notes
-   whole. For project work add `project`: the repository's address, with
+2. `mcp__get_memory { "query": "<what you need, in a few plain words>" }` returns the notes
+   that match. For project work add `project`: the repository's address, with
    no user name or token in it, or the folder's name. Without `query` it lists what is there.
 3. Nothing fits: try once more with words from the titles it returned, then stop.
 4. Apply what you find to the work itself, not only to the reply. The newest note wins over an older
