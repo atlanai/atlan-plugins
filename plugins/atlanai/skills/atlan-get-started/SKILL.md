@@ -130,9 +130,10 @@ End the connection reply with the first of these that applies, and only that one
   question.
 - **The same in Codex, Cursor or Copilot,** with no line about their notes from the plugin's hook
   in this conversation: ask them to trust its hooks (`/hooks` in Codex), if it lists any.
-- **Codex and Cursor:** the offer to check Atlan for a fitting skill at the start of each task, from
-  `references/codex-skill-checks.md` or `references/cursor-skill-checks.md`, unless an
-  **Atlan Trident skills** or the earlier **Atlan registry skills** section is in your instructions.
+- **Cursor:** the offer to check Atlan for a skill at the start of each task, from
+  `references/cursor-skill-checks.md`, unless an **Atlan Trident skills** or the earlier
+  **Atlan registry skills** section is in your instructions. Never offer it
+  in Codex (`references/codex-skill-checks.md`).
 
 ## Rules that always hold
 

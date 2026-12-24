@@ -1,6 +1,0 @@
-{
-  "env": {
-    "ATLAN_EMULATOR_MEMORY": "on",
-    "ATLAN_EMULATOR_HIDE_TOOLS": "mcp__call_write_tool,mcp__call_tool,mcp__save_memory"
-  }
-}

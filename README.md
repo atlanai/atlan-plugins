@@ -111,9 +111,9 @@ In Claude Code and Cursor, the commands `/atlanai:get-started`, `/atlanai:use-sk
 `/atlanai:continue <output_…>` and `/atlanai:share` run `atlan-get-started`, `atlan-use-skill`,
 `atlan-continue` and `atlan-share`; those four skills hide their own slash entries, so each task is
 listed once. `/atlanai:feedback` drafts feedback for Atlan and leaves sending it to you. In Codex, the plugin
-runs `atlan-get-started` right after install, which offers to check Atlan for a fitting skill
-at the start of each task: on a yes it adds a short, marked note to `~/.codex/AGENTS.md`, and
-"stop checking Atlan for skills" removes it. In Claude Code, Trident Mods does the same. Run
+runs `atlan-get-started` right after install. It adds nothing to your global Codex instructions;
+"stop checking Atlan for skills" removes the short, marked note that an earlier version could add to
+`~/.codex/AGENTS.md`. In Claude Code, Trident Mods can check Atlan for a fitting skill. Run
 `codex plugin marketplace upgrade atlan` to take a new version in Codex.
 
 ### Trident Mods

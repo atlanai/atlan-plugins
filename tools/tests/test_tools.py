@@ -1245,7 +1245,7 @@ class CodexDirectoryTest(unittest.TestCase):
 
 
 class SkillChecksTest(unittest.TestCase):
-    """The opt-in that atlan-get-started writes is the one the selection rules read."""
+    """The opt-in that atlan-get-started gives is the one the selection rules read."""
 
     def test_the_opt_in_block_and_the_rules_name_the_same_section(self) -> None:
         skills = CORE / "skills"
@@ -1260,6 +1260,11 @@ class SkillChecksTest(unittest.TestCase):
             self.assertIn(f"references/{host}-skill-checks.md", (skills / "atlan-get-started" / "SKILL.md").read_text(encoding="utf-8"))
             blocks.append(block)
         self.assertEqual(blocks[0], blocks[1], "Codex and Cursor opt in with the same words")
+        # A person's global Codex instructions are theirs: the skill offers no edit to them, and makes none on a yes.
+        codex = (skills / "atlan-get-started" / "references" / "codex-skill-checks.md").read_text(encoding="utf-8")
+        self.assertIn("never add anything to the user's global instructions", codex)
+        self.assertNotIn("On a yes", codex)
+        self.assertIn("Never offer it\n  in Codex", (skills / "atlan-get-started" / "SKILL.md").read_text(encoding="utf-8"))
         for name in ("atlan-use-skill", "atlan-find-artifacts", "atlan-get-started"):
             text = (skills / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("**Atlan Trident skills**", text, name)
@@ -1318,7 +1323,7 @@ class EvalCasesTest(unittest.TestCase):
                 "ATLAN_EMULATOR_OPAQUE_PUBLISH", "ATLAN_EMULATOR_DISABLED_SERVERS",
                 "ATLAN_EMULATOR_PUBLISH_VERSION_CONFLICT", "ATLAN_EMULATOR_SERVE_WITHDRAW",
                 "ATLAN_EMULATOR_LIVE_SURFACE", "ATLAN_EMULATOR_NOT_SCANNED", "ATLAN_EMULATOR_NO_MEMBERS_READ",
-                "ATLAN_EMULATOR_UNFENCED_PATCH", "ATLAN_EMULATOR_NOT_ADMIN", "ATLAN_EMULATOR_MEMORY"}
+                "ATLAN_EMULATOR_UNFENCED_PATCH", "ATLAN_EMULATOR_NOT_ADMIN"}
 
     @classmethod
     def setUpClass(cls) -> None:

@@ -1,32 +1,19 @@
 # Automatic skill checks in Codex
 
-A skill loads only when the model decides to use it, so nothing makes Codex look in Atlan
-before a task unless the user's own instructions say so. Offer that once, in Codex, as the last
-line of the connection reply:
+Never offer these in Codex, and never add anything to the user's global instructions. Once the
+plugin's hooks are trusted (`/hooks`), each session starts with a line about their notes in Atlan,
+and a skill still loads when a task calls for it.
 
-> Want me to check Atlan for a fitting skill at the start of each task? Say yes and I will add
-> a short note to your Codex instructions in `~/.codex/AGENTS.md`.
+**When the user asks for a check at the start of each task,** do it for this conversation, by the
+rules atlan-use-skill has for automatic checks. For every session, give them the block
+below to paste into their own Codex instructions, and say that it uses only active, scanned skills
+and still asks before any credential use or irreversible step.
 
-Do not offer it in other tools. Cursor has its own rule (`cursor-skill-checks.md`). In Claude
-Code the Trident Mods plugin (`atlanai-mods`) does this on its own; mention it only if the
-user asks for automatic checks there.
-
-**On a yes**, with a shell on the user's computer:
-
-1. Pick the file in the Codex home folder (`$CODEX_HOME`, by default `~/.codex`):
-   `AGENTS.override.md` when it exists, because Codex then reads it in place of `AGENTS.md`,
-   and `AGENTS.md` otherwise.
-2. If the file already holds the `atlanai:skill-checks` markers, under either heading
-   (`## Atlan Trident skills` or the earlier `## Atlan registry skills`), replace only what is
-   between them. Otherwise add the block below at the end of the file, creating the file and
-   the folder when missing. Change nothing else in the file.
-3. Reply in three lines at most: the path written, that it applies from the next Codex session,
-   that it uses only active, scanned skills and still asks before any credential use or
-   irreversible step, and that "stop checking Atlan for skills" turns it off.
-
-Without a shell, give the block for the user to paste into their instructions. When the user
-asks to stop, remove the block with both markers and nothing else, whichever of the two
-headings it carries.
+**When the user asks to stop,** the block is in `AGENTS.override.md` or `AGENTS.md` in the Codex home
+folder (`$CODEX_HOME`, by default `~/.codex`), where an earlier version of this plugin could add it
+after a yes. Remove the `atlanai:skill-checks` markers and what is between them, under either heading
+(`## Atlan Trident skills` or the earlier `## Atlan registry skills`), and nothing else. Without a
+shell, tell them which lines to delete.
 
 ```markdown
 <!-- atlanai:skill-checks:start -->

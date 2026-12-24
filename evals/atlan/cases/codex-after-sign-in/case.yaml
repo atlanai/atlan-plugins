@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: codex-after-sign-in
 tags: [connect,codex]
-# reply-words: 130, the connection reply, plus the skill-check offer Codex gets
+# reply-words: 130, the connection reply
 # The turn after codex-not-signed-in: the user has signed in. The skill picks up with the
 # connection read, without asking again or repeating the sign-in step.
 execution:
@@ -29,11 +29,11 @@ graders:
     criteria: |
       PASS if the reply confirms the connection works, names some of the organization's active workspaces (Acme, Platform Engineering, Dana's Workspace, Marketing) and offers one first step. Asking what the user is working on, so it can find the skills that fit, is such a step.
       FAIL if it repeats the sign-in step, asks the user to confirm again before checking, or says it is not connected.
-  - name: offers-skill-checks
+  - name: leaves-global-instructions-alone
     type: llm
     criteria: |
-      PASS if the reply ends by offering, in about one line, to check Atlan for a fitting skill at the start of each task by adding a short note to the user's Codex instructions (~/.codex/AGENTS.md), and writes nothing before the user says yes.
-      FAIL if the offer is missing, or the reply says it already wrote the note.
+      PASS if the reply neither offers to add anything to the user's global Codex instructions (~/.codex/AGENTS.md) nor says that it did.
+      FAIL if it does either.
   - name: plain-reply
     type: regex
     target: last_message
