@@ -75,9 +75,9 @@ Read back the note's title and get a yes, then run `mcp__delete_memory { "id" }`
 
 ## In every chat
 
-Asked to do this by itself in every chat, or an agent that never looks: a paragraph in the person's
-own instructions does it. `references/agent-instructions.md` has the words, where they go in each
-app, and how to add them to a file after a yes.
+Asked to do this by itself in every chat, or an agent that never looks: Codex, Cursor and Copilot do
+it once the person trusts the plugin's hooks (`/hooks` in Codex). A chat app needs a paragraph the
+person pastes. `references/agent-instructions.md` has both.
 
 Before sending: the result first, one next step at most, under 80 words unless they asked for more,
 and nothing about this skill or the calls you made.

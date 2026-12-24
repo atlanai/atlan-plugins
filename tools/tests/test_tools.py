@@ -1278,12 +1278,13 @@ class AgentInstructionsTest(unittest.TestCase):
             self.assertIn(name, paragraph)
         self.assertNotIn("\n", paragraph)
 
-    def test_the_memory_block_and_the_check_for_it_use_the_same_markers(self) -> None:
-        # Guards the offer in atlan-get-started: a renamed marker would add the block a second time.
-        text = (CORE / "skills" / "atlan-memory" / "references" / "agent-instructions.md").read_text(encoding="utf-8")
-        for end in ("start", "end"):
-            self.assertIn(f"<!-- atlanai:memory:{end} -->", text)
-        self.assertIn("`atlanai:memory` markers", (CORE / "skills" / "atlan-get-started" / "SKILL.md").read_text(encoding="utf-8"))
+    def test_memory_asks_for_trusted_hooks_and_never_edits_a_global_file(self) -> None:
+        # Guards the Codex, Cursor and Copilot steps: the hook brings the notes, so nobody's global instructions change.
+        skill = CORE / "skills" / "atlan-memory"
+        text = "".join(p.read_text(encoding="utf-8") for p in sorted(skill.rglob("*.md")))
+        for name in ("AGENTS.md", "AGENTS.override.md", "copilot-instructions.md", "atlanai:memory:start"):
+            self.assertNotIn(name, text)
+        self.assertIn("`/hooks`", text)
 
     def test_the_repair_guide_quotes_what_the_memory_read_says_when_it_is_off(self) -> None:
         # Guards the memory table in fix-connection.md: a row that paraphrases the gateway's sentence is never matched.

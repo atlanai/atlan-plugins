@@ -124,10 +124,11 @@ its own (`references/install-and-sign-in.md`).
 
 End the connection reply with the first of these that applies, and only that one:
 
-- **`mcp__get_memory` is listed:** the paragraph that makes their agent look at their saved notes,
-  from `atlan-memory/references/agent-instructions.md`. In a chat app (ChatGPT, Claude chat,
-  Cowork, Gemini) it is required: show it, where to paste it and the check question. In Codex,
-  Cursor and Copilot, offer to add it, unless the `atlanai:memory` markers are in your instructions.
+- **`mcp__get_memory` is listed, in a chat app:** the paragraph that makes it look at their notes,
+  from `atlan-memory/references/agent-instructions.md`: show it, where to paste it and the check
+  question.
+- **The same in Codex, Cursor or Copilot,** with no line about their notes from the plugin's hook
+  in this conversation: ask them to trust its hooks (`/hooks` in Codex).
 - **Codex and Cursor:** the offer to check Atlan for a fitting skill at the start of each task, from
   `references/codex-skill-checks.md` or `references/cursor-skill-checks.md`, unless an
   **Atlan Trident skills** or the earlier **Atlan registry skills** section is in your instructions.
