@@ -130,7 +130,7 @@ The same hook adds three notes for the agent:
   over your own Atlan sign-in. It asks whether or not memory is on, because only Atlan knows. It
   sends the project's repository address, without any user name or token in it, or the folder's name
   when there is no repository. In Codex, Cursor and Copilot it reads and sends nothing: one fixed
-  line tells the agent the notes exist. `ATLAN_PLUGIN_MEMORY=0` turns both off.
+  text tells the agent the notes exist and when to use them. `ATLAN_PLUGIN_MEMORY=0` turns both off.
 - **Feedback offer** (Claude Code). After an Atlan call fails in a way a retry or sign-in will
   not fix, or after one in fifty turns that used Atlan, the agent may offer once to draft
   feedback. You see the draft and send it yourself from your mail app, to ask@atlan.com;

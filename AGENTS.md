@@ -109,7 +109,7 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   call or one turn in fifty after Atlan work (`claude-hooks/notices.ts`). It also starts a
   conversation with the person's saved notes: `claude-hooks/memory.ts` reads `mcp__get_memory` over
   the plugin's own connection and adds the answer to the first real prompt, waiting 2.5 seconds at
-  most; the command hook prints one fixed line that names the tool. State facts in both: a model
+  most; the command hook prints one fixed text that names the tools. State facts in both: a model
   ignores or reports a hook that gives it commands. Feedback is drafted by
   the model from `atlan-troubleshoot/references/feedback.md` and sent by the user; no hook sends
   it. It also carries usage telemetry (`claude-hooks/telemetry.ts`, `command-hooks/telemetry.py`),
