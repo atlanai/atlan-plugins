@@ -3,6 +3,10 @@
 Give the user the step for the tool they are in, and wait for them to say they have signed in.
 The sign-in happens in their browser: never ask for a token, a password or a code in chat.
 
+**When you run the sign-in command yourself,** it waits for the browser. Say which tool the page is
+for, keep the command running while they sign in, up to 10 minutes, and do one tool at a time. Then
+run that tool's own list command: it, not the install message, says whether the sign-in worked.
+
 ## Before anything: an Atlan account
 
 Sign-in needs an account in an Atlan organization: an existing membership, an open
@@ -13,18 +17,39 @@ support@atlan.com. The web dashboard is https://app.atlan.com.
 
 ## Install, per tool
 
-**Every coding agent on this machine, in one command** (needs Node.js 18 or later)
+One install per tool brings everything: the server, the skills and, where the tool runs them, the
+hooks that bring the person's Agent Brain into each new chat.
+
+**Claude Code** (terminal and IDE extensions)
 
 ```
-npx plugins add atlanai/atlan-plugins
+claude plugin install atlanai --marketplace atlanai/atlan-plugins
+claude mcp login plugin:atlanai:atlan
+claude mcp list
 ```
 
-The `plugins` installer finds Claude Code, Codex, Cursor, GitHub Copilot CLI, VS Code and the
-other agents it supports, and installs both plugins in this marketplace (`atlanai` and
-`analytics-agent`) into each through its own plugin system. Then sign in once per agent, as
-below. Add `--target <agent>` to pick one, or `--yes` to skip the prompt.
+Inside a running session, type the first as `/plugin install atlanai --marketplace atlanai/atlan-plugins`,
+then `/reload-plugins`, then `/mcp`: pick `plugin:atlanai:atlan` and choose **Authenticate**. Claude
+Code before 2.1.275 needs the two-step form, `/plugin marketplace add atlanai/atlan-plugins` then
+`/plugin install atlanai@atlan`, and one without `claude mcp login` signs in from `/mcp`.
 
-**Claude chat and Cowork** (claude.ai, the Claude desktop and mobile apps)
+**OpenAI Codex** (CLI and app)
+
+```
+codex plugin marketplace add atlanai/atlan-plugins
+codex plugin add atlanai@atlan
+codex mcp login atlan
+codex mcp list
+```
+
+Installing from inside Codex (the app's plugin directory, or `/plugins` in the CLI) opens
+Atlan's sign-in page right away. In the Codex CLI, `/mcp login atlan` in a chat does the same as the
+third command, and that chat gets the tools as soon as the sign-in finishes; a sign-in from a
+terminal reaches chats opened after it. `No MCP server named 'atlan' found` means the plugin
+is not installed or is turned off: run the first two again. Last, the person types `/hooks` in Codex
+and trusts the Atlan ones; nobody can do that for them.
+
+**Claude chat and Cowork** (claude.ai, the Claude desktop and mobile apps, Claude Code in the desktop app)
 
 One install covers chat, Cowork and Claude Code on the same account. In Claude, open
 **Customize**, then **Plugins**, **Add**, **Add marketplace**; enter `atlanai/atlan-plugins` and add
@@ -38,43 +63,14 @@ be missing until they do. Give the user this note to send their Claude Owner:
 > custom connector with the URL `https://api.atlan.com/mcp`. Each of us then signs in with our
 > own Atlan account. Owners can also make the Atlan plugin installed by default.
 
-**Claude Code** (terminal, desktop, IDE extensions)
+**GitHub Copilot CLI**
 
 ```
-claude plugin install atlanai --marketplace atlanai/atlan-plugins
+copilot plugin marketplace add atlanai/atlan-plugins
+copilot plugin install atlanai@atlan
 ```
 
-Inside a running session, type the same as `/plugin install atlanai --marketplace atlanai/atlan-plugins`
-and then `/reload-plugins`. Claude Code before 2.1.275 needs the two-step form,
-`/plugin marketplace add atlanai/atlan-plugins` then `/plugin install atlanai@atlan`.
-
-Then run `/mcp`, pick `plugin:atlanai:atlan`, and choose **Authenticate**. A browser window
-opens on Atlan's sign-in page.
-
-**OpenAI Codex** (CLI and app)
-
-```
-codex plugin marketplace add atlanai/atlan-plugins
-codex plugin add atlanai@atlan
-```
-
-Installing from inside Codex (the app's plugin directory, or `/plugins` in the CLI) opens
-Atlan's sign-in page right away. `codex plugin add` in a terminal does not, so follow it with
-
-```
-codex mcp login atlan
-```
-
-The plugin's server is always named `atlan`. In the Codex CLI, `/mcp login atlan` in a chat does
-the same, and that chat gets the tools as soon as the sign-in finishes; a sign-in from a
-terminal reaches chats opened after it. `No MCP server named 'atlan' found` means the plugin
-is not installed or is turned off: run the two install commands above.
-
-**Cursor**
-
-Install **Atlan** from the Cursor Marketplace, or have a team admin import
-`atlanai/atlan-plugins` as a team marketplace. Then open Cursor Settings, **Tools & MCP**, and
-connect the `atlan` server to start the browser sign-in.
+Then sign in from `/mcp` in a Copilot session.
 
 **VS Code with GitHub Copilot, and other Agent Plugins hosts**
 
@@ -82,14 +78,41 @@ Add `atlanai/atlan-plugins` to the `chat.plugins.marketplaces` setting, then ins
 from the Chat Plugins section of the Extensions view. Start the `atlan` MCP server when
 prompted and sign in in the browser.
 
-**Skills only, any tool that reads Agent Skills**
+**Cursor**
+
+Install **Atlan** from the Cursor Marketplace, or have a team admin import
+`atlanai/atlan-plugins` as a team marketplace. Then open Cursor Settings, **Tools & MCP**, and
+connect the `atlan` server to start the browser sign-in.
+
+**Any other tool**
+
+Add the server on its own (below). The exact step for each one, chat apps and personal agents
+included, is in the Atlan dashboard under Agent Brain, AI agents. A tool that reads Agent Skills can
+take those too:
 
 ```
 npx skills add atlanai/atlan-plugins --skill atlan-get-started
 ```
 
 This copies skills but not the MCP server. Without `--skill` it offers every skill in the
-marketplace, add-ons included. Add the server as below.
+marketplace, add-ons included.
+
+## Switching account or organization
+
+The browser sign-in decides both, and it lasts until the tool signs out. So sign out, sign in
+again, and pick the right organization on Atlan's page. It is remembered per tool: the others keep
+theirs.
+
+| Tool | Step |
+|---|---|
+| Claude Code | `claude mcp logout plugin:atlanai:atlan`, then `claude mcp login plugin:atlanai:atlan`; in a session, `/mcp`, `plugin:atlanai:atlan`, clear the authentication, then **Authenticate** |
+| Codex | `codex mcp logout atlan`, then `codex mcp login atlan` |
+| Claude chat and Cowork | Settings, Connectors, **Atlan**: disconnect, then **Connect** |
+| Others | Sign the `atlan` server out where the tool lists its MCP servers, then connect it again |
+
+The browser may still be signed in to Atlan with the first account: they sign out at
+https://app.atlan.com first when the page does not ask. Go on in a new chat, so that nothing from the
+other organization is left in this one.
 
 ## Updating
 
@@ -102,13 +125,13 @@ claude plugin marketplace update atlan
 claude plugin update atlanai@atlan
 ```
 
-Then `/reload-plugins` in a running session. Other tools: run the install step above again,
-or `npx plugins add atlanai/atlan-plugins` for every agent at once. Signing in again is not
-needed.
+Then `/reload-plugins` in a running session. In Codex, `codex plugin marketplace upgrade atlan`, then
+a new chat; Codex asks to trust the hooks again when they changed. Other tools: run the install step
+above again. Signing in again is not needed.
 
 ## The MCP server on its own
 
-The skills are optional; the server is what does the work. Any MCP client that speaks
+The server does the work, and the skills teach the tool to use it. Any MCP client that speaks
 Streamable HTTP with OAuth can use it:
 
 | Client | Configuration |
@@ -125,17 +148,15 @@ https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client, with pages for
 [Claude Code](https://platform.atlan.com/clients/claude/how-tos/claude-code) and
 [Codex](https://platform.atlan.com/clients/openai/how-tos/codex).
 
-## Other Atlan plugins you may already have
+## Listed twice, or another Atlan plugin
 
-- **Atlan Trident's own marketplace** (`https://api.atlan.com/public/marketplace.git`) serves
-  this same plugin, also named `atlanai`, with the same `atlan` server. A machine that added
-  that marketplace by hand, or kept it from an older Atlan desktop app, lists every skill
-  twice. Keep one of the two; this marketplace's copy is the one that also installs in Codex,
-  Cursor and Copilot. The Atlan desktop app installs no plugin today: its CLI, `aireg`, installs
-  each workspace as a plugin named after the workspace, which is not a duplicate of this one.
+- **The `atlan` server added by hand** (`claude mcp add … atlan https://api.atlan.com/mcp`)
+  duplicates this plugin's server. Remove it once the plugin is installed.
+- **A second `atlanai` from `https://api.atlan.com/public/marketplace.git`.** That marketplace is
+  closed, so its copy gets no updates. Remove that copy and the marketplace, and keep this one.
+- **Plugins named after a workspace** come from `aireg`, Atlan's CLI, which keeps copies of that
+  workspace's skills on this computer. They are not duplicates of this plugin.
 - **The `atlan` plugin in Anthropic's directory** (atlanhq/agent-toolkit) is Atlan's data
   catalog, a different product on a different server (`https://mcp.atlan.com/mcp`). It can stay
   installed beside `atlanai`: the different names keep their tools and skills apart. Its
   `/plugin install atlan` is not this plugin.
-- **The `atlan` server added by hand** (`claude mcp add … atlan https://api.atlan.com/mcp`)
-  duplicates this plugin's server. Remove it once the plugin is installed.

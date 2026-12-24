@@ -27,6 +27,7 @@ Atlan is not answering. Never repeat a write: read it back first.
 | Question | Tool |
 |---|---|
 | How they like it done, what was decided before | `mcp__memory_search` by name, if listed (`atlan-memory`) |
+| "Which skills and apps do I have?" "What is in my Agent Brain?" | `mcp__memory_read` by name, with no `path`, if listed |
 | "Is there a skill for X?" "Find the agent that does Y" | `registry__search_artifacts` |
 | "What do we have?" "Find me skills" "How many?", with no task named | [Overview](#overview) with `registry__get_artifact_counts`, then a search for the user's task |
 | "What changed recently?" "List all our MCP servers" | `registry__list_artifacts`: [Browse](#browse) |
@@ -51,9 +52,8 @@ mcp__call_read_tool {
 ```
 
 - **Write `query` as natural words**, not a keyword list.
-- **Pass `limit`**: 10 is enough to choose from. Rows are summaries (name, description,
-  workspace, status, handle); pass `full: true` only for a kind's own properties. A skill's
-  files come from `registry__get_artifact`, not from a list.
+- **Pass `limit`**: 10 is enough. Rows are summaries (name, description, workspace, status,
+  handle); pass `full: true` only for a kind's own properties.
 - **Make each call once.** Answer follow-ups from what a result told you; call again only
   for a different page, scope or query.
 - **Set `semantic: true`** when the user's wording may not match the artifact's. Leave it
@@ -124,8 +124,7 @@ and knowledge together.
 
 `registry__get_artifact { "artifact_id": "skill_01j…" }` returns the envelope (`name`,
 `description`, `workspace_id`, owner, version) and the kind's own properties. For a skill,
-`metadata.files` lists its bundle; a `blocked` skill failed its security scan and its files
-are withheld. Pass `channel` (such as `latest`) or a `release_id` only when the user asks for
+`metadata.files` lists its bundle, withheld while it is `blocked`. Pass `channel` (such as `latest`) or a `release_id` only when the user asks for
 a published release rather than the newest version.
 
 ## Present results

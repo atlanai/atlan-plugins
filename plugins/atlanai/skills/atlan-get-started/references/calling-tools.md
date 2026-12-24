@@ -9,6 +9,10 @@ failed call, a limit, a source key, or a recipe written in full mode
 | `registry__<tool>` | Atlan Trident itself | `registry__search_artifacts`, `registry__get_artifact`, `registry__create_artifact`, `registry__list_workspaces` |
 | `extension__<app>__<tool>` | An Atlan app installed in Trident | `extension__skill__create`, `extension__repo__register_repo`, `extension__ontology__…` |
 | `<server>__<tool>` | An MCP server your organization registered | `slack__send_message`, `linear__save_issue` |
+| `mcp__<tool>` | The connection itself: search, the runners below, and the person's memory | `mcp__search_tools`, `mcp__connect_server`, `mcp__memory_read` |
+
+The memory tools (`mcp__memory_read`, `mcp__memory_search`, `mcp__memory_write`) take their own
+arguments alone: no runner, `session_id` or `rationale`. The rules below are for the rest.
 
 ## Calling rules
 
@@ -44,8 +48,8 @@ mcp__call_read_tool {                       ← the runner for what the tool doe
    (`registry__search_artifacts`, `registry__get_artifact`, `registry__get_artifact_counts`,
    `registry__get_file_content`, `registry__get_related_artifacts`,
    `registry__list_workspaces`). Once the session is open, call one of those directly, with
-   `session_id` and `rationale` as its own arguments and no `name` or `arguments` wrapper. The
-   call that opens the session still goes through a runner, which takes `objective`.
+   `session_id` and `rationale` as its own arguments and no `name` or `arguments` wrapper. Open
+   the session through a runner, though: only a runner takes the `objective`.
 5. **Independent reads go out together**: when the host lists `mcp__call_read_tools`, as one
    call holding up to 8 of them, `{ "calls": [{ "name", "arguments" }, …], "session_id",
    "rationale" }`, whose `results` come back in the same order; otherwise as parallel calls in one turn. A batch may

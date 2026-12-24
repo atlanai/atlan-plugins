@@ -47,7 +47,8 @@ to both.
    The first search of the conversation sends `objective` (what the whole session is for)
    instead of `session_id`, and returns the `session_id` to reuse.
 
-   Pass `servers` (`["linear"]`) once you know the server, named as its tool names start.
+   Pass `servers` (`["linear"]`) once you know the server: a name under `## Apps` in an
+   `<atlan-brain>` block works as it stands, and so does the start of its tool names.
    `mcp__describe_tools { "servers": ["linear"] }` lists every tool of a server.
 
 2. Run the match with the runner its `run_with` names (`mcp__call_read_tool`,
@@ -65,8 +66,8 @@ to both.
    Each hit says how well it fits under `match`: `quality` is `strong` or `weak`. A `weak` hit
    shares few of the request's words and is often the wrong tool. Never run a weak hit that
    writes until the user has confirmed the tool by name, and when every hit is weak, search
-   once more naming the product or with `servers` before saying no tool does this. A gateway
-   that sends no `match` predates it: judge each hit by its name and description.
+   once more naming the product or with `servers` before saying no tool does this. With no
+   `match`, judge each hit by its name and description.
 
    If the search lists the product the user named under `connect` instead of as tools, stop
    there and connect it (next section). Never run a lookalike from another server in its
@@ -92,8 +93,8 @@ servers with repeated searches: search ranks, it does not list.
 
 ## When a server needs the user's account
 
-A server the user has not connected comes back from a search under `connect`, not as tools.
-Ask the user whether to connect it, then:
+A server the user has not connected comes back from a search under `connect`, not as tools, and
+stands as "not connected yet" under `## Apps`. Ask the user whether to connect it, then:
 
 ```
 mcp__call_write_tool {
