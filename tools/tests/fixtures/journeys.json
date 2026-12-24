@@ -722,7 +722,7 @@
    "plugin": "atlanai",
    "skill": "atlan-memory",
    "title": "Use what the person told an agent before",
-   "route": "The index is in the conversation already, so one read of the notes that fit",
+   "route": "One search, which returns the text of the notes that match",
    "calls": {
     "cold": [
      {

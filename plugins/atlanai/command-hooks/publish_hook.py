@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The atlanai publish helper as a command hook, for Codex and Cursor. Standard library only.
+"""The atlanai publish helper as a command hook, for Codex, Cursor and Copilot. Standard library only.
 
     python3 publish_hook.py session-start --host codex|cursor|copilot
     python3 publish_hook.py pre --host codex|cursor    # before a tool call: expand files_from
@@ -11,9 +11,9 @@ on stdout, or nothing. It is claude-hooks/register.ts for the harnesses that run
 
 - session-start adds the line atlan-author-skills' publish.md waits for before it sends files_from,
   and, when main's manifest names a later release than this install, one line saying how to update
-  (one read of that public file, at most 2 seconds; ATLAN_PLUGIN_UPDATE_CHECK=0 turns it off), and one
-  line saying which tool returns the person's saved notes (ATLAN_PLUGIN_MEMORY=0 turns it off), the
-  only line Copilot gets;
+  (one read of that public file, at most 2 seconds; ATLAN_PLUGIN_UPDATE_CHECK=0 turns it off), and
+  one paragraph saying which tool finds the person's saved notes (ATLAN_PLUGIN_MEMORY=0 turns it off),
+  which is all Copilot gets;
 - pre, on the Atlan gateway's call_tool or call_write_tool naming extension__skill__create, and on
   no other server's tool of a like name, reads each `files_from` folder
   in the working tree, checks it with check_bundle.py's rules and sends its files inline with each
