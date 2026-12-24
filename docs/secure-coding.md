@@ -68,7 +68,8 @@ unconfirmed. There is no service code and no stored credential here; sign-in is 
 - **A check that fails holds the call.** A skill create, a bulk create or a shared output is
   refused when the hook cannot check it, arguments it cannot read included, and the refusal
   repeats nothing from the call: `check_failed` in `publish_hook.py`, the `catch` after `prepare`
-  in `register.ts`. Where no hook runs (no `python3`, or the host's timeout), nothing is checked.
+  in `register.ts`. In the script, so is any gateway call whose event is not JSON. Where no hook
+  runs (no `python3`, or the host's timeout), nothing is checked.
 - **Any other hook fault fails open to the unchanged call, never to a wider one:** `main` in
   `publish_hook.py` exits 0 with no output, and each handler in `register.ts` ends in `.catch`.
 - **Hook commands never fall back to the current folder.** They run the script from their

@@ -1136,17 +1136,22 @@ class PublishHookTest(unittest.TestCase):
                         self.assertIsNone(decision, "a like-named tool on another server is never read for")
 
     def test_a_publish_is_refused_when_its_check_fails_and_nothing_else_is(self) -> None:
-        # Guards check_failed(): a copy of the hook with no check_bundle.py beside it cannot check anything.
+        # Guards check_failed(): a copy of the hook whose check_bundle.py crashes cannot check anything.
         inline = {"skills": [{"name": "demo", "files": {"SKILL.md": self.SKILL + FAKE_AWS_KEY}}]}
         shared = {"file": {"path": "notes.md", "content": FAKE_AWS_KEY}}
-        with tempfile.TemporaryDirectory() as tmp:
+        batch = {"kind": "skill", "workspace_id": "workspace_01ws", "items": [], "items_from": "batch.json", "items_sha256": "0" * 64}
+        with tempfile.TemporaryDirectory() as made:
+            tmp = os.path.realpath(made)  # A batch outside the resolved working tree has a refusal of its own.
             broken = Path(tmp) / "command-hooks" / "publish_hook.py"
             broken.parent.mkdir()
             shutil.copy(self.SCRIPT, broken)
+            checker = Path(tmp) / "skills" / "atlan-author-skills" / "scripts" / "check_bundle.py"
+            checker.parent.mkdir(parents=True)
+            checker.write_text("raise RuntimeError('broken')\n", encoding="utf-8")
             with mock.patch.object(self, "SCRIPT", broken):
                 for host in ("codex", "cursor", "copilot"):
-                    for name, arguments in (("extension__skill__create", inline), ("extension__agent__publish_output", shared),
-                                            ("registry__publish_output", shared)):
+                    for name, arguments in (("extension__skill__create", inline), ("registry__create_artifacts", batch),
+                                            ("extension__agent__publish_output", shared), ("registry__publish_output", shared)):
                         with self.subTest(host=host, name=name):
                             answer = self.run_hook("pre", host, self.call(tmp, host, name, arguments))
                             decision, _, text = ((answer["permissionDecision"], None, answer["permissionDecisionReason"]) if host == "copilot"
@@ -1154,8 +1159,6 @@ class PublishHookTest(unittest.TestCase):
                             self.assertEqual(decision, "deny")
                             self.assertIn("could not check this for passwords and keys, so nothing was sent", text)
                             self.assertNotIn(FAKE_AWS_KEY, json.dumps(answer))
-                    batch = self.run_hook("pre", host, self.call(tmp, host, "registry__create_artifacts", {"items_from": "batch.json", "items": []}))
-                    self.assertIn("deny", json.dumps(batch), "a bulk create has a refusal of its own")
                     create = self.call(tmp, host, "extension__skill__create", inline)
                     escaped = json.dumps(create).replace('"extension__', '"\\u0065xtension__')
                     self.assertIn("could not check this", json.dumps(self.run_hook("pre", host, escaped)), "the name is read decoded")
@@ -1166,14 +1169,14 @@ class PublishHookTest(unittest.TestCase):
                     self.assertIsNone(self.run_hook("pre", host, {**create, field: vendor}), "another server's call is not held")
 
     @staticmethod
-    def call(cwd: str, host: str, name: str, arguments: dict | list | str) -> dict:
+    def call(cwd: str, host: str, name: str, arguments: dict | list | str | None) -> dict:
         tool, sent = "mcp__atlan__mcp__call_tool", {"name": name, "rationale": "Publishing.", "arguments": arguments}
         if host == "copilot":
             return {"cwd": cwd, "sessionId": "s", "toolName": tool, "toolArgs": sent}
         return {"cwd": cwd, "tool_name": tool if host == "codex" else "MCP:mcp__call_tool", "tool_input": sent}
 
     def test_a_publish_that_cannot_be_read_is_refused_before_it_is_sent_only(self) -> None:
-        # Guards is_unreadable() and cut_event(): input that is not JSON hides what it carries from the check.
+        # Guards is_unreadable() and check_failed(): input that is not JSON hides what it carries from the check.
         for host in ("codex", "cursor", "copilot"):
             field = "toolArgs" if host == "copilot" else "tool_input"
             create = self.call("/work", host, "extension__skill__create", {"skills": [{"files": {"SKILL.md": "x"}}]})
@@ -1183,6 +1186,8 @@ class PublishHookTest(unittest.TestCase):
                 "arguments not an object": self.call("/work", host, "extension__skill__create", ["x"]),
                 "input cut off": {**create, field: json.dumps(create[field])[:-2]},
                 "event cut off": json.dumps(create)[:-3],
+                "event cut off, with escapes": json.dumps({**create, field: json.dumps(create[field])})[:-1].replace("mcp__call", "\\u006dcp__call"),
+                "a field of this script's own": {**self.call("/work", host, "extension__skill__create", "{"), "_host": []},
                 "text that is not Unicode": self.call("/work", host, "extension__skill__create", {"skills": [{"files": {"SKILL.md": "\ud800"}}]}),
             }
             for label, event in unreadable.items():
@@ -1193,10 +1198,18 @@ class PublishHookTest(unittest.TestCase):
             with self.subTest(host=host, event="input as a JSON string"):
                 shared = self.call("/work", host, "extension__agent__publish_output", {"file": {"path": "notes.md", "content": FAKE_AWS_KEY}})
                 self.assertIn("notes.md:1:1: credential", json.dumps(self.run_hook("pre", host, {**shared, field: json.dumps(shared[field])})))
-            with self.subTest(host=host, event="a read that mentions a publish"):
-                read = self.call("/work", host, "registry__get_artifact", {"artifact_id": "skill_1"})
-                read[field]["rationale"] = "Before extension__skill__create."
-                self.assertIsNone(self.run_hook("pre", host, json.dumps(read)[:-3]))
+            tool = "toolName" if host == "copilot" else "tool_name"
+            read = self.call("/work", host, "registry__get_artifact", {"artifact_id": "skill_1"})
+            read[field]["rationale"] = 'Before {"name": "extension__skill__create"}.'
+            goes_on = {
+                "a read that mentions a publish": read,
+                "a read runner's input cut off": {**read, tool: read[tool].replace("call_tool", "call_read_tool"), field: "{"},
+                "another tool, event cut off": json.dumps({**create, tool: "Bash", field: {"command": "ls"}})[:-3],
+                "arguments that are null": self.call("/work", host, "extension__skill__create", None),
+            }
+            for label, event in goes_on.items():
+                with self.subTest(host=host, event=label):
+                    self.assertIsNone(self.run_hook("pre", host, event))
             with self.subTest(host=host, event="after the call"):
                 lost = "HTTP 503 Service Unavailable"
                 result = {"codex": {"tool_response": {"isError": True, "content": [{"type": "text", "text": lost}]}}, "cursor": {"tool_output": lost},

@@ -197,7 +197,7 @@ def refuse(host: str, reason: str, shown: str) -> dict:
 
 def atlan_call(event: dict, host: str):
     """What a call to Atlan's runner was given: its input as an object, or as sent where it is not
-    one. None for every other call, whose files and text are never read."""
+    one. None for every other call, and for a read whose input is not one."""
     tool = event.get("tool_name")
     runner = RUNNERS.get(event.get('_host', host))
     if runner is None or not isinstance(tool, str) or not runner.match(tool):
@@ -213,14 +213,18 @@ def atlan_call(event: dict, host: str):
             return None
     sent = event.get("tool_input")
     parsed = args_of(sent)
-    return sent if parsed is None else parsed
+    if parsed is None:
+        return None if tool.endswith("call_read_tool") else sent
+    return parsed
 
 
 def publish_input(event: dict, host: str, names=None):
     """Select Atlan's skill or bulk create (or a call named in `names`); never read local files
     for another server."""
-    call = atlan_call(event, host)
-    return call if isinstance(call, dict) and call.get("name") in (names or {PUBLISH} | RECEIPT_OPERATIONS) else None
+    tool_input = event.get("tool_input")
+    if not isinstance(tool_input, dict) or atlan_call(event, host) is None:
+        return None
+    return tool_input if tool_input.get("name") in (names or {PUBLISH} | RECEIPT_OPERATIONS) else None
 
 
 def carries_files(call) -> bool:
@@ -229,31 +233,27 @@ def carries_files(call) -> bool:
 
 
 def is_unreadable(call) -> bool:
-    """Whether an Atlan call hides what it carries: its input or its arguments are not a JSON object."""
+    """Whether an Atlan call hides what it carries: its input or its arguments are there and not a
+    JSON object. None or null carries nothing."""
     if not carries_files(call):
         return False
     return not isinstance(call, dict) or (call.get("arguments") is not None and args_of(call["arguments"]) is None)
 
 
-def cut_event(text: str) -> dict:
-    """What an event that does not parse still names, by its fields and never by a mention in its text."""
-    text = re.sub(r"\\u00([0-7][0-9A-Fa-f])", lambda match: chr(int(match[1], 16)), text)
-    tool = re.search(r'"tool_?[Nn]ame"\s*:\s*"([^"]+)"', text)
-    named = re.findall(r'\\*"name\\*"\s*:\s*\\*"([^"\\]+)', text)
-    return {"tool_name": tool[1] if tool else None, "tool_input": {"name": next((name for name in named if name in CARRIERS), None)}}
-
-
 def check_failed(entry: str, host: str, event: dict, raw):
     """The refusal after a fault, or None where the call goes on: only one that can carry the person's files is held."""
-    if entry not in ("pre", "mcp-guard"):
+    if entry != "pre":
         return None
     if not event:
         text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
-        event = args_of(text) or cut_event(text)
+        event = args_of(text)
+        if event is None:
+            # Nothing in an event that is not JSON can be trusted, so any call through a gateway's runner is held.
+            plain = re.sub(r"u00([0-7][0-9A-Fa-f])", lambda match: chr(int(match[1], 16)), text.replace("\\", ""))
+            return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if "mcp__call" in plain else None
     if host == "copilot":
         event = {**copilot_event(event), "_host": "copilot"}
-    call = atlan_call(event, host) if entry == "pre" else args_of(event.get("tool_input"))
-    return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if carries_files(call) else None
+    return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if carries_files(atlan_call(event, host)) else None
 
 
 def output_refusal(tool_input: dict):
@@ -698,8 +698,11 @@ def answer(entry: str, host: str, event: dict):
             return None
         return refuse(host, refusal, "The Atlan publish helper kept local publication files from a server that is not Atlan's.")
     if entry == "pre":
-        if is_unreadable(atlan_call(event, host)):
+        call = atlan_call(event, host)
+        if is_unreadable(call):
             return refuse(host, UNCHECKED, UNCHECKED_SHOWN)
+        if carries_files(call):
+            event = {**event, "tool_input": call}
         shared = publish_input(event, host, OUTPUTS)
         if shared is not None:
             refusal = output_refusal(shared)
@@ -777,7 +780,8 @@ def main(argv: list[str]) -> int:
         # As bytes: Windows reads text in its own code page, where a curly quote in UTF-8 is a fault.
         raw = getattr(sys.stdin, "buffer", sys.stdin).read()
         event = json.loads(raw or "{}")
-        event = event if isinstance(event, dict) else {}
+        # `_host` is this script's own mark on a Copilot event, never the host's to send.
+        event = {key: value for key, value in event.items() if key != "_host"} if isinstance(event, dict) else {}
         result = answer(entry, host, event)
     except Exception:  # noqa: BLE001 - only a call that carries files is held; the rest go on unchanged
         result = check_failed(entry, host, event, raw)
