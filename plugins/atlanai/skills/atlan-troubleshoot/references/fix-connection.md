@@ -42,10 +42,16 @@ Only when they mention memory or what you should remember, or everything above p
 | `mcp__get_memory` says "Nothing saved yet" or "Memory is turned off" | It starts off, and a person can turn it off | Ask: "May Atlan keep private notes that the AI agents you connect can read?" On a yes, their next saved note turns it on. |
 | Any other sentence in place of notes | It names the cause, such as no personal workspace | The step it names. |
 | It works when asked, but a new chat does not start with it: Codex | Codex runs a plugin's hooks only after the person trusts them | Type `/hooks` in the Codex CLI and trust the Atlan ones. |
-| The same, in Claude Code or Cursor | An older plugin, or `ATLAN_PLUGIN_MEMORY=0` is set | Update the plugin: next section. |
+| The same, in Claude Code or Cursor | An older plugin, or `ATLAN_PLUGIN_MEMORY=0` is set | Update the plugin: section 5. |
 | The same, in a chat app | Chat apps run no hooks | The paragraph in `atlan-memory/references/agent-instructions.md`, pasted into their own instructions. |
 
-## 4. Is the plugin current?
+## 4. Is the Agent Brain on?
+
+The Agent Brain is aireg's, not this plugin's: an installed plugin or a list of notes does not mean
+it is on. `aireg brain status` says so for each coding agent, and `aireg brain memory` says whether
+they share notes. When the name is not found, use `~/.aireg/bin/aireg`.
+
+## 5. Is the plugin current?
 
 A step fails in a way its skill already handles, or something these skills describe does not happen:
 the installed plugin is older than the marketplace's. Claude Code keeps the version first installed.

@@ -1,6 +1,6 @@
 ---
 name: atlan-troubleshoot
-description: "Fix the Atlan connection, or say why an Atlan call failed: signed out, wrong organization, missing or doubled tools, memory off, a refused session, a 400, 409 or rate limit, a failed upload. Use for \"fix my Atlan connection\" or any `atlan` error."
+description: "Fix the Atlan connection or a failed Atlan call: signed out, wrong organization, missing or double tools, memory or Agent Brain off, refused session, a 400, 409 or rate limit, a failed upload. Use for \"fix my Atlan connection\" or any `atlan` error."
 license: Apache-2.0
 ---
 

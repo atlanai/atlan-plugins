@@ -1289,9 +1289,17 @@ class AgentInstructionsTest(unittest.TestCase):
         # Guards the memory table in fix-connection.md: a row that paraphrases the gateway's sentence is never matched.
         guide = (CORE / "skills" / "atlan-troubleshoot" / "references" / "fix-connection.md").read_text(encoding="utf-8")
         emulator = (ROOT / "evals" / "atlan" / "emulator" / "atlan_emulator.py").read_text(encoding="utf-8")
-        self.assertIn('return "Nothing saved yet."', emulator)
+        self.assertIn('NOTHING_SAVED = "Nothing saved yet. ', emulator)
         for says in ("Nothing saved yet", "Memory is turned off"):
             self.assertIn(f'"{says}"', guide)
+
+    def test_the_skills_say_how_to_check_the_agent_brain_and_stop_sharing(self) -> None:
+        # Guards the aireg lines: without them an agent took the plugin for the Agent Brain, and found no way to turn sharing off.
+        memory = (CORE / "skills" / "atlan-memory" / "SKILL.md").read_text(encoding="utf-8")
+        guide = (CORE / "skills" / "atlan-troubleshoot" / "references" / "fix-connection.md").read_text(encoding="utf-8")
+        for text in (memory, guide):
+            self.assertIn("`aireg brain status`", text)
+        self.assertIn("`aireg brain memory on` or `off`", memory)
 
     def test_a_search_skill_sends_personal_questions_to_memory(self) -> None:
         # Guards atlan-find-artifacts: Codex shows the model skill names alone, so the skill's own table has to say it too.
