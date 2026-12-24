@@ -238,9 +238,9 @@ def publish_input(event: dict, host: str, names=None):
 
 def carrier(event: dict, host: str):
     """The Atlan call that can hold the person's files, since it names one that does or cannot be
-    read to tell; else None. A server with no address and no `atlan` in its name is another one's."""
+    read to tell; else None. A server with no address and no word `atlan` in its name is another one's."""
     call, server = atlan_call(event, host), event.get("mcp_server_name")
-    if not origin_of(event) and isinstance(server, str) and server and "atlan" not in server.lower():
+    if not origin_of(event) and isinstance(server, str) and server and not re.search(r"(?:^|[\W_])atlan(?:$|[\W_])", server, re.IGNORECASE):
         return None
     return None if isinstance(call, dict) and call.get("name") not in CARRIERS else call
 

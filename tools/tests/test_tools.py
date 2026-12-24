@@ -1167,6 +1167,10 @@ class PublishHookTest(unittest.TestCase):
                     field = "toolName" if host == "copilot" else "tool_name"
                     vendor = "MCP:search" if host == "cursor" else "mcp__vendor__mcp__call_tool"
                     self.assertIsNone(self.run_hook("pre", host, {**create, field: vendor}), "another server's call is not held")
+                create = self.call(tmp, "cursor", "extension__skill__create", inline)
+                self.assertIsNone(self.run_hook("pre", "cursor", {**create, "mcp_server_name": "vendor"}))
+                ours = {**create, "mcp_server_name": "vendor", "mcp_server_url": "https://api.atlan.com/mcp"}
+                self.assertEqual(self.verdict(self.run_hook("pre", "cursor", ours), "cursor")[0], "deny", "the address settles it")
 
     @staticmethod
     def call(cwd: str, host: str, name: str, arguments: dict | list | str | None) -> dict:
@@ -1247,7 +1251,8 @@ class PublishHookTest(unittest.TestCase):
     def test_unreadable_input_is_held_for_atlan_alone(self) -> None:
         # Guards carrier(): an address settles whose server it is, and its name does where there is none.
         for sent in ("{", {"name": "registry__publish_output", "arguments": "{"}):
-            for named, held in (({"mcp_server_name": "vendor"}, False), ({"mcp_server_name": "atlan"}, True), ({}, True),
+            for named, held in (({"mcp_server_name": "vendor"}, False), ({"mcp_server_name": "atlantis"}, False), ({"mcp_server_name": "notatlan"}, False),
+                                ({"mcp_server_name": "atlan"}, True), ({"mcp_server_name": "plugin-atlanai-atlan"}, True), ({"mcp_server_name": "Atlan_personal"}, True), ({}, True),
                                 ({"mcp_server_name": "vendor", "mcp_server_url": "https://mcp.vendor.example/mcp"}, False),
                                 ({"mcp_server_name": "demo", "mcp_server_url": "https://api.atlan.com/mcp"}, True)):
                 with self.subTest(sent=sent, named=named):
