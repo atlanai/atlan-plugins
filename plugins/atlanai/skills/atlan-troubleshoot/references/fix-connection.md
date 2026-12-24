@@ -43,7 +43,7 @@ Only when they mention memory or what you should remember, or everything above p
 | `mcp__get_memory` says "Nothing saved yet" | It works, and holds no note yet | None. Say so, and that they can tell you something to remember. |
 | It says "Memory is turned off" | The person turned it off | Ask once: "May Atlan keep private notes that the AI agents you connect can read?" On a yes, send `turn_on: true` with their next `mcp__save_memory`. On a no, leave it and do not ask again. |
 | Any other sentence in place of notes | It names the cause, such as no personal workspace | The step it names. |
-| It works when asked, but a new chat does not start with it: Codex | Codex runs a plugin's hooks only after the person trusts them | Type `/hooks` in the Codex CLI and trust the Atlan ones. |
+| It works when asked, but a new chat does not start with it: Codex | Codex runs a plugin's hooks only after the person trusts them | Type `/hooks` in the Codex CLI and trust the Atlan ones. None listed: this copy came from Codex's plugin directory, which takes no hooks. Install it from the `atlanai/atlan-plugins` marketplace (`atlan-get-started/references/install-and-sign-in.md`). |
 | The same, in Claude Code or Cursor | `ATLAN_PLUGIN_MEMORY=0` is set, or the plugin is older | Take the setting out of their environment. Not set: update the plugin, section 5. |
 | The same, in a chat app | Chat apps run no hooks | The paragraph in `atlan-memory/references/agent-instructions.md`, pasted into their own instructions. |
 

@@ -16,8 +16,10 @@ export const GET_MEMORY = 'mcp__get_memory'
 const SERVER = 'atlan'
 /** How long a prompt waits for the index before going on; a late one joins the next prompt. */
 export const INDEX_WAIT_MS = 2500
+/** The same, once the connection has failed twice: enough for one that is back, too little to notice. */
+export const SHORT_WAIT_MS = 250
 const INDEX_CHARS = 9000
-/** Reads that may fail before the session stops asking, and lost connections before a prompt stops waiting for one. */
+/** Reads that may fail before the session stops asking, and failed connections before a prompt waits only a moment for one. */
 const MAX_FAILURES = 2
 const INDEX_OPEN = '<atlan-brain>'
 const INDEX_CLOSE = '</atlan-brain>'
@@ -38,10 +40,10 @@ type Loaded = { state: 'ready'; text: string } | { state: 'none' | 'signed-out' 
 export type Memory = {
   load?: Promise<Loaded>
   hasWaited: boolean
-  /** Whether the server lists the tool: until it is known to, nothing names the tool. */
+  /** Whether the server lists the tool, as this read found it: until it is known to, nothing names the tool. */
   isListed: boolean
   failures: number
-  /** Prompts that found no server or no tool. */
+  /** Prompts that found no server, no sign-in or no tool. */
   misses: number
   told: Set<string>
 }
@@ -83,13 +85,17 @@ export function held(rows: unknown, opening: string): string | undefined {
 }
 
 /**
- * Whether the laptop's notes and the index's are the same memory: aireg can be signed in to one organization and this
- * plugin to another, and neither names its own. Both list a note by its file name.
+ * Whether the laptop's list already holds every note of the index's memory, each by its file name and day. The two can
+ * be other copies, or other organizations' memories, and neither names its own: in any doubt the index's stays.
  */
-export function isSameMemory(laptop: string, index: string): boolean {
-  const memory = index.slice(index.lastIndexOf('\n## Memory\n'), index.lastIndexOf('\n## Skills\n'))
-  const files = [...memory.matchAll(/\/([^\s/()]+\.md)\b/g)].flatMap(([, file]) => file ?? [])
-  return files.length === 0 || files.some(file => laptop.includes(file))
+export function isMemoryHeld(laptop: string, index: string): boolean {
+  const from = index.lastIndexOf('\n## Memory\n')
+  const notes = index.slice(from, index.lastIndexOf('\n## Skills\n')).split('\n').filter(line => line.startsWith('- '))
+  const lines = laptop.split('\n')
+  return notes.length > 0 && notes.every(note => {
+    const [, file, day] = /\/([^\s/()]+\.md), (\d{4}-\d{2}-\d{2})\)$/.exec(note) ?? []
+    return file !== undefined && lines.some(line => line.startsWith(`- ${file}:`) && line.endsWith(`(${day})`))
+  })
 }
 
 const lastPart = (path: string) => path.split(/[\\/]+/).filter(Boolean).pop()
@@ -124,6 +130,7 @@ async function startLoad($: Dollar, memory: Memory): Promise<void> {
   // The read-ahead and the first prompt can both be past that await.
   if (memory.load) return
   memory.hasWaited = false
+  memory.isListed = false
   memory.load = load($, memory).catch((): Loaded => ({ state: 'none' }))
 }
 
@@ -145,20 +152,19 @@ export async function indexFor($: Dollar, memory: Memory): Promise<string | unde
   const laptop = held(rows, LAPTOP_OPEN)
   const miss = (line: string) => (laptop ? undefined : once(memory, line))
   // One wait a read: a read still out after it is only picked up, never waited on again.
-  const isWaitOver = memory.hasWaited || memory.misses >= MAX_FAILURES
-  const loaded = await Promise.race([memory.load, $.clock.sleep(isWaitOver ? 0 : INDEX_WAIT_MS).then(() => undefined)])
+  const wait = memory.hasWaited ? 0 : memory.misses >= MAX_FAILURES ? SHORT_WAIT_MS : INDEX_WAIT_MS
+  const loaded = await Promise.race([memory.load, $.clock.sleep(wait).then(() => undefined)])
   memory.hasWaited = true
   if (!loaded) return memory.isListed ? miss(NOT_LOADED) : undefined
   memory.load = undefined
   if (loaded.state === 'ready') {
-    const isMemoryTold = laptop !== undefined && isSameMemory(laptop, loaded.text)
+    const isMemoryTold = laptop !== undefined && isMemoryHeld(laptop, loaded.text)
     return isMemoryTold || held(rows, LAPTOP_WRITTEN) ? withoutLaptops(loaded.text, isMemoryTold) : loaded.text
   }
-  if (loaded.state === 'none') {
+  if (loaded.state !== 'failed') {
     memory.misses += 1
-    return undefined
+    return loaded.state === 'signed-out' ? miss(signedOut($.plugin.name)) : undefined
   }
-  if (loaded.state === 'signed-out') return miss(signedOut($.plugin.name))
   memory.failures += 1
   return miss(NOT_LOADED)
 }

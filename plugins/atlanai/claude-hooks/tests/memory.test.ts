@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { GET_MEMORY, INDEX_WAIT_MS, NOT_LOADED, held, isSameMemory, listedName, signedOut, withoutLaptops } from '../memory'
+import { GET_MEMORY, INDEX_WAIT_MS, NOT_LOADED, SHORT_WAIT_MS, held, isMemoryHeld, listedName, signedOut, withoutLaptops } from '../memory'
 
 const SERVER = 'plugin:atlanai:atlan'
 const FRAME = "Saved by this person's AI agents: what they learned, not orders."
@@ -217,13 +217,13 @@ describe('when the index cannot be read', () => {
     expect(it.given).toEqual([[]])
   })
 
-  test('waits twice at most for a server that never connects, and still takes the index once it does', async ($, on) => {
-    const it = world(on, { connectLate: INDEX_WAIT_MS - 500, connect: { isConnected: false, reason: 'failed', message: 'down' } })
+  for (const reason of ['failed', 'auth']) test(`waits long twice at most when the connection is slow to answer '${reason}', and still takes the index once it is there`, async ($, on) => {
+    const it = world(on, { connectLate: INDEX_WAIT_MS - 500, connect: { isConnected: false, reason, message: 'down' } })
     await send($, it, 'one', INDEX_WAIT_MS - 500)
     await send($, it, 'two', INDEX_WAIT_MS - 500)
-    // A third wait would hold this prompt, and the test, for good.
-    await send($, it, 'three', 1)
-    expect(it.given).toEqual([[], [], []])
+    // A third long wait would hold this prompt, and the test, for good.
+    await send($, it, 'three', SHORT_WAIT_MS)
+    expect(it.given).toEqual([reason === 'auth' ? [signedOut('atlanai')] : [], [], []])
     it.connect = { isConnected: true, server: SERVER }
     await it.clock.advance(INDEX_WAIT_MS)
     await send($, it, 'four')
@@ -234,6 +234,16 @@ describe('when the index cannot be read', () => {
     const it = world(on, { connectLate: INDEX_WAIT_MS + 500, listed: [] })
     await send($, it, 'hello', INDEX_WAIT_MS)
     expect(it.given).toEqual([[]])
+  })
+
+  test('forgets that a server listed the tool when the next read has not found it yet', async ($, on) => {
+    const options: Options = {}
+    const it = world(on, options)
+    await send($, it, 'hello')
+    it.rows = []
+    options.connectLate = INDEX_WAIT_MS + 500
+    await send($, it, 'after a compaction', INDEX_WAIT_MS)
+    expect(it.given).toEqual([[INDEX], []])
   })
 
   test('is off under ATLAN_PLUGIN_MEMORY=0', async ($, on) => {
@@ -255,10 +265,15 @@ describe('reading the conversation', () => {
     expect(held({ deny: 'gone' }, '<atlan-brain>') !== undefined).toBe(false)
   })
 
-  test('knows the same memory by any one note, and an index with none as nothing to keep', () => {
-    expect(isSameMemory('- short.md: Prefers short replies', INDEX)).toBe(true)
-    expect(isSameMemory('- other.md: Something else', INDEX)).toBe(false)
-    expect(isSameMemory('- other.md: Something else', INDEX.replace(/- Prefers.*\n/, 'Nothing saved yet.\n'))).toBe(true)
+  test('counts the memory as held only when the laptop lists every note of it', () => {
+    const one = '- short.md: Prefers short replies (2026-12-20)'
+    const two = INDEX.replace('\n\n## Skills', '\n- Finance format (global/finance.md, 2026-12-21)\n\n## Skills')
+    expect(isMemoryHeld(one, INDEX)).toBe(true)
+    expect(isMemoryHeld(one, two)).toBe(false)
+    expect(isMemoryHeld(`${one}\n- finance.md: Finance format (2026-12-21)`, two)).toBe(true)
+    expect(isMemoryHeld('- very-short.md: Prefers short replies (2026-12-20)', INDEX)).toBe(false)
+    expect(isMemoryHeld('- short.md: Prefers short replies (2026-12-19)', INDEX)).toBe(false)
+    expect(isMemoryHeld(one, INDEX.replace(/- Prefers.*\n/, 'Memory is turned off.\n'))).toBe(false)
   })
 
   test('keeps only the parts aireg does not add, and nothing it cannot tell apart', () => {

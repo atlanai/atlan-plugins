@@ -25,7 +25,7 @@ name ends (`…mcp__call_tool`).
   (`https://mcp.atlan.com/mcp`), another product that can stay. This plugin's tools carry
   `atlanai`; missing means the next case.
 - **No `atlan` tools at all**, or a sign-in error: the server is not connected or not signed
-  in. Give the user the one step for their tool, then stop until they say they have signed in.
+  in. Give the user the one step for their tool, then stop until they have signed in.
   Take it from below or `references/install-and-sign-in.md`, never from the web or another
   vendor, and never ask for a token.
   - Claude chat or Cowork: the Atlan plugin's **Connectors** tab, **Connect**. On a Team or
@@ -58,13 +58,13 @@ name ends (`…mcp__call_tool`).
 
   Reuse its `mcp_session_id` as `session_id`. Without the batch runner, send the first read alone
   through `mcp__call_read_tool` with that `objective`, then the other three in parallel with its
-  `mcp_session_id`. Keep the `kind` filter: never list or page through every workspace.
+  `mcp_session_id`. Keep the `kind` filter: never page through every workspace.
 
   They name the organization's workspace, count each kind (fold the `ontology_…` sub-kinds into
   one ontology count, and leave out the platform's own `app`, `app_action`, `harness_vendor`,
   `model` and `agent_framework` rows) and name the busiest workspaces (`workspace_display_name`).
   Report what the user can use: their workspace and the organization's first,
-  then the busiest. Ask which workspace to use only when a write is coming.
+  then the busiest. Ask which workspace to use only before a write.
 
   When the counts include skills, offer to find the ones that fit their work
   (`atlan-find-artifacts`); when there are none, offer to publish a skill from this project
@@ -129,7 +129,7 @@ End the connection reply with the first of these that applies, and only that one
   from `atlan-memory/references/agent-instructions.md`: show it, where to paste it and the check
   question.
 - **The same in Codex, Cursor or Copilot,** with no line about their notes from the plugin's hook
-  in this conversation: ask them to trust its hooks (`/hooks` in Codex).
+  in this conversation: ask them to trust its hooks (`/hooks` in Codex), if it lists any.
 - **Codex and Cursor:** the offer to check Atlan for a fitting skill at the start of each task, from
   `references/codex-skill-checks.md` or `references/cursor-skill-checks.md`, unless an
   **Atlan Trident skills** or the earlier **Atlan registry skills** section is in your instructions.
