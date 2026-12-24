@@ -307,6 +307,8 @@ describe('local bulk publication', () => {
   test('leaves an unrecognized server unchanged without reading local files', async ($, on) => {
     const disk = new Disk()
     const sent = engine(on, disk)
+    // The list is read, and holds no gateway tools under this name.
+    on('tool.list', () => ({ value: [] }))
     const call = await bulkCall(JSON.stringify([batchItem]))
     const ran = await $.tool.call({ ...call, tool: 'mcp__atlan-c360__mcp__call_write_tool' } as never)
     expect(sent.length).toBe(1)
@@ -568,7 +570,7 @@ describe('files_from', () => {
     expect(sent.length).toBe(0)
   })
 
-  test('holds a publish, and never a read, when the list of tools cannot be read', async ($, on) => {
+  test('holds a publish to Atlan alone, and never a read, when the list of tools cannot be read', async ($, on) => {
     const sent = engine(on, new Disk())
     on('tool.list', () => {
       throw new Error('no list')
@@ -577,7 +579,8 @@ describe('files_from', () => {
     const held = await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), tool } as never)
     expect((held as { deny?: string }).deny).toBe(UNCHECKED)
     await $.tool.call({ tool, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_1' } } as never)
-    expect(sent.length).toBe(1)
+    await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), tool: 'mcp__other__mcp__call_tool' } as never)
+    expect(sent.length).toBe(2)
   })
 })
 
