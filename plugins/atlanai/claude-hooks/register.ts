@@ -35,7 +35,7 @@ import {
   updateNotice,
   versionOf,
 } from './notices'
-import { indexFor, newMemory, readAhead } from './memory'
+import { indexFor, newMemory, readAhead, type Memory } from './memory'
 import { LATEST_URL, VERSION } from './release'
 import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, noteSkillTool, noteSlashCommand, runnerOf, track, trackRefusal, type Config } from './telemetry'
 import { TELEMETRY } from './telemetry-config'
@@ -478,10 +478,15 @@ export const register: Register = on => {
   let isUpdateTold = false
   const offered = new Set<string>()
   const usedAtlan = new Set<string>()
-  const memory = newMemory()
+  const memories = new Map<string, Memory>()
+  const memoryOf = (session: string): Memory => {
+    const memory = memories.get(session) ?? newMemory()
+    memories.set(session, memory)
+    return memory
+  }
 
   on('session.start', async ($, e, next) => {
-    void readAhead($, memory).catch(() => undefined)
+    void $.session.id().then(session => readAhead($, memoryOf(session))).catch(() => undefined)
     latest ??= checkLatest($).catch(() => undefined)
     track($, telemetry, 'install_active', { surface: e.surface ?? 'none', interactive: e.isInteractive })
     return next(e)
@@ -534,7 +539,7 @@ export const register: Register = on => {
       notes.push(FEEDBACK_SAMPLED)
       track($, telemetry, 'feedback_offered', { trigger: 'sampled' })
     }
-    const index = await indexFor($, memory).catch(() => undefined)
+    const index = await indexFor($, memoryOf(session)).catch(() => undefined)
     if (index) notes.push(index)
     return notes.length > 0 ? next({ ...e, context: [...(e.context ?? []), ...notes] }) : next(e)
   }).catch(($, e, next) => next(e))

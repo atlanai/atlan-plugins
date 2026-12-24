@@ -199,15 +199,19 @@ class PublishingHarnesses(unittest.TestCase):
                 self.assertIn('${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py', group['bash'])
                 self.assertIn('--host copilot', group['bash'])
 
-    def test_copilot_hooks_exit_0_where_python_is_missing(self):
-        # Guards the command endings: Copilot denies every tool call whose preToolUse command exits non-zero.
+    def test_copilot_hooks_pass_only_where_python_is_missing(self):
+        # Guards the command wrappers: Copilot denies a call whose preToolUse command fails, which must stay so for a check that crashed.
         document = json.loads((ROOT / 'plugins/atlanai/com.github.copilot/hooks/hooks.json').read_text())
+        broken = self.root / 'broken'
+        broken.mkdir()
+        (broken / 'python3').write_text('#!/bin/sh\n[ "$1" = --version ] || exit 3\n')
+        (broken / 'python3').chmod(0o755)
         for groups in document['hooks'].values():
             for group in groups:
-                ran = subprocess.run(['/bin/bash', '-c', group['bash']], env={'PATH': str(self.root), 'COPILOT_PLUGIN_ROOT': 'x'},
-                                     input='{}', capture_output=True, text=True)
-                self.assertEqual((ran.returncode, ran.stdout), (0, ''), ran.stderr)
-                self.assertTrue(group['powershell'].endswith('; exit 0'))
+                for path, code in ((self.root, 0), (broken, 3)):
+                    ran = subprocess.run(['/bin/bash', '-c', group['bash']], env={'PATH': str(path), 'COPILOT_PLUGIN_ROOT': 'x'},
+                                         input='{}', capture_output=True, text=True)
+                    self.assertEqual((ran.returncode, ran.stdout), (code, ''), ran.stderr)
 
 
 if __name__ == '__main__':

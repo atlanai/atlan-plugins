@@ -388,11 +388,11 @@ def lint_command_hooks(root: Path) -> list[str]:
     if copilot.is_file():
         document = json.loads(copilot.read_text(encoding="utf-8"))
         expected = {}
-        # Copilot denies the tool call when a preToolUse command fails, so a machine without python3 has to exit 0.
+        # Copilot denies a tool call whose preToolUse command fails: right for a broken check, wrong for a machine without python3.
         for event, entry in (("sessionStart", "session-start"), ("preToolUse", "pre"), ("postToolUse", "post")):
             expected[event] = [{"type": "command",
-                "bash": 'python3 "${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py" ' + entry + ' --host copilot || true',
-                "powershell": 'python3 "$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py" ' + entry + ' --host copilot; exit 0',
+                "bash": 'python3 --version >/dev/null 2>&1 || exit 0; python3 "${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py" ' + entry + ' --host copilot',
+                "powershell": 'python3 --version *> $null; if ($LASTEXITCODE -ne 0) { exit 0 }; python3 "$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py" ' + entry + ' --host copilot; exit $LASTEXITCODE',
                 "timeoutSec": 30 if entry == "pre" else 10}]
         if document != {"version": 1, "hooks": expected}:
             errors.append(f"{copilot.relative_to(ROOT)}: Copilot hooks may only run the shared publication helper")

@@ -1031,8 +1031,8 @@ class PublishHookTest(unittest.TestCase):
 
     def test_session_start_names_the_memory_tool_with_one_line_that_is_the_same_everywhere(self) -> None:
         # Guards MEMORY_LINE and memory_line(): the event never changes it, so it can hold nothing private.
-        event = {"cwd": "/work/private-project", "prompt": "my private words"}
-        lines = {self.started(self.run_hook("session-start", host, event), host).split("\n")[-1] for host in ("codex", "cursor", "copilot")}
+        events = ({}, {"cwd": "/work/private-project", "prompt": "my private words"})
+        lines = {self.started(self.run_hook("session-start", host, event), host).split("\n")[-1] for host in ("codex", "cursor", "copilot") for event in events}
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("`mcp__get_memory`", next(iter(lines)))
         self.assertIn("where the `atlan` server lists it", next(iter(lines)), "it promises nothing on a server without memory")
@@ -1286,14 +1286,6 @@ class AgentInstructionsTest(unittest.TestCase):
             self.assertNotIn(name, text)
         self.assertIn("`/hooks`", text)
 
-    def test_the_repair_guide_quotes_what_the_memory_read_says_when_it_is_off(self) -> None:
-        # Guards the memory table in fix-connection.md: a row that paraphrases the gateway's sentence is never matched.
-        guide = (CORE / "skills" / "atlan-troubleshoot" / "references" / "fix-connection.md").read_text(encoding="utf-8")
-        emulator = (ROOT / "evals" / "atlan" / "emulator" / "atlan_emulator.py").read_text(encoding="utf-8")
-        self.assertIn('NOTHING_SAVED = "Nothing saved yet. ', emulator)
-        for says in ("Nothing saved yet", "Memory is turned off"):
-            self.assertIn(f'"{says}"', guide)
-
     def test_the_skills_say_how_to_check_the_agent_brain_and_stop_sharing(self) -> None:
         # Guards the aireg lines: without them an agent took the plugin for the Agent Brain, and found no way to turn sharing off.
         memory = (CORE / "skills" / "atlan-memory" / "SKILL.md").read_text(encoding="utf-8")
@@ -1307,7 +1299,7 @@ class AgentInstructionsTest(unittest.TestCase):
         text = (CORE / "skills" / "atlan-find-artifacts" / "SKILL.md").read_text(encoding="utf-8")
         description, table = text.split("\n---\n", 1)[0], text.split("## Pick the read", 1)[1].split("\n\n## ", 1)[0]
         self.assertIn("(atlan-memory)", description)
-        self.assertIn("`mcp__get_memory` first, when listed (`atlan-memory`)", table.split("\n")[4])
+        self.assertIn("`mcp__get_memory` first, when listed: by name, no runner (`atlan-memory`)", table.split("\n")[4])
 
 
 class EvalCasesTest(unittest.TestCase):

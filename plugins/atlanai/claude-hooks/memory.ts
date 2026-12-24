@@ -20,11 +20,12 @@ const INDEX_CHARS = 9000
 /** Reads that may fail before the session stops asking. */
 const MAX_FAILURES = 2
 const INDEX_OPEN = '<atlan-brain>'
+const INDEX_CLOSE = '</atlan-brain>'
 /** How `aireg brain hook` opens the notes, and the Brain's instructions, it adds from this laptop's own copy. */
 const LAPTOP_OPEN = '<atlan-memory>'
 const LAPTOP_WRITTEN = 'Instructions from your Atlan Brain:'
 
-/** Facts, never orders: a hook's text that commands reads as an injection. Each is said once a session. */
+/** Facts, never orders: a hook's text that commands reads as an injection. Each is said once a conversation. */
 export const signedOut = (plugin: string) =>
   "Atlan Trident is not signed in here, so this person's saved notes, skills and apps did not load. They sign in from " +
   `\`/mcp\`: \`plugin:${plugin}:${SERVER}\`, then **Authenticate**.`
@@ -86,7 +87,9 @@ async function load($: Dollar): Promise<Loaded> {
   const args = { ...(project ? { project } : {}), max_chars: INDEX_CHARS, session_start: true }
   const result = await $.mcp.call(at.server, GET_MEMORY, args).catch(() => undefined)
   const text = (result?.content ?? []).map(block => (block.type === 'text' ? (block.text ?? '') : '')).join('\n').trim()
-  return result?.isError === false && text.startsWith(INDEX_OPEN) ? { state: 'ready', text } : { state: 'failed' }
+  // Only the whole block goes beside a prompt: nothing after it, and no more than was asked for.
+  const isIndex = text.startsWith(INDEX_OPEN) && text.indexOf(INDEX_CLOSE) === text.length - INDEX_CLOSE.length && [...text].length <= INDEX_CHARS
+  return result?.isError === false && isIndex ? { state: 'ready', text } : { state: 'failed' }
 }
 
 async function isOff($: Dollar): Promise<boolean> {
@@ -95,6 +98,8 @@ async function isOff($: Dollar): Promise<boolean> {
 
 async function startLoad($: Dollar, memory: Memory): Promise<void> {
   if (memory.load || memory.failures >= MAX_FAILURES || (await isOff($))) return
+  // The read-ahead and the first prompt can both be past that await.
+  if (memory.load) return
   memory.hasWaited = false
   memory.load = load($).catch((): Loaded => ({ state: 'none' }))
 }

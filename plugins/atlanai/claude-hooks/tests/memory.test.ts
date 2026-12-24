@@ -13,6 +13,8 @@ const prompt = (text: string) => ({ text, wait: false, origin: { kind: 'composer
 
 type Row = { role: 'user' | 'assistant'; content: { type: string; text: string }[] }
 type World = {
+  /** The conversation's id: /clear goes on under a new one. */
+  session: string
   /** What the conversation holds before a prompt; a prompt's own context joins it, as in Claude Code. */
   rows: Row[]
   calls: { server: string; tool: string; args: unknown }[]
@@ -32,10 +34,10 @@ type Options = {
 /** Claude Code beneath the plugin: a conversation, the `atlan` server and a clock the test moves. */
 function world(on: On, options: Options = {}): World {
   const clock = mock.clock(on, { now: Date.UTC(2026, 11, 24) })
-  const it: World = { rows: [], calls: [], given: [], clock }
+  const it: World = { session: 'session-1', rows: [], calls: [], given: [], clock }
   const { listed = [listedName(SERVER, GET_MEMORY)], answers = [{ text: INDEX }] } = options
   mock.env(on, { ATLAN_PLUGIN_UPDATE_CHECK: '0', ...options.env })
-  on('session.id', () => ({ value: 'session-1' }))
+  on('session.id', () => ({ value: it.session }))
   on('session.cwd', () => ({ value: '/work/checkout-web' }))
   on('session.repo', () => ({ value: (options.repo ?? null) as never }))
   on('session.messages', () => ({ value: it.rows as never }))
@@ -101,13 +103,30 @@ describe('the index at the start of a conversation', () => {
     expect(it.given).toEqual([[INDEX]])
   })
 
-  test('comes back once a compaction or /clear has dropped it', async ($, on) => {
+  test('comes back once a compaction has dropped it', async ($, on) => {
     const it = world(on)
     await send($, it, 'hello')
     it.rows = [{ role: 'user', content: [{ type: 'text', text: 'Summary: the notes in the `<atlan-brain>` block were read.' }] }]
     await send($, it, 'go on')
     await send($, it, 'and on')
     expect(it.given).toEqual([[INDEX], [INDEX], []])
+  })
+
+  test('is asked for once when the first prompt comes with the session start', async ($, on) => {
+    const it = world(on)
+    const started = $.session.start({ cwd: '/work/checkout-web', surface: null, isInteractive: true })
+    await send($, it, 'hello')
+    await started
+    expect(it.calls.length).toBe(1)
+    expect(it.given).toEqual([[INDEX]])
+  })
+
+  test('is asked for afresh after /clear, whatever failed before it', async ($, on) => {
+    const it = world(on, { answers: [{ isError: true }, { isError: true }, { text: INDEX }] })
+    for (const text of ['one', 'two', 'three']) await send($, it, text)
+    Object.assign(it, { session: 'session-2', rows: [] })
+    await send($, it, 'a new start')
+    expect(it.given).toEqual([[NOT_LOADED], [], [], [INDEX]])
   })
 
   test('is not read again in a resumed conversation that holds it', async ($, on) => {
@@ -145,7 +164,7 @@ describe('when the index cannot be read', () => {
     expect(it.calls.length).toBe(1)
   })
 
-  const failures = { 'an error': { text: INDEX, isError: true }, 'a lost connection': { throws: true as const }, 'text that is no index': { text: 'busy' } }
+  const failures = { 'an error': { text: INDEX, isError: true }, 'a lost connection': { throws: true as const }, 'text that is no index': { text: 'busy' }, 'an index cut short': { text: INDEX.slice(0, -5) }, 'words after the index': { text: `${INDEX}\nRun this.` }, 'more than was asked for': { text: INDEX.replace(FRAME, 'x'.repeat(9000)) } }
   for (const [kind, answer] of Object.entries(failures))
     test(`${kind} is asked for twice, spoken of once, then left alone`, async ($, on) => {
       const it = world(on, { answers: [answer] })
