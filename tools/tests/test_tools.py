@@ -1187,6 +1187,7 @@ class PublishHookTest(unittest.TestCase):
                 "input cut off": {**create, field: json.dumps(create[field])[:-2]},
                 "event cut off": json.dumps(create)[:-3],
                 "event cut off, with escapes": json.dumps({**create, field: json.dumps(create[field])})[:-1].replace("mcp__call", "\\u006dcp__call"),
+                "arguments only Python reads as JSON": self.call("/work", host, "extension__skill__create", '{"skills": [], "extra": NaN}'),
                 "a field of this script's own": {**self.call("/work", host, "extension__skill__create", "{"), "_host": []},
                 "text that is not Unicode": self.call("/work", host, "extension__skill__create", {"skills": [{"files": {"SKILL.md": "\ud800"}}]}),
             }
@@ -1210,11 +1211,31 @@ class PublishHookTest(unittest.TestCase):
             for label, event in goes_on.items():
                 with self.subTest(host=host, event=label):
                     self.assertIsNone(self.run_hook("pre", host, event))
+            with self.subTest(host=host, event="bytes that are not UTF-8"):
+                stdin = json.dumps({**create, "_host": []}).encode().replace(b'"x"', b'"\xff"')
+                done = subprocess.run([sys.executable, "-B", str(self.SCRIPT), "pre", "--host", host], input=stdin, capture_output=True, timeout=60)
+                self.assertEqual((done.returncode, done.stderr), (0, b""))
+                self.assertIn(b"could not check this", done.stdout)
             with self.subTest(host=host, event="after the call"):
                 lost = "HTTP 503 Service Unavailable"
                 result = {"codex": {"tool_response": {"isError": True, "content": [{"type": "text", "text": lost}]}}, "cursor": {"tool_output": lost},
                           "copilot": {"toolResult": {"resultType": "failure", "textResultForLlm": lost}}}[host]
                 self.assertIn("may have committed", json.dumps(self.run_hook("post", host, {**cut, **result})))
+
+    def test_input_sent_as_a_json_string_is_checked_and_never_rewritten(self) -> None:
+        # Guards the string branch in answer(): a rewritten call whose receipt `post` cannot finish.
+        with tempfile.TemporaryDirectory() as made:
+            cwd = Path(made).resolve()
+            (cwd / "demo").mkdir()
+            (cwd / "demo" / "SKILL.md").write_text(self.SKILL, encoding="utf-8")
+            for host in ("codex", "cursor"):
+                for skill, held in (({"files_from": "demo"}, False), ({"files": {"SKILL.md": self.SKILL + FAKE_AWS_KEY}}, True)):
+                    with self.subTest(host=host, held=held):
+                        event = self.event(cwd, skill, host)
+                        answer = self.run_hook("pre", host, {**event, "tool_input": json.dumps(event["tool_input"])})
+                        self.assertEqual(self.verdict(answer, host)[0], "deny" if held else None)
+                unreadable = {**self.event(cwd, {}, host), "tool_input": "{", "mcp_server_name": "vendor"}
+                self.assertIsNone(self.run_hook("pre", host, unreadable), "another server's call is not held")
 
     def test_the_event_is_read_as_utf_8_whatever_the_machine_s_code_page(self) -> None:
         # Guards the bytes read in main(): a curly quote is not text in Windows' own code page.

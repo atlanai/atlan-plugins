@@ -174,13 +174,18 @@ def problem(path: str, rule: str, fix: str) -> dict:
     return {"path": path, "line": None, "column": None, "rule": rule, "fix": fix}
 
 
+def not_json(constant: str):
+    """Python alone reads NaN and Infinity as JSON; the server and the Claude Code hook do not."""
+    raise ValueError(constant)
+
+
 def args_of(value):
     """`arguments` as sent: an object, or the same as a JSON string."""
     if isinstance(value, dict):
         return value
     if isinstance(value, str):
         try:
-            parsed = json.loads(value)
+            parsed = json.loads(value, parse_constant=not_json)
         except (ValueError, RecursionError):
             return None
         return parsed if isinstance(parsed, dict) else None
@@ -197,7 +202,8 @@ def refuse(host: str, reason: str, shown: str) -> dict:
 
 def atlan_call(event: dict, host: str):
     """What a call to Atlan's runner was given: its input as an object, or as sent where it is not
-    one. None for every other call, and for a read whose input is not one."""
+    one. None for every other call, and for one whose input is not an object where the runner only
+    reads or the event names another server."""
     tool = event.get("tool_name")
     runner = RUNNERS.get(event.get('_host', host))
     if runner is None or not isinstance(tool, str) or not runner.match(tool):
@@ -214,7 +220,9 @@ def atlan_call(event: dict, host: str):
     sent = event.get("tool_input")
     parsed = args_of(sent)
     if parsed is None:
-        return None if tool.endswith("call_read_tool") else sent
+        server = event.get("mcp_server_name")
+        elsewhere = isinstance(server, str) and "atlan" not in server.lower()
+        return None if tool.endswith("call_read_tool") or elsewhere else sent
     return parsed
 
 
@@ -245,12 +253,10 @@ def check_failed(entry: str, host: str, event: dict, raw):
     if entry != "pre":
         return None
     if not event:
-        text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
-        event = args_of(text)
-        if event is None:
-            # Nothing in an event that is not JSON can be trusted, so any call through a gateway's runner is held.
-            plain = re.sub(r"u00([0-7][0-9A-Fa-f])", lambda match: chr(int(match[1], 16)), text.replace("\\", ""))
-            return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if "mcp__call" in plain else None
+        # Nothing in an event that is not JSON can be trusted, so any call through a gateway's runner is held.
+        text = (raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw).replace("\\", "")
+        plain = re.sub(r"u00([0-7][0-9A-Fa-f])", lambda match: chr(int(match[1], 16)), text)
+        return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if "mcp__call" in plain else None
     if host == "copilot":
         event = {**copilot_event(event), "_host": "copilot"}
     return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if carries_files(atlan_call(event, host)) else None
@@ -701,8 +707,10 @@ def answer(entry: str, host: str, event: dict):
         call = atlan_call(event, host)
         if is_unreadable(call):
             return refuse(host, UNCHECKED, UNCHECKED_SHOWN)
-        if carries_files(call):
-            event = {**event, "tool_input": call}
+        if carries_files(call) and not isinstance(event["tool_input"], dict):
+            # Input sent as a JSON string is checked and never rewritten: `post` would not match the call to its receipt.
+            refusal = output_refusal(call) if call["name"] in OUTPUTS else expand(call, event)[1]
+            return refuse(host, refusal, "The Atlan publish helper stopped a publish; the agent was told why.") if refusal else None
         shared = publish_input(event, host, OUTPUTS)
         if shared is not None:
             refusal = output_refusal(shared)
