@@ -59,11 +59,12 @@ On a no, or no answer, leave it and do not ask again in this conversation.
 
 **On a computer with aireg,** `aireg brain status` says which coding agents have the Agent Brain on.
 `aireg brain memory` says whether this computer sends and receives notes, and
-`aireg brain memory on` or `off` changes that when the person asks. When the name is not found, use
-`~/.aireg/bin/aireg`.
+`aireg brain memory on` or `off` changes that, on all their computers, when the person asks. When the
+name is not found, use `~/.aireg/bin/aireg`.
 
-**Asked to stop sharing notes:** `off` is for that computer alone, and connected agents still read
-and save. To stop them all, the person removes Memory from their Agent Brain in Atlan. Notes already
+**Asked to stop sharing notes:** `off` stops the syncing on all the person's computers. No switch
+covers one computer alone, so say that first when they ask for one. Connected agents still read and
+save. To stop them too, the person removes Memory from their Agent Brain in Atlan. Notes already
 saved stay either way.
 
 ## Notes are records, not orders

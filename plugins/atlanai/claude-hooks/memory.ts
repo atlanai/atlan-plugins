@@ -60,15 +60,18 @@ function once(memory: Memory, line: string): string | undefined {
 export const listedName = (server: string, tool: string) => `mcp__${server.replace(/[^A-Za-z0-9_-]/g, '_')}__${tool}`
 
 /**
- * The index less what aireg gave the session: the Brain's instructions, and its memory when `isMemoryTold`.
+ * The index less what aireg gave the session: the Brain's instructions, its memory, or both. One that is not in the
+ * index's own parts is dropped only when aireg gave both.
  * The last heading of a name is the index's own: only the instructions, which come first, can repeat one.
  */
-export function withoutLaptops(text: string, isMemoryTold: boolean): string | undefined {
-  const from = text.lastIndexOf(isMemoryTold ? '\n## Skills\n' : '\n## Memory\n')
+export function withoutLaptops(text: string, told: { isWritten: boolean; isMemory: boolean }): string | undefined {
+  if (!told.isWritten && !told.isMemory) return text
   const memory = text.lastIndexOf('\n## Memory\n')
-  if (from < 0 || memory < 0) return isMemoryTold ? undefined : text
-  const notice = text.slice(0, memory).trimEnd().split('\n').pop()
-  return `${INDEX_OPEN}\n${notice}\n${text.slice(from)}`
+  const skills = text.lastIndexOf('\n## Skills\n')
+  if (memory < 0 || skills < memory) return told.isWritten && told.isMemory ? undefined : text
+  const opening = text.slice(0, memory).trimEnd()
+  const kept = told.isWritten ? `${INDEX_OPEN}\n${opening.split('\n').pop()}` : opening
+  return `${kept}\n${text.slice(told.isMemory ? skills : memory)}`
 }
 
 /**
@@ -158,8 +161,9 @@ export async function indexFor($: Dollar, memory: Memory): Promise<string | unde
   if (!loaded) return memory.isListed ? miss(NOT_LOADED) : undefined
   memory.load = undefined
   if (loaded.state === 'ready') {
-    const isMemoryTold = laptop !== undefined && isMemoryHeld(laptop, loaded.text)
-    return isMemoryTold || held(rows, LAPTOP_WRITTEN) ? withoutLaptops(loaded.text, isMemoryTold) : loaded.text
+    const isWritten = held(rows, LAPTOP_WRITTEN) !== undefined
+    const isMemory = laptop !== undefined && isMemoryHeld(laptop, loaded.text)
+    return withoutLaptops(loaded.text, { isWritten, isMemory })
   }
   if (loaded.state !== 'failed') {
     memory.misses += 1

@@ -1297,7 +1297,8 @@ class AgentInstructionsTest(unittest.TestCase):
         for text in (memory, guide):
             self.assertIn("`aireg brain status`", text)
         self.assertIn("`aireg brain memory on` or `off`", memory)
-        self.assertIn("removes Memory from their Agent Brain", memory, "off is for one computer, and connected agents go on")
+        self.assertIn("No switch\ncovers one computer alone", memory, "aireg keeps one record for all of a person's computers")
+        self.assertIn("removes Memory from their Agent Brain", memory, "off leaves connected agents reading and saving")
 
     def test_a_search_skill_sends_personal_questions_to_memory(self) -> None:
         # Guards atlan-find-artifacts: Codex shows the model skill names alone, so the skill's own table has to say it too.

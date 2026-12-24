@@ -159,6 +159,14 @@ describe('the index at the start of a conversation', () => {
     expect(it.given).toEqual([[INDEX]])
   })
 
+  test("keeps the Brain's instructions when aireg gave the notes alone", async ($, on) => {
+    const it = world(on, { answers: [{ text: WRITTEN }] })
+    it.rows = [{ role: 'user', content: [{ type: 'text', text: LAPTOP }] }]
+    await send($, it, 'hello')
+    expect(it.given[0]?.[0]).toContain('Answer in English.')
+    expect(it.given[0]?.[0]?.includes('## Memory')).toBe(false)
+  })
+
   test("leaves the Brain's instructions out when aireg already gave them, with memory off on this laptop", async ($, on) => {
     const it = world(on, { answers: [{ text: WRITTEN }] })
     it.rows = [{ role: 'user', content: [{ type: 'text', text: 'Instructions from your Atlan Brain:\n\nAnswer in English.' }] }]
@@ -277,9 +285,12 @@ describe('reading the conversation', () => {
   })
 
   test('keeps only the parts aireg does not add, and nothing it cannot tell apart', () => {
-    expect(withoutLaptops(WRITTEN, true)).toBe(withoutLaptops(INDEX, true))
-    expect(withoutLaptops(INDEX, true)).toBe(`<atlan-brain>\n${FRAME}\n\n## Skills\n- release-notes: Writes release notes\n\n## Apps\n- tracker: Issues\n</atlan-brain>`)
-    expect(withoutLaptops('<atlan-brain>\nall in one part\n</atlan-brain>', true)).toBe(undefined)
+    const both = { isWritten: true, isMemory: true }
+    expect(withoutLaptops(WRITTEN, both)).toBe(withoutLaptops(INDEX, both))
+    expect(withoutLaptops(INDEX, both)).toBe(`<atlan-brain>\n${FRAME}\n\n## Skills\n- release-notes: Writes release notes\n\n## Apps\n- tracker: Issues\n</atlan-brain>`)
+    const onePart = '<atlan-brain>\nall in one part\n</atlan-brain>'
+    expect(withoutLaptops(onePart, both)).toBe(undefined)
+    expect(withoutLaptops(onePart, { isWritten: false, isMemory: true })).toBe(onePart)
   })
 
   test('names a tool as the session lists it, a claude.ai connector included', () => {
