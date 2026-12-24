@@ -10,10 +10,10 @@ Everything in Trident is an **artifact**: a versioned item of one **kind**, home
 **workspace** and optionally one **project**, with a handle shaped `<kind>_<id>`
 (`skill_01j…`, `agent_01k…`).
 
-Calls below are written in search mode, each through the runner its tool needs: reads use
+Calls below use search mode, each through the runner its tool needs: reads use
 `mcp__call_read_tool`. The first call opens the session
 by sending `objective` beside `name` and returns `mcp_session_id`; pass that as `session_id`
-on every later call, and a `rationale` on every call. Both go beside `name` and `arguments`, never inside.
+on every later call, and a `rationale` on every call but memory's. Both go beside `name` and `arguments`, never inside.
 Once the session is open, a `registry__` read this host also lists by name runs directly, with no runner and `session_id` and `rationale` as its own arguments.
 When the host lists `mcp__call_read_tools`, send up to 8 independent reads as one call,
 `{ "calls": [{ "name", "arguments" }, …], "session_id", "rationale" }`; otherwise in parallel.

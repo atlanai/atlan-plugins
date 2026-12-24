@@ -88,7 +88,7 @@ async function load($: Dollar): Promise<Loaded> {
   const result = await $.mcp.call(at.server, GET_MEMORY, args).catch(() => undefined)
   const text = (result?.content ?? []).map(block => (block.type === 'text' ? (block.text ?? '') : '')).join('\n').trim()
   // Only the whole block goes beside a prompt: nothing after it, and no more than was asked for.
-  const isIndex = text.startsWith(INDEX_OPEN) && text.indexOf(INDEX_CLOSE) === text.length - INDEX_CLOSE.length && [...text].length <= INDEX_CHARS
+  const isIndex = text.startsWith(INDEX_OPEN) && text.endsWith(INDEX_CLOSE) && text.indexOf(INDEX_CLOSE) === text.lastIndexOf(INDEX_CLOSE) && [...text].length <= INDEX_CHARS
   return result?.isError === false && isIndex ? { state: 'ready', text } : { state: 'failed' }
 }
 

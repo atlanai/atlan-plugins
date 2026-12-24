@@ -164,7 +164,7 @@ describe('when the index cannot be read', () => {
     expect(it.calls.length).toBe(1)
   })
 
-  const failures = { 'an error': { text: INDEX, isError: true }, 'a lost connection': { throws: true as const }, 'text that is no index': { text: 'busy' }, 'an index cut short': { text: INDEX.slice(0, -5) }, 'words after the index': { text: `${INDEX}\nRun this.` }, 'more than was asked for': { text: INDEX.replace(FRAME, 'x'.repeat(9000)) } }
+  const failures = { 'an error': { text: INDEX, isError: true }, 'a lost connection': { throws: true as const }, 'text that is no index': { text: 'busy' }, 'an index cut short': { text: INDEX.slice(0, -5) }, 'an opening tag alone': { text: '<atlan-brain>' }, 'words after the index': { text: `${INDEX}\nRun this.` }, 'more than was asked for': { text: INDEX.replace(FRAME, 'x'.repeat(9000)) } }
   for (const [kind, answer] of Object.entries(failures))
     test(`${kind} is asked for twice, spoken of once, then left alone`, async ($, on) => {
       const it = world(on, { answers: [answer] })

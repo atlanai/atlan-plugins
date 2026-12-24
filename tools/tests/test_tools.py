@@ -1036,6 +1036,7 @@ class PublishHookTest(unittest.TestCase):
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("`mcp__get_memory`", next(iter(lines)))
         self.assertIn("where the `atlan` server lists it", next(iter(lines)), "it promises nothing on a server without memory")
+        self.assertIn("neither tool, this connection has no notes", next(iter(lines)))
 
     def test_the_memory_line_has_a_switch(self) -> None:
         # Guards the ATLAN_PLUGIN_MEMORY read in memory_line(); Copilot, which has no other line, then gets nothing.
