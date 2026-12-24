@@ -1188,6 +1188,7 @@ class PublishHookTest(unittest.TestCase):
                 "event cut off": json.dumps(create)[:-3],
                 "event cut off, with escapes": json.dumps({**create, field: json.dumps(create[field])})[:-1].replace("mcp__call", "\\u006dcp__call"),
                 "arguments only Python reads as JSON": self.call("/work", host, "extension__skill__create", '{"skills": [], "extra": NaN}'),
+                "an event only Python reads as JSON": json.dumps({**create, "extra": float("nan")}),
                 "a field of this script's own": {**self.call("/work", host, "extension__skill__create", "{"), "_host": []},
                 "text that is not Unicode": self.call("/work", host, "extension__skill__create", {"skills": [{"files": {"SKILL.md": "\ud800"}}]}),
             }
@@ -1212,10 +1213,11 @@ class PublishHookTest(unittest.TestCase):
                 with self.subTest(host=host, event=label):
                     self.assertIsNone(self.run_hook("pre", host, event))
             with self.subTest(host=host, event="bytes that are not UTF-8"):
-                stdin = json.dumps({**create, "_host": []}).encode().replace(b'"x"', b'"\xff"')
-                done = subprocess.run([sys.executable, "-B", str(self.SCRIPT), "pre", "--host", host], input=stdin, capture_output=True, timeout=60)
-                self.assertEqual((done.returncode, done.stderr), (0, b""))
-                self.assertIn(b"could not check this", done.stdout)
+                for stdin in (json.dumps({**create, "_host": []}).encode().replace(b'"x"', b'"\xff"'),
+                              json.dumps(cut).encode().replace(b"extension__skill", b"extension__\xed\xa0\x80kill")):
+                    done = subprocess.run([sys.executable, "-B", str(self.SCRIPT), "pre", "--host", host], input=stdin, capture_output=True, timeout=60)
+                    self.assertEqual((done.returncode, done.stderr), (0, b""))
+                    self.assertIn(b"could not check this", done.stdout)
             with self.subTest(host=host, event="after the call"):
                 lost = "HTTP 503 Service Unavailable"
                 result = {"codex": {"tool_response": {"isError": True, "content": [{"type": "text", "text": lost}]}}, "cursor": {"tool_output": lost},
@@ -1234,8 +1236,23 @@ class PublishHookTest(unittest.TestCase):
                         event = self.event(cwd, skill, host)
                         answer = self.run_hook("pre", host, {**event, "tool_input": json.dumps(event["tool_input"])})
                         self.assertEqual(self.verdict(answer, host)[0], "deny" if held else None)
-                unreadable = {**self.event(cwd, {}, host), "tool_input": "{", "mcp_server_name": "vendor"}
-                self.assertIsNone(self.run_hook("pre", host, unreadable), "another server's call is not held")
+                data = json.dumps([{"name": "m", "source_id": "s", "workspace_id": "workspace_01ws", "definition": {}}]).encode()
+                (cwd / "batch.json").write_bytes(data)
+                batch = {"kind": "metric", "workspace_id": "workspace_01ws", "items": [], "items_from": "batch.json", "items_sha256": hashlib.sha256(data).hexdigest()}
+                bulk = self.call(str(cwd), host, "registry__create_artifacts", {**batch, "receipt_dir": "receipts"})
+                answer = self.run_hook("pre", host, {**bulk, "session_id": "s", "tool_use_id": "one", "tool_input": json.dumps(bulk["tool_input"])})
+                self.assertEqual(self.verdict(answer, host)[0], "deny")
+                self.assertFalse((cwd / "receipts").exists(), "no receipt is left waiting")
+
+    def test_unreadable_input_is_held_for_atlan_alone(self) -> None:
+        # Guards carrier(): an address settles whose server it is, and its name does where there is none.
+        for sent in ("{", {"name": "registry__publish_output", "arguments": "{"}):
+            for named, held in (({"mcp_server_name": "vendor"}, False), ({"mcp_server_name": "atlan"}, True), ({}, True),
+                                ({"mcp_server_name": "vendor", "mcp_server_url": "https://mcp.vendor.example/mcp"}, False),
+                                ({"mcp_server_name": "demo", "mcp_server_url": "https://api.atlan.com/mcp"}, True)):
+                with self.subTest(sent=sent, named=named):
+                    answer = self.run_hook("pre", "cursor", {"cwd": "/work", "tool_name": "MCP:mcp__call_tool", "tool_input": sent, **named})
+                    self.assertEqual(self.verdict(answer, "cursor")[0], "deny" if held else None)
 
     def test_the_event_is_read_as_utf_8_whatever_the_machine_s_code_page(self) -> None:
         # Guards the bytes read in main(): a curly quote is not text in Windows' own code page.

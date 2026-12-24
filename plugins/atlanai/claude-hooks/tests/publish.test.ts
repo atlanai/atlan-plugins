@@ -582,7 +582,8 @@ describe('files_from', () => {
     expect((held as { deny?: string }).deny).toBe(UNCHECKED)
     await $.tool.call({ tool, name: 'registry__get_artifact', arguments: { artifact_id: 'skill_1' } } as never)
     await $.tool.call({ ...publish({ files: { 'SKILL.md': SKILL } }), tool: 'mcp__other__mcp__call_tool' } as never)
-    expect(sent.length).toBe(2)
+    await $.tool.call({ tool, name: PUBLISH, arguments: null } as never)
+    expect(sent.length).toBe(3)
   })
 })
 

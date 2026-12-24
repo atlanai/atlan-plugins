@@ -200,19 +200,22 @@ def refuse(host: str, reason: str, shown: str) -> dict:
     return verdict if host == "copilot" else {"hookSpecificOutput": {"hookEventName": "PreToolUse", **verdict}}
 
 
+def origin_of(event: dict):
+    """Where the event says its server is, when the host supplies that."""
+    return event.get("url") or event.get("mcp_server_url") or event.get("command")
+
+
 def atlan_call(event: dict, host: str):
     """What a call to Atlan's runner was given: its input as an object, or as sent where it is not
-    one. None for every other call, and for one whose input is not an object where the runner only
-    reads or the event names another server."""
+    one. None for every other call, and for a read whose input is not one."""
     tool = event.get("tool_name")
     runner = RUNNERS.get(event.get('_host', host))
     if runner is None or not isinstance(tool, str) or not runner.match(tool):
         return None
     # When the host supplies origin metadata, it overrides any name-based routing.
-    has_origin = event.get('url') or event.get('mcp_server_url') or event.get('command')
-    if has_origin and not is_atlan_server(event):
+    if origin_of(event) and not is_atlan_server(event):
         return None
-    if not has_origin and host != 'cursor':
+    if not origin_of(event) and host != 'cursor':
         named = re.fullmatch(r'mcp__(?:plugin_[A-Za-z0-9_-]+_)?atlan(?:[-_][A-Za-z0-9_-]+)?__mcp__call(?:_(?:write|read))?_tool', tool)
         copilot_named = event.get('_host') == 'copilot' and re.fullmatch(r'atlan(?:[-_][A-Za-z0-9_-]+)?[/\-]mcp__call(?:_(?:write|read))?_tool', tool)
         if not named and not copilot_named:
@@ -220,9 +223,7 @@ def atlan_call(event: dict, host: str):
     sent = event.get("tool_input")
     parsed = args_of(sent)
     if parsed is None:
-        server = event.get("mcp_server_name")
-        elsewhere = isinstance(server, str) and "atlan" not in server.lower()
-        return None if tool.endswith("call_read_tool") or elsewhere else sent
+        return None if tool.endswith("call_read_tool") else sent
     return parsed
 
 
@@ -235,15 +236,19 @@ def publish_input(event: dict, host: str, names=None):
     return tool_input if tool_input.get("name") in (names or {PUBLISH} | RECEIPT_OPERATIONS) else None
 
 
-def carries_files(call) -> bool:
-    """Whether an Atlan call can hold the person's files: it names a carrier, or cannot be read to tell."""
-    return call is not None and (not isinstance(call, dict) or call.get("name") in CARRIERS)
+def carrier(event: dict, host: str):
+    """The Atlan call that can hold the person's files, since it names one that does or cannot be
+    read to tell; else None. A server with no address and no `atlan` in its name is another one's."""
+    call, server = atlan_call(event, host), event.get("mcp_server_name")
+    if not origin_of(event) and isinstance(server, str) and server and "atlan" not in server.lower():
+        return None
+    return None if isinstance(call, dict) and call.get("name") not in CARRIERS else call
 
 
 def is_unreadable(call) -> bool:
-    """Whether an Atlan call hides what it carries: its input or its arguments are there and not a
-    JSON object. None or null carries nothing."""
-    if not carries_files(call):
+    """Whether a carrier hides what it holds: its input or its arguments are there and not a JSON
+    object. None or null holds nothing."""
+    if call is None:
         return False
     return not isinstance(call, dict) or (call.get("arguments") is not None and args_of(call["arguments"]) is None)
 
@@ -259,7 +264,7 @@ def check_failed(entry: str, host: str, event: dict, raw):
         return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if "mcp__call" in plain else None
     if host == "copilot":
         event = {**copilot_event(event), "_host": "copilot"}
-    return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if carries_files(atlan_call(event, host)) else None
+    return refuse(host, UNCHECKED, UNCHECKED_SHOWN) if carrier(event, host) is not None else None
 
 
 def output_refusal(tool_input: dict):
@@ -704,10 +709,10 @@ def answer(entry: str, host: str, event: dict):
             return None
         return refuse(host, refusal, "The Atlan publish helper kept local publication files from a server that is not Atlan's.")
     if entry == "pre":
-        call = atlan_call(event, host)
+        call = carrier(event, host)
         if is_unreadable(call):
             return refuse(host, UNCHECKED, UNCHECKED_SHOWN)
-        if carries_files(call) and not isinstance(event["tool_input"], dict):
+        if call is not None and not isinstance(event["tool_input"], dict):
             # Input sent as a JSON string is checked and never rewritten: `post` would not match the call to its receipt.
             refusal = output_refusal(call) if call["name"] in OUTPUTS else expand(call, event)[1]
             return refuse(host, refusal, "The Atlan publish helper stopped a publish; the agent was told why.") if refusal else None
@@ -786,8 +791,9 @@ def main(argv: list[str]) -> int:
     event, raw = {}, b""
     try:
         # As bytes: Windows reads text in its own code page, where a curly quote in UTF-8 is a fault.
+        # Decoded here, since json.loads lets through bytes that are not UTF-8.
         raw = getattr(sys.stdin, "buffer", sys.stdin).read()
-        event = json.loads(raw or "{}")
+        event = json.loads((raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw) or "{}", parse_constant=not_json)
         # `_host` is this script's own mark on a Copilot event, never the host's to send.
         event = {key: value for key, value in event.items() if key != "_host"} if isinstance(event, dict) else {}
         result = answer(entry, host, event)

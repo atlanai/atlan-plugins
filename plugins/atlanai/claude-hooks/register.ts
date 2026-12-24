@@ -453,13 +453,12 @@ function resultText(ran: { text?: unknown; result?: unknown }): string {
 
 /** What a publish or a receipt read becomes before it runs: its checked arguments, a refusal, or undefined to leave it as it is. */
 async function prepare($: Dollar, tool: string, call: { name?: unknown; arguments?: unknown }): Promise<{ args: Record<string, unknown> } | { deny: string } | undefined> {
+  // Nothing to check or hold, whichever server it is for.
+  if (call.arguments === undefined || call.arguments === null) return undefined
   // Another server's name settles it, so a list that cannot be read holds only what may be Atlan's.
   if (!PLUGIN_CALL_TOOL.test(tool) && (!ATLAN_ALIAS_CALL_TOOL.test(tool) || !gatewayRunners(await $.tool.list()).includes(tool))) return undefined
   const args = argsOf(call.arguments)
-  if (!args) {
-    if (call.arguments !== undefined && call.arguments !== null) throw new Error('the arguments are not a JSON object')
-    return undefined
-  }
+  if (!args) throw new Error('the arguments are not a JSON object')
   if (isOutput(call.name)) {
     const refusal = outputRefusal(args)
     return refusal === undefined ? undefined : { deny: refusal }
