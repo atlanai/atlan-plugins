@@ -84,6 +84,20 @@ describe('the index at the start of a conversation', () => {
     expect(it.given).toEqual([[INDEX], []])
   })
 
+  const theApps = listedName('atlan', MEMORY_READ)
+  const places = [
+    { from: "the Atlan app's server, when this plugin's is not signed in", connect: { isConnected: false, reason: 'auth', message: 'needs you to sign in' }, listed: [theApps], server: 'atlan' },
+    { from: "the Atlan app's server, when the app hides this plugin's", connect: { isConnected: true, server: SERVER }, listed: [theApps], server: 'atlan' },
+    { from: "this plugin's server, when both are there", connect: { isConnected: true, server: SERVER }, listed: [theApps, listedName(SERVER, MEMORY_READ)], server: SERVER },
+  ]
+  for (const { from, connect, listed, server } of places)
+    test(`comes from ${from}`, async ($, on) => {
+      const it = world(on, { connect, listed })
+      await send($, it, 'hello')
+      expect(it.calls.map(call => call.server)).toEqual([server])
+      expect(it.given).toEqual([[INDEX]])
+    })
+
   test('names the folder where there is no repository', async ($, on) => {
     const it = world(on)
     await send($, it, 'hello')
@@ -224,6 +238,19 @@ describe('when the index cannot be read', () => {
     Object.assign(connect, { isConnected: true, server: SERVER })
     await send($, it, 'signed in now')
     expect(it.given[2]).toEqual([INDEX])
+  })
+
+  test("does not call the person signed out where the Atlan app's server is there without the tool", async ($, on) => {
+    const it = world(on, { connect: { isConnected: false, reason: 'auth', message: 'needs you to sign in' }, listed: [listedName('atlan', 'mcp__search_tools')] })
+    await send($, it, 'hello')
+    expect(it.calls).toEqual([])
+    expect(it.given).toEqual([[]])
+  })
+
+  test('says that the person is signed out where a server they added themselves waits for a sign-in too', async ($, on) => {
+    const it = world(on, { connect: { isConnected: false, reason: 'auth', message: 'needs you to sign in' }, listed: [listedName('atlan', 'authenticate')] })
+    await send($, it, 'hello')
+    expect(it.given).toEqual([[signedOut('atlanai')]])
   })
 
   test('says nothing when the server is off or not connected', async ($, on) => {

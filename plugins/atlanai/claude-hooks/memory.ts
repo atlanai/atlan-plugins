@@ -134,13 +134,20 @@ async function projectOf($: Dollar): Promise<string | undefined> {
 
 async function load($: Dollar, memory: Memory): Promise<Loaded> {
   const at = await $.mcp.connect(SERVER).catch(() => undefined)
-  if (!at?.isConnected) return { state: at?.reason === 'auth' ? 'signed-out' : 'none' }
+  const names = (await $.tool.list()).map(tool => tool.name)
+  // The Atlan app signs its own `atlan` in to the sessions it starts, and hides this plugin's there.
+  const servers = [...(at?.isConnected ? [at.server] : []), SERVER]
   // A server older than the tool does not list it, and is never asked.
-  if (!(await $.tool.list()).some(tool => tool.name === listedName(at.server, MEMORY_READ))) return { state: 'none' }
+  const server = servers.find(one => names.includes(listedName(one, MEMORY_READ)))
+  if (!server) {
+    // One that waits for its own sign-in lists only `mcp__atlan__authenticate`.
+    const isReached = names.some(name => name.startsWith(listedName(SERVER, 'mcp__')))
+    return { state: at?.isConnected === false && at.reason === 'auth' && !isReached ? 'signed-out' : 'none' }
+  }
   memory.isListed = true
   const project = await projectOf($)
   const args = { ...(project ? { project } : {}), max_chars: INDEX_CHARS, session_start: true }
-  const result = await $.mcp.call(at.server, MEMORY_READ, args).catch(() => undefined)
+  const result = await $.mcp.call(server, MEMORY_READ, args).catch(() => undefined)
   const text = (result?.content ?? []).map(block => (block.type === 'text' ? (block.text ?? '') : '')).join('\n').trim()
   // Only the whole block goes beside a prompt: nothing after it, and no more than was asked for.
   const isIndex = text.startsWith(INDEX_OPEN) && text.endsWith(INDEX_CLOSE) && text.indexOf(INDEX_CLOSE) === text.lastIndexOf(INDEX_CLOSE) && [...text].length <= INDEX_CHARS
