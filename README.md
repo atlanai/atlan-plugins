@@ -186,8 +186,8 @@ and point at live tools instead of copying reference data that would go stale.
   run the Python helpers bundled with them and keep their working files in your project. Cowork
   Skill Sync runs one Node script that lists your Claude skills and their hashes. `atlanai-mods` is
   code that runs inside Claude Code; its [README](plugins/atlanai-mods) lists every call it makes.
-- **`atlanai` runs hooks when a chat starts and when the agent calls Atlan.** Codex, Cursor and
-  GitHub Copilot run them only once you trust them, and only where `python3` is installed.
+- **`atlanai` runs hooks when a chat starts and when the agent calls Atlan.** Codex runs them only
+  once you trust them in `/hooks`. Codex, Cursor and GitHub Copilot need `python3` for them.
   - *When a chat starts.* In Claude Code it asks Atlan for the index of your notes, skills and apps,
     over your sign-in, naming the project by its repository address or folder name. Elsewhere it reads
     and sends nothing: it prints one fixed text. `ATLAN_PLUGIN_MEMORY=0` turns off both, but not the

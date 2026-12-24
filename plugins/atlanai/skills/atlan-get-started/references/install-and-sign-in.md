@@ -49,6 +49,7 @@ codex mcp login atlan
 codex mcp list
 ```
 
+The last one shows `OAuth` beside `atlan` once they are signed in, and `Not logged in` before.
 Installing from inside Codex (the app's plugin directory, or `/plugins` in the CLI) opens
 Atlan's sign-in page right away. In the Codex CLI, `/mcp login atlan` in a chat does the same as the
 third command, and that chat gets the tools as soon as the sign-in finishes; a sign-in from a
@@ -119,7 +120,7 @@ The first Atlan call in a new chat opens the sign-in; or type `/plugin`, open `a
 | Droid | `droid plugin marketplace add atlanai/atlan-plugins`, then `droid plugin install atlanai@atlan-plugins --scope user` | `droid mcp auth` |
 | Devin | `devin plugins install atlanai/atlan-plugins#plugins/atlanai`, for its cloud sessions and desktop app too | `devin mcp login atlan`; in the cloud, Customize, MCPs |
 | OpenClaw | `openclaw plugins install atlanai --marketplace atlanai/atlan-plugins`, then `openclaw mcp add atlan --url https://api.atlan.com/mcp --transport streamable-http --auth oauth --no-probe` | `openclaw mcp login atlan` |
-| Hermes | `hermes plugins install atlanai/atlan-plugins/plugins/atlanai --enable` | `hermes mcp add atlan --url https://api.atlan.com/mcp --auth oauth` |
+| Hermes | First the sign-in, then `hermes plugins install atlanai/atlan-plugins/plugins/atlanai --enable` | In its own chat, add a remote server `atlan` at `https://api.atlan.com/mcp` with OAuth. `hermes mcp add` is for a person's terminal: it ends with a question, and saves nothing without an answer |
 | Kiro | Powers, **Add Custom Power**, **Import power from a repository URL**: `https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | When Kiro asks |
 | Cortex Code Desktop | `/github-plugin-installer https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | Customize, MCP, **Connect** on `atlan` |
 

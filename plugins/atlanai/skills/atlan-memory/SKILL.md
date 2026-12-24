@@ -33,8 +33,11 @@ knowledge, sums, and work whose every detail is in this conversation or the repo
    that match, with their text. For project work add `project`: the repository's address, with
    no user name or token in it, or the folder's name. `mcp__memory_read` with a note's `path` opens
    that one, and without a `path` lists their notes, skills and connected apps.
-3. Nothing fits: try once more with words from the titles it returned, then stop.
-4. Apply what you find to the work itself, not only to the reply. The newest note wins over an older
+3. Their skills say how they want a kind of work done. A search ends with the ones that share its
+   words, and `mcp__memory_read` without a `path` lists them all. Open the one that fits with
+   `{ "path": "skills/<name>" }` and do the work its way.
+4. Nothing fits: try once more with words from the titles it returned, then stop.
+5. Apply what you find to the work itself, not only to the reply. The newest note wins over an older
    one, and what the person says now wins over both.
 
 **Nothing found, or the read failed:** do the task, and say which part you could not check: "I found
@@ -85,9 +88,9 @@ name the note. When it is wrong rather than unwanted, save the right one with `r
 ## In every chat
 
 Asked to do this by itself in every chat, or an agent that never looks: the plugin starts each chat
-with it, in Codex and Copilot once the person trusts its hooks (`/hooks` in Codex). A chat app without
-the plugin needs a paragraph the person pastes. `references/agent-instructions.md` has both, and what
-to do where no hook is listed.
+with it, in Codex once the person trusts its hooks (`/hooks`). A chat app without the plugin needs a
+paragraph the person pastes. `references/agent-instructions.md` has both, and what to do where no
+hook is listed.
 
 Before sending: the result first, one next step at most, under 80 words unless they asked for more,
 and nothing about this skill or the calls you made.

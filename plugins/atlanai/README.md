@@ -24,7 +24,7 @@ The first thing to type: *"Connect me to Atlan."*
 | Agent | How | What |
 |---|---|---|
 | Claude Code | A hooks module | The live index of the person's notes, skills and apps |
-| Codex, GitHub Copilot CLI | A command hook, once the person trusts it | One fixed text: what the Agent Brain is and which tools read it |
+| Codex, GitHub Copilot CLI | A command hook, in Codex once the person trusts it (`/hooks`) | One fixed text: what the Agent Brain is and which tools read it |
 | Cowork, Claude chats that run hooks, Droid | An `echo` in `claude-hooks/hooks.json` | The same text |
 | Cursor, Antigravity, Devin | `rules/atlan-agent-brain.md` | The same text |
 | Any other | Nothing | The tools and the skills; `atlan-memory` has a paragraph to paste into a chat app |
@@ -84,8 +84,8 @@ conversation with `atlan-troubleshoot`, shows it, and leaves sending it to you. 
 ## Privacy
 
 The plugin has no binaries. In Claude Code, Codex, Cursor and GitHub Copilot CLI
-it runs one hook, the publish helper (outside Claude Code, a Python script, once you trust the
-plugin's hooks): when the agent publishes a skill with `files_from`, it reads that one folder in
+it runs one hook, the publish helper (outside Claude Code, a Python script, which Codex runs once you
+trust the plugin's hooks): when the agent publishes a skill with `files_from`, it reads that one folder in
 your working tree (never a link, a credential file or folder, or anything outside the tree) and
 sends its files in that same call to the configured Atlan connection. It also holds back a
 shared output whose text matches a credential shape, naming the line and never the value. Server aliases such as
