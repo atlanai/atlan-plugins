@@ -47,8 +47,8 @@ remember. A fact you worked out yourself, hard to find again: offer it, and save
 
 `mcp__memory_write { "title": "<the note in one line>", "text": "<the fact and why, clear without this chat>" }`
 
-- One fact a note, with `replaces` and the old note's path when it corrects one. When that path does
-  not start with `global/`, send its first part as `project`, or the correction leaves the project.
+- One fact a note, with `replaces` and the old note's path when it corrects one. Leave
+  `project` out then: the correction stays in the old note's project.
 - Add `project` when it holds for one project only: the repository's address, with no user name or
   token in it. A folder name works only for a project that has notes. No repository: leave `project`
   out and name the project in the title.
