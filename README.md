@@ -38,8 +38,8 @@ cloud gets the same as one on your laptop.
 | [Claude](https://claude.ai) chat and Cowork | **Customize**, **Plugins**, **Add**, **Add marketplace**: `atlanai/atlan-plugins`; add **Atlan Trident** | **Connect** on its **Connectors** tab |
 | [Cursor](https://cursor.com), now Grok Build | **Customize**, **From GitHub Repository**: `https://github.com/atlanai/atlan-plugins`; install **Atlan Trident** | Connect `atlan` there |
 | Grok Build CLI | `grok plugin marketplace add atlanai/atlan-plugins`, then `grok plugin install atlanai` | `/mcps`, choose `atlan`, press `i` |
-| [GitHub Copilot CLI](https://docs.github.com/en/copilot) | `copilot plugin marketplace add atlanai/atlan-plugins`, then `copilot plugin install atlanai@atlan` | `/mcp` in a session |
-| [VS Code with GitHub Copilot](https://code.visualstudio.com/docs/copilot/overview) | [Open the install link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Datlanai%252Fatlan-plugins%26plugin%3Datlanai) and confirm | When VS Code starts `atlan` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot) | `copilot plugin marketplace add atlanai/atlan-plugins`, then `copilot plugin install atlanai@atlan` | `/mcp auth atlan` in a session |
+| [VS Code with GitHub Copilot](https://code.visualstudio.com/docs/copilot/overview) | [Open the install link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Datlanai%252Fatlan-plugins%26plugin%3Datlanai%26harness%3Dcopilot) and confirm | **Authenticate**, when the next chat asks |
 | [Antigravity](https://antigravity.google) | `agy plugin install https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | On the first Atlan call, or `/plugin`, `atlanai`, **Sign in** |
 | Droid, Devin, OpenClaw, Hermes, Kiro, Cortex Code | One or two commands each, in the [install guide](plugins/atlanai/skills/atlan-get-started/references/install-and-sign-in.md) | In the guide |
 | Any other MCP client | Add the server `https://api.atlan.com/mcp` (Streamable HTTP with OAuth). Skills on their own: `npx skills add atlanai/atlan-plugins` | In the browser |

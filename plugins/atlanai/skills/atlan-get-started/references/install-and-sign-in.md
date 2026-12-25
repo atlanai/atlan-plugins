@@ -110,9 +110,9 @@ Then, in a Copilot session, `/mcp auth atlan` signs in.
 
 **VS Code with GitHub Copilot**
 
-Open `vscode://chat-plugin/install?source=atlanai%2Fatlan-plugins&plugin=atlanai` and confirm, or run
-**Chat: Install Plugin from Source** and enter `atlanai/atlan-plugins`. Start the `atlan` server when
-VS Code asks, and sign in in the browser.
+Open `vscode://chat-plugin/install?source=atlanai%2Fatlan-plugins&plugin=atlanai&harness=copilot` and
+confirm, or run **Chat: Install Plugin from Source** and enter `atlanai/atlan-plugins`. The next chat
+says that `atlan` requires authentication: choose **Authenticate** and sign in in the browser.
 
 **Cursor, now called Grok Build** (the app)
 
