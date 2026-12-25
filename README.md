@@ -34,7 +34,7 @@ cloud gets the same as one on your laptop.
 | Agent | Install | Sign in |
 |---|---|---|
 | [Claude Code](https://code.claude.com) | `claude plugin install atlanai --marketplace atlanai/atlan-plugins` | `claude mcp login plugin:atlanai:atlan` in a terminal, or ask for it in a chat, as below |
-| [OpenAI Codex](https://openai.com/codex/) | `codex plugin marketplace add atlanai/atlan-plugins`, then `codex plugin add atlanai@atlan` | `codex mcp login atlan`, then trust Atlan's hooks in `/hooks` |
+| [OpenAI Codex](https://openai.com/codex/) | `codex plugin marketplace add atlanai/atlan-plugins`, then `codex plugin add atlanai@atlan` | `codex mcp login atlan`. Then in a new chat trust Atlan's hooks: `/hooks`, or **Review hooks** in the app |
 | [Claude](https://claude.ai) chat and Cowork | **Customize**, **Plugins**, **Add marketplace**: `atlanai/atlan-plugins`; add **Atlan Trident** | **Connect** on its **Connectors** tab |
 | [Cursor](https://cursor.com), now Grok Build | **Customize**, **From GitHub Repository**: `https://github.com/atlanai/atlan-plugins`; install **Atlan Trident** | Connect `atlan` there |
 | Grok Build CLI | `grok plugin marketplace add atlanai/atlan-plugins`, then `grok plugin install atlanai` | `/mcps`, choose `atlan`, press `i` |
@@ -55,7 +55,8 @@ Claude Code installs `atlanai` with it; every other agent needs `atlanai` first.
 
 > **Not the `atlan` plugin in Anthropic's directory, nor the Atlan in Cursor's Marketplace.** Both
 > are Atlan's data catalog (atlanhq/agent-toolkit), a different product on a different server. This
-> marketplace's plugin is `atlanai`, and the two can be installed side by side.
+> marketplace's plugin is `atlanai`, and the two work side by side. Codex keeps only one `atlan`, so
+> there the [install guide](plugins/atlanai/skills/atlan-get-started/references/install-and-sign-in.md) first gives the catalog a new name.
 
 ## Plugins
 
@@ -229,10 +230,10 @@ See Atlan's [privacy notice](https://atlan.com/privacy-policy/). To report a vul
   of `atlanai` came from `https://api.atlan.com/public/marketplace.git`, which is closed. Keep this one.
 - **The wrong account or organization.** The browser sign-in decides both. Sign the `atlan` server out,
   sign in again and pick the right organization on Atlan's page.
-- **A new chat knows nothing about you.** In Codex, trust Atlan's hooks in `/hooks`; it asks again after
-  an update that changes them. Then ask *"Connect me to Atlan."*
-- **The Atlan tools are about search, lineage and glossaries.** That is the data catalog plugin
-  named `atlan`, a different product. Install `atlanai` beside it.
+- **A new chat knows nothing about you.** In Codex, trust Atlan's hooks (`/hooks`, or **Review hooks** in
+  the app); it asks again after an update that changes them. Then ask *"Connect me to Atlan."*
+- **The Atlan tools are about search, lineage and glossaries.** That is the data catalog, a different
+  product. Install `atlanai` beside it; in Codex, by the [install guide](plugins/atlanai/skills/atlan-get-started/references/install-and-sign-in.md).
 - **The add-on says the Atlan tools are missing.** Outside Claude Code, install `atlanai` first,
   then sign in to its server.
 - **Upgrading from 0.2 or earlier.** The plugins were named `atlan` and `atlan-analytics`.

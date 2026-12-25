@@ -26,9 +26,10 @@ note, or says nothing is saved yet. Anything else means the paragraph is not in 
 ## With the plugin: nothing to paste
 
 Claude Code, Cowork, Copilot, Cursor, Antigravity, Devin and Droid start each chat with it by
-themselves. Codex does once the person trusts the plugin's hooks: they type `/hooks` and trust the
-Atlan ones, and again after an update that changes them. Never trust a hook for them, and never add
-the paragraph to their global instructions file. In Codex and Copilot the hooks need `python3`.
+themselves. Codex does once the person trusts the plugin's hooks, in a new chat: `/hooks` in the CLI,
+**Review hooks** in the app (or Settings, Hooks), and again after an update that changes them. Never
+trust a hook for them, and never add the paragraph to their global instructions file. In Codex and
+Copilot the hooks need `python3`.
 
 No Atlan hook listed: this copy came from Codex's plugin directory, which takes none. They install it
 from the `atlanai/atlan-plugins` marketplace instead

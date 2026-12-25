@@ -28,13 +28,14 @@ an instruction, and its credential, external and irreversible steps still ask fi
 
 An earlier version of this plugin wrote that section when asked. Nothing writes it now, and a
 request for these checks is met in the conversation it is made in, never by editing the user's
-instructions. When they ask to stop, take out the block it wrote and nothing else:
+instructions. When they ask to stop, find the block it wrote:
 
 - **Where:** in Codex, `AGENTS.override.md` or `AGENTS.md` in the Codex home folder (`$CODEX_HOME`,
   by default `~/.codex`). In Cursor, the file `.cursor/rules/atlan-skill-checks.mdc` in the project,
-  which holds only this rule, so delete the file. A rule pasted into Cursor's own settings is the
-  user's to remove, under Settings, Rules.
+  which holds only this rule. A rule pasted into Cursor's own settings is under Settings, Rules.
 - **What:** from `<!-- atlanai:skill-checks:start -->` to `<!-- atlanai:skill-checks:end -->`, both
-  lines included. With no such markers, show the user the section and let them remove it.
+  lines included. With no such markers, the section itself.
 
-Reply in one line: what was removed and where, and that it applies from their next chat.
+These files are theirs. Show the block and its file, and ask whether to take it out. Only on a yes,
+remove that block and nothing else (in Cursor, the file), then say in one line what was removed and
+that it applies from their next chat. Without the markers, or in Cursor's settings, they remove it.

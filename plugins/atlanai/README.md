@@ -79,7 +79,9 @@ conversation with `atlan-troubleshoot`, shows it, and leaves sending it to you. 
   workspace's skills on a computer. Nothing here needs it.
 - The `atlan` plugin in Anthropic's directory and the Atlan in Cursor's Marketplace
   (atlanhq/agent-toolkit) are Atlan's data catalog, on a different server. It can stay installed
-  beside this one.
+  beside this one, except that Codex keeps only one `atlan`: the
+  [install guide](skills/atlan-get-started/references/install-and-sign-in.md) gives the catalog a new
+  name there.
 
 ## Privacy
 

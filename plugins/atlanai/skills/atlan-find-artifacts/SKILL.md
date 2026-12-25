@@ -28,7 +28,7 @@ Atlan is not answering. Never repeat a write: read it back first.
 |---|---|
 | How they like it done, what was decided before | `mcp__memory_search` by name, if listed (`atlan-memory`) |
 | "Which skills and apps do I have?" "What is in my Agent Brain?" | `mcp__memory_read` by name, with no `path`, if listed |
-| "Is there a skill for X?" "Find the agent that does Y" | `registry__search_artifacts` |
+| "Is there a skill for X?" "Find the agent that does Y" | Theirs first, as in the row above: `atlan-use-skill` uses one without asking. Then `registry__search_artifacts` |
 | "What do we have?" "Find me skills" "How many?", with no task named | [Overview](#overview) with `registry__get_artifact_counts`, then a search for the user's task |
 | "What changed recently?" "List all our MCP servers" | `registry__list_artifacts`: [Browse](#browse) |
 | "Tell me about this one" | `registry__get_artifact` |
@@ -68,9 +68,8 @@ mcp__call_read_tool {
   A hit with `is_released: false` is a draft: say it is not released.
 - **A hit is a suggestion, not a choice.** Show the ones that fit, each with its name, version
   and workspace, and let the user pick before anything loads, even when the request says "and
-  use it". Never load one because it ranked first. The exception is the user's standing instruction to check Atlan before
-  each task (an **Atlan Trident skills** or **Atlan registry skills** section): then `atlan-use-skill` loads
-  a single clear match and names it in one line, and still asks when more than one fits.
+  use it". Never load one because it ranked first. A standing instruction to check Atlan before each
+  task (an **Atlan Trident skills** or **Atlan registry skills** section) is `atlan-use-skill`'s to apply.
 - **Same name, different skill.** Copies of one artifact across workspaces are one hit, the
   rest under `also_in`; two different artifacts can still share a `name`. Name each one's
   workspace (`workspace_display_name`) so the user can tell them apart.

@@ -54,8 +54,27 @@ Installing from inside Codex (the app's plugin directory, or `/plugins` in the C
 Atlan's sign-in page right away. In the Codex CLI, `/mcp login atlan` in a chat does the same as the
 third command, and that chat gets the tools as soon as the sign-in finishes; a sign-in from a
 terminal reaches chats opened after it. `No MCP server named 'atlan' found` means the plugin
-is not installed or is turned off: run the first two again. Last, the person types `/hooks` in Codex
-and trusts the Atlan ones; nobody can do that for them.
+is not installed or is turned off: run the first two again.
+
+Last, in a new chat, the person trusts the Atlan hooks: `/hooks` in the CLI, **Review hooks** in the
+app (or Settings, Hooks). Nobody can do that for them.
+
+**The data catalog in Codex.** Codex keeps one server and one marketplace named `atlan`, and Atlan's
+data catalog, another product, uses both names. When `codex mcp list` shows `atlan` at an address other
+than `https://api.atlan.com/mcp`, ask whether to keep both. On a no, change nothing: this plugin cannot
+connect there. On a yes, before you install:
+
+```
+codex mcp add atlan-catalog --url https://mcp.atlan.com/mcp
+codex mcp remove atlan
+codex plugin remove atlan@atlan
+codex plugin marketplace remove atlan
+```
+
+They sign in to the catalog again under its new name, and lose nothing: its Codex plugin is only that
+server. Keep the order, as a plugin whose marketplace is gone stays on and no list shows it. A removal
+that finds nothing is fine. With the right address, or no `atlan` at all, `added from a different source`
+needs only the last command: the marketplace is an old copy.
 
 **Claude chat and Cowork** (claude.ai, the Claude desktop and mobile apps, Claude Code in the desktop app)
 
@@ -100,9 +119,9 @@ grok plugin marketplace add atlanai/atlan-plugins
 grok plugin install atlanai
 ```
 
-It asks to confirm the plugin; `--trust` answers that when you run it for someone who asked for it.
-Then in Grok type `/mcps`, choose `atlan` and press `i` to sign in. `grok inspect` shows a plugin's
-server; `grok mcp list` does not.
+It asks to confirm the plugin; `--trust` answers that when you run it for someone who asked for it. A
+marketplace that is `already configured` is fine. Then in Grok type `/mcps`, choose `atlan` and press
+`i` to sign in. `grok inspect` shows a plugin's server; `grok mcp list` does not.
 
 **Antigravity**
 
@@ -111,15 +130,17 @@ agy plugin install https://github.com/atlanai/atlan-plugins/tree/main/plugins/at
 ```
 
 The first Atlan call in a new chat opens the sign-in; or type `/plugin`, open `atlanai` and choose
-**Sign in**. An `atlan` server added by hand would stay as a second one: `agy mcp remove atlan` first.
+**Sign in**. When that works, look at `agy mcp list`: an `atlan` there at `https://api.atlan.com/mcp` was
+added by hand and is now a second copy, so offer `agy mcp remove atlan`. At any other address it is
+another product: leave it.
 
 **More tools that take the plugin**
 
 | Tool | Install | Sign in |
 |---|---|---|
-| Droid | `droid plugin marketplace add atlanai/atlan-plugins`, then `droid plugin install atlanai@atlan-plugins --scope user` | `droid mcp auth` |
+| Droid | `droid plugin marketplace add atlanai/atlan-plugins`, then `droid plugin install atlanai@atlan-plugins --scope user` | `/mcp` in a chat, `atlan`, **Authenticate** (`droid mcp auth` goes through every server) |
 | Devin | `devin plugins install atlanai/atlan-plugins#plugins/atlanai`, for its cloud sessions and desktop app too | `devin mcp login atlan`; in the cloud, Customize, MCPs |
-| OpenClaw | `openclaw plugins install atlanai --marketplace atlanai/atlan-plugins`, then `openclaw mcp add atlan --url https://api.atlan.com/mcp --transport streamable-http --auth oauth --no-probe` | `openclaw mcp login atlan` |
+| OpenClaw | `openclaw plugins install atlanai --marketplace atlanai/atlan-plugins --force` (it accepts a plugin from outside OpenClaw's own hub, and replaces an older copy), then `openclaw mcp add atlan --url https://api.atlan.com/mcp --transport streamable-http --auth oauth --no-probe` | `openclaw mcp login atlan`; `openclaw mcp status --verbose` then says `authorized` |
 | Hermes | First the sign-in, then `hermes plugins install atlanai/atlan-plugins/plugins/atlanai --enable` | In its own chat, add a remote server `atlan` at `https://api.atlan.com/mcp` with OAuth. `hermes mcp add` is for a person's terminal: it ends with a question, and saves nothing without an answer |
 | Kiro | Powers, **Add Custom Power**, **Import power from a repository URL**: `https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | When Kiro asks |
 | Cortex Code Desktop | `/github-plugin-installer https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai` | Customize, MCP, **Connect** on `atlan` |
@@ -156,24 +177,26 @@ other organization is left in this one.
 
 ## Updating
 
-Claude Code keeps the version first installed until it is updated, so a fix released here does
-not reach an older install. `claude plugin list` shows the installed version. To move to the
-marketplace's current one:
+A tool keeps the version first installed until it is updated, so a fix released here does not reach
+an older install. In Claude Code `claude plugin list` shows the installed version. No new sign-in is
+needed.
 
-```
-claude plugin marketplace update atlan
-claude plugin update atlanai@atlan
-```
-
-Then `/reload-plugins` in a running session. In Codex, `codex plugin marketplace upgrade atlan`, then
-a new chat; Codex asks to trust the hooks again when they changed. Other tools: run the install step
-above again. Signing in again is not needed.
+| Tool | To the current version |
+|---|---|
+| Claude Code | `claude plugin marketplace update atlan`, then `claude plugin update atlanai@atlan`, and `/reload-plugins` in a running session |
+| Codex | `codex plugin marketplace upgrade atlan`, then a new chat. It asks to trust the hooks again when they changed |
+| GitHub Copilot CLI | `copilot plugin marketplace update atlan`, then `copilot plugin update atlanai` |
+| Grok Build CLI | `grok plugin marketplace update`, then `grok plugin update atlanai` |
+| Droid | `droid plugin marketplace update`, then `droid plugin update atlanai@atlan-plugins --scope user` |
+| Devin | `devin plugins update atlanai` |
+| Others | The install step above, again |
 
 ## The MCP server on its own
 
 The server does the work, and the plugin's skills teach the tool to use it. Any MCP client that speaks
 Streamable HTTP with OAuth can use it. Name it `atlan`: most tools then keep one server when the
-plugin is added later.
+plugin is added later. List the tool's servers first: OpenCode, Gemini CLI and Pi replace a server of the
+same name without asking, and an `atlan` at another address is another product to keep, under a new name.
 
 | Client | Configuration |
 |---|---|
@@ -201,5 +224,5 @@ https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client, with pages for
   workspace's skills on this computer. They are not duplicates of this plugin.
 - **The `atlan` plugin in Anthropic's directory, and the Atlan in Cursor's Marketplace**
   (atlanhq/agent-toolkit), are Atlan's data catalog, a different product on a different server
-  (`https://mcp.atlan.com/mcp`). It can stay installed beside `atlanai`: the different names keep
-  their tools and skills apart. `/plugin install atlan` is not this plugin.
+  (`https://mcp.atlan.com/mcp`). It can stay installed beside `atlanai`, whose tools and skills carry
+  that name; only Codex needs a new name for it (above). `/plugin install atlan` is not this plugin.

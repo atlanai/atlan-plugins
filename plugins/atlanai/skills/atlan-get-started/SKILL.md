@@ -21,10 +21,9 @@ Look for the `atlan` server's `mcp__memory_read`, `mcp__search_tools`, `mcp__des
 beside `registry__` reads; never count them. Hosts prefix names differently, so match how a name
 ends (`…mcp__call_tool`).
 
-- **`atlan` tools, but none of these** (search, lineage or glossary tools): that is the
-  data-catalog plugin named `atlan` (`https://mcp.atlan.com/mcp`), a different product that can
-  stay installed. This plugin's tools carry `atlanai`; if they are missing, treat it as the next
-  case.
+- **`atlan` tools, but none of these** (search, lineage or glossary tools): that is Atlan's data
+  catalog (`https://mcp.atlan.com/mcp`), a different product to keep. Trident is not connected, so go
+  on as below. Codex holds one `atlan`: there the reference first gives the catalog a new name.
 - **No `atlan` tools at all**, or a sign-in error: it is not connected or not signed in.
   A tool of its own named `…authenticate`, listed or found by tool search, starts the sign-in:
   call it and give the user its link. Without one, give the one step for their tool, from below or
