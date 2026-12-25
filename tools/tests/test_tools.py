@@ -1319,7 +1319,7 @@ class AgentInstructionsTest(unittest.TestCase):
         memory = (CORE / "skills" / "atlan-memory" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("`aireg brain status`", memory)
         self.assertIn("`aireg brain memory on` or `off`", memory)
-        self.assertIn("No switch\ncovers one computer alone", memory, "aireg keeps one record for all of a person's computers")
+        self.assertIn("one computer only, first say that this is not possible", memory, "aireg keeps one record for all of a person's computers")
         self.assertIn("removes Memory from their Agent Brain", memory, "off leaves connected agents reading and saving")
 
     def test_a_search_skill_sends_personal_questions_to_memory(self) -> None:
