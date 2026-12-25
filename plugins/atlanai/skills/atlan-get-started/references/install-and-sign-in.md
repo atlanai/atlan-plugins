@@ -106,7 +106,7 @@ copilot plugin marketplace add atlanai/atlan-plugins
 copilot plugin install atlanai@atlan
 ```
 
-Then sign in from `/mcp` in a Copilot session.
+Then, in a Copilot session, `/mcp auth atlan` signs in.
 
 **VS Code with GitHub Copilot**
 
@@ -219,7 +219,7 @@ keep, under a new name.
 | Codex | `codex mcp add atlan --url https://api.atlan.com/mcp`, which opens the sign-in page at once |
 | OpenCode | `opencode mcp add atlan --global --url https://api.atlan.com/mcp` (version 1 has no `--global`), then `opencode mcp auth atlan` |
 | Gemini CLI | `gemini mcp add --transport http --scope user atlan https://api.atlan.com/mcp`, then `/mcp auth atlan` |
-| Pi | `pi mcp add atlan --url https://api.atlan.com/mcp`, then `pi mcp login atlan` |
+| Pi | `pi mcp add atlan --url https://api.atlan.com/mcp`, then `pi mcp login atlan --timeout 600` (it gives up after 5 minutes without that) |
 | Any other | A remote server at `https://api.atlan.com/mcp` with a browser (OAuth) sign-in and no key |
 
 Append `?tools=full` to the URL to list every tool directly instead of the search-mode
