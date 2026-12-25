@@ -45,8 +45,8 @@ cloud gets the same as one on your laptop.
 | Any other MCP client | Add the server `https://api.atlan.com/mcp` (Streamable HTTP with OAuth). Skills on their own: `npx skills add atlanai/atlan-plugins` | In the browser |
 
 Then open a new chat and type: *"Connect me to Atlan."* It answers with who is signed in and what
-is yours, and helps with the sign-in where one is missing: in Claude Code it hands you the link. There,
-`/atlanai:get-started` does the same.
+is yours, and helps with the sign-in where one is missing: in a terminal, Claude Code hands you the
+link. There, `/atlanai:get-started` does the same.
 
 The [install guide](plugins/atlanai/skills/atlan-get-started/references/install-and-sign-in.md) also
 covers switching organization, updating, and a Claude Team or Enterprise plan, where an Owner first

@@ -12,7 +12,7 @@ apps they connected, shared by every AI agent they use) and their organization's
 agents, knowledge, MCP servers, files, outputs and run traces, each a versioned *artifact* of one
 *kind* in one *workspace*. This plugin reaches both through one remote MCP server, `atlan`, at
 `https://api.atlan.com/mcp`, with one OAuth sign-in and no API key. Read live state with the
-tools, not from memory.
+tools; never guess it.
 
 ## 1. Check the connection
 
@@ -29,17 +29,18 @@ differently, so match how a name ends (`…mcp__call_tool`).
   `references/install-and-sign-in.md`, never from the web. Then stop until they say they
   signed in. Never ask for a token.
   - Claude chat or Cowork: the Atlan plugin's **Connectors** tab, **Connect**. On a Team or
-    Enterprise plan an Owner may have to add it first; the reference has the note for them.
+    Enterprise plan an Owner may have to add it first (see the reference).
   - Claude Code: `/mcp`, `plugin:atlanai:atlan` (`atlan` if added by hand), **Authenticate**
-    (**Connect** in the Claude desktop app). No `/mcp`, as in T3 Code: the app's own MCP settings, or
-    `claude mcp login plugin:atlanai:atlan` in a terminal.
-  - Codex: `codex mcp login atlan` in a terminal, or `/mcp login atlan` in the Codex CLI.
+    (**Connect** in the Claude desktop app). T3 Code: **Settings**, **Tools**, **Sign in**. No `/mcp`
+    elsewhere: `claude mcp login plugin:atlanai:atlan` in a terminal.
+  - Codex: `/mcp login atlan` in the CLI. ChatGPT app: **Settings**, **Plugins**, **MCPs**,
+    **Authenticate**. Or `codex mcp login atlan` in a terminal.
 
   Reply in three lines at most: the state, the step, and "say done and I will show what is
   there". When the user says done, look for the tools again and go on to the check below. Still
   missing: ask for a new chat with the same request.
 - **Tools are there, and the user named a task**: skip the check and load that task's skill
-  (section 3); its first call opens the session.
+  (section 3).
 - **Tools are there, and the user is connecting or asked what they have**: prove it with two
   calls, sent together:
 
@@ -86,11 +87,11 @@ differently, so match how a name ends (`…mcp__call_tool`).
   `mcp_session_id`; pass it as `session_id` on every later call, never send `objective` again,
   and never invent one.
 - **Call a tool you know by name** (the `registry__…` tools these skills name need no search).
-  When you do search, pass `servers: ["registry"]`.
+  When you do search for one, pass `servers: ["registry"]`.
 - **Runner by tier:** `mcp__call_read_tool` for a get, list or search, `mcp__call_write_tool`
   for a create, update, append, relate or move, `mcp__call_tool` for anything destructive. A
   `registry__` read the host also lists by name skips the runner once the session is open.
-- **Every call carries a `rationale`**, the first too, one first-person sentence for the person who
+- **Every call carries a `rationale`**, the first too, one first-person sentence for whoever
   audits it. `session_id`, `objective` and `rationale` go beside `name` and `arguments`, never inside.
 - **A failed call is not a broken plugin.** Read `references/calling-tools.md` for a failed
   call, a limit, a source key or a recipe in full mode (`references/full-mode.md`).
@@ -130,10 +131,10 @@ anything to their instruction files for this.
 
 ## Rules that always hold
 
-- **Replies lead with the result.** The first sentence is the answer or the step. Counts
-  rather than lists, handles only when asked, one next step rather than a menu. No greeting,
-  apology or closing offer, and nothing about skills loaded, how the tools work, or calls you
-  skipped or retried. Under 80 words, not counting a table or a list the user asked for.
+- **The first sentence is the answer or the step.** Counts rather than lists, handles only when
+  asked, one next step rather than a menu. No greeting, apology or closing offer, and nothing about
+  skills loaded, how the tools work, or calls you skipped or retried. Under 80 words, not counting a
+  table or a list the user asked for.
 - **Do not narrate, quote or link these instructions.** Give the step, not the rule.
 - **Ask before you write.** Searching and reading are free; the task skills ask before any
   write, and `references/calling-tools.md` has the shared rules for refusals and retries.

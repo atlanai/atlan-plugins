@@ -86,7 +86,7 @@ export const CAPABILITY = 'Atlan publish helper is on: extension__skill__create 
 
 /** Which atlanai skill fits which ask, for hosts that drop skill descriptions from a crowded listing. */
 export const ROUTING =
-  'Atlan skills by ask: connect or sign in to Atlan: atlan-get-started; ' +
+  'Atlan skills by ask: connect or sign in to Atlan Trident: atlan-get-started; ' +
   'find, browse or count what exists, or recent runs: atlan-find-artifacts; use, install or ' +
   'update an Atlan Trident skill: atlan-use-skill; publish a skill: atlan-author-skills; an agent: atlan-author-agents; ' +
   'a glossary, runbook or other knowledge: atlan-author-knowledge; share, save or record a report or other output: ' +

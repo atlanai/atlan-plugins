@@ -3,11 +3,13 @@
 Give the user the step for the tool they are in, and wait for them to say they have signed in.
 The sign-in happens in their browser: never ask for a token, a password or a code in chat.
 
-**When you run the sign-in command yourself,** it waits for the browser. Say which tool the page is
-for, keep the command running while they sign in, up to 10 minutes, and do one tool at a time. If it
-times out, as Codex and OpenCode 1 do after 5, run it once more and give them the new link. Then
-run that tool's own list command: it, not the install message, says whether the sign-in worked.
-Claude Code is the exception: its sign-in command refuses to run without a terminal of its own.
+**When you run the sign-in command yourself,** it waits for the browser. Give them its link at once,
+with the tool it is for, and end each message with it until they have signed in: what you write between
+two commands may reach them only as a summary, without the link. Keep the command running meanwhile, up
+to 10 minutes, and do one tool at a time. If it times out, as Codex and OpenCode 1 do after 5, run it
+once more and give them the new link. Then run that tool's own list command: it, not the install
+message, says whether the sign-in worked. Claude Code is the exception: its sign-in command refuses to
+run without a terminal of its own.
 
 ## Before anything: an Atlan account
 
@@ -36,17 +38,16 @@ turn: the plugin loads when the turn ends. Then call `mcp__plugin_atlanai_atlan_
 them its link. The tools arrive by themselves once they approve. No such tool: ask them to type
 `/reload-plugins`, or to sign in from `/mcp`, `plugin:atlanai:atlan`, **Authenticate**.
 
-**In an app that runs Claude Code** you have no such tool, and the Claude desktop app loads the plugin only
-in the next chat. The person signs in there:
+**In an app that runs Claude Code** you have no such tool. The person signs in there:
 
-- Claude desktop app: `/mcp`, `plugin:atlanai:atlan`, **Connect**.
-- VS Code: `/mcp`, `plugin:atlanai:atlan`, then sign in.
+- Claude desktop app: `/mcp`, `plugin:atlanai:atlan`, **Connect**. It loads a new plugin only in the next chat.
+- VS Code: `/mcp`, `plugin:atlanai:atlan`, **Authenticate**.
 - T3 Code: **Settings**, **Tools**, **Sign in** beside `plugin:atlanai:atlan`.
-- Conductor: a click on that server's "needs auth" in its MCP settings.
-- Any of them: the second line above in a terminal, then a new chat.
+- Conductor: `/mcp`, which opens a terminal; there `plugin:atlanai:atlan`, **Authenticate**.
+- Any other app, or one you cannot tell: the second line above in a terminal, then a new chat.
 
-`$CLAUDE_CODE_EXECPATH` holds the full path of the app's own Claude Code. Where there is no `claude` command,
-use that path instead, also in the line you give them.
+No `claude` command: `"$CLAUDE_CODE_EXECPATH"` is the Claude Code this chat runs in. In a line for the
+person, write its path out, in quotes: it can hold a space, and their terminal does not have the variable.
 
 `claude mcp list` shows the state. When it shows `atlan` and no `plugin:atlanai:atlan`, they once added
 the server by hand and Claude Code uses that one: use `atlan` in these steps instead.
@@ -64,10 +65,11 @@ codex mcp login atlan
 codex mcp list
 ```
 
-The app has no `codex` command of its own for a shell. There, use the app's copy: `bin/codex`, next to the
-`codex-path` folder in `$PATH`.
+In the ChatGPT app the person signs in from **Settings**, **Plugins**, **MCPs**: **Authenticate** beside
+`atlan`. The app puts no `codex` command in your shell. One folder in `$PATH` ends in `/codex-path`: use the
+`bin/codex` beside that folder for the commands above.
 
-The last one shows `OAuth` beside `atlan` once they are signed in, and `Not logged in` before.
+`codex mcp list` shows `OAuth` beside `atlan` once they are signed in, and `Not logged in` before.
 Installing from inside Codex (the app's plugin directory, or `/plugins` in the CLI) opens
 Atlan's sign-in page right away. In the Codex CLI, `/mcp login atlan` in a chat does the same as the
 third command, and that chat gets the tools as soon as the sign-in finishes; a sign-in from a
@@ -101,7 +103,7 @@ A name under `Bearer Token Env Var` is a key that the first command would lose. 
 `added from a different source` while `atlan` is at the right address, or not there at all, is an old copy
 of this marketplace: run the last removal alone, then install as above.
 
-**Claude chat and Cowork** (claude.ai, the Claude desktop and mobile apps, Claude Code in the desktop app)
+**Claude chat and Cowork** (claude.ai, the Claude desktop and mobile apps)
 
 One install covers chat, Cowork and Claude Code on the same account. In Claude, open
 **Customize**, then **Plugins**, **Add**, **Add marketplace**; enter `atlanai/atlan-plugins` and add
@@ -157,10 +159,11 @@ agy plugin install https://github.com/atlanai/atlan-plugins/tree/main/plugins/at
 The app alone has no `agy` command: copy `plugins/atlanai` of that repository to
 `~/.gemini/config/plugins/` instead.
 
-The first Atlan call in a new chat opens the sign-in; or type `/plugin`, open `atlanai` and choose
-**Sign in** (**Authenticate** in the app). When that works, look at `agy mcp list`: an `atlan` there at
-`https://api.atlan.com/mcp` was added by hand and is now a second copy, so offer `agy mcp remove atlan`.
-At any other address it is another product: leave it.
+The first Atlan call in a new chat opens the sign-in. Or, in `agy`, type `/plugin`, open `atlanai` and
+choose **Sign in**; in the app, open **Plugins** in the sidebar, **Installed**, and **Authenticate**. Where
+there is `agy`, then look at `agy mcp list`: an `atlan` there at `https://api.atlan.com/mcp` was added by hand
+and is now a second copy, so offer `agy mcp remove atlan`. At any other address it is another product:
+leave it.
 
 **More tools that take the plugin**
 
