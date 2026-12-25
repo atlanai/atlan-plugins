@@ -61,7 +61,7 @@ differently, so match how a name ends (`…mcp__call_tool`).
   Brain, not a fault). The second names the account and the organization, by each workspace's
   `display_name`, and counts what the organization has (fold the `ontology_…` sub-kinds into one,
   and leave out the platform's own `app`, `app_action`, `harness_vendor`, `model` and
-  `agent_framework` rows). Without the batch runner, send its first read alone through
+  `agent_framework` rows). Without `mcp__call_read_tools`, send its first read alone through
   `mcp__call_read_tool` with that `objective`, then the other two.
 
   Reply in this shape, under 80 words, with no list of what the plugin can do:
@@ -116,8 +116,8 @@ Load the skill the row names and follow it; it opens the session itself.
 | Anything refused, slow, missing or confusing | `atlan-troubleshoot` |
 
 For a kind no skill above covers, read `registry__get_kind_schema` and examples from
-`registry__list_artifacts`. A skill named above that is missing means this one was installed on
-its own (`references/install-and-sign-in.md`).
+`registry__list_artifacts`. A skill named above that is missing means this one was installed
+alone (`references/install-and-sign-in.md`).
 
 ## 4. The Agent Brain in every new chat
 
