@@ -33,7 +33,9 @@ const WRITTEN_MORE = 'The rest is in Atlan, Agent Brain.'
 /** Facts, never orders: a hook's text that commands reads as an injection. Each is said once a conversation. */
 export const signedOut = (plugin: string) =>
   "Atlan Trident is not signed in here, so this person's saved notes, skills and apps did not load. They sign in from " +
-  `\`/mcp\`: \`plugin:${plugin}:${SERVER}\`, or \`${SERVER}\` if they added it by hand, then **Authenticate**.`
+  `\`/mcp\` (\`plugin:${plugin}:${SERVER}\`, or \`${SERVER}\` if they added it by hand), from the MCP settings of an app ` +
+  `without \`/mcp\`, or with \`claude mcp login plugin:${plugin}:${SERVER}\` in a terminal. The atlan-get-started skill has ` +
+  "each app's step."
 export const NOT_LOADED =
   "This person's saved notes from Atlan have not loaded into this conversation, which does not mean there are none. " +
   `\`${MEMORY_READ}\` on the \`${SERVER}\` server returns them.`

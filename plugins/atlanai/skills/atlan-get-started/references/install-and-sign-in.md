@@ -36,6 +36,18 @@ turn: the plugin loads when the turn ends. Then call `mcp__plugin_atlanai_atlan_
 them its link. The tools arrive by themselves once they approve. No such tool: ask them to type
 `/reload-plugins`, or to sign in from `/mcp`, `plugin:atlanai:atlan`, **Authenticate**.
 
+**In an app that runs Claude Code** you have no such tool, and the Claude desktop app loads the plugin only
+in the next chat. The person signs in there:
+
+- Claude desktop app: `/mcp`, `plugin:atlanai:atlan`, **Connect**.
+- VS Code: `/mcp`, `plugin:atlanai:atlan`, then sign in.
+- T3 Code: **Settings**, **Tools**, **Sign in** beside `plugin:atlanai:atlan`.
+- Conductor: a click on that server's "needs auth" in its MCP settings.
+- Any of them: the second line above in a terminal, then a new chat.
+
+`$CLAUDE_CODE_EXECPATH` holds the full path of the app's own Claude Code. Where there is no `claude` command,
+use that path instead, also in the line you give them.
+
 `claude mcp list` shows the state. When it shows `atlan` and no `plugin:atlanai:atlan`, they once added
 the server by hand and Claude Code uses that one: use `atlan` in these steps instead.
 
@@ -51,6 +63,9 @@ codex plugin add atlanai@atlan
 codex mcp login atlan
 codex mcp list
 ```
+
+The app has no `codex` command of its own for a shell. There, use the app's copy: `bin/codex`, next to the
+`codex-path` folder in `$PATH`.
 
 The last one shows `OAuth` beside `atlan` once they are signed in, and `Not logged in` before.
 Installing from inside Codex (the app's plugin directory, or `/plugins` in the CLI) opens
@@ -139,10 +154,13 @@ marketplace that is `already configured` is fine. Then in Grok type `/mcps`, cho
 agy plugin install https://github.com/atlanai/atlan-plugins/tree/main/plugins/atlanai
 ```
 
+The app alone has no `agy` command: copy `plugins/atlanai` of that repository to
+`~/.gemini/config/plugins/` instead.
+
 The first Atlan call in a new chat opens the sign-in; or type `/plugin`, open `atlanai` and choose
-**Sign in**. When that works, look at `agy mcp list`: an `atlan` there at `https://api.atlan.com/mcp` was
-added by hand and is now a second copy, so offer `agy mcp remove atlan`. At any other address it is
-another product: leave it.
+**Sign in** (**Authenticate** in the app). When that works, look at `agy mcp list`: an `atlan` there at
+`https://api.atlan.com/mcp` was added by hand and is now a second copy, so offer `agy mcp remove atlan`.
+At any other address it is another product: leave it.
 
 **More tools that take the plugin**
 

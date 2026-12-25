@@ -11,15 +11,14 @@ Atlan Trident keeps the person's **Agent Brain** (private notes, the skills set 
 apps they connected, shared by every AI agent they use) and their organization's catalogue: skills,
 agents, knowledge, MCP servers, files, outputs and run traces, each a versioned *artifact* of one
 *kind* in one *workspace*. This plugin reaches both through one remote MCP server, `atlan`, at
-`https://api.atlan.com/mcp`, with one OAuth sign-in and no API key. Read live state with the tools,
-not from memory or these files.
+`https://api.atlan.com/mcp`, with one OAuth sign-in and no API key. Read live state with the
+tools, not from memory.
 
 ## 1. Check the connection
 
-Look for the `atlan` server's `mcp__memory_read`, `mcp__search_tools`, `mcp__describe_tools`,
-`mcp__call_read_tool`, `mcp__call_write_tool`, `mcp__call_tool` and `mcp__call_read_tools`, often
-beside `registry__` reads; never count them. Hosts prefix names differently, so match how a name
-ends (`…mcp__call_tool`).
+Look for the `atlan` server's `mcp__memory_read`, `mcp__search_tools`, `mcp__describe_tools` and
+`mcp__call_…` tools, often beside `registry__` reads; never count them. Hosts prefix names
+differently, so match how a name ends (`…mcp__call_tool`).
 
 - **`atlan` tools, but none of these** (search, lineage or glossary tools): that is Atlan's data
   catalog (`https://mcp.atlan.com/mcp`), another product: leave it. Trident is not connected, so go on
@@ -31,12 +30,14 @@ ends (`…mcp__call_tool`).
   signed in. Never ask for a token.
   - Claude chat or Cowork: the Atlan plugin's **Connectors** tab, **Connect**. On a Team or
     Enterprise plan an Owner may have to add it first; the reference has the note for them.
-  - Claude Code: `/mcp`, `plugin:atlanai:atlan` (`atlan` if added by hand), **Authenticate**.
+  - Claude Code: `/mcp`, `plugin:atlanai:atlan` (`atlan` if added by hand), **Authenticate**
+    (**Connect** in the Claude desktop app). No `/mcp`, as in T3 Code: the app's own MCP settings, or
+    `claude mcp login plugin:atlanai:atlan` in a terminal.
   - Codex: `codex mcp login atlan` in a terminal, or `/mcp login atlan` in the Codex CLI.
 
   Reply in three lines at most: the state, the step, and "say done and I will show what is
   there". When the user says done, look for the tools again and go on to the check below. Still
-  missing after a terminal sign-in: ask for a new chat with the same request.
+  missing: ask for a new chat with the same request.
 - **Tools are there, and the user named a task**: skip the check and load that task's skill
   (section 3); its first call opens the session.
 - **Tools are there, and the user is connecting or asked what they have**: prove it with two
@@ -55,13 +56,13 @@ ends (`…mcp__call_tool`).
   }
   ```
 
-  The first lists what is theirs: notes, skills, and apps with the ones still to connect. Leave it
-  out when an `<atlan-brain>` block already opened the conversation, or when it is not listed: this
-  connection then has no Agent Brain, which is not a fault. The second names the account and the
-  organization, by each workspace's `display_name`, and counts what the organization has (fold the
-  `ontology_…` sub-kinds into one, and leave out the platform's own `app`, `app_action`,
-  `harness_vendor`, `model` and `agent_framework` rows). Without the batch runner, send its first
-  read alone through `mcp__call_read_tool` with that `objective`, then the other two.
+  The first lists their notes, skills and apps, with the ones still to connect. Leave it out when
+  an `<atlan-brain>` block already opened the conversation, or when it is not listed (no Agent
+  Brain, not a fault). The second names the account and the organization, by each workspace's
+  `display_name`, and counts what the organization has (fold the `ontology_…` sub-kinds into one,
+  and leave out the platform's own `app`, `app_action`, `harness_vendor`, `model` and
+  `agent_framework` rows). Without the batch runner, send its first read alone through
+  `mcp__call_read_tool` with that `objective`, then the other two.
 
   Reply in this shape, under 80 words, with no list of what the plugin can do:
 
@@ -85,7 +86,7 @@ ends (`…mcp__call_tool`).
   `mcp_session_id`; pass it as `session_id` on every later call, never send `objective` again,
   and never invent one.
 - **Call a tool you know by name** (the `registry__…` tools these skills name need no search).
-  When you do search for one, pass `servers: ["registry"]`.
+  When you do search, pass `servers: ["registry"]`.
 - **Runner by tier:** `mcp__call_read_tool` for a get, list or search, `mcp__call_write_tool`
   for a create, update, append, relate or move, `mcp__call_tool` for anything destructive. A
   `registry__` read the host also lists by name skips the runner once the session is open.
