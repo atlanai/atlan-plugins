@@ -749,10 +749,10 @@ class DriftTest(unittest.TestCase):
         text = "`extension__metric__search_queries`, `registry__get_artifact`, `slack__send_message`, `mcp__call_tool`, `workspace_01J`\n"
         self.assertEqual(self.drift(text), [])
 
-    def test_flags_a_line_that_opens_by_changing_an_agents_own_file(self) -> None:
+    def test_flags_a_line_hermes_refuses_a_plugin_over(self) -> None:
         refused = "1. Write the rule, and\n   replace it whole. Change no `AGENTS.md`.\n- Update `CLAUDE.md`.\nThen please append to .cursorrules\n"
         self.assertEqual([e.split(": ", 1)[0] for e in self.drift(refused)], ["plugins/atlanai/x.md:2", "plugins/atlanai/x.md:3", "plugins/atlanai/x.md:4"])
-        self.assertEqual(self.drift("Do not edit `AGENTS.md`.\nCodex reads `AGENTS.md`.\nWrite skills, not `AGENTS.md`.\n"), [])
+        self.assertEqual(self.drift("Do not edit `AGENTS.md`.\nEditors that read `AGENTS.md` need nothing.\nWrite skills, not `AGENTS.md`.\n"), [])
 
 
 class TermsTest(unittest.TestCase):

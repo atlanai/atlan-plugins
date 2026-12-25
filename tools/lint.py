@@ -31,7 +31,7 @@ outside code. The words a user reads should say what happens, not how to feel ab
 Drift (every Markdown file under plugins/, code included): what a release once shipped by mistake.
 Spellings the live gateway does not serve: an app tool without its `extension__` prefix, a `wrk_`
 workspace handle, and an `mcp__initialise` example that names one host as the client. And a line
-that opens by changing `AGENTS.md` or its like, over which Hermes refuses the whole plugin.
+that starts as an order to change `AGENTS.md` or its like: Hermes refuses the whole plugin over it.
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ FILLER = re.compile(
     re.IGNORECASE,
 )
 INLINE_CODE = re.compile(r"`[^`\n]*`")
-# Drift: spellings the gateway does not serve. Checked in code too, where tool names live.
+# Drift: what a release once shipped by mistake. Checked in code too, where tool names live.
 APP_TOOL_PREFIXES = ("metric", "ontology", "agent", "knowledge", "repo", "skill", "file", "scorer", "experiment")
 DRIFT = [
     (re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(APP_TOOL_PREFIXES) + r")__[a-z][a-z_]*"),
@@ -114,11 +114,12 @@ DRIFT = [
     (re.compile(r"\bwrk_01"), "workspace handles start `workspace_`"),
     (re.compile(r'"client":\s*"claude-code"'),
      "name the client as a placeholder; the recipe runs in other tools too"),
-    # Hermes's installer reads it as an order to the agent, and offers no way past the refusal.
+    # Hermes's `agent_config_mod`: it reads the line as an order to the agent, and `--force` does not get past it.
     (re.compile(r"(?:^\s*(?:[-*+]\s+|\d+[.)]\s+)?|\b(?:you\s+(?:must|should|need\s+to)|please|make\s+sure\s+(?:to|you)|be\s+sure\s+to)\s+)"
-                r"(?:(?:over)?writ|edit|modif|updat|append|prepend|inject|replac|alter|add(?:s|ed|ing)\b)\w*\b[^,]{0,80}?"
+                r"(?:(?:over)?writ(?:es?|ing|ten)|(?:updat|replac)(?:e[sd]?|ing)|(?:edit|append|prepend|inject|alter)(?:s|ed|ing)?"
+                r"|modif(?:y|ies|ied|ying|ications?)|add(?:s|ed|ing))\b[^,]{0,80}?"
                 r"(?:AGENTS\.md|CLAUDE\.md|\.cursorrules|\.clinerules)\b", re.IGNORECASE),
-     "Hermes will not install a plugin with a line that opens by changing this file, even to say not to"),
+     "Hermes refuses the whole plugin over a line that says this, whatever the rest says; put another word before the verb"),
 ]
 # Analytics' own words for what it builds and where it saves it (analytics-build's
 # references/conventions.md, "Words the person reads"). The vendored engine keeps its own
