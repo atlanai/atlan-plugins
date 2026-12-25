@@ -23,7 +23,7 @@ The first thing to type: *"Connect me to Atlan."*
 
 | Agent | How | What |
 |---|---|---|
-| Claude Code | A hooks module | The live index of the person's notes, skills and apps |
+| Claude Code | A hooks module | The live index of the person's notes, skills and apps, and the text below |
 | Codex, GitHub Copilot CLI | A command hook, in Codex once the person trusts it (`/hooks`) | One fixed text: what the Agent Brain is and which tools read it |
 | Cowork, Claude chats that run hooks, Droid | An `echo` in `claude-hooks/hooks.json` | The same text |
 | Cursor, Antigravity, Devin | `rules/atlan-agent-brain.md` | The same text |
@@ -138,10 +138,10 @@ The same hook adds three notes for the agent:
   apps, with your Brain's instructions, when a conversation starts, and again after it is compacted
   or cleared, over your own Atlan sign-in. It asks whether or not you keep notes, because only Atlan
   knows. It sends the project's repository address, without any user name or token in it, or the
-  folder's name when there is no repository. Everywhere else it reads and sends nothing: one fixed
-  text says what the Agent Brain is and which tools read it. `ATLAN_PLUGIN_MEMORY=0` turns off the
-  read, and the text in Codex and Copilot. Cursor, Antigravity and Devin load the text as a rule and
-  Claude's `echo` has no switch: turn the plugin off there to be rid of it.
+  folder's name when there is no repository. Everywhere else it asks Atlan for nothing about you: one
+  fixed text says what the Agent Brain is and which tools read it. `ATLAN_PLUGIN_MEMORY=0` turns off the
+  read, and the text in Codex and Copilot. The switch does not reach the rule in Cursor, Antigravity and
+  Devin, or Claude's own start text. To stop those, turn the plugin off.
 - **Feedback offer** (Claude Code). After an Atlan call fails in a way a retry or sign-in will
   not fix, or after one in fifty turns that used Atlan, the agent may offer once to draft
   feedback. You see the draft and send it yourself from your mail app, to ask@atlan.com;

@@ -34,8 +34,9 @@ knowledge, sums, and work whose every detail is in this conversation or the repo
    no user name or token in it, or the folder's name. `mcp__memory_read` with a note's `path` opens
    that one, and without a `path` lists their notes, skills and connected apps.
 3. Their skills say how they want a kind of work done. A search ends with the ones that share its
-   words, and `mcp__memory_read` without a `path` lists them all. Open the one that fits with
-   `{ "path": "skills/<name>" }` and do the work its way.
+   words, and `mcp__memory_read` without a `path` lists as many as fit. Open the one that fits with
+   `{ "path": "skills/<name>" }` and do the work its way. One they name that is not shown still opens by
+   its path.
 4. Nothing fits: try once more with words from the titles it returned, then stop.
 5. Apply what you find to the work itself, not only to the reply. The newest note wins over an older
    one, and what the person says now wins over both.
@@ -69,8 +70,8 @@ On a no, or no answer, leave it and do not ask again in this conversation.
 `aireg brain memory on` or `off` changes that, on all their computers, when the person asks. When the
 name is not found, use `~/.aireg/bin/aireg`.
 
-**Asked to stop sharing notes:** `off` stops the syncing on all the person's computers. No switch
-covers one computer alone, so say that first when they ask for one. Connected agents still read and
+**Asked to stop sharing notes:** `off` stops the syncing on all their computers at once. If they ask for
+one computer only, first say that this is not possible. Connected agents still read and
 save. To stop them too, the person removes Memory from their Agent Brain in Atlan. Notes already
 saved stay either way.
 

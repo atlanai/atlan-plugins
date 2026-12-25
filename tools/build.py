@@ -729,9 +729,9 @@ def outputs(source: dict) -> dict[str, dict]:
         },
     }
     if plugin.get("claude_hooks"):
-        # Claude Code runs the module. Cowork, merged Claude chats and Droid run only the echo, which reads and sends nothing.
+        # Claude Code runs both. Cowork, merged Claude chats and Droid run only the echo, which reads and sends nothing.
         documents[f"{base}/{plugin['claude_hooks'].removeprefix('./')}"] = {
-            "description": "Atlan Trident in Claude: a module for Claude Code that loads the person's Agent Brain and sends a skill's checked files, and one fixed line about the Agent Brain for every other surface.",
+            "description": "Atlan Trident in Claude: a module for Claude Code that loads the person's Agent Brain and sends a skill's checked files, and one fixed text about the Agent Brain, which every Claude app that runs hooks prints.",
             "modules": ["./register.ts"],
             "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f'echo "{plugin["session_text"]}"', "timeout": 5}]}]},
         }

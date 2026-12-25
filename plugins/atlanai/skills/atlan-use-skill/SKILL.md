@@ -45,8 +45,10 @@ listed. Then:
 mcp__memory_read { "path": "skills/<name>" }
 ```
 
-It returns the released `SKILL.md` and the paths of its other files, which read the same way. No
-runner, `session_id` or `rationale`. Go on at section 4. Nothing at that path: look the listed name up with
+It returns the released `SKILL.md` and the paths of its other files. No runner, `session_id` or
+`rationale`. Go on at section 4, but open its other files the same way, one by one: there is no
+`release_id`. One that does not open: say which, and go on only if the step works without it. A skill
+they named that the list does not show: try its `skills/<name>` too. Nothing at that path: look the name up with
 `registry__search_artifacts` and read the one hit with exactly that name (section 2), still without asking.
 
 **Anywhere else in Atlan.** Search with `registry__search_artifacts` and

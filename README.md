@@ -35,7 +35,7 @@ cloud gets the same as one on your laptop.
 |---|---|---|
 | [Claude Code](https://code.claude.com) | `claude plugin install atlanai --marketplace atlanai/atlan-plugins` | `claude mcp login plugin:atlanai:atlan` in a terminal, or ask for it in a chat, as below |
 | [OpenAI Codex](https://openai.com/codex/) | `codex plugin marketplace add atlanai/atlan-plugins`, then `codex plugin add atlanai@atlan` | `codex mcp login atlan`. Then in a new chat trust Atlan's hooks: `/hooks`, or **Review hooks** in the app |
-| [Claude](https://claude.ai) chat and Cowork | **Customize**, **Plugins**, **Add marketplace**: `atlanai/atlan-plugins`; add **Atlan Trident** | **Connect** on its **Connectors** tab |
+| [Claude](https://claude.ai) chat and Cowork | **Customize**, **Plugins**, **Add**, **Add marketplace**: `atlanai/atlan-plugins`; add **Atlan Trident** | **Connect** on its **Connectors** tab |
 | [Cursor](https://cursor.com), now Grok Build | **Customize**, **From GitHub Repository**: `https://github.com/atlanai/atlan-plugins`; install **Atlan Trident** | Connect `atlan` there |
 | Grok Build CLI | `grok plugin marketplace add atlanai/atlan-plugins`, then `grok plugin install atlanai` | `/mcps`, choose `atlan`, press `i` |
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot) | `copilot plugin marketplace add atlanai/atlan-plugins`, then `copilot plugin install atlanai@atlan` | `/mcp` in a session |
@@ -132,7 +132,7 @@ These work in any host once you are signed in.
 | *"Write the release notes for this version."* | Looks in your Agent Brain first: follows your release-notes skill and what you said about them before |
 | *"Remember that finance wants CSVs with semicolons."* | Saves one note that every agent you connect can read |
 | *"Show my organization's skills and agents in Atlan."* | Lists what your workspaces hold |
-| *"Find an Atlan skill for writing release notes and use it here."* | Searches Atlan Trident, then loads the best match into the session |
+| *"Find an Atlan skill for writing release notes and use it here."* | Uses one from your Agent Brain if it fits. Otherwise shows what your organization has and asks which one to use |
 | *"Post a summary of this PR to our team's Slack channel through Atlan."* | Calls an MCP server your organization registered in Atlan, under your permissions |
 | *"Share this report with the platform team and post it in #platform-eng."* | Records it in the team's workspace, versioned on each share, and posts the hand-off to Slack after you approve the post |
 | *"Publish the skill in this folder to Atlan."* | Bundles the folder, uploads it and creates a new version |
@@ -190,9 +190,9 @@ and point at live tools instead of copying reference data that would go stale.
 - **`atlanai` runs hooks when a chat starts and when the agent calls Atlan.** Codex runs them only
   once you trust them in `/hooks`. Codex, Cursor and GitHub Copilot need `python3` for them.
   - *When a chat starts.* In Claude Code it asks Atlan for the index of your notes, skills and apps,
-    over your sign-in, naming the project by its repository address or folder name. Elsewhere it reads
-    and sends nothing: it prints one fixed text. `ATLAN_PLUGIN_MEMORY=0` turns off both, but not the
-    text where it is a rule or Claude's own start line. It also reads `atlanai`'s public manifest on
+    over your sign-in, naming the project by its repository address or folder name. Elsewhere it asks
+    Atlan for nothing about you: it prints one fixed text. `ATLAN_PLUGIN_MEMORY=0` turns off both, but not
+    the text where it is a rule or Claude's own start line. It also reads `atlanai`'s public manifest on
     `main`, so the agent can tell you once when an update is out (`ATLAN_PLUGIN_UPDATE_CHECK=0` turns
     it off).
   - *When the agent publishes.* Given `files_from`, it reads that one folder in your working tree,

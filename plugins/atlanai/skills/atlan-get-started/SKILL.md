@@ -22,8 +22,8 @@ beside `registry__` reads; never count them. Hosts prefix names differently, so 
 ends (`…mcp__call_tool`).
 
 - **`atlan` tools, but none of these** (search, lineage or glossary tools): that is Atlan's data
-  catalog (`https://mcp.atlan.com/mcp`), a different product to keep. Trident is not connected, so go
-  on as below. Codex holds one `atlan`: there the reference first gives the catalog a new name.
+  catalog (`https://mcp.atlan.com/mcp`), another product: leave it. Trident is not connected, so go on
+  below. In Codex, which holds one `atlan`, first rename the catalog as the reference says.
 - **No `atlan` tools at all**, or a sign-in error: it is not connected or not signed in.
   A tool of its own named `…authenticate`, listed or found by tool search, starts the sign-in:
   call it and give the user its link. Without one, give the one step for their tool, from below or
@@ -31,7 +31,7 @@ ends (`…mcp__call_tool`).
   signed in. Never ask for a token.
   - Claude chat or Cowork: the Atlan plugin's **Connectors** tab, **Connect**. On a Team or
     Enterprise plan an Owner may have to add it first; the reference has the note for them.
-  - Claude Code: `/mcp`, choose `plugin:atlanai:atlan`, then **Authenticate**.
+  - Claude Code: `/mcp`, `plugin:atlanai:atlan` (`atlan` if added by hand), **Authenticate**.
   - Codex: `codex mcp login atlan` in a terminal, or `/mcp login atlan` in the Codex CLI.
 
   Reply in three lines at most: the state, the step, and "say done and I will show what is
@@ -123,8 +123,8 @@ its own (`references/install-and-sign-in.md`).
 Where the plugin is installed, most tools start each chat with it. Codex does once the person trusts
 this plugin's hooks, and a chat app without the plugin needs one pasted paragraph:
 `atlan-memory/references/agent-instructions.md` has each step. After a first connection in one of
-those, end the reply with that step instead of the last line above, unless a line about their Agent
-Brain opened this conversation (it works) or `mcp__memory_read` is not listed. Never add
+those, end the reply with that step instead of the last line above. Skip it when this chat opened with
+a text about their Agent Brain, or when `mcp__memory_read` is not listed. Never add
 anything to their instruction files for this.
 
 ## Rules that always hold

@@ -93,7 +93,7 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   "session_id", "rationale" }`. Vendored recipes use full-mode notation; `atlan-get-started`
   explains the translation.
 - **One start text.** `[plugin] session_text` in `plugin.toml` is what an agent reads when a chat
-  starts, wherever nothing loads the live index. The build writes it as a rule and as Claude's
+  starts; Claude Code adds the live index to it. The build writes it as a rule and as Claude's
   `echo`, and the command hook prints the rule in Codex and Copilot, so it is never copied by hand. It states
   facts and never orders, since a model ignores or reports a hook that gives it commands; it holds
   nothing about the person; and it stays true on a server that lists no memory tool. `make check`
@@ -169,9 +169,8 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   the core's telemetry still recognises the old name in `enabledPlugins`. 0.3.0 renamed the plugins from `atlan` and
   `atlan-analytics` once, because Anthropic's directory lists a different plugin named `atlan`
   (atlanhq/agent-toolkit, the data catalog) and two plugins of one name share a skill prefix and
-  an MCP server slot in Claude Code, so one silently replaced the other. `atlanai` is also the
-  name of Trident's own plugin, which serves the same server. `X-Atlan-Client`'s value, `atlan-plugin`, is a
-  wire identifier the gateway records, and stays as it is.
+  an MCP server slot in Claude Code, so one silently replaced the other. `X-Atlan-Client`'s value,
+  `atlan-plugin`, is a wire identifier the gateway records, and stays as it is.
 - **A workload is an add-on, not a core skill.** A workload built on Trident (analytics,
   later sandbox templates) is an `[[addons]]` entry in `plugin.toml` in a folder named `atlanai-<workload>`.
   Its skills, commands and agents are authored here, under `plugins/<name>`, and this repository
@@ -340,7 +339,7 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
   their counterparts in `claude-hooks/register.ts`). It refuses an `extension__agent__publish_output`
   (or Trident's copy of that tool on a gateway that predates the move) whose inline text
   matches a credential shape, and never repeats the value (`output_refusal`, `outputRefusal`).
-- **[MUST]** The hooks reach only the Atlan server, for the update notice the core's
+- **[MUST]** The hooks reach only the server the session calls `atlan`, for the update notice the core's
   `plugin.json` on this repository's `main`, and for usage telemetry the one HTTPS endpoint
   `[telemetry] endpoint` names in `plugin.toml`: analytics.atlan.com, which passes the batch on to
   Segment, with the write key beside it. No hook sends feedback. The update

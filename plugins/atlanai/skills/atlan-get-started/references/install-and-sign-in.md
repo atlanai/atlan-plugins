@@ -30,11 +30,13 @@ claude plugin install atlanai --marketplace atlanai/atlan-plugins
 claude mcp login plugin:atlanai:atlan
 ```
 
-You, in a Claude Code session: run only the first line, ask whether they are ready to sign in, and end
-your turn, which is when an open session loads a new plugin. Then call
-`mcp__plugin_atlanai_atlan__authenticate` and give them its link. The tools arrive by themselves once
-they approve. No such tool: ask them to type `/reload-plugins`, or to sign in from `/mcp`,
-`plugin:atlanai:atlan`, **Authenticate**. `claude mcp list` shows the state.
+You, in a Claude Code session: run only the first line. Ask if they are ready to sign in, then end your
+turn: the plugin loads when the turn ends. Then call `mcp__plugin_atlanai_atlan__authenticate` and give
+them its link. The tools arrive by themselves once they approve. No such tool: ask them to type
+`/reload-plugins`, or to sign in from `/mcp`, `plugin:atlanai:atlan`, **Authenticate**.
+
+`claude mcp list` shows the state. When it shows `atlan` and no `plugin:atlanai:atlan`, they once added
+the server by hand and Claude Code uses that one: use `atlan` in these steps instead.
 
 They can also type the install in the session, as
 `/plugin install atlanai --marketplace atlanai/atlan-plugins`. Claude Code before 2.1.275 needs the
@@ -61,20 +63,27 @@ app (or Settings, Hooks). Nobody can do that for them.
 
 **The data catalog in Codex.** Codex keeps one server and one marketplace named `atlan`, and Atlan's
 data catalog, another product, uses both names. When `codex mcp list` shows `atlan` at an address other
-than `https://api.atlan.com/mcp`, ask whether to keep both. On a no, change nothing: this plugin cannot
-connect there. On a yes, before you install:
+than `https://api.atlan.com/mcp`, ask: "May I rename your data catalog to atlan-catalog in Codex, so
+that both work?" On a no, change nothing: this plugin cannot connect there. On a yes, with the address
+that list shows:
 
 ```
-codex mcp add atlan-catalog --url https://mcp.atlan.com/mcp
+codex mcp add atlan-catalog --url <that address>
 codex mcp remove atlan
 codex plugin remove atlan@atlan
 codex plugin marketplace remove atlan
 ```
 
-They sign in to the catalog again under its new name, and lose nothing: its Codex plugin is only that
-server. Keep the order, as a plugin whose marketplace is gone stays on and no list shows it. A removal
-that finds nothing is fine. With the right address, or no `atlan` at all, `added from a different source`
-needs only the last command: the marketplace is an old copy.
+The first one opens the data catalog's own sign-in page and waits, so say which product the page is for.
+Keep the order, as a plugin whose marketplace is gone stays on and no list shows it. A removal that finds
+nothing is fine. Then run the two install commands above, even if this plugin was there before: the last
+removal takes its marketplace too.
+
+A name under `Bearer Token Env Var` is a key that the first command would lose. The person then renames
+`mcp_servers.atlan` to `mcp_servers.atlan-catalog` in `~/.codex/config.toml` instead of the first two.
+
+`added from a different source` while `atlan` is at the right address, or not there at all, is an old copy
+of this marketplace: run the last removal alone, then install as above.
 
 **Claude chat and Cowork** (claude.ai, the Claude desktop and mobile apps, Claude Code in the desktop app)
 
@@ -177,7 +186,7 @@ other organization is left in this one.
 
 ## Updating
 
-A tool keeps the version first installed until it is updated, so a fix released here does not reach
+Most tools keep the version first installed until it is updated, so a fix released here does not reach
 an older install. In Claude Code `claude plugin list` shows the installed version. No new sign-in is
 needed.
 
@@ -185,24 +194,29 @@ needed.
 |---|---|
 | Claude Code | `claude plugin marketplace update atlan`, then `claude plugin update atlanai@atlan`, and `/reload-plugins` in a running session |
 | Codex | `codex plugin marketplace upgrade atlan`, then a new chat. It asks to trust the hooks again when they changed |
+| Claude chat and Cowork | Nothing to do: a new version arrives by itself. **Check for updates** on the marketplace brings it sooner |
 | GitHub Copilot CLI | `copilot plugin marketplace update atlan`, then `copilot plugin update atlanai` |
+| VS Code with GitHub Copilot | **Chat: Update Plugins** in the Command Palette |
 | Grok Build CLI | `grok plugin marketplace update`, then `grok plugin update atlanai` |
 | Droid | `droid plugin marketplace update`, then `droid plugin update atlanai@atlan-plugins --scope user` |
 | Devin | `devin plugins update atlanai` |
+| Hermes | `hermes plugins update atlanai` |
+| Kiro | Powers, **Atlan Trident**, **Check for updates**, then **Install updates** |
 | Others | The install step above, again |
 
 ## The MCP server on its own
 
 The server does the work, and the plugin's skills teach the tool to use it. Any MCP client that speaks
 Streamable HTTP with OAuth can use it. Name it `atlan`: most tools then keep one server when the
-plugin is added later. List the tool's servers first: OpenCode, Gemini CLI and Pi replace a server of the
-same name without asking, and an `atlan` at another address is another product to keep, under a new name.
+plugin is added later. List the tool's servers first: Codex, Grok Build CLI, OpenCode, Gemini CLI and Pi
+replace a server of the same name without asking, and an `atlan` at another address is another product to
+keep, under a new name.
 
 | Client | Configuration |
 |---|---|
 | Claude Code | `claude mcp add --transport http --scope user atlan https://api.atlan.com/mcp` |
 | Claude desktop and claude.ai | Settings, Connectors, add a custom connector with URL `https://api.atlan.com/mcp` |
-| Codex | `codex mcp add atlan --url https://api.atlan.com/mcp`, then `codex mcp login atlan` |
+| Codex | `codex mcp add atlan --url https://api.atlan.com/mcp`, which opens the sign-in page at once |
 | OpenCode | `opencode mcp add atlan --global --url https://api.atlan.com/mcp` (version 1 has no `--global`), then `opencode mcp auth atlan` |
 | Gemini CLI | `gemini mcp add --transport http --scope user atlan https://api.atlan.com/mcp`, then `/mcp auth atlan` |
 | Pi | `pi mcp add atlan --url https://api.atlan.com/mcp`, then `pi mcp login atlan` |
@@ -216,8 +230,9 @@ https://platform.atlan.com/gateway/mcp/how-tos/connect-a-client, with pages for
 
 ## Listed twice, or another Atlan plugin
 
-- **The `atlan` server added by hand** (`claude mcp add … atlan https://api.atlan.com/mcp`)
-  can duplicate this plugin's server, with a sign-in of its own. Remove it once the plugin is installed.
+- **The `atlan` server added by hand** at this address. In Claude Code it takes the place of this
+  plugin's: sign in to `atlan`, or run `claude mcp remove atlan` to use the plugin's. Some other tools list
+  both, each with its own sign-in: remove the one added by hand.
 - **A second `atlanai` from `https://api.atlan.com/public/marketplace.git`.** That marketplace is
   closed, so its copy gets no updates. Remove that copy and the marketplace, and keep this one.
 - **Plugins named after a workspace** come from `aireg`, Atlan's CLI, which keeps copies of that
