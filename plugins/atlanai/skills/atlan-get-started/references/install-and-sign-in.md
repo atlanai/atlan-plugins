@@ -66,8 +66,8 @@ codex mcp list
 ```
 
 In the ChatGPT app the person signs in from **Settings**, **Plugins**, **MCPs**: **Authenticate** beside
-`atlan`. The app puts no `codex` command in your shell. One folder in `$PATH` ends in `/codex-path`: use the
-`bin/codex` beside that folder for the commands above.
+`atlan`. The app puts no `codex` command in your shell. For the commands above use its own: `../bin/codex`
+from the folder in `$PATH` that ends in `/codex-path`.
 
 `codex mcp list` shows `OAuth` beside `atlan` once they are signed in, and `Not logged in` before.
 Installing from inside Codex (the app's plugin directory, or `/plugins` in the CLI) opens
