@@ -102,6 +102,8 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
 - **Never write to a person's own instruction files** (`AGENTS.md`, `CLAUDE.md`, a rules folder). A
   hook or a rule of this plugin says it instead, and goes when the plugin goes. A chat app without
   either gets a paragraph the person pastes (`atlan-memory/references/agent-instructions.md`).
+  Hermes refuses the whole plugin over one line that opens by changing such a file, even one that
+  says not to, so `make check` fails on it.
 - **Portable, except the hooks.** No `bin/`, no symlinks, no
   submodules, no paths outside the plugin root, no secrets. Hooks are the least portable
   component, each host names their events differently, and Codex keeps hook plugins out of its
@@ -324,7 +326,8 @@ server and load it with `claude --plugin-dir`, and never commit that change.
    are pinned to a commit and move only when the listing is updated.
 
 Before a release that changes install or sign-in, install from a clean profile in each tool
-and run the first prompt in the README.
+and run the first prompt in the README. `hermes plugins validate plugins/atlanai` runs the whole
+check Hermes makes before an install.
 
 ## Security
 

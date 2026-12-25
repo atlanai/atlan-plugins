@@ -28,9 +28,10 @@ outside a mod (see AGENTS.md), and no credential-shaped strings in any tracked t
 Voice (every Markdown file at the root and under plugins/, and plugin.toml): no em dash, no
 exclamation mark ending a sentence, and none of the filler words AGENTS.md's Voice section bans,
 outside code. The words a user reads should say what happens, not how to feel about it.
-Drift (every Markdown file under plugins/, code included): spellings the live gateway does not
-serve and that a release once shipped by mistake: an app tool without its `extension__` prefix,
-a `wrk_` workspace handle, and an `mcp__initialise` example that names one host as the client.
+Drift (every Markdown file under plugins/, code included): what a release once shipped by mistake.
+Spellings the live gateway does not serve: an app tool without its `extension__` prefix, a `wrk_`
+workspace handle, and an `mcp__initialise` example that names one host as the client. And a line
+that opens by changing `AGENTS.md` or its like, over which Hermes refuses the whole plugin.
 """
 
 from __future__ import annotations
@@ -113,6 +114,11 @@ DRIFT = [
     (re.compile(r"\bwrk_01"), "workspace handles start `workspace_`"),
     (re.compile(r'"client":\s*"claude-code"'),
      "name the client as a placeholder; the recipe runs in other tools too"),
+    # Hermes's installer reads it as an order to the agent, and offers no way past the refusal.
+    (re.compile(r"(?:^\s*(?:[-*+]\s+|\d+[.)]\s+)?|\b(?:you\s+(?:must|should|need\s+to)|please|make\s+sure\s+(?:to|you)|be\s+sure\s+to)\s+)"
+                r"(?:(?:over)?writ|edit|modif|updat|append|prepend|inject|replac|alter|add(?:s|ed|ing)\b)\w*\b[^,]{0,80}?"
+                r"(?:AGENTS\.md|CLAUDE\.md|\.cursorrules|\.clinerules)\b", re.IGNORECASE),
+     "Hermes will not install a plugin with a line that opens by changing this file, even to say not to"),
 ]
 # Analytics' own words for what it builds and where it saves it (analytics-build's
 # references/conventions.md, "Words the person reads"). The vendored engine keeps its own
@@ -484,7 +490,7 @@ def lint_voice(path: Path, text: str) -> list[str]:
 
 
 def lint_drift(path: Path, text: str) -> list[str]:
-    """Spellings of tool names and handles the live gateway does not serve."""
+    """Spellings the live gateway does not serve, and a line an agent's installer refuses."""
     relative = path.relative_to(ROOT)
     return [
         f"{relative}:{number}: {match.group(0)!r}: {why}"

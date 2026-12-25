@@ -735,7 +735,7 @@ class SkillIndexTest(unittest.TestCase):
 
 
 class DriftTest(unittest.TestCase):
-    """Tool names and handles the live gateway does not serve, which releases once shipped."""
+    """What releases once shipped: names the live gateway does not serve, and a line Hermes refuses."""
 
     def drift(self, text: str) -> list[str]:
         return lint.lint_drift(lint.PLUGINS / "atlanai" / "x.md", text)
@@ -748,6 +748,11 @@ class DriftTest(unittest.TestCase):
     def test_leaves_served_names_alone(self) -> None:
         text = "`extension__metric__search_queries`, `registry__get_artifact`, `slack__send_message`, `mcp__call_tool`, `workspace_01J`\n"
         self.assertEqual(self.drift(text), [])
+
+    def test_flags_a_line_that_opens_by_changing_an_agents_own_file(self) -> None:
+        refused = "1. Write the rule, and\n   replace it whole. Change no `AGENTS.md`.\n- Update `CLAUDE.md`.\nThen please append to .cursorrules\n"
+        self.assertEqual([e.split(": ", 1)[0] for e in self.drift(refused)], ["plugins/atlanai/x.md:2", "plugins/atlanai/x.md:3", "plugins/atlanai/x.md:4"])
+        self.assertEqual(self.drift("Do not edit `AGENTS.md`.\nCodex reads `AGENTS.md`.\nWrite skills, not `AGENTS.md`.\n"), [])
 
 
 class TermsTest(unittest.TestCase):
