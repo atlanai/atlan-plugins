@@ -5,7 +5,7 @@ export const TELEMETRY = {
   "endpoint": "https://analytics.atlan.com/v1/batch",
   "write_key": "UDZL8DBbjZoQSLnKFf4ei0HNZWxDkTvJ",
   "plugin": "atlanai",
-  "version": "0.5.71",
+  "version": "0.5.73",
   "mcp_url": "https://api.atlan.com/mcp",
   "skills": [
     "atlanai:atlan-author-agents",
@@ -17,6 +17,7 @@ export const TELEMETRY = {
     "atlanai:atlan-find-artifacts",
     "atlanai:atlan-get-started",
     "atlanai:atlan-manage-artifacts",
+    "atlanai:atlan-memory",
     "atlanai:atlan-share",
     "atlanai:atlan-troubleshoot",
     "atlanai:atlan-use-mcp-servers",

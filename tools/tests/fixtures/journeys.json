@@ -27,16 +27,23 @@
    "id": "registry-get-started",
    "plugin": "atlanai",
    "skill": "atlan-get-started",
-   "title": "Connect and see what the organization has",
-   "route": "Own workspace, the org workspace and two counts as one batch that opens the session; without the batch runner, own workspace first and the rest in parallel",
+   "title": "Connect, and see who is signed in and what is theirs",
+   "route": "The person's own index beside one batch that opens the session with who, which organization and what it has; without the batch runner, their own workspace first and the rest in parallel",
    "calls": {
     "cold": [
+     {
+      "tool": "mcp__memory_read",
+      "runner": "direct",
+      "args": {},
+      "group": "g1"
+     },
      {
       "tool": "registry__list_workspaces",
       "runner": "call_read_tool",
       "args": {
        "kind": "user_default"
-      }
+      },
+      "group": "g1"
      },
      {
       "tool": "registry__list_workspaces",
@@ -51,16 +58,8 @@
       "tool": "registry__get_artifact_counts",
       "runner": "call_read_tool",
       "args": {
-       "group_by": "kind"
-      },
-      "group": "g1"
-     },
-     {
-      "tool": "registry__get_artifact_counts",
-      "runner": "call_read_tool",
-      "args": {
-       "group_by": "workspace_id",
-       "limit": 5
+       "group_by": "kind",
+       "limit": 100
       },
       "group": "g1"
      }
@@ -713,6 +712,57 @@
    "budget": {
     "cold": 2,
     "warm": 1
+   },
+   "targets": null,
+   "measured": null
+  },
+  {
+   "id": "registry-memory-recall",
+   "plugin": "atlanai",
+   "skill": "atlan-memory",
+   "title": "Use what the person told an agent before",
+   "route": "One search, which returns the text of the notes that match",
+   "calls": {
+    "cold": [
+     {
+      "tool": "mcp__memory_search",
+      "runner": "direct",
+      "args": {
+       "query": "<what the task needs>"
+      }
+     }
+    ],
+    "warm": null
+   },
+   "budget": {
+    "cold": 1,
+    "warm": null
+   },
+   "targets": null,
+   "measured": null
+  },
+  {
+   "id": "registry-memory-save",
+   "plugin": "atlanai",
+   "skill": "atlan-memory",
+   "title": "Save a correction or a lasting preference",
+   "route": "One save; the first ever is answered by a question, and sent again with `turn_on` after a yes",
+   "calls": {
+    "cold": [
+     {
+      "tool": "mcp__memory_write",
+      "runner": "direct",
+      "args": {
+       "title": "<one line>",
+       "text": "<the fact and why>"
+      }
+     }
+    ],
+    "warm": null
+   },
+   "budget": {
+    "cold": 1,
+    "warm": null
    },
    "targets": null,
    "measured": null

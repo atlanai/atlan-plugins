@@ -59,7 +59,7 @@ The rules that catch people out:
 - **Never hand-edit a generated file.** The marketplace JSON, every plugin manifest, each
   skill's `agents/openai.yaml`, the add-on READMEs and the copies of `LICENSE` and the logo in
   each plugin folder come from `plugin.toml` and the root files. CI fails on drift.
-- **Keep plugins portable.** No hooks, no `bin/`, no symlinks, no submodules, no paths outside
+- **Keep plugins portable.** No hooks outside the core's helper and the mods, no `bin/`, no symlinks, no submodules, no paths outside
   a plugin's folder, and no secrets.
 - **Plugin names (`atlanai`, `analytics-agent`) and the `atlan` server key do not change.**
   People have them installed.

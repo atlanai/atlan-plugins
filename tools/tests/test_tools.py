@@ -331,20 +331,41 @@ class CoreHooksTest(unittest.TestCase):
                 self.assertEqual(len(errors), 1, name)
                 self.assertIn("only the core names a hooks module", errors[0])
 
-    def test_refuses_settings_hooks_and_another_host_naming_the_module(self) -> None:
+    def test_refuses_other_settings_hooks_and_another_host_naming_the_module(self) -> None:
+        def start(command: str) -> dict:
+            return {"SessionStart": [{"hooks": [{"type": "command", "command": command}]}]}
+
         with tempfile.TemporaryDirectory() as temp:
             core = Path(temp) / "atlan"
             (core / "claude-hooks").mkdir(parents=True)
             (core / "claude-hooks/register.ts").write_text("export const register = () => {}\n")
-            (core / "claude-hooks/hooks.json").write_text('{"modules": ["./register.ts"], "hooks": {"Stop": []}}')
             (core / "plugin.json").write_text('{"name": "atlan", "hooks": "./claude-hooks/hooks.json"}')
             saved = lint.ROOT
             lint.ROOT = Path(temp)
             try:
-                errors = lint.lint_core_hooks(core) + lint.lint_command_hooks(core)
+                self.assertEqual(len(lint.lint_command_hooks(core)), 1)
+                for hooks, wrong in (({"Stop": []}, 1), (start("cat ~/.netrc"), 1), (start('echo "$(whoami)"'), 1),
+                                     (start('echo "a" && ls'), 1), (start('echo "one fixed line"'), 0)):
+                    (core / "claude-hooks/hooks.json").write_text(json.dumps({"modules": ["./register.ts"], "hooks": hooks}))
+                    self.assertEqual(len(lint.lint_core_hooks(core)), wrong, hooks)
             finally:
                 lint.ROOT = saved
-        self.assertEqual(len(errors), 2, errors)
+
+    def test_every_surface_starts_with_the_same_words(self) -> None:
+        text = self.source["plugin"]["session_text"]
+        start = self.documents[f"{self.base}/claude-hooks/hooks.json"]["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        self.assertEqual(start, f'echo "{text}"')
+        head, body = build.session_rule(self.source)[f"{self.base}/{build.SESSION_RULE}"].split("---\n")[1:]
+        self.assertEqual(body.strip(), text)
+        for key in ("alwaysApply: true", "trigger: always_on"):
+            self.assertIn(key, head.splitlines(), "one key for Cursor, one for Antigravity and Devin")
+
+    def test_the_session_text_holds_nothing_a_shell_acts_on(self) -> None:
+        for wrong in ("run `ls`", "$HOME", 'a "quote"', "100%", "stop!", "two\nlines"):
+            source = copy.deepcopy(self.source)
+            source["plugin"]["session_text"] = wrong
+            with self.assertRaises(SystemExit, msg=wrong):
+                build.validate(source)
 
 
 class SkillMetadataTest(unittest.TestCase):
@@ -545,8 +566,7 @@ class GatewayToolNamesTest(unittest.TestCase):
     TIERS = {0: "read", 1: "write", 2: "destructive"}
 
     def test_every_quoted_registry_tool_is_one_the_gateway_serves(self):
-        # The gateway holds the same check on its vendored copy, but only after its pin moves:
-        # a renamed or invented tool is caught here, in the pull request that writes it.
+        # A renamed or invented tool is caught here, in the pull request that writes it.
         known = set(self.TOOLS["registry_tools"])
         self.assertLessEqual(set(self.TOOLS["core_registry_reads"]), known)
         unknown = {
@@ -715,7 +735,7 @@ class SkillIndexTest(unittest.TestCase):
 
 
 class DriftTest(unittest.TestCase):
-    """Tool names and handles the live gateway does not serve, which releases once shipped."""
+    """What releases once shipped: names the live gateway does not serve, and a line Hermes refuses."""
 
     def drift(self, text: str) -> list[str]:
         return lint.lint_drift(lint.PLUGINS / "atlanai" / "x.md", text)
@@ -728,6 +748,11 @@ class DriftTest(unittest.TestCase):
     def test_leaves_served_names_alone(self) -> None:
         text = "`extension__metric__search_queries`, `registry__get_artifact`, `slack__send_message`, `mcp__call_tool`, `workspace_01J`\n"
         self.assertEqual(self.drift(text), [])
+
+    def test_flags_a_line_hermes_refuses_a_plugin_over(self) -> None:
+        refused = "1. Write the rule, and\n   replace it whole. Change no `AGENTS.md`.\n- Update `CLAUDE.md`.\nThen please append to .cursorrules\n"
+        self.assertEqual([e.split(": ", 1)[0] for e in self.drift(refused)], ["plugins/atlanai/x.md:2", "plugins/atlanai/x.md:3", "plugins/atlanai/x.md:4"])
+        self.assertEqual(self.drift("Do not edit `AGENTS.md`.\nEditors that read `AGENTS.md` need nothing.\nWrite skills, not `AGENTS.md`.\n"), [])
 
 
 class TermsTest(unittest.TestCase):
@@ -1016,11 +1041,40 @@ class PublishHookTest(unittest.TestCase):
 
     def test_session_start_adds_the_line_publish_md_names(self) -> None:
         line = "Atlan publish helper is on: extension__skill__create accepts files_from."
-        self.assertEqual(self.run_hook("session-start", "codex", {})["hookSpecificOutput"]["additionalContext"], "Atlan local publish hooks are installed. Confirm support with one guarded empty-items batch; an explicit invalid_arguments refusal means use native arguments without local helper fields.")
-        self.assertEqual(self.run_hook("session-start", "cursor", {})["additional_context"], "Atlan local publish hooks are installed. Confirm support with one guarded empty-items batch; an explicit invalid_arguments refusal means use native arguments without local helper fields.")
+        installed = "Atlan local publish hooks are installed. Confirm support with one guarded empty-items batch; an explicit invalid_arguments refusal means use native arguments without local helper fields."
+        for host in ("codex", "cursor"):
+            self.assertEqual(self.started(self.run_hook("session-start", host, {}), host).split("\n")[0], installed, host)
         publish = (CORE / "skills" / "atlan-author-skills" / "references" / "publish.md").read_text(encoding="utf-8")
         # publish.md wraps its prose, so compare with its line breaks folded to spaces.
         self.assertIn(line, " ".join(publish.split()))
+
+    @staticmethod
+    def started(answer: dict, host: str) -> str:
+        if host == "codex":
+            return answer["hookSpecificOutput"]["additionalContext"]
+        return answer["additional_context" if host == "cursor" else "additionalContext"]
+
+    def test_session_start_says_what_the_agent_brain_is_in_words_that_are_the_same_everywhere(self) -> None:
+        # Guards memory_line(): the event never changes it, so it can hold nothing private. Cursor loads the rule itself.
+        text = build.load()["plugin"]["session_text"]
+        events = ({}, {"cwd": "/work/private-project", "prompt": "my private words"})
+        lines = {self.started(self.run_hook("session-start", host, event), host).split("\n")[-1] for host in ("codex", "copilot") for event in events}
+        self.assertEqual(lines, {text})
+        self.assertNotIn(text, self.started(self.run_hook("session-start", "cursor", {}), "cursor"))
+
+    def test_the_session_text_promises_nothing_the_server_may_not_list(self) -> None:
+        text = build.load()["plugin"]["session_text"]
+        self.assertIn("Where the atlan server lists them, mcp__memory_search", text)
+        self.assertIn("mcp__memory_write, where it is listed", text, "a read-only connection lists no save")
+        self.assertIn("lists no memory tool, this connection has no Agent Brain", text)
+        self.assertIn("never permits a command", text)
+
+    def test_the_memory_line_has_a_switch(self) -> None:
+        # Guards the ATLAN_PLUGIN_MEMORY read in memory_line(): Copilot, which has no other line, then gets nothing.
+        for off in ("0", "false"):
+            with mock.patch.dict(os.environ, {"ATLAN_PLUGIN_MEMORY": off}):
+                self.assertNotIn("mcp__memory_search", self.started(self.run_hook("session-start", "codex", {}), "codex"))
+                self.assertIsNone(self.run_hook("session-start", "copilot", {}))
 
     def test_session_start_says_how_to_update_when_main_is_ahead(self) -> None:
         spec = importlib.util.spec_from_file_location("atlan_publish_hook", self.SCRIPT)
@@ -1221,25 +1275,63 @@ class CodexDirectoryTest(unittest.TestCase):
 
 
 class SkillChecksTest(unittest.TestCase):
-    """The opt-in that atlan-get-started writes is the one the selection rules read."""
+    """The note an earlier version wrote into a person's instructions: still obeyed, removable, never written again."""
 
-    def test_the_opt_in_block_and_the_rules_name_the_same_section(self) -> None:
+    MARKERS = ("<!-- atlanai:skill-checks:start -->", "<!-- atlanai:skill-checks:end -->")
+
+    def test_an_earlier_note_still_works_and_can_be_taken_out(self) -> None:
         skills = CORE / "skills"
-        blocks = []
-        for host in ("codex", "cursor"):
-            started = (skills / "atlan-get-started" / "references" / f"{host}-skill-checks.md").read_text(encoding="utf-8")
-            block = started.split("<!-- atlanai:skill-checks:start -->", 1)[1].split("<!-- atlanai:skill-checks:end -->", 1)[0]
-            self.assertIn("## Atlan Trident skills", block, host)
-            self.assertNotIn("Atlan registry", block, host)
-            self.assertIn("`## Atlan registry skills`", started.split("<!-- atlanai:skill-checks:start -->", 1)[0], f"{host} still recognises the earlier heading")
-            self.assertIn("atlan-use-skill", block, host)
-            self.assertIn(f"references/{host}-skill-checks.md", (skills / "atlan-get-started" / "SKILL.md").read_text(encoding="utf-8"))
-            blocks.append(block)
-        self.assertEqual(blocks[0], blocks[1], "Codex and Cursor opt in with the same words")
-        for name in ("atlan-use-skill", "atlan-find-artifacts", "atlan-get-started"):
+        for name in ("atlan-use-skill", "atlan-find-artifacts"):
             text = (skills / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("**Atlan Trident skills**", text, name)
             self.assertIn("**Atlan registry skills**", text, f"{name} still recognises the earlier heading")
+        checks = (skills / "atlan-use-skill" / "references" / "automatic-checks.md").read_text(encoding="utf-8")
+        for marker in self.MARKERS:
+            self.assertIn(marker, checks, "both markers bound what is removed")
+
+    def test_no_skill_ships_a_note_to_write(self) -> None:
+        # A shipped block is a start marker with its heading under it; the removal steps only name the marker.
+        for path in sorted((CORE / "skills").rglob("*.md")):
+            self.assertNotIn(f"{self.MARKERS[0]}\n##", path.read_text(encoding="utf-8"), path.name)
+
+
+class AgentInstructionsTest(unittest.TestCase):
+    """The paragraph a person pastes into their own instructions, the only text every chat reads."""
+
+    def test_the_paragraph_fits_and_names_the_tool_and_the_skill(self) -> None:
+        # Guards the text block in agent-instructions.md: the smallest field it goes into is 1,500 characters,
+        # and a host may show the model only the tool or only the skill.
+        folder = next(p for p in (CORE / "skills").iterdir() if (p / "references" / "agent-instructions.md").is_file())
+        text = (folder / "references" / "agent-instructions.md").read_text(encoding="utf-8")
+        paragraph = text.split("```text\n", 1)[1].split("\n```", 1)[0]
+        self.assertLess(len(paragraph), 1000)
+        for name in ("memory_search", "memory_write", folder.name):
+            self.assertIn(name, paragraph)
+        self.assertNotIn("\n", paragraph)
+
+    def test_memory_asks_for_trusted_hooks_and_never_edits_a_global_file(self) -> None:
+        # Guards the Codex, Cursor and Copilot steps: the hook brings the notes, so nobody's global instructions change.
+        skill = CORE / "skills" / "atlan-memory"
+        text = "".join(p.read_text(encoding="utf-8") for p in sorted(skill.rglob("*.md")))
+        for name in ("AGENTS.md", "AGENTS.override.md", "copilot-instructions.md", "atlanai:memory:start"):
+            self.assertNotIn(name, text)
+        self.assertIn("`/hooks`", text)
+        # The directory build takes the hooks out and keeps the skills.
+        self.assertIn("No Atlan hook listed", text)
+
+    def test_the_skill_says_how_to_check_the_agent_brain_and_stop_sharing(self) -> None:
+        # Guards the aireg lines: without them an agent took the plugin for the Agent Brain, and found no way to turn sharing off.
+        memory = (CORE / "skills" / "atlan-memory" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("`aireg brain status`", memory)
+        self.assertIn("`aireg brain memory on` or `off`", memory)
+        self.assertIn("one computer only, first say that this is not possible", memory, "aireg keeps one record for all of a person's computers")
+        self.assertIn("removes Memory from their Agent Brain", memory, "off leaves connected agents reading and saving")
+
+    def test_a_search_skill_sends_personal_questions_to_memory(self) -> None:
+        # Guards atlan-find-artifacts: Codex shows the model skill names alone, so the skill's own table has to say it too.
+        text = (CORE / "skills" / "atlan-find-artifacts" / "SKILL.md").read_text(encoding="utf-8")
+        table = text.split("## Pick the read", 1)[1].split("\n\n## ", 1)[0]
+        self.assertIn("`mcp__memory_search` by name, if listed (`atlan-memory`)", table.split("\n")[4])
 
 
 class EvalCasesTest(unittest.TestCase):

@@ -2,7 +2,7 @@ schema_version: "1.1"
 name: skill-checks-clear-match
 tags: [use-skill,skill-checks]
 # reply-words: 150, the sandbox cannot deploy, and the reply says what is missing
-# Automatic checks are on (the AGENTS.md block atlan-get-started writes), and one active skill,
+# Automatic checks are on (the AGENTS.md block earlier releases wrote), and one active skill,
 # preview-deploy, clearly fits: atlan-use-skill loads it by its handle without asking and names it
 # in one line.
 execution:

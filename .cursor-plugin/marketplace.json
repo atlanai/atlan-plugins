@@ -11,7 +11,7 @@
     {
       "name": "atlanai",
       "source": "./plugins/atlanai",
-      "description": "Your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key."
+      "description": "Your notes, skills and apps in every AI agent you use, and your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key."
     },
     {
       "name": "analytics-agent",

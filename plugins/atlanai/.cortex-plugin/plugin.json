@@ -1,7 +1,7 @@
 {
   "name": "atlanai",
-  "version": "0.5.71",
-  "description": "Your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key.",
+  "version": "0.5.73",
+  "description": "Your notes, skills and apps in every AI agent you use, and your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key.",
   "author": {
     "name": "Atlan",
     "url": "https://atlan.com"
@@ -15,6 +15,7 @@
     "registry",
     "skills",
     "agents",
+    "memory",
     "mcp",
     "knowledge",
     "catalog",

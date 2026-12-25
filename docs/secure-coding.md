@@ -29,6 +29,11 @@ unconfirmed. There is no service code and no stored credential here; sign-in is 
   gateway search and describe tools. Ambiguous server names use the native fallback without
   reading local bytes, even if they expose similarly named discovery tools. These names identify the configured route, not a cryptographic server
   identity. The host's configured connection and permissions remain the trust boundary.
+- **The memory read goes to the server named `atlan`.** `load` in `claude-hooks/memory.ts` asks this
+  plugin's server, or one the session calls `atlan` that lists `mcp__memory_read`. The name does not
+  prove who answers: the connections the person approved are the trust boundary. It sends the
+  repository's address without credentials, or the folder's name, and accepts only one whole block of at
+  most 9,000 characters. The start text holds nothing about the person.
 - **`files_from` stays inside the working tree.** Resolve the real path, require it under the
   session's roots, refuse `~`, UNC and drive-relative labels, and refuse a folder that is itself a
   link: `place` in `publish_hook.py` and in `register.ts`.

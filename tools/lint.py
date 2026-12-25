@@ -28,9 +28,10 @@ outside a mod (see AGENTS.md), and no credential-shaped strings in any tracked t
 Voice (every Markdown file at the root and under plugins/, and plugin.toml): no em dash, no
 exclamation mark ending a sentence, and none of the filler words AGENTS.md's Voice section bans,
 outside code. The words a user reads should say what happens, not how to feel about it.
-Drift (every Markdown file under plugins/, code included): spellings the live gateway does not
-serve and that a release once shipped by mistake: an app tool without its `extension__` prefix,
-a `wrk_` workspace handle, and an `mcp__initialise` example that names one host as the client.
+Drift (every Markdown file under plugins/, code included): what a release once shipped by mistake.
+Spellings the live gateway does not serve: an app tool without its `extension__` prefix, a `wrk_`
+workspace handle, and an `mcp__initialise` example that names one host as the client. And a line
+that starts as an order to change `AGENTS.md` or its like: Hermes refuses the whole plugin over it.
 """
 
 from __future__ import annotations
@@ -65,9 +66,8 @@ NOT_SKILLS = {
     "atlan-plugins",  # this repository's marketplace name
     "analytics-agent",  # the Analytics add-on's plugin name, not a skill
 }
-# This repository is public and production's: another environment's hosts and plugin names are
-# written on top by that environment's gateway when it serves the pinned plugin (AGENTS.md,
-# Environments), so none of them appears in a tracked file. Examples use `dev.example`.
+# This repository is public and production's, so no tracked file names another environment's hosts or
+# plugin names (AGENTS.md, Environments). Examples use `dev.example`.
 NON_PRODUCTION = re.compile(r"\batlan\.(?:dev|engineering)\b|\batlanai?-dev\b")
 # A value that opens like a placeholder, a lookup or a stand-in is not a secret: `<…>`, `${…}`,
 # `{{…}}`, `$VAR`, `***`, `%s`, or a word such as `example` or `changeme`.
@@ -106,7 +106,7 @@ FILLER = re.compile(
     re.IGNORECASE,
 )
 INLINE_CODE = re.compile(r"`[^`\n]*`")
-# Drift: spellings the gateway does not serve. Checked in code too, where tool names live.
+# Drift: what a release once shipped by mistake. Checked in code too, where tool names live.
 APP_TOOL_PREFIXES = ("metric", "ontology", "agent", "knowledge", "repo", "skill", "file", "scorer", "experiment")
 DRIFT = [
     (re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(APP_TOOL_PREFIXES) + r")__[a-z][a-z_]*"),
@@ -114,6 +114,12 @@ DRIFT = [
     (re.compile(r"\bwrk_01"), "workspace handles start `workspace_`"),
     (re.compile(r'"client":\s*"claude-code"'),
      "name the client as a placeholder; the recipe runs in other tools too"),
+    # Hermes's `agent_config_mod`: it reads the line as an order to the agent, and `--force` does not get past it.
+    (re.compile(r"(?:^\s*(?:[-*+]\s+|\d+[.)]\s+)?|\b(?:you\s+(?:must|should|need\s+to)|please|make\s+sure\s+(?:to|you)|be\s+sure\s+to)\s+)"
+                r"(?:(?:over)?writ(?:es?|ing|ten)|(?:updat|replac)(?:e[sd]?|ing)|(?:edit|append|prepend|inject|alter)(?:s|ed|ing)?"
+                r"|modif(?:y|ies|ied|ying|ications?)|add(?:s|ed|ing))\b[^,]{0,80}?"
+                r"(?:AGENTS\.md|CLAUDE\.md|\.cursorrules|\.clinerules)\b", re.IGNORECASE),
+     "Hermes refuses the whole plugin over a line that says this, whatever the rest says; put another word before the verb"),
 ]
 # Analytics' own words for what it builds and where it saves it (analytics-build's
 # references/conventions.md, "Words the person reads"). The vendored engine keeps its own
@@ -237,8 +243,10 @@ CLAUDE_MANIFEST_KEYS = frozenset({
     "displayName", "dependencies", "mcpServers", "userConfig", "hooks",
 })
 # The core's hooks module, named only from its Claude manifest: Codex and Cursor read hooks/ by
-# default, and only Claude Code runs a module (AGENTS.md, "Portable, except one hooks module").
+# default, and only Claude Code runs a module (AGENTS.md, "Portable, except the hooks").
 CORE_HOOKS = "./claude-hooks/hooks.json"
+# The one hook beside that module, for the Claude surfaces that run no module: a fixed line, with nothing a shell acts on.
+START_ECHO = re.compile(r'echo "[^`$"\\!%\n]+"')
 # The command hook each other harness may name, by manifest, and where in it: Codex reads plugin
 # hooks from `extensions.com.openai` in plugin.json (or the legacy overlay), Cursor from its own.
 COMMAND_HOOKS = {
@@ -333,7 +341,7 @@ def lint_claude_manifest(root: Path, is_core: bool = False) -> list[str]:
 
 
 def lint_core_hooks(root: Path) -> list[str]:
-    """The core's claude-hooks/: one hooks module, no settings hooks, named by no other host's manifest."""
+    """The core's claude-hooks/: one hooks module and one start hook that only echoes, named by no other host's manifest."""
     folder = root / "claude-hooks"
     if not folder.exists():
         return []
@@ -344,8 +352,11 @@ def lint_core_hooks(root: Path) -> list[str]:
     errors = []
     document = json.loads(hooks.read_text(encoding="utf-8"))
     modules = document.get("modules")
-    if set(document) - {"description", "modules"}:
-        errors.append(f"{relative}/hooks.json: the core has no settings hooks, only `modules`")
+    events = document.get("hooks", {})
+    handlers = [handler for groups in events.values() for group in groups for handler in group.get("hooks", [])]
+    if set(document) - {"description", "modules", "hooks"} or set(events) - {"SessionStart"} or any(
+            handler.get("type") != "command" or not START_ECHO.fullmatch(str(handler.get("command"))) for handler in handlers):
+        errors.append(f"{relative}/hooks.json: beside `modules`, the core only echoes a fixed line when a session starts")
     if not (isinstance(modules, list) and len(modules) == 1 and (folder / str(modules[0])).is_file()):
         errors.append(f"{relative}/hooks.json: `modules` names exactly one file in claude-hooks/")
     return errors
@@ -388,7 +399,7 @@ def lint_command_hooks(root: Path) -> list[str]:
     if copilot.is_file():
         document = json.loads(copilot.read_text(encoding="utf-8"))
         expected = {}
-        for event, entry in (("preToolUse", "pre"), ("postToolUse", "post")):
+        for event, entry in (("sessionStart", "session-start"), ("preToolUse", "pre"), ("postToolUse", "post")):
             expected[event] = [{"type": "command",
                 "bash": 'python3 "${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py" ' + entry + ' --host copilot',
                 "powershell": 'python3 "$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py" ' + entry + ' --host copilot',
@@ -480,7 +491,7 @@ def lint_voice(path: Path, text: str) -> list[str]:
 
 
 def lint_drift(path: Path, text: str) -> list[str]:
-    """Spellings of tool names and handles the live gateway does not serve."""
+    """Spellings the live gateway does not serve, and a line an agent's installer refuses."""
     relative = path.relative_to(ROOT)
     return [
         f"{relative}:{number}: {match.group(0)!r}: {why}"

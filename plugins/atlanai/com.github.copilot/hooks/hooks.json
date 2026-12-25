@@ -1,6 +1,14 @@
 {
   "version": 1,
   "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "python3 \"${COPILOT_PLUGIN_ROOT}/command-hooks/publish_hook.py\" session-start --host copilot",
+        "powershell": "python3 \"$env:COPILOT_PLUGIN_ROOT/command-hooks/publish_hook.py\" session-start --host copilot",
+        "timeoutSec": 10
+      }
+    ],
     "preToolUse": [
       {
         "type": "command",

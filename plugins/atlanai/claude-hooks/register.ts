@@ -8,6 +8,8 @@
 // public manifest on main, LATEST_URL), and an offer to draft feedback for Atlan after a failed
 // Atlan call or, one turn in fifty, after Atlan work. Feedback is never sent by a hook.
 //
+// memory.ts puts the index of the person's shared memory beside a conversation's first prompt.
+//
 // Every hook here fails open: a bug passes the call on as the model wrote it, and the skill app
 // refuses `files_from` by name, saying to send `files`. So a fault costs speed, never a publish.
 //
@@ -33,6 +35,7 @@ import {
   updateNotice,
   versionOf,
 } from './notices'
+import { indexFor, newMemory, readAhead, type Memory } from './memory'
 import { LATEST_URL, VERSION } from './release'
 import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, noteSkillTool, noteSlashCommand, runnerOf, track, trackRefusal, type Config } from './telemetry'
 import { TELEMETRY } from './telemetry-config'
@@ -83,7 +86,8 @@ export const CAPABILITY = 'Atlan publish helper is on: extension__skill__create 
 
 /** Which atlanai skill fits which ask, for hosts that drop skill descriptions from a crowded listing. */
 export const ROUTING =
-  'Atlan skills by ask: find, browse or count what exists, or recent runs: atlan-find-artifacts; use, install or ' +
+  'Atlan skills by ask: connect or sign in to Atlan Trident: atlan-get-started; ' +
+  'find, browse or count what exists, or recent runs: atlan-find-artifacts; use, install or ' +
   'update an Atlan Trident skill: atlan-use-skill; publish a skill: atlan-author-skills; an agent: atlan-author-agents; ' +
   'a glossary, runbook or other knowledge: atlan-author-knowledge; share, save or record a report or other output: ' +
   'atlan-share; read or upload a raw file: atlan-content; archive, move, deprecate, release or approve: ' +
@@ -475,8 +479,15 @@ export const register: Register = on => {
   let isUpdateTold = false
   const offered = new Set<string>()
   const usedAtlan = new Set<string>()
+  const memories = new Map<string, Memory>()
+  const memoryOf = (session: string): Memory => {
+    const memory = memories.get(session) ?? newMemory()
+    memories.set(session, memory)
+    return memory
+  }
 
   on('session.start', async ($, e, next) => {
+    void $.session.id().then(session => readAhead($, memoryOf(session))).catch(() => undefined)
     latest ??= checkLatest($).catch(() => undefined)
     track($, telemetry, 'install_active', { surface: e.surface ?? 'none', interactive: e.isInteractive })
     return next(e)
@@ -529,6 +540,8 @@ export const register: Register = on => {
       notes.push(FEEDBACK_SAMPLED)
       track($, telemetry, 'feedback_offered', { trigger: 'sampled' })
     }
+    const index = await indexFor($, memoryOf(session)).catch(() => undefined)
+    if (index) notes.push(index)
     return notes.length > 0 ? next({ ...e, context: [...(e.context ?? []), ...notes] }) : next(e)
   }).catch(($, e, next) => next(e))
 

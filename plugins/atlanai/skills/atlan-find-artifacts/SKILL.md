@@ -8,7 +8,7 @@ license: Apache-2.0
 
 Everything in Trident is an **artifact**: a versioned item of one **kind**, homed in one
 **workspace** and optionally one **project**, with a handle shaped `<kind>_<id>`
-(`skill_01j…`, `agent_01k…`). Reads are safe: nothing here writes.
+(`skill_01j…`, `agent_01k…`).
 
 Calls below are written in search mode, each through the runner its tool needs: reads use
 `mcp__call_read_tool`. The first call opens the session
@@ -26,7 +26,9 @@ Atlan is not answering. Never repeat a write: read it back first.
 
 | Question | Tool |
 |---|---|
-| "Is there a skill for X?" "Find the agent that does Y" | `registry__search_artifacts` |
+| How they like it done, what was decided before | `mcp__memory_search` by name, if listed (`atlan-memory`) |
+| "Which skills and apps do I have?" "What is in my Agent Brain?" | `mcp__memory_read` by name, with no `path`, if listed |
+| "Is there a skill for X?" "Find the agent that does Y" | Theirs first, as in the row above: `atlan-use-skill` uses one without asking. Then `registry__search_artifacts` |
 | "What do we have?" "Find me skills" "How many?", with no task named | [Overview](#overview) with `registry__get_artifact_counts`, then a search for the user's task |
 | "What changed recently?" "List all our MCP servers" | `registry__list_artifacts`: [Browse](#browse) |
 | "Tell me about this one" | `registry__get_artifact` |
@@ -49,12 +51,11 @@ mcp__call_read_tool {
 }
 ```
 
-- **Write `query` as natural words** describing the thing, not a keyword list.
-- **Pass `limit`**: 10 is enough to choose from. Rows are summaries (name, description,
-  workspace, status, handle); pass `full: true` only for a kind's own properties. A skill's
-  files come from `registry__get_artifact`, not from a list.
-- **Make each call once.** Answer follow-ups from what a result told you (names, handles,
-  workspaces, statuses, `page.total`); call again only for a different page, scope or query.
+- **Write `query` as natural words**, not a keyword list.
+- **Pass `limit`**: 10 is enough. Rows are summaries (name, description, workspace, status,
+  handle); pass `full: true` only for a kind's own properties.
+- **Make each call once.** Answer follow-ups from what a result told you; call again only
+  for a different page, scope or query.
 - **Set `semantic: true`** when the user's wording may not match the artifact's. Leave it
   off for exact names.
 - **Narrow with `kind`** when you know the type. Omit it to search every discoverable kind.
@@ -67,9 +68,8 @@ mcp__call_read_tool {
   A hit with `is_released: false` is a draft: say it is not released.
 - **A hit is a suggestion, not a choice.** Show the ones that fit, each with its name, version
   and workspace, and let the user pick before anything loads, even when the request says "and
-  use it". Never load one because it ranked first. The exception is the user's standing instruction to check Atlan before
-  each task (an **Atlan Trident skills** or **Atlan registry skills** section): then `atlan-use-skill` loads
-  a single clear match and names it in one line, and still asks when more than one fits.
+  use it". Never load one because it ranked first. A standing instruction to check Atlan before each
+  task (an **Atlan Trident skills** or **Atlan registry skills** section) is `atlan-use-skill`'s to apply.
 - **Same name, different skill.** Copies of one artifact across workspaces are one hit, the
   rest under `also_in`; two different artifacts can still share a `name`. Name each one's
   workspace (`workspace_display_name`) so the user can tell them apart.
@@ -123,8 +123,7 @@ and knowledge together.
 
 `registry__get_artifact { "artifact_id": "skill_01j…" }` returns the envelope (`name`,
 `description`, `workspace_id`, owner, version) and the kind's own properties. For a skill,
-`metadata.files` lists its bundle; a `blocked` skill failed its security scan and its files
-are withheld. Pass `channel` (such as `latest`) or a `release_id` only when the user asks for
+`metadata.files` lists its bundle, withheld while it is `blocked`. Pass `channel` (such as `latest`) or a `release_id` only when the user asks for
 a published release rather than the newest version.
 
 ## Present results

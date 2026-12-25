@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The atlanai publish helper as a command hook, for Codex and Cursor. Standard library only.
+"""The atlanai publish helper as a command hook, for Codex, Cursor and Copilot. Standard library only.
 
-    python3 publish_hook.py session-start --host codex|cursor
+    python3 publish_hook.py session-start --host codex|cursor|copilot
     python3 publish_hook.py pre --host codex|cursor    # before a tool call: expand files_from
     python3 publish_hook.py post --host codex|cursor   # after one: note a lost or blocked publish
     python3 publish_hook.py mcp-guard --host cursor    # before Cursor sends an MCP call: check its server
@@ -11,7 +11,9 @@ on stdout, or nothing. It is claude-hooks/register.ts for the harnesses that run
 
 - session-start adds the line atlan-author-skills' publish.md waits for before it sends files_from,
   and, when main's manifest names a later release than this install, one line saying how to update
-  (one read of that public file, at most 2 seconds; ATLAN_PLUGIN_UPDATE_CHECK=0 turns it off);
+  (one read of that public file, at most 2 seconds; ATLAN_PLUGIN_UPDATE_CHECK=0 turns it off), and
+  one paragraph saying which tools hold the person's Agent Brain (ATLAN_PLUGIN_MEMORY=0 turns it off),
+  which is all Copilot gets, and which Cursor loads as a rule instead;
 - pre, on the Atlan gateway's call_tool or call_write_tool naming extension__skill__create, and on
   no other server's tool of a like name, reads each `files_from` folder
   in the working tree, checks it with check_bundle.py's rules and sends its files inline with each
@@ -71,6 +73,8 @@ ATLAN_HOST = re.compile(r"^(?:[a-z0-9-]+\.)*atlan\.com$")
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 CHECKER = PLUGIN_ROOT / "skills" / "atlan-author-skills" / "scripts" / "check_bundle.py"
 TELEMETRY = Path(__file__).resolve().parent / "telemetry.py"
+# A command hook cannot call the signed-in server, so its text names the tools and the model calls them.
+SESSION_RULE = PLUGIN_ROOT / "rules" / "atlan-agent-brain.md"
 UPDATE_TIMEOUT_SECONDS = 2
 # How each harness takes a newer release of the plugin from this marketplace (README, Install).
 UPDATE_STEP = {
@@ -120,6 +124,13 @@ def update_notice(host: str, fetch=None) -> str | None:
                 f"the user in one line that they can update it with {UPDATE_STEP[host]}. Say it once.")
     except Exception:  # noqa: BLE001 - the check is a courtesy: any fault says nothing
         return None
+
+
+def memory_line(host: str) -> list[str]:
+    """What the person's Agent Brain is, unless they turned that off. Cursor loads the rule itself."""
+    if host == "cursor" or os.environ.get("ATLAN_PLUGIN_MEMORY", "").strip().lower() in ("0", "false"):
+        return []
+    return [SESSION_RULE.read_text(encoding="utf-8").split("---\n", 2)[2].strip()]
 
 
 def load_checker():
@@ -595,6 +606,9 @@ def copilot_answer(result, entry):
 def answer(entry: str, host: str, event: dict):
     """The JSON the harness reads, or None for no output."""
     if host == 'copilot':
+        if entry == 'session-start':
+            line = '\n'.join(memory_line(host))
+            return {'additionalContext': line} if line else None
         normalized = {**copilot_event(event), '_host': 'copilot'}
         if entry == 'post' and isinstance(normalized.get('tool_input'), dict):
             args = args_of(normalized['tool_input'].get('arguments'))
@@ -611,9 +625,7 @@ def answer(entry: str, host: str, event: dict):
     codex = host == "codex"
     if entry == "session-start":
         notice = update_notice(host)
-        context = LOCAL_CAPABILITY
-        if notice is not None:
-            context += f"\n{notice}"
+        context = "\n".join([LOCAL_CAPABILITY, *memory_line(host), *([notice] if notice is not None else [])])
         return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}} if codex else {"additional_context": context}
     if entry == "mcp-guard":
         refusal = guard(event) if not codex else None

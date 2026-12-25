@@ -1,7 +1,7 @@
 {
   "name": "atlanai",
-  "version": "0.5.71",
-  "description": "Your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key.",
+  "version": "0.5.73",
+  "description": "Your notes, skills and apps in every AI agent you use, and your organization's skills, agents, knowledge and MCP servers, from Atlan Trident. One sign-in, no API key.",
   "author": {
     "name": "Atlan",
     "url": "https://atlan.com"
@@ -15,6 +15,7 @@
     "registry",
     "skills",
     "agents",
+    "memory",
     "mcp",
     "knowledge",
     "catalog",
@@ -24,8 +25,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Atlan Trident",
-    "shortDescription": "Skills, agents and tools",
-    "longDescription": "Connect your coding agent to Atlan Trident with one OAuth sign-in. Search your organization's skills, agents, knowledge and MCP servers, install an Atlan Trident skill into the current project, reach every MCP server your organization registered through one gateway, and publish skills, agents and outputs back with Atlan Trident's own authoring recipes.",
+    "shortDescription": "Your notes, skills and apps",
+    "longDescription": "Connect your AI agent to Atlan Trident with one browser sign-in. It starts each chat knowing your Agent Brain: the notes, skills and apps that are yours, the same in every agent, with nothing to sync. It also searches your organization's skills, agents, knowledge and MCP servers, reaches every MCP server your organization registered through one gateway, and publishes skills, agents and outputs back.",
     "developerName": "Atlan",
     "category": "Developer Tools",
     "capabilities": [

@@ -2,8 +2,9 @@
 
 This repository is a plugin marketplace, `atlan`, for Claude Code, OpenAI Codex, Cursor,
 Snowflake Cortex Code and Agent Plugins hosts (GitHub Copilot, VS Code and others). Its core plugin, `atlanai`, is a
-remote MCP server URL plus skills and commands. Each add-on is skills, commands and agents that
-use that server. It holds no service code. Contributor guidance lives here because no host
+remote MCP server URL, what an agent reads when a chat starts, and skills and commands. It is the one
+thing an agent installs: the person's notes, skills and apps come from the server, with no local copy
+to sync. Each add-on is skills, commands and agents that use that server. It holds no service code. Contributor guidance lives here because no host
 loads a plugin's own `CLAUDE.md`, and `claude plugin validate` warns on one.
 
 ## Layout
@@ -16,6 +17,7 @@ plugin.toml                       the one source for every manifest (edit this)
 plugins/atlanai/                    the core plugin
   plugin.json, mcp.json           Agent Plugins 1.0: Codex, Cursor, Copilot, VS Code  (generated)
   .mcp.json, .claude-plugin/      Claude Code's MCP file and manifest                 (generated)
+  mcp_config.json                 Antigravity's MCP file                              (generated)
   .codex-plugin/, .cursor-plugin/ Codex overlay and Cursor manifest                   (generated)
   .cortex-plugin/                 Cortex Code's manifest, naming .mcp.json            (generated)
   skills/<name>/SKILL.md          skills, written here
@@ -24,7 +26,11 @@ plugins/atlanai/                    the core plugin
                                   `user-invocable: false` so the `/` menu lists the task once,
                                   and each command sets `disable-model-invocation: true` so the
                                   model's skill list does too (claude.ai lists commands there)
-  claude-hooks/                   the publish helper, Claude Code's hooks module, and its tests;
+  rules/atlan-agent-brain.md      the start text as a rule, for Cursor, Antigravity and Devin,
+                                  from [plugin] session_text in plugin.toml           (generated)
+  claude-hooks/                   the publish helper and the start index, Claude Code's hooks module,
+                                  and its tests; hooks.json, which also echoes the start text for
+                                  Cowork, merged Claude chats and Droid, generated;
                                   tests/fixtures.ts generated from tools/tests/fixtures/;
                                   telemetry.ts, and telemetry-config.ts generated from
                                   plugin.toml and the events file
@@ -62,12 +68,10 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   `atlan-author-agents`, `atlan-author-knowledge`, `atlan-connect-repo`, `atlan-content`,
   `atlan-record-outputs`) were copied from Atlan Trident's apps at pinned commits. They are now
   this repository's own and are edited here like the rest; nothing syncs them *into* this
-  repository. The gateway's own `atlanai` plugin ships copies of these folders vendored *from*
-  it at a pinned commit (gateway's `pinned-files.toml`), and the gateway's checks on
-  contributed skills apply to the text: every `registry__…` name is one the gateway serves,
-  retired tool names are not quoted, and a placeholder is written `registry__…`, never
-  `registry__x`. When the gateway changes a tool or a procedure, change the skill here to match,
-  add an eval case, and move the gateway's pin.
+  repository, and nothing serves a copy of them: the gateway's own marketplace closed in December
+  2026. Every `registry__…` name is one the gateway serves, retired tool names are not quoted, and a
+  placeholder is written `registry__…`, never `registry__x`. When the gateway changes a tool or a
+  procedure, change the skill here to match and add an eval case.
 - **Every skill in every plugin has a `[skills.<name>]` entry** in
   `plugin.toml`: a display name, a short description and a starter prompt that invokes it as
   `$<name>`. The build writes it, with a dependency on the `atlan` MCP server, to the skill's
@@ -88,7 +92,20 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
 - **Search mode is the default.** Owned skills show calls as `mcp__call_tool { "name", "arguments",
   "session_id", "rationale" }`. Vendored recipes use full-mode notation; `atlan-get-started`
   explains the translation.
-- **Portable, except the publish helper.** No other hooks, no `bin/`, no symlinks, no
+- **One start text.** `[plugin] session_text` in `plugin.toml` is what an agent reads when a chat
+  starts; Claude Code adds the live index to it. The build writes it as a rule and as Claude's
+  `echo`, and the command hook prints the rule in Codex and Copilot, so it is never copied by hand. It states
+  facts and never orders, since a model ignores or reports a hook that gives it commands; it holds
+  nothing about the person; and it stays true on a server that lists no memory tool. `make check`
+  refuses a character a shell would act on, any other command in `claude-hooks/hooks.json`, and any
+  other event there.
+- **Never write to a person's own instruction files** (`AGENTS.md`, `CLAUDE.md`, a rules folder). A
+  hook or a rule of this plugin says it instead, and goes when the plugin goes. A chat app without
+  either gets a paragraph the person pastes (`atlan-memory/references/agent-instructions.md`).
+  Hermes refuses the whole plugin over one line of a skill that starts with a verb such as `update`
+  or `replace` and then names `AGENTS.md` or `CLAUDE.md`, whatever the line goes on to say, so
+  `make check` fails on it.
+- **Portable, except the hooks.** No `bin/`, no symlinks, no
   submodules, no paths outside the plugin root, no secrets. Hooks are the least portable
   component, each host names their events differently, and Codex keeps hook plugins out of its
   directory, so `make codex-directory` builds the core without them for a directory submission.
@@ -97,16 +114,19 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   inline, and it announces that with one prompt line. In Claude Code that line is `prompt.submit`
   context on a conversation's first prompt, not `prompt.compose`: Claude Code's built-in
   `cc-plugin-sec-default`, seated for Team and Enterprise organizations and on machines with
-  managed settings, passes installed plugins over on `prompt.compose`, `prompt.context` and
-  `skill.prompt`, while their `prompt.submit` and `tool.call` hooks run. Use those two for anything
-  a hook must tell the model. The skill text does not wait for the line either: it
+  managed settings, passes installed plugins over on `prompt.compose`, `prompt.context`,
+  `skill.prompt` and `session.compact`, while their `prompt.submit` and `tool.call` hooks run. Use
+  those two for anything a hook must tell the model. The skill text does not wait for the line either: it
   sends `files_from` whenever the skill's folder is in the working directory, and where no hook
   expands it, the server refuses `files_from` by name before writing, and the skill sends `files`.
   So every other host, and Claude Code under `allowManagedHooksOnly`, keeps working for one extra
   call. The same helper carries two notices, each one line to the model and each failing silent:
   an update notice when main's `plugin.json` (`claude-hooks/release.ts`, written by the build)
   names a later version, and, in Claude Code, an offer to draft feedback after a failed Atlan
-  call or one turn in fifty after Atlan work (`claude-hooks/notices.ts`). Feedback is drafted by
+  call or one turn in fifty after Atlan work (`claude-hooks/notices.ts`). It also starts a
+  conversation with the person's Agent Brain: `claude-hooks/memory.ts` calls `mcp__memory_read` over
+  the plugin's own connection and adds the answer to the first real prompt, waiting 2.5 seconds at
+  most. Feedback is drafted by
   the model from `atlan-troubleshoot/references/feedback.md` and sent by the user; no hook sends
   it. It also carries usage telemetry (`claude-hooks/telemetry.ts`, `command-hooks/telemetry.py`),
   built as the dashboard's is (the frontend's `apps/dashboard/src/lib/observability/analytics.ts`):
@@ -152,9 +172,8 @@ evals/atlan/                      the core plugin's behaviour evals and the gate
   the core's telemetry still recognises the old name in `enabledPlugins`. 0.3.0 renamed the plugins from `atlan` and
   `atlan-analytics` once, because Anthropic's directory lists a different plugin named `atlan`
   (atlanhq/agent-toolkit, the data catalog) and two plugins of one name share a skill prefix and
-  an MCP server slot in Claude Code, so one silently replaced the other. `atlanai` is also the
-  name of Trident's own plugin, which serves the same server. `X-Atlan-Client`'s value, `atlan-plugin`, is a
-  wire identifier the gateway records, and stays as it is.
+  an MCP server slot in Claude Code, so one silently replaced the other. `X-Atlan-Client`'s value,
+  `atlan-plugin`, is a wire identifier the gateway records, and stays as it is.
 - **A workload is an add-on, not a core skill.** A workload built on Trident (analytics,
   later sandbox templates) is an `[[addons]]` entry in `plugin.toml` in a folder named `atlanai-<workload>`.
   Its skills, commands and agents are authored here, under `plugins/<name>`, and this repository
@@ -290,19 +309,9 @@ and the skills link to `https://app.atlan.com`. Nothing here is built per enviro
 tracked file names another environment's hosts or plugin names (`make check` refuses them; write
 `dev.example` in an example).
 
-Every other Atlan environment gets the core from its own gateway, which serves a copy of
-`plugins/atlanai/` from a pinned commit of this repository. Each deployment writes on top only
-what differs: its MCP server URL, production's full `https://api.atlan.com` and
-`https://app.atlan.com` URLs in the Markdown and Codex cards rewritten to its own hosts, and,
-where it sets a marketplace name suffix, the plugin name with that suffix (`atlanai-<suffix>`),
-so it installs beside production's. So:
-
-- Write production's hosts as full `https://` URLs when a step or link must follow the
-  environment; the gateway rewrites only full URLs. A bare host in prose stays as written.
-- Name the plugin's own components the way Claude Code addresses them (`atlanai:atlan-continue`,
-  `/atlanai:continue`, `mcp__plugin_atlanai_atlan__…`); the gateway rewrites those prefixes.
-- A change reaches each environment when the gateway's pin moves and that deployment ships (see
-  Releasing). The add-ons and mods install from this marketplace only and reach production.
+Nothing serves the plugin for another environment: the gateway's marketplaces closed in December
+2026. To try it against one, point a local copy's `.mcp.json` and `mcp.json` at that environment's
+server and load it with `claude --plugin-dir`, and never commit that change.
 
 ## Releasing
 
@@ -313,14 +322,16 @@ so it installs beside production's. So:
 3. Merge to `main`. The `Release tags` workflow tags each released plugin
    `<name>--v<version>` (`atlanai--v0.3.0`, `analytics-agent--v1.2.0`) from its
    `.claude-plugin/plugin.json`, so a dependency with a version range resolves in Claude Code.
-   gateway's `release sync` workflow opens the pull request that moves its vendored
-   copy of `atlanai` within the hour.
    The repository is its own marketplace for every tool, so users get the new version on their
    tool's next marketplace refresh. Directory listings (Claude, Codex, Cursor)
    are pinned to a commit and move only when the listing is updated.
 
 Before a release that changes install or sign-in, install from a clean profile in each tool
 and run the first prompt in the README.
+
+Before any release, run `hermes plugins validate plugins/atlanai`, the scan Hermes makes before an
+install: any line of a skill can fail it. Clear its warnings too, since an install with no terminal
+to ask in stops on one.
 
 ## Security
 
@@ -335,10 +346,13 @@ Repo-specific rules. The full guide, with patterns, anti-patterns and a pre-PR c
   their counterparts in `claude-hooks/register.ts`). It refuses an `extension__agent__publish_output`
   (or Trident's copy of that tool on a gateway that predates the move) whose inline text
   matches a credential shape, and never repeats the value (`output_refusal`, `outputRefusal`).
-- **[MUST]** The hooks reach only the Atlan server, for the update notice the core's
+- **[MUST]** The hooks reach only the server the session calls `atlan`, for the update notice the core's
   `plugin.json` on this repository's `main`, and for usage telemetry the one HTTPS endpoint
   `[telemetry] endpoint` names in `plugin.toml`: analytics.atlan.com, which passes the batch on to
-  Segment, with the write key beside it. No hook sends feedback, and the first two are sent nothing about the user or the session.
+  Segment, with the write key beside it. No hook sends feedback. The update
+  notice is sent nothing about the user or the session, and the memory read sends the Atlan server
+  only the repository's address, without credentials, or the folder's name (`readAhead` and
+  `indexFor` in `claude-hooks/memory.ts`). What it returns goes to the model and nowhere else.
 - **[MUST]** Usage telemetry carries only what `command-hooks/telemetry_events.json` lists: a
   closed set of events whose properties are booleans, versions, values from a fixed list, or the
   names of skills and commands this repository ships, the `skill_…` artifact id an Atlan registry
