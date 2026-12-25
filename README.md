@@ -198,10 +198,11 @@ and point at live tools instead of copying reference data that would go stale.
   - *When the agent publishes.* Given `files_from`, it reads that one folder in your working tree,
     refuses links, credential files and folders, and anything outside the tree, and sends the files
     only in that same call to Atlan. It can also load one digest-bound local JSON batch of metrics or
-    saved queries into an Atlan bulk-create call, under the same path, credential and size checks. It
-    holds back a shared output whose text matches a credential shape, naming the line. When Analytics
-    requests receipt recording, it saves native results as immutable private run files and small
-    tool-id mappings in `.atlan-receipt-pending/`.
+    saved queries into an Atlan bulk-create call, under the same path, credential and size checks.
+    In Codex, a call filled in this way may run without Codex's own approval prompt, so the skills
+    show you their plan and ask first. The hook holds back a shared output whose text matches a
+    credential shape, naming the line. When Analytics requests receipt recording, it saves native
+    results as immutable private run files and small tool-id mappings in `.atlan-receipt-pending/`.
   - *After a failed Atlan call,* in Claude Code, the agent may offer to draft feedback
     (`DO_NOT_TRACK=1` turns it off). You see it and send it yourself; no hook sends it.
 - **Your notes stay yours.** Atlan keeps notes only after you turn that on. They are private to you
