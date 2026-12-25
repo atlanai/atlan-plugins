@@ -4,12 +4,13 @@ Give the user the step for the tool they are in, and wait for them to say they h
 The sign-in happens in their browser: never ask for a token, a password or a code in chat.
 
 **When you run the sign-in command yourself,** run it in the background: it waits for the browser, and
-they don't see its output. Before you wait for it, write them "Sign in to <tool>: <link>", and end each
-message with that line until they have signed in: what you write between two commands may reach them
-only as a summary, without the link. Wait for the command to end, up to 10 minutes, and do one tool at
-a time. If it timed out, as Codex and OpenCode 1 do after 5, run it once more and give them the new
-link. Then run that tool's own list command: it, not the install message, says whether the sign-in
-worked. Claude Code is the exception: its sign-in command refuses to run without a terminal of its own.
+they don't see its output. Before you wait for it, write them "Sign in to Atlan for <tool>: <link>",
+and end each message with that line until they have signed in: what you write between two commands may
+reach them only as a summary, without the link. Wait for the command to end, up to 10 minutes, and do
+one tool at a time. If it timed out, as Codex and OpenCode 1 do after 5, run it once more and give them
+the new link. Then run that tool's own list command: it, not the install message, says whether the
+sign-in worked. Claude Code is the exception: its sign-in command refuses to run without a terminal of
+its own.
 
 ## Before anything: an Atlan account
 
