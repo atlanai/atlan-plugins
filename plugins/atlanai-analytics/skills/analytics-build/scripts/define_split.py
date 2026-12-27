@@ -51,7 +51,7 @@ def _outputs(names):
 
 
 def _tables(tasks):
-    """One name per table: a work list names a table as each source wrote it (`tix.events`, `TIX.TIX.EVENTS`), so the
+    """One name per table: a work list names a table as each source wrote it (`site.projects`, `SITE.SITE.PROJECTS`), so the
     roster keeps the fullest form it uses, and never invents one."""
     fullest = {}
     for t in tasks:

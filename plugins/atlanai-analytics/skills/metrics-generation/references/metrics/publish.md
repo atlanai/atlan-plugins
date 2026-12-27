@@ -173,11 +173,12 @@ denial. Resume only on a new request within the host's permissions. An unsupport
 reported before dispatch follows the separate compatibility procedure above.
 
 **When Trident refuses every create with "You do not have permission to perform this action".**
-This refusal names no reason, but it is a fact about the organization, not about this batch.
+This refusal names no reason. When it refuses every create, the cause is the organization or
+the workspace, not the batch.
 The registry checks the app that owns the kind before it checks content: Metric must be
 installed in the organization for a metric create to pass, whatever the person's role and
-even in their personal workspace. An organization whose plan gained Metric after it was
-created has it entitled but not installed. Stop, keep the drafts, and tell the person an
+even in their personal workspace. A plan that includes Metric does not install it by itself,
+unless Atlan set it to install when an organization admin next signs in. Stop, keep the drafts, and tell the person an
 organization admin installs Metric from the Store in Atlan, then the same reviewed batches can
 be sent again. Do not say an admin must grant write access, do not retry, and do not move the
 batch to another workspace to get around it. If Metric is already installed, the person's role

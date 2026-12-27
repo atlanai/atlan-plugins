@@ -76,7 +76,7 @@ text. Combine only requested sources. The helper includes shared tools automatic
 
 | Task | Internal arguments |
 |---|---|
-| Either bundled demo, even with a Power BI dashboard | `demo` |
+| The bundled demo, even with its Power BI dashboard | `demo` |
 | Local evaluations on prepared inputs | `local-evals` |
 | General setup, personal files, Tableau, a Power BI project (.pbip), or an existing host, Atlan or CLI connection | `duckdb` |
 | Selected Power BI file (.pbix) | `pbix` |
