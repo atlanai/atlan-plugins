@@ -185,6 +185,11 @@ class AfterAnAnswer(unittest.TestCase):
     sections nobody asked for."""
 
     def setUp(self):
+        # Run from Claude Code in a terminal, CLAUDE_CODE_ENTRYPOINT is cli and what comes next is a line of text, not the
+        # question these tests read.
+        patcher = mock.patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': ''})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name).resolve()
         self.run = make_run(self.root, local=True)

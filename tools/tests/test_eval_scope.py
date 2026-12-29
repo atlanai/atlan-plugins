@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCOPE = ROOT / "plugins/atlanai-analytics/skills/eval-generation/scripts/scope.py"
@@ -30,6 +32,11 @@ def query(vq: str, lane: str, runs: int | None = None) -> dict:
 
 class ScopeTest(unittest.TestCase):
     def setUp(self) -> None:
+        # These tests read the terminal's results. Run from the Claude desktop app, CLAUDE_CODE_ENTRYPOINT is
+        # claude-desktop and the scripts (and their subprocesses, which inherit it) draw widgets instead.
+        patcher = mock.patch.dict(os.environ, {"CLAUDE_CODE_ENTRYPOINT": ""})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.tmp = Path(tempfile.mkdtemp()).resolve()  # macOS: /var is a symlink, which safe_path refuses
         run = self.tmp / ".atlan-analytics" / "run_0000000000000001"
         (run / "context").mkdir(parents=True)
