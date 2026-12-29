@@ -969,7 +969,7 @@ def _outcome(kind, s):
             o = {'mark': 'look', 'bold': review(s['need_look']), 'tail': where}
         elif mismatch(s.get('metrics')):
             # Every test ran, but a metric gives another number than its tile: never "Every metric works" over that
-            # (0.9.74, Ticketfuddle: Sell-through 76.1% against its tile's 81.5%).
+            # (0.9.74, a demo: Sell-through 76.1% against its tile's 81.5%).
             o = {'mark': 'look', 'bold': mismatch(s.get('metrics')), 'tail': where}
         else:
             shown = s.get('featured')

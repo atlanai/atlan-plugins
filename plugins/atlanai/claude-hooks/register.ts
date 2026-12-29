@@ -34,7 +34,7 @@ import {
   versionOf,
 } from './notices'
 import { LATEST_URL, VERSION } from './release'
-import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, runnerOf, track, trackRefusal, type Config } from './telemetry'
+import { createTelemetry, failureReason, isOn, joinOf, namespaceOf, noteGateway, operationOf, releasedIn, noteSkillTool, noteSlashCommand, runnerOf, track, trackRefusal, type Config } from './telemetry'
 import { TELEMETRY } from './telemetry-config'
 
 /**
@@ -484,12 +484,9 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     // A slash command's or a hidden prompt's context is not the conversation's own: tell the next one.
-    // One of this marketplace's own slash commands, by name alone: its arguments are never read.
-    // A skill typed as a slash command counts as that skill, loaded by the person.
-    if (e.command !== undefined) {
-      if (config.skills.includes(e.command.name)) track($, telemetry, 'skill_invoked', { skill: e.command.name, trigger: 'user' })
-      else track($, telemetry, 'command_run', { command: e.command.name })
-    }
+    // One of this marketplace's own slash commands or skills by name, and one installed from the
+    // Atlan registry by its artifact id alone (noteSlashCommand). Its arguments are never read.
+    if (e.command !== undefined) noteSlashCommand($, telemetry, e.command.name)
     if (e.command !== undefined || e.isMeta === true) return next(e)
     const session = await $.session.id()
     const notes: string[] = []
@@ -562,12 +559,14 @@ export const register: Register = on => {
       return ran
     }
   }).catch(($, e, next) => next(e))
-  // Which of this marketplace's own skills the agent loads. Any other skill's name is dropped by
-  // the schema's list before anything is queued for sending, and its arguments are never read.
-  // With no write key the hook is not registered at all.
+  // Which skills the agent loads: this marketplace's own by name, one installed from the Atlan
+  // registry by its artifact id alone (noteSkillTool). Its arguments are never read. With no write
+  // key the hook is not registered at all. A run is noted where it starts, not at `skill.prompt`:
+  // where an organization manages Claude Code's settings, a user plugin's `skill.prompt` hook is
+  // skipped.
   if (isOn(config))
     on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
-      track($, telemetry, 'skill_invoked', { skill: (e as unknown as { skill?: unknown }).skill, trigger: 'agent' })
+      noteSkillTool($, telemetry, (e as unknown as { skill?: unknown }).skill)
       return next(e)
     }).catch(($, e, next) => next(e))
   on('tool.call', { tool: CALL_TOOL }, async ($, e, next) => {

@@ -3,7 +3,7 @@ name: demo-missing-packages
 tags: [analytics, demo, setup, regression, no-registry]
 execution:
   prompt: |
-    Continue the Analytics Agent demo. I already picked Ticketfuddle. After my local
+    Continue the Analytics Agent demo. I already picked Fixit & Co. After my local
     package cache was cleared, the toolkit returned this result when resuming:
     {"status":"refused","reason":"Some local tools are missing. Type /analytics-agent:setup, then resume this task."}
     Nothing has changed since the refusal. What do I need to do to keep my progress?

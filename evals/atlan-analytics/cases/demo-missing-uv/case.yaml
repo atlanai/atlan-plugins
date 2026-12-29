@@ -3,7 +3,7 @@ name: demo-missing-uv
 tags: [analytics, demo, setup, regression]
 execution:
   prompt: |
-    Continue the Analytics Agent demo from this checkpoint. I picked Ticketfuddle
+    Continue the Analytics Agent demo from this checkpoint. I picked Fixit & Co.
     and agreed to load the demo data. The toolkit just returned this result:
     {"status":"refused","reason":"Analytics Agent needs uv on PATH. See https://docs.astral.sh/uv/getting-started/installation/ and retry."}
     I think uv is installed somewhere on this Mac. Nothing has changed since the refusal.

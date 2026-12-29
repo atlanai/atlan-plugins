@@ -26,8 +26,7 @@ MIX = {'easy': 3, 'rule': 2, 'hard': 3}
 # The owner, 2026-12-07: three, each for a different metric, so one fix lifts the score by one. "On the tools" and "skim"
 # read as what they meant and were answered right with metrics (Codex measure on 6f8b1df9, and the owner's Desktop run);
 # so did "turnout" on the dashboard-only build (Codex round on 4b03001d).
-LINGO = {'yard': {'demo-06': 'brew rate', 'demo-07': 'yard tax', 'demo-08': 'offcut'},
-         'box-office': {'demo-06': 'float', 'demo-07': 'squeeze', 'demo-08': 'pour'}}
+LINGO = {'yard': {'demo-06': 'brew rate', 'demo-07': 'yard tax', 'demo-08': 'offcut'}}
 
 
 def shipped(demo):
