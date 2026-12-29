@@ -93,17 +93,20 @@ class Sources(unittest.TestCase):
 
     def test_a_demos_welcome_counts_past_queries_as_its_chips_do(self):
         # 0.9.74: the sources chip said 75 past queries, the welcome 756.
-        # The history ships in parts; the working folder gets it whole, so read it as the demo does.
+        # A history may ship in parts; the working folder gets it whole, so read it as the demo does.
         sys.path.insert(0, str(SKILLS / 'analytics-toolkit/scripts'))
         self.addCleanup(sys.path.remove, str(SKILLS / 'analytics-toolkit/scripts'))
         from kit import source
-        history = 'history/query_history.jsonl'
-        shipped = source.files(SKILLS / 'analytics-demo/assets', 'box-office')[history]
-        lines = source.content(history, shipped).decode('utf-8').splitlines()
-        rows = [json.loads(line) for line in lines if line.strip()]
-        distinct = len({re.sub(r'\s+', ' ', r['statement_text']).strip().lower() for r in rows})
-        welcome = '\n'.join(json.loads((SKILLS / 'analytics-demo/assets/box-office/demo.json').read_text(encoding='utf-8'))['welcome'])
-        self.assertIn('Past queries   %d past queries' % distinct, welcome)
+        samples = SKILLS / 'analytics-demo/assets'
+        for demo in source.demos(samples):
+            with self.subTest(demo=demo):
+                shipped = source.files(samples, demo)
+                [history] = [name for name in shipped if name.startswith('history/')]
+                lines = source.content(history, shipped[history]).decode('utf-8').splitlines()
+                rows = [json.loads(line) for line in lines if line.strip()]
+                distinct = len({re.sub(r'\s+', ' ', r.get('statement_text') or r['sql']).strip().lower() for r in rows})
+                welcome = '\n'.join(json.loads((samples / demo / 'demo.json').read_text(encoding='utf-8'))['welcome'])
+                self.assertIn('Past queries   %d past queries' % distinct, welcome)
 
 
 class PastQueryStatement(unittest.TestCase):

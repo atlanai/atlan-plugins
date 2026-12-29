@@ -19,10 +19,10 @@ python3 evals/atlan-analytics/scenarios/grade.py <name> <run> [<run> ...]
 
 | Scenario | The journey |
 | --- | --- |
-| `demo-ticketfuddle-resume` | Ticketfuddle from its dashboard, kept on this machine, resumed in a new session, a typed question, done |
+| `demo-fixit-resume` | Fixit from its dashboard, kept on this machine, resumed in a new session, a typed question, done |
 | `demo-fixit-history-dashboard-check-no-improve` | Fixit from its dashboard and past queries, kept on this machine, a suggested question, a typed question, a dashboard, the accuracy check on its sample's own set, skipped at its card, then done |
-| `demo-ticketfuddle-input-agent-only-improve-loop` | Ticketfuddle from its dashboard, kept on this machine, the accuracy check, tested at its card, every fix it offers and a test again that scores higher |
-| `demo-off-script` | Ticketfuddle with the person off script: a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover |
+| `demo-fixit-input-agent-only-improve-loop` | Fixit from its dashboard, kept on this machine, the accuracy check, tested at its card, every fix it offers and a test again that scores higher |
+| `demo-off-script` | Fixit with the person off script: a data question at a mid-flow card, a change to the build's source after the build, a rule change in their own words, a follow-up the metrics only partly cover |
 
 ## The scenario
 
@@ -48,7 +48,7 @@ ships, so nothing in a scenario can drift from it.
 checks:
   workflow:
     expected-sequence-followed: run
-    resume-rebuilds-nothing: {skip: "one session: demo-ticketfuddle-resume covers coming back"}
+    resume-rebuilds-nothing: {skip: "one session: demo-fixit-resume covers coming back"}
   cost:
     first-value-in-promise: run
     cost-within-limits: {minutes: 15, cost_usd: 4, tokens: 15000000}

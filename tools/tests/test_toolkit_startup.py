@@ -74,7 +74,7 @@ class ToolkitStartup(unittest.TestCase):
             self.assertEqual(started["status"], "started")
             self.assertEqual(started["next"]["run"], "demo.setup.pick_demo")
             self.assertEqual(started["toolkit"], f'python3 "{TOOLKIT}"')
-            pick = invoke("question", "choose", "demo.setup.pick_demo.box-office")
+            pick = invoke("question", "choose", "demo.setup.pick_demo.yard")
             self.assertEqual(pick["next"]["run"], "demo.setup.ready_to_build")
             before = saved.read_bytes()
             blocked = invoke(*START)
